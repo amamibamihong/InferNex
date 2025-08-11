@@ -16,9 +16,9 @@ package apiserver
 import (
 	"context"
 	"fmt"
+	"github.com/gin-gonic/gin"
 	"net/http"
 
-	"github.com/emicklei/go-restful/v3"
 	"github.com/pkg/errors"
 
 	"hermes-router/pkg/config/k8s"
@@ -34,7 +34,8 @@ type APIServer struct {
 	Server *http.Server
 
 	// Container 表示一个 Web Server（服务器），由多个 WebServices 组成，此外还包含了若干个 Filters（过滤器）
-	container *restful.Container
+	// container *restful.Container
+	engine *gin.Engine
 
 	// helm用到的k8s client
 	KubernetesClient k8s.Client
@@ -42,26 +43,26 @@ type APIServer struct {
 
 // NewAPIServer creates a new APIServer instance with the given configuration.
 func NewAPIServer(cfg *runtime.RunConfig) (*APIServer, error) {
-	apiServer := &APIServer{}
 	httpServer, err := initServer(cfg)
 	if err != nil {
 		errorMessage := fmt.Sprintf("LogError creating a new ApiServer: %s", err)
 		zlog.LogError(errorMessage)
 		return nil, errors.New(errorMessage)
 	}
-	apiServer.Server = httpServer
-
-	apiServer.container = restful.NewContainer()
-	apiServer.container.Router(restful.CurlyRouter{})
 
 	// 初始化k8s
 	kubernetesClient, err := k8s.NewKubernetesClient(cfg.KubernetesCfg)
 	if err != nil {
 		return nil, err
 	}
-	apiServer.KubernetesClient = kubernetesClient
 
-	return apiServer, nil
+	ginEngine := gin.Default()
+
+	return &APIServer{
+		Server:           httpServer,
+		engine:           ginEngine,
+		KubernetesClient: kubernetesClient,
+	}, nil
 
 }
 
@@ -77,8 +78,8 @@ func initServer(cfg *runtime.RunConfig) (*http.Server, error) {
 // It supports graceful shutdown on context cancellation.
 func (s *APIServer) Run(ctx context.Context) error {
 	s.registerAPI()
+	s.Server.Handler = s.engine
 
-	s.Server.Handler = s.container
 	shutdownCtx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go func() {
@@ -89,16 +90,15 @@ func (s *APIServer) Run(ctx context.Context) error {
 			zlog.LogError(errorMessage)
 		}
 	}()
+
 	out := s.Server.ListenAndServe()
 	return out
 }
 
 // registerAPI registers API endpoints. used in Run.
 func (s *APIServer) registerAPI() {
-	webService := runtime.GetHermesWebService()
+	baseRouter := runtime.GetHermesRouterGroup()
 
-	controller.BindRouterRoute(webService, s.KubernetesClient.Config())
-
-	s.container.Add(webService)
+	controller.BindRouterRoute(baseRouter, s.KubernetesClient.Config())
 
 }

@@ -18,7 +18,7 @@ type hermesService struct {
 	clientSet     kubernetes.Interface
 }
 
-func NewMonitorOperation(kubeConfig *rest.Config) (RouterService, error) {
+func NewRouterOperation(kubeConfig *rest.Config) (RouterService, error) {
 	dynamicClient, err := dynamic.NewForConfig(kubeConfig)
 	if err != nil {
 		zlog.LogError("error creating dynamic client, err: %v", err)

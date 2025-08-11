@@ -14,9 +14,9 @@
 package runtime
 
 import (
+	"github.com/gin-gonic/gin"
 	"strings"
 
-	"github.com/emicklei/go-restful/v3"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"hermes-router/pkg/config/global"
@@ -28,35 +28,27 @@ var (
 		Version: global.MonitorServiceDefaultAPIVersion,
 	}
 
-	webService *restful.WebService
+	baseRouter *gin.RouterGroup
 )
 
 func init() {
-	initRestfulRegister()
-	webService = NewRestfulWebService(groupVersion)
-}
-
-// 注册两个实体访问器，用于处理 JSON Patch / Merge Patch，
-// 目的是在处理 HTTP 请求时，能够正确解析这些类型的请求体
-func initRestfulRegister() {
-	restful.RegisterEntityAccessor("application/merge-patch+json", restful.NewEntityAccessorJSON(restful.MIME_JSON))
-	restful.RegisterEntityAccessor("application/json-patch+json", restful.NewEntityAccessorJSON(restful.MIME_JSON))
+	baseRouter = NewGinRouterGroup(groupVersion)
 }
 
 // NewRestfulWebService create a webservice with group-version string in root path
-func NewRestfulWebService(gv schema.GroupVersion) *restful.WebService {
-	return NewWebServiceFromStr(gv.String())
+func NewGinRouterGroup(gv schema.GroupVersion) *gin.RouterGroup {
+	return NewGinRouterGroupFromStr(gv.String())
 }
 
 // NewWebServiceFromStr create a webservice with specific string in root path
-func NewWebServiceFromStr(subPath string) *restful.WebService {
-	webservice := restful.WebService{}
-	webservice.Path(strings.TrimRight(global.ApiRootPath+"/"+subPath, "/")).
-		Produces(restful.MIME_JSON)
-	return &webservice
+func NewGinRouterGroupFromStr(subPath string) *gin.RouterGroup {
+	// 构建完整基础路径
+	fullPath := strings.TrimRight(global.ApiRootPath+"/"+subPath, "/")
+
+	return gin.Default().Group(fullPath)
 }
 
-// GetIndicatorWebService  get helm web service
-func GetHermesWebService() *restful.WebService {
-	return webService
+// GetHermesRouterGroup  get helm web service
+func GetHermesRouterGroup() *gin.RouterGroup {
+	return baseRouter
 }
