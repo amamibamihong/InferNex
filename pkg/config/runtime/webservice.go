@@ -31,21 +31,23 @@ var (
 	baseRouter *gin.RouterGroup
 )
 
-func init() {
-	baseRouter = NewGinRouterGroup(groupVersion)
+// InitHermesRouterGroup 初始化路由组，必须传入APIServer的主引擎
+// 调用时机：在APIServer初始化后，注册路由前
+func InitHermesRouterGroup(engine *gin.Engine) {
+	baseRouter = NewGinRouterGroup(engine, groupVersion)
 }
 
 // NewRestfulWebService create a webservice with group-version string in root path
-func NewGinRouterGroup(gv schema.GroupVersion) *gin.RouterGroup {
-	return NewGinRouterGroupFromStr(gv.String())
+func NewGinRouterGroup(engine *gin.Engine, gv schema.GroupVersion) *gin.RouterGroup {
+	return NewGinRouterGroupFromStr(engine, gv.String())
 }
 
 // NewWebServiceFromStr create a webservice with specific string in root path
-func NewGinRouterGroupFromStr(subPath string) *gin.RouterGroup {
+func NewGinRouterGroupFromStr(engine *gin.Engine, subPath string) *gin.RouterGroup {
 	// 构建完整基础路径
 	fullPath := strings.TrimRight(global.ApiRootPath+"/"+subPath, "/")
 
-	return gin.Default().Group(fullPath)
+	return engine.Group(fullPath)
 }
 
 // GetHermesRouterGroup  get helm web service

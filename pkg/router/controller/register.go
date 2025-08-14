@@ -8,6 +8,7 @@ import (
 )
 
 func BindRouterRoute(routerGroup *gin.RouterGroup, kubeConfig *rest.Config) {
+	zlog.LogInfo("routerGroup base path: ", routerGroup.BasePath())
 	routerService, err := service.NewRouterOperation(kubeConfig)
 	if err != nil {
 		zlog.LogErrorLine("new monitor operation failed, err: %s", err)

@@ -97,6 +97,8 @@ func (s *APIServer) Run(ctx context.Context) error {
 
 // registerAPI registers API endpoints. used in Run.
 func (s *APIServer) registerAPI() {
+	runtime.InitHermesRouterGroup(s.engine)
+
 	baseRouter := runtime.GetHermesRouterGroup()
 
 	controller.BindRouterRoute(baseRouter, s.KubernetesClient.Config())
