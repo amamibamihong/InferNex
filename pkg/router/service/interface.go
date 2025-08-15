@@ -1,8 +1,10 @@
 package service
 
 import (
+	"hermes-router/pkg/router/model"
 	"hermes-router/pkg/utils/httputil"
 	"hermes-router/pkg/utils/zlog"
+
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
@@ -10,6 +12,7 @@ import (
 
 type RouterService interface {
 	HelloWorld() (*httputil.ResponseJson, int)
+	ChatCompletions(request *model.ChatCompletionRequest) (*httputil.ResponseJson, int)
 }
 
 type hermesService struct {

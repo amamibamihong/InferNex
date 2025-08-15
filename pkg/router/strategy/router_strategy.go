@@ -1,8 +1,9 @@
 package strategy
 
 import (
-	"github.com/pkg/errors"
 	"hermes-router/pkg/router/model"
+
+	"github.com/pkg/errors"
 )
 
 // IRouteStrategy 定义路由策略接口
@@ -14,8 +15,8 @@ type RouteStrategyFactory struct{}
 
 func (rsf RouteStrategyFactory) CreateStrategy(strategy string) (IRouteStrategy, error) {
 	switch strategy {
-	case "kvaware":
-		return NewKVAwareStrategy(), nil // TODO: implement kvaware strategy
+	case "kv-aware":
+		return NewKVAwareStrategy(), nil // TODO: implement kv-aware strategy
 	default:
 		return nil, errors.New("unknown strategy")
 	}

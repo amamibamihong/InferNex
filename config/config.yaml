@@ -1,0 +1,4 @@
+baseConfig:
+  strategy: "kv-aware"
+  serviceDiscovery: "k8s"
+  inferenceEngine: "vllm"
