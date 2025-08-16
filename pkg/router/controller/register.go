@@ -1,9 +1,10 @@
 package controller
 
 import (
-	"github.com/gin-gonic/gin"
 	"hermes-router/pkg/router/service"
 	"hermes-router/pkg/utils/zlog"
+
+	"github.com/gin-gonic/gin"
 	"k8s.io/client-go/rest"
 )
 
@@ -16,4 +17,5 @@ func BindRouterRoute(routerGroup *gin.RouterGroup, kubeConfig *rest.Config) {
 	handler := newHandler(routerService)
 
 	routerGroup.GET("/hello", handler.helloWorld)
+	routerGroup.POST("/v1/chat/completions", handler.chatCompletions)
 }

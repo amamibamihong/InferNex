@@ -18,12 +18,50 @@ import (
 	"fmt"
 
 	"hermes-router/pkg/config/apiserver"
+	"hermes-router/pkg/config/global"
 	"hermes-router/pkg/config/runtime"
+	"hermes-router/pkg/discovery"
+	"hermes-router/pkg/router/model"
+	"hermes-router/pkg/router/strategy"
 	"hermes-router/pkg/utils/zlog"
 )
 
+// 项目启动时要先加载配置文件
+// 先将config/config.yaml文件的配置信息加载到内存
 func main() {
 	zlog.LogInfo("hermes router start")
+
+	// 加载配置
+	config, err := model.LoadConfigFromFile(global.ConfigFilePath)
+	if err != nil {
+		zlog.LogError("加载配置失败: " + err.Error())
+		return
+	}
+
+	// 验证配置
+	if err := config.BaseConfig.Validate(); err != nil {
+		zlog.LogError("配置验证失败: " + err.Error())
+		return
+	}
+
+	// 打印配置信息
+	zlog.LogInfo("策略类型: " + config.BaseConfig.GetStrategyType())
+	zlog.LogInfo("服务发现类型: " + config.BaseConfig.GetServiceDiscoveryType())
+	zlog.LogInfo("推理引擎: " + config.BaseConfig.GetInferenceEngine())
+	zlog.LogInfo(fmt.Sprintf("服务发现间隔: %d秒", config.BaseConfig.GetServiceDiscoveryInterval()))
+	zlog.LogInfo(fmt.Sprintf("指标收集间隔: %d秒", config.BaseConfig.GetMetricCollectorInterval()))
+
+	// 初始化全局路由策略
+	if err := strategy.InitializeGlobalStrategy(config); err != nil {
+		zlog.LogError("初始化全局路由策略失败: " + err.Error())
+		return
+	}
+
+	// 初始化全局服务发现
+	if err := discovery.InitializeGlobalDiscovery(&config.BaseConfig); err != nil {
+		zlog.LogError("初始化全局服务发现失败: " + err.Error())
+		return
+	}
 
 	runOptions := runtime.NewRunConfig()
 

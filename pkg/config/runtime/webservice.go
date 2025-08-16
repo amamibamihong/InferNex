@@ -14,8 +14,9 @@
 package runtime
 
 import (
-	"github.com/gin-gonic/gin"
 	"strings"
+
+	"github.com/gin-gonic/gin"
 
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
@@ -24,8 +25,8 @@ import (
 
 var (
 	groupVersion = schema.GroupVersion{
-		Group:   global.MonitorServiceDefaultHost,
-		Version: global.MonitorServiceDefaultAPIVersion,
+		Group:   global.DefaultHost,
+		Version: global.DefaultAPIVersion,
 	}
 
 	baseRouter *gin.RouterGroup

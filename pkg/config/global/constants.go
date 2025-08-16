@@ -13,38 +13,32 @@
 // Package global contains global constants
 package global
 
+// config file path
+const (
+	ConfigFilePath = "config/config.yaml"
+)
+
 // used for construct the uri of openfuyao
 const (
-	ResourcesPluralCluster          = "clusters"
-	MonitorServiceDefaultNamespace  = "monitoring-dashboard"
-	MonitorServiceDefaultHost       = "monitoring-dashboard"
-	MonitorServiceDefaultAPIVersion = "v1beta1"
-	MonitorServiceDefaultOrgName    = "openfuyao.com"
-	ApiRootPath                     = "/rest"
+	ResourcesPluralCluster = "clusters"
+	DefaultNamespace       = "hermes-router"
+	DefaultHost            = "hermes-router"
+	DefaultAPIVersion      = "v1beta1"
+	DefaultOrgName         = "openfuyao.com"
+	ApiRootPath            = "/rest"
 )
 
 // restful response code
 const (
-	Success                          = 200
-	FileCreated                      = 201
-	NoContent                        = 204
-	ClientError                      = 400
-	ClientInvalidRequestBody         = 401
-	ClientInvalidParameters          = 402
-	ClientDuplicateNameExist         = 403
-	ResourceNotFound                 = 404
-	ServerError                      = 500
-	ServerCreateWidgetFailed         = 501
-	ServerUpdateWidgetFailed         = 502
-	ServerDeleteWidgetFailed         = 503
-	ServerGetIndicatorNameListFailed = 504
-	ServerGetInstancesMetricFailed   = 505
-	ServerGetInstancesFailed         = 506
-	ServerCreateDashboardFailed      = 507
-	ServerGetDashboardFailed         = 508
-	ServerGetDashboardListFailed     = 509
-	ServerUpdateDashboardFailed      = 510
-	ServerDeleteDashboardFailed      = 511
+	Success                  = 200
+	FileCreated              = 201
+	NoContent                = 204
+	ClientError              = 400
+	ClientInvalidRequestBody = 401
+	ClientInvalidParameters  = 402
+	ClientDuplicateNameExist = 403
+	ResourceNotFound         = 404
+	ServerError              = 500
 )
 
 // MetadataNameRegExPattern regular expression constant

@@ -1,4 +1,6 @@
 baseConfig:
   strategy: "kv-aware"
-  serviceDiscovery: "k8s"
-  inferenceEngine: "vllm"
+  serviceDiscovery: "k8s-service" # 服务发现的单位为k8s/service
+  inferenceEngine: "vllm" # 指标发现的目标推理引擎为vllm
+  serviceDiscoveryInterval: 10 # 服务发现刷新间隔，单位为秒
+  metricCollectorInterval: 10 # 指标发现刷新间隔，单位为秒
