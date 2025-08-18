@@ -1,0 +1,29 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: hermes-sa
+  namespace: ai-inference
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: hermes-role
+  namespace: ai-inference
+rules:
+  - apiGroups: [""]
+    resources: ["services","endpoints"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: hermes-binding
+  namespace: ai-inference
+subjects:
+  - kind: ServiceAccount
+    name: hermes-sa
+    namespace: ai-inference
+roleRef:
+  kind: Role
+  name: hermes-role
+  apiGroup: rbac.authorization.k8s.io

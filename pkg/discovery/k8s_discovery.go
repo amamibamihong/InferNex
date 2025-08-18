@@ -3,6 +3,8 @@ package discovery
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -12,29 +14,41 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
+	"k8s.io/client-go/tools/clientcmd"
+	"k8s.io/client-go/util/homedir"
 )
 
 // K8sServiceDiscovery K8s服务发现实现
 type K8sServiceDiscovery struct {
-	config   *DiscoveryConfig
-	client   *kubernetes.Clientset
-	services []model.Service
-	mu       sync.RWMutex
-	running  bool
-	stopChan chan struct{}
-	ctx      context.Context
-	cancel   context.CancelFunc
+	Namespace string            // Kubernetes命名空间
+	Labels    map[string]string // 标签选择器
+	Interval  int               // 刷新间隔（秒）
+	client    *kubernetes.Clientset
+	services  []model.Service
+	mu        sync.RWMutex
+	running   bool
+	stopChan  chan struct{}
+	ctx       context.Context
+	cancel    context.CancelFunc
 }
 
 // NewK8sServiceDiscovery 创建K8s服务发现实例
-func NewK8sServiceDiscovery(config *DiscoveryConfig) (*K8sServiceDiscovery, error) {
-	// 获取K8s配置
+func NewK8sServiceDiscovery(config *model.BaseConfig) (*K8sServiceDiscovery, error) {
+	// 获取K8s配置：优先使用集群内配置；失败则回退到本地 kubeconfig
 	k8sConfig, err := rest.InClusterConfig()
 	if err != nil {
-		// 如果不在集群内，尝试使用kubeconfig
-		k8sConfig, err = rest.InClusterConfig()
-		if err != nil {
+		var kubeconfigPath string
+		if envPath := os.Getenv("KUBECONFIG"); envPath != "" {
+			kubeconfigPath = envPath
+		} else if home := homedir.HomeDir(); home != "" {
+			kubeconfigPath = filepath.Join(home, ".kube", "config")
+		}
+		if kubeconfigPath == "" {
 			return nil, fmt.Errorf("获取K8s配置失败: %w", err)
+		}
+		k8sConfig, err = clientcmd.BuildConfigFromFlags("", kubeconfigPath)
+		if err != nil {
+			return nil, fmt.Errorf("通过kubeconfig加载K8s配置失败: %w", err)
 		}
 	}
 
@@ -47,7 +61,11 @@ func NewK8sServiceDiscovery(config *DiscoveryConfig) (*K8sServiceDiscovery, erro
 	ctx, cancel := context.WithCancel(context.Background())
 
 	return &K8sServiceDiscovery{
-		config:   config,
+		Namespace: "ai-inference", // 默认命名空间，可以从配置中获取
+		Labels: map[string]string{
+			"app": "vllm", // 默认标签，可以从配置中获取
+		},
+		Interval: config.GetServiceDiscoveryInterval(),
 		client:   clientset,
 		services: make([]model.Service, 0),
 		stopChan: make(chan struct{}),
@@ -66,12 +84,14 @@ func (k *K8sServiceDiscovery) Start() error {
 	}
 
 	k.running = true
-	zlog.LogInfo("启动K8s服务发现，命名空间: " + k.config.Namespace)
+	zlog.LogInfo("启动K8s服务发现，命名空间: " + k.Namespace)
 
-	// 立即执行一次服务发现
-	if err := k.discoverServices(); err != nil {
-		zlog.LogError("初始服务发现失败: " + err.Error())
-	}
+	// 异步执行一次初始服务发现，避免阻塞启动流程
+	go func() {
+		if err := k.discoverServices(); err != nil {
+			zlog.LogError("初始服务发现失败: " + err.Error())
+		}
+	}()
 
 	// 启动后台协程
 	go k.runDiscoveryLoop()
@@ -116,7 +136,7 @@ func (k *K8sServiceDiscovery) IsRunning() bool {
 
 // runDiscoveryLoop 运行服务发现循环
 func (k *K8sServiceDiscovery) runDiscoveryLoop() {
-	ticker := time.NewTicker(time.Duration(k.config.Interval) * time.Second)
+	ticker := time.NewTicker(time.Duration(k.Interval) * time.Second)
 	defer ticker.Stop()
 
 	for {
@@ -138,9 +158,12 @@ func (k *K8sServiceDiscovery) runDiscoveryLoop() {
 // discoverServices 发现服务
 func (k *K8sServiceDiscovery) discoverServices() error {
 	// 构建标签选择器
+	// 为每次发现设置超时，避免长时间阻塞
+	ctx, cancel := context.WithTimeout(k.ctx, 10*time.Second)
+	defer cancel()
 	labelSelector := ""
-	if len(k.config.Labels) > 0 {
-		for key, value := range k.config.Labels {
+	if len(k.Labels) > 0 {
+		for key, value := range k.Labels {
 			if labelSelector != "" {
 				labelSelector += ","
 			}
@@ -149,8 +172,8 @@ func (k *K8sServiceDiscovery) discoverServices() error {
 	}
 
 	// 获取服务列表
-	services, err := k.client.CoreV1().Services(k.config.Namespace).List(
-		k.ctx,
+	services, err := k.client.CoreV1().Services(k.Namespace).List(
+		ctx,
 		metav1.ListOptions{
 			LabelSelector: labelSelector,
 		},
@@ -163,8 +186,8 @@ func (k *K8sServiceDiscovery) discoverServices() error {
 	var discoveredServices []model.Service
 	for _, svc := range services.Items {
 		// 获取服务的端点信息
-		endpoints, err := k.client.CoreV1().Endpoints(k.config.Namespace).Get(
-			k.ctx,
+		endpoints, err := k.client.CoreV1().Endpoints(k.Namespace).Get(
+			ctx,
 			svc.Name,
 			metav1.GetOptions{},
 		)
@@ -182,10 +205,10 @@ func (k *K8sServiceDiscovery) discoverServices() error {
 		// 为每个端口创建服务实例
 		for _, port := range svc.Spec.Ports {
 			service := model.Service{
-				Url:  fmt.Sprintf("http://%s.%s.svc.cluster.local:%d", svc.Name, k.config.Namespace, port.Port),
+				Url:  fmt.Sprintf("http://%s.%s.svc.cluster.local:%d", svc.Name, k.Namespace, port.Port),
 				Host: svc.Name,
 				Metrics: map[string]string{
-					"namespace": k.config.Namespace,
+					"namespace": k.Namespace,
 					"port":      fmt.Sprintf("%d", port.Port),
 					"protocol":  string(port.Protocol),
 				},
@@ -206,6 +229,9 @@ func (k *K8sServiceDiscovery) discoverServices() error {
 	k.mu.Unlock()
 
 	zlog.LogInfo(fmt.Sprintf("发现 %d 个服务", len(discoveredServices)))
+	for i, svc := range discoveredServices {
+		zlog.LogInfo(fmt.Sprintf("服务[%d]: host=%s url=%s", i, svc.Host, svc.Url))
+	}
 	return nil
 }
 
