@@ -31,7 +31,7 @@ type ServerConfig struct {
 func NewServerConfig() *ServerConfig {
 	s := ServerConfig{
 		BindAddress:  "0.0.0.0",
-		InsecurePort: 9298,
+		InsecurePort: 8099,
 		SecurePort:   0,
 	}
 	return &s
