@@ -39,17 +39,17 @@ func main() {
 	}
 
 	// 验证配置
-	if err := config.BaseConfig.Validate(); err != nil {
+	if err := config.Validate(); err != nil {
 		zlog.LogError("配置验证失败: " + err.Error())
 		return
 	}
 
 	// 打印配置信息
-	zlog.LogInfo("策略类型: " + config.BaseConfig.GetStrategyType())
-	zlog.LogInfo("服务发现类型: " + config.BaseConfig.GetServiceDiscoveryType())
-	zlog.LogInfo("推理引擎: " + config.BaseConfig.GetInferenceEngine())
-	zlog.LogInfo(fmt.Sprintf("服务发现间隔: %d秒", config.BaseConfig.GetServiceDiscoveryInterval()))
-	zlog.LogInfo(fmt.Sprintf("指标收集间隔: %d秒", config.BaseConfig.GetMetricCollectorInterval()))
+	zlog.LogInfo("策略类型: " + config.GetStrategyType())
+	zlog.LogInfo("服务发现类型: " + config.Discovery.GetServiceDiscoveryType())
+	zlog.LogInfo("推理引擎: " + config.Discovery.InferenceEngine)
+	zlog.LogInfo(fmt.Sprintf("服务发现间隔: %d秒", config.Discovery.GetServiceDiscoveryInterval()))
+	zlog.LogInfo(fmt.Sprintf("指标收集间隔: %d秒", config.Collector.GetMetricCollectorInterval()))
 
 	// 初始化全局路由策略
 	if err := strategy.InitializeGlobalStrategy(config); err != nil {
@@ -58,7 +58,7 @@ func main() {
 	}
 
 	// 初始化全局服务发现
-	if err := discovery.InitializeGlobalDiscovery(&config.BaseConfig); err != nil {
+	if err := discovery.InitializeGlobalDiscovery(config); err != nil {
 		zlog.LogError("初始化全局服务发现失败: " + err.Error())
 		return
 	}

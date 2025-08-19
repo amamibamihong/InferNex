@@ -20,20 +20,21 @@ import (
 
 // K8sServiceDiscovery K8s服务发现实现
 type K8sServiceDiscovery struct {
-	Namespace string            // Kubernetes命名空间
-	Labels    map[string]string // 标签选择器
-	Interval  int               // 刷新间隔（秒）
-	client    *kubernetes.Clientset
-	services  []model.Service
-	mu        sync.RWMutex
-	running   bool
-	stopChan  chan struct{}
-	ctx       context.Context
-	cancel    context.CancelFunc
+	Namespace     string            // Kubernetes命名空间
+	Labels        map[string]string // 标签选择器
+	Interval      int               // 刷新间隔（秒）
+	InferencePort int               // 推理服务端口
+	client        *kubernetes.Clientset
+	services      []model.Service
+	mu            sync.RWMutex
+	running       bool
+	stopChan      chan struct{}
+	ctx           context.Context
+	cancel        context.CancelFunc
 }
 
 // NewK8sServiceDiscovery 创建K8s服务发现实例
-func NewK8sServiceDiscovery(config *model.BaseConfig) (*K8sServiceDiscovery, error) {
+func NewK8sServiceDiscovery(config *model.DiscoveryConfig, namespace string) (*K8sServiceDiscovery, error) {
 	// 获取K8s配置：优先使用集群内配置；失败则回退到本地 kubeconfig
 	k8sConfig, err := rest.InClusterConfig()
 	if err != nil {
@@ -61,16 +62,15 @@ func NewK8sServiceDiscovery(config *model.BaseConfig) (*K8sServiceDiscovery, err
 	ctx, cancel := context.WithCancel(context.Background())
 
 	return &K8sServiceDiscovery{
-		Namespace: "ai-inference", // 默认命名空间，可以从配置中获取
-		Labels: map[string]string{
-			"app": "vllm", // 默认标签，可以从配置中获取
-		},
-		Interval: config.GetServiceDiscoveryInterval(),
-		client:   clientset,
-		services: make([]model.Service, 0),
-		stopChan: make(chan struct{}),
-		ctx:      ctx,
-		cancel:   cancel,
+		Namespace:     namespace,
+		Labels:        config.LabelSelector,
+		Interval:      config.GetServiceDiscoveryInterval(),
+		InferencePort: config.InferencePort,
+		client:        clientset,
+		services:      make([]model.Service, 0),
+		stopChan:      make(chan struct{}),
+		ctx:           ctx,
+		cancel:        cancel,
 	}, nil
 }
 
@@ -204,12 +204,20 @@ func (k *K8sServiceDiscovery) discoverServices() error {
 
 		// 为每个端口创建服务实例
 		for _, port := range svc.Spec.Ports {
+			// 端口过滤：若配置了 InferencePort，则仅采纳该端口
+			if k.InferencePort > 0 && int(port.Port) != k.InferencePort {
+				continue
+			}
+			resolvedPort := int(port.Port)
+			if k.InferencePort > 0 {
+				resolvedPort = k.InferencePort
+			}
 			service := model.Service{
-				Url:  fmt.Sprintf("http://%s.%s.svc.cluster.local:%d", svc.Name, k.Namespace, port.Port),
+				Url:  fmt.Sprintf("http://%s.%s.svc.cluster.local:%d", svc.Name, k.Namespace, resolvedPort),
 				Host: svc.Name,
 				Metrics: map[string]string{
 					"namespace": k.Namespace,
-					"port":      fmt.Sprintf("%d", port.Port),
+					"port":      fmt.Sprintf("%d", resolvedPort),
 					"protocol":  string(port.Protocol),
 				},
 			}

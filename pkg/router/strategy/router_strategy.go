@@ -32,14 +32,14 @@ func InitializeGlobalStrategy(config *model.Config) error {
 	factory := RouteStrategyFactory{}
 
 	// 根据配置创建策略
-	strategy, err := factory.CreateStrategy(config.BaseConfig.GetStrategyType())
+	strategy, err := factory.CreateStrategy(config.GetStrategyType())
 	if err != nil {
 		zlog.LogError("创建路由策略失败: " + err.Error())
 		return err
 	}
 
 	globalStrategy = strategy
-	zlog.LogInfo("全局路由策略初始化成功，策略类型: " + config.BaseConfig.GetStrategyType())
+	zlog.LogInfo("全局路由策略初始化成功，策略类型: " + config.GetStrategyType())
 	return nil
 }
 

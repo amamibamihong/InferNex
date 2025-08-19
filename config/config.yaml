@@ -1,6 +1,17 @@
-baseConfig:
-  strategy: "kv-aware"
-  serviceDiscovery: "k8s-service" # 服务发现的单位为k8s/service
-  inferenceEngine: "vllm" # 指标发现的目标推理引擎为vllm
-  serviceDiscoveryInterval: 5 # 服务发现刷新间隔，单位为秒
-  metricCollectorInterval: 5 # 指标发现刷新间隔，单位为秒
+namespace: "ai-inference"
+strategy: "kv-aware"
+discovery:
+  type: "k8s-service"
+  interval: 5 # 服务发现刷新间隔，单位为秒
+  labelSelector:
+    app: vllm
+  inferenceEngine: "vllm" # 暂时不用
+  inferencePort: 8000
+  modelName: "deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B" # 暂时不用
+collector:
+  type: "vllm"
+  interval: 5 # 指标发现刷新间隔，单位为秒
+  metrics:
+    - vllm:gpu_cache_usage_perc
+    - vllm:num_requests_waiting
+

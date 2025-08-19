@@ -9,7 +9,7 @@ import (
 var globalDiscovery ServiceDiscovery
 
 // InitializeGlobalDiscovery 初始化全局服务发现
-func InitializeGlobalDiscovery(config *model.BaseConfig) error {
+func InitializeGlobalDiscovery(config *model.Config) error {
 	// 创建服务发现工厂
 	factory := NewDiscoveryFactory()
 
@@ -27,7 +27,7 @@ func InitializeGlobalDiscovery(config *model.BaseConfig) error {
 	}
 
 	globalDiscovery = discovery
-	zlog.LogInfo("全局服务发现初始化成功，类型: " + config.GetServiceDiscoveryType())
+	zlog.LogInfo("全局服务发现初始化成功，类型: " + config.Discovery.GetServiceDiscoveryType())
 	return nil
 }
 
