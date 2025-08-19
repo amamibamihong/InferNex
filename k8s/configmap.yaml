@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: hermes-router-config
+  namespace: ai-inference
+data:
+  config.yaml: |
+    baseConfig:
+      strategy: "kv-aware"
+      serviceDiscovery: "k8s-service"
+      inferenceEngine: "vllm"
+      serviceDiscoveryInterval: 5
+      metricCollectorInterval: 5
