@@ -1,7 +1,7 @@
 # Multi-stage build for hermes-router
 
 # ---- Build stage ----
-FROM golang:1.23 AS builder
+FROM golang:1.24.5 AS builder
 
 ARG TARGETOS=linux
 ARG TARGETARCH=amd64
