@@ -32,8 +32,13 @@ func InitializeGlobalDiscovery(config *model.Config) error {
 }
 
 // GetGlobalDiscovery 获取全局服务发现实例
-func GetGlobalDiscovery() ServiceDiscovery {
-	return globalDiscovery
+func GetGlobalDiscovery() ServiceDiscovery { return globalDiscovery }
+
+// UpdateServiceMetric 全局更新服务指标（仅当底层为 K8s 发现时可用）
+func UpdateServiceMetric(host, metricName, value string) {
+	if k8sDiscovery, ok := globalDiscovery.(*K8sServiceDiscovery); ok {
+		k8sDiscovery.UpdateServiceMetric(host, metricName, value)
+	}
 }
 
 // GetServices 获取服务列表

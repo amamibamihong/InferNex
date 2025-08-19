@@ -16,6 +16,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"hermes-router/pkg/metrics"
 
 	"hermes-router/pkg/config/apiserver"
 	"hermes-router/pkg/config/global"
@@ -60,6 +61,12 @@ func main() {
 	// 初始化全局服务发现
 	if err := discovery.InitializeGlobalDiscovery(config); err != nil {
 		zlog.LogError("初始化全局服务发现失败: " + err.Error())
+		return
+	}
+
+	// 启动全局指标采集
+	if err := metrics.InitializeGlobalCollector(config); err != nil {
+		zlog.LogError("初始化全局指标采集失败: " + err.Error())
 		return
 	}
 

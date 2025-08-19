@@ -58,6 +58,8 @@ func (d *DiscoveryConfig) GetServiceDiscoveryInterval() int { return d.Interval 
 // GetMetricCollectorInterval 获取指标收集间隔
 func (c *CollectorConfig) GetMetricCollectorInterval() int { return c.Interval }
 
+func (c *CollectorConfig) GetMetricCollectorType() string { return c.Type }
+
 // Validate 验证配置的有效性
 func (c *Config) Validate() error {
 	if c.Strategy == "" {

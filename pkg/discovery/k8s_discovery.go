@@ -33,6 +33,21 @@ type K8sServiceDiscovery struct {
 	cancel        context.CancelFunc
 }
 
+// UpdateServiceMetric 更新指定 host 的某个指标
+func (k *K8sServiceDiscovery) UpdateServiceMetric(host, metricName, value string) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	for i := range k.services {
+		if k.services[i].Host == host {
+			if k.services[i].Metrics == nil {
+				k.services[i].Metrics = make(map[string]string)
+			}
+			k.services[i].Metrics[metricName] = value
+			return
+		}
+	}
+}
+
 // NewK8sServiceDiscovery 创建K8s服务发现实例
 func NewK8sServiceDiscovery(config *model.DiscoveryConfig, namespace string) (*K8sServiceDiscovery, error) {
 	// 获取K8s配置：优先使用集群内配置；失败则回退到本地 kubeconfig
