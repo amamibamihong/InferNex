@@ -1,47 +1,35 @@
-# Multi-stage build for hermes-router
-
-# ---- Build stage ----
 FROM golang:1.24.5 AS builder
-
 ARG TARGETOS=linux
-ARG TARGETARCH=amd64
-
+ARG TARGETARCH=arm64
 WORKDIR /src
 
-# Cache modules first
+# 缓存依赖（仅当go.mod/go.sum变更时重新下载）
 COPY go.mod go.sum ./
-RUN --mount=type=cache,target=/go/pkg/mod \
-    go mod download
+RUN go mod download
 
-# Copy the rest of the source
+# 复制源码并编译（静态二进制，无外部依赖）
 COPY . .
-
-# Build static binary
-RUN --mount=type=cache,target=/go/build-cache \
-    CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     go build -trimpath -ldflags "-s -w" -o /out/hermes-router ./cmd
 
 
-# ---- Runtime stage ----
-# Use distroless base with CA certificates for TLS
-FROM gcr.io/distroless/base-debian12:nonroot
-
+# 运行阶段：用轻量基础镜像，适配鲲鹏环境
+FROM openeuler/openeuler:22.03-lts-sp3
 WORKDIR /app
 
-# Copy binary
-COPY --from=builder /out/hermes-router /app/hermes-router
+# 仅复制编译好的二进制（减少镜像体积）
+COPY --from=builder /out/hermes-router .
 
-# Default config (can be overridden by ConfigMap mount at /app/config)
+# 复制配置文件
 COPY config/ /app/config/
 
-# Environment
+# 环境变量与端口（必需配置）
 ENV GIN_MODE=release
-
-# Service port
 EXPOSE 8099
 
-# Run as nonroot user provided by the base image
-USER nonroot:nonroot
+# 安全运行：创建非root用户（欧拉镜像默认无nonroot，手动创建）
+RUN useradd -m appuser
+USER appuser
 
-ENTRYPOINT ["/app/hermes-router"]
-
+# 启动命令
+ENTRYPOINT ["./hermes-router"]
