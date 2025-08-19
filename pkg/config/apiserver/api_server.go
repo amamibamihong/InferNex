@@ -16,8 +16,9 @@ package apiserver
 import (
 	"context"
 	"fmt"
-	"github.com/gin-gonic/gin"
 	"net/http"
+
+	"github.com/gin-gonic/gin"
 
 	"github.com/pkg/errors"
 
@@ -79,6 +80,8 @@ func initServer(cfg *runtime.RunConfig) (*http.Server, error) {
 func (s *APIServer) Run(ctx context.Context) error {
 	s.registerAPI()
 	s.Server.Handler = s.engine
+
+	zlog.LogInfo(fmt.Sprintf("HTTP 服务器启动，监听端口: %s", s.Server.Addr))
 
 	shutdownCtx, cancel := context.WithCancel(context.Background())
 	defer cancel()
