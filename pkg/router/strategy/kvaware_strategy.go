@@ -68,13 +68,14 @@ func (kvs *KVAwareStrategy) getKvAwareScore(service *model.Service, a float64, b
 		score += b * gpuUsage
 	}
 
+	// maxWaiting为0时，waiting为0
 	if val, exists := service.Metrics["vllm:num_requests_waiting"]; exists && maxWaiting > 0 {
 		waiting = val
 		score += c * (waiting / maxWaiting)
 	}
 
 	// 打印得分计算过程
-	zlog.LogInfo(fmt.Sprintf("服务 %s 得分计算: score=%.2f*(1-%.2f)+%.2f*%.2f+%.2f*(%.2f/%.2f)=%.2f",
+	zlog.LogInfo(fmt.Sprintf("服务 %s 得分计算: score=%.2f*(1-%.6f)+%.2f*%.6f+%.2f*(%.6f/%.6f)=%.6f",
 		service.Host, a, kvHitRate, b, gpuUsage, c, waiting, maxWaiting, score))
 
 	return score
