@@ -142,11 +142,8 @@ func (c *VLLMCollector) fetchMetrics(url string, svc model.Service) {
 		// 处理指标族中的所有指标
 		for _, metric := range metricFamily.GetMetric() {
 			value := c.extractMetricValue(metric, metricFamily.GetType())
-			if value != 0.0 {
-				// 更新服务指标
-				discovery.UpdateServiceMetric(svc.Host, metricName, value)
-				zlog.LogInfo(fmt.Sprintf("%s [%s]: %f", metricName, svc.Host, value))
-			}
+			discovery.UpdateServiceMetric(svc.Host, metricName, value)
+			zlog.LogInfo(fmt.Sprintf("%s [%s]: %f", metricName, svc.Host, value))
 		}
 	}
 }
