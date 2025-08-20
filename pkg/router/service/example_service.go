@@ -36,7 +36,7 @@ func (s *hermesService) ChatCompletions(request *model.ChatCompletionRequest) (*
 	// 调用路由策略获取目标服务
 	globalStrategy := strategy.GetGlobalStrategy()
 	targetService, err := globalStrategy.SelectService(serviceList)
-	if err != nil || targetService.Host == "" {
+	if err != nil || targetService == nil || targetService.Host == "" {
 		return &httputil.ResponseJson{
 			Code: global.CanNotGetTargetService,
 			Msg:  "没有找到可用的目标服务",
