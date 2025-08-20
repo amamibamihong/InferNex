@@ -34,13 +34,13 @@ type K8sServiceDiscovery struct {
 }
 
 // UpdateServiceMetric 更新指定 host 的某个指标
-func (k *K8sServiceDiscovery) UpdateServiceMetric(host, metricName, value string) {
+func (k *K8sServiceDiscovery) UpdateServiceMetric(host, metricName string, value float64) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	for i := range k.services {
 		if k.services[i].Host == host {
 			if k.services[i].Metrics == nil {
-				k.services[i].Metrics = make(map[string]string)
+				k.services[i].Metrics = make(map[string]float64)
 			}
 			k.services[i].Metrics[metricName] = value
 			return
@@ -228,18 +228,10 @@ func (k *K8sServiceDiscovery) discoverServices() error {
 				resolvedPort = k.InferencePort
 			}
 			service := model.Service{
-				Url:  fmt.Sprintf("http://%s.%s.svc.cluster.local:%d", svc.Name, k.Namespace, resolvedPort),
-				Host: svc.Name,
-				Metrics: map[string]string{
-					"namespace": k.Namespace,
-					"port":      fmt.Sprintf("%d", resolvedPort),
-					"protocol":  string(port.Protocol),
-				},
-			}
-
-			// 添加标签信息到指标中
-			for key, value := range svc.Labels {
-				service.Metrics["label_"+key] = value
+				Url:     fmt.Sprintf("http://%s.%s.svc.cluster.local:%d", svc.Name, k.Namespace, resolvedPort),
+				Host:    svc.Name,
+				Metrics: map[string]float64{},
+				Score:   0,
 			}
 
 			discoveredServices = append(discoveredServices, service)

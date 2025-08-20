@@ -142,10 +142,10 @@ func (c *VLLMCollector) fetchMetrics(url string, svc model.Service) {
 		// 处理指标族中的所有指标
 		for _, metric := range metricFamily.GetMetric() {
 			value := c.extractMetricValue(metric, metricFamily.GetType())
-			if value != "" {
+			if value != 0.0 {
 				// 更新服务指标
 				discovery.UpdateServiceMetric(svc.Host, metricName, value)
-				zlog.LogInfo(fmt.Sprintf("%s [%s]: %s", metricName, svc.Host, value))
+				zlog.LogInfo(fmt.Sprintf("%s [%s]: %f", metricName, svc.Host, value))
 			}
 		}
 	}
@@ -167,28 +167,28 @@ func (c *VLLMCollector) isTargetMetric(metricName string) bool {
 }
 
 // extractMetricValue 从Prometheus指标中提取值
-func (c *VLLMCollector) extractMetricValue(metric *dto.Metric, metricType dto.MetricType) string {
+func (c *VLLMCollector) extractMetricValue(metric *dto.Metric, metricType dto.MetricType) float64 {
 	switch metricType {
 	case dto.MetricType_COUNTER:
 		if metric.Counter != nil {
-			return fmt.Sprintf("%f", metric.Counter.GetValue())
+			return metric.Counter.GetValue()
 		}
 	case dto.MetricType_GAUGE:
 		if metric.Gauge != nil {
-			return fmt.Sprintf("%f", metric.Gauge.GetValue())
+			return metric.Gauge.GetValue()
 		}
 	case dto.MetricType_HISTOGRAM:
 		if metric.Histogram != nil {
-			return fmt.Sprintf("%f", metric.Histogram.GetSampleSum())
+			return metric.Histogram.GetSampleSum()
 		}
 	case dto.MetricType_SUMMARY:
 		if metric.Summary != nil {
-			return fmt.Sprintf("%f", metric.Summary.GetSampleSum())
+			return metric.Summary.GetSampleSum()
 		}
 	case dto.MetricType_UNTYPED:
 		if metric.Untyped != nil {
-			return fmt.Sprintf("%f", metric.Untyped.GetValue())
+			return metric.Untyped.GetValue()
 		}
 	}
-	return ""
+	return 0.0
 }

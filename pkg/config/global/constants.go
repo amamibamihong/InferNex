@@ -39,6 +39,8 @@ const (
 	ClientDuplicateNameExist = 403
 	ResourceNotFound         = 404
 	ServerError              = 500
+	NoServiceAvailable       = 501
+	CanNotGetTargetService   = 502
 )
 
 // MetadataNameRegExPattern regular expression constant

@@ -77,21 +77,6 @@ func (h *Handler) chatCompletions(ctx *gin.Context) {
 		return
 	}
 
-	// 使用全局策略选择服务
-	selectedService, err := strategy.SelectService(serviceList)
-	if err != nil {
-		zlog.LogError("选择服务失败: " + err.Error())
-		response := &httputil.ResponseJson{
-			Code: 500,
-			Msg:  "Internal server error: failed to select service",
-			Data: nil,
-		}
-		ctx.JSON(http.StatusInternalServerError, response)
-		return
-	}
-
-	zlog.LogInfo("使用全局路由策略选择服务: " + selectedService.Host)
-
 	// 调用服务层处理请求
 	result, status := h.routerService.ChatCompletions(&request)
 	ctx.JSON(status, result)

@@ -9,15 +9,15 @@ import (
 
 // IRouteStrategy 定义路由策略接口
 type IRouteStrategy interface {
-	selectService(serviceList []model.Service) (*model.Service, error)
+	SelectService(serviceList []model.Service) (*model.Service, error)
 }
 
 type RouteStrategyFactory struct{}
 
-func (rsf RouteStrategyFactory) CreateStrategy(strategy string) (IRouteStrategy, error) {
-	switch strategy {
+func (rsf RouteStrategyFactory) CreateStrategy(config *model.Config) (IRouteStrategy, error) {
+	switch config.GetStrategyType() {
 	case "kv-aware":
-		return NewKVAwareStrategy(), nil // TODO: implement kv-aware strategy
+		return NewKVAwareStrategy(config), nil // TODO: implement kv-aware strategy
 	default:
 		return nil, errors.New("unknown strategy")
 	}
@@ -32,7 +32,7 @@ func InitializeGlobalStrategy(config *model.Config) error {
 	factory := RouteStrategyFactory{}
 
 	// 根据配置创建策略
-	strategy, err := factory.CreateStrategy(config.GetStrategyType())
+	strategy, err := factory.CreateStrategy(config)
 	if err != nil {
 		zlog.LogError("创建路由策略失败: " + err.Error())
 		return err
@@ -46,15 +46,6 @@ func InitializeGlobalStrategy(config *model.Config) error {
 // GetGlobalStrategy 获取全局策略实例
 func GetGlobalStrategy() IRouteStrategy {
 	return globalStrategy
-}
-
-// SelectService 使用全局策略选择服务
-func SelectService(serviceList []model.Service) (*model.Service, error) {
-	if globalStrategy == nil {
-		return nil, errors.New("全局路由策略未初始化")
-	}
-
-	return globalStrategy.selectService(serviceList)
 }
 
 // IsStrategyInitialized 检查策略是否已初始化
