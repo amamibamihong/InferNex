@@ -35,8 +35,17 @@ func (s *hermesService) ChatCompletions(request *model.ChatCompletionRequest) (*
 	// 根据请求中的模型名筛选一次服务列表
 	// 调用路由策略获取目标服务
 	globalStrategy := strategy.GetGlobalStrategy()
+	if globalStrategy == nil {
+		zlog.LogError("全局路由策略未初始化")
+		return &httputil.ResponseJson{
+			Code: global.CanNotGetTargetService,
+			Msg:  "路由策略未初始化",
+			Data: "",
+		}, http.StatusInternalServerError
+	}
+
 	targetService, err := globalStrategy.SelectService(serviceList)
-	if err != nil || targetService == nil || targetService.Host == "" {
+	if err != nil || targetService == nil {
 		return &httputil.ResponseJson{
 			Code: global.CanNotGetTargetService,
 			Msg:  "没有找到可用的目标服务",

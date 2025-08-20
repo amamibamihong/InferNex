@@ -15,11 +15,17 @@ type IRouteStrategy interface {
 type RouteStrategyFactory struct{}
 
 func (rsf RouteStrategyFactory) CreateStrategy(config *model.Config) (IRouteStrategy, error) {
-	switch config.GetStrategyType() {
+	strategyType := config.GetStrategyType()
+	zlog.LogInfo("创建路由策略，类型: " + strategyType)
+
+	switch strategyType {
 	case "kv-aware":
-		return NewKVAwareStrategy(config), nil // TODO: implement kv-aware strategy
+		strategy := NewKVAwareStrategy(config)
+		zlog.LogInfo("成功创建KV-Aware策略实例")
+		return strategy, nil
 	default:
-		return nil, errors.New("unknown strategy")
+		zlog.LogError("未知的策略类型: " + strategyType)
+		return nil, errors.New("unknown strategy: " + strategyType)
 	}
 }
 
@@ -28,6 +34,8 @@ var globalStrategy IRouteStrategy
 
 // InitializeGlobalStrategy 初始化全局路由策略
 func InitializeGlobalStrategy(config *model.Config) error {
+	zlog.LogInfo("开始初始化全局路由策略，策略类型: " + config.GetStrategyType())
+
 	// 创建策略工厂
 	factory := RouteStrategyFactory{}
 

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"hermes-router/pkg/router/model"
 	"hermes-router/pkg/utils/zlog"
+
+	"github.com/pkg/errors"
 )
 
 type KVAwareStrategy struct {
@@ -18,7 +20,7 @@ func NewKVAwareStrategy(config *model.Config) *KVAwareStrategy {
 
 func (kvs *KVAwareStrategy) SelectService(serviceList []model.Service) (*model.Service, error) {
 	if len(serviceList) == 0 {
-		return nil, nil
+		return nil, errors.New("no service available")
 	}
 
 	bestService := &serviceList[0] // 初始化为第一个服务
@@ -47,11 +49,6 @@ func (kvs *KVAwareStrategy) SelectService(serviceList []model.Service) (*model.S
 		if i == 0 || services[i].Score < bestService.Score {
 			bestService = &services[i]
 		}
-	}
-
-	// 确保返回的是有效的服务
-	if bestService == nil || bestService.Host == "" {
-		return nil, nil
 	}
 
 	return bestService, nil
