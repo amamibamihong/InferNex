@@ -89,11 +89,6 @@ func (kvs *KVAwareStrategy) getKvAwareScore(service *model.Service, a float64, b
 	return score
 }
 
-// KVManagerRequest 发送给kvmanager的请求结构
-type KVManagerRequest struct {
-	RequestData map[string]interface{} `json:"request_data"`
-}
-
 // KVManagerResponse kvmanager的响应结构
 type KVManagerResponse struct {
 	ServerScoreList []ServerScore `json:"server_score_list"`
@@ -122,13 +117,8 @@ func (kvs *KVAwareStrategy) getKVCacheHitRate(serviceList []model.Service, reque
 
 	requestData["body"] = request
 
-	// 构建完整的请求
-	kvRequest := KVManagerRequest{
-		RequestData: requestData,
-	}
-
-	// 序列化请求
-	requestBody, err := json.Marshal(kvRequest)
+	// 直接序列化requestData作为请求Body
+	requestBody, err := json.Marshal(requestData)
 	if err != nil {
 		zlog.LogError(fmt.Sprintf("序列化kvmanager请求失败: %v", err))
 		return errors.New("序列化kvmanager请求失败")
