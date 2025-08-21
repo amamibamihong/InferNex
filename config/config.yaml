@@ -15,6 +15,6 @@ collector:
     - vllm:gpu_cache_usage_perc
     - vllm:num_requests_waiting
 kvmanager:
-  url: "http://192.168.201.15"
+  url: "http://10.96.126.241"
   port: 31080
   matchPath: "/match_sort"
