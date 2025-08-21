@@ -44,7 +44,7 @@ func (s *hermesService) ChatCompletions(request *model.ChatCompletionRequest) (*
 		}, http.StatusInternalServerError
 	}
 
-	targetService, err := globalStrategy.SelectService(serviceList)
+	targetService, err := globalStrategy.SelectService(serviceList, request)
 	if err != nil || targetService == nil {
 		return &httputil.ResponseJson{
 			Code: global.CanNotGetTargetService,
@@ -54,7 +54,7 @@ func (s *hermesService) ChatCompletions(request *model.ChatCompletionRequest) (*
 	}
 
 	// 将请求转发到目标服务
-	targetURL := targetService.Url + "/v1/chat/completions"
+	targetURL := targetService.GetURL() + "/v1/chat/completions"
 
 	// 将请求序列化为JSON
 	requestBody, err := json.Marshal(request)
@@ -116,7 +116,7 @@ func (s *hermesService) ChatCompletions(request *model.ChatCompletionRequest) (*
 		}, http.StatusInternalServerError
 	}
 
-	zlog.LogInfo("成功转发请求到目标服务: " + targetService.Host)
+	zlog.LogInfo("成功转发请求到目标服务: " + targetService.IP)
 
 	return &httputil.ResponseJson{
 		Code: global.Success,

@@ -24,12 +24,20 @@ type CollectorConfig struct {
 	Metrics  []string `yaml:"metrics"`
 }
 
+// KVManagerConfig 对应 config.yaml 中的 kvmanager 段
+type KVManagerConfig struct {
+	URL       string `yaml:"url"`
+	Port      int    `yaml:"port"`
+	MatchPath string `yaml:"matchPath"`
+}
+
 // Config 根配置结构体
 type Config struct {
 	Namespace string          `yaml:"namespace"`
 	Strategy  string          `yaml:"strategy"`
 	Discovery DiscoveryConfig `yaml:"discovery"`
 	Collector CollectorConfig `yaml:"collector"`
+	KVManager KVManagerConfig `yaml:"kvmanager"`
 }
 
 // LoadConfigFromFile 从指定文件路径加载配置
@@ -60,6 +68,15 @@ func (c *CollectorConfig) GetMetricCollectorInterval() int { return c.Interval }
 
 func (c *CollectorConfig) GetMetricCollectorType() string { return c.Type }
 
+// GetKVManagerURL 获取KV管理器URL
+func (k *KVManagerConfig) GetKVManagerURL() string { return k.URL }
+
+// GetKVManagerPort 获取KV管理器端口
+func (k *KVManagerConfig) GetKVManagerPort() int { return k.Port }
+
+// GetKVManagerMatchPath 获取KV管理器匹配路径
+func (k *KVManagerConfig) GetKVManagerMatchPath() string { return k.MatchPath }
+
 // Validate 验证配置的有效性
 func (c *Config) Validate() error {
 	if c.Strategy == "" {
@@ -73,6 +90,15 @@ func (c *Config) Validate() error {
 	}
 	if c.Collector.Interval <= 0 {
 		return fmt.Errorf("指标收集间隔必须大于0")
+	}
+	if c.KVManager.URL == "" {
+		return fmt.Errorf("KV管理器URL不能为空")
+	}
+	if c.KVManager.Port <= 0 {
+		return fmt.Errorf("KV管理器端口必须大于0")
+	}
+	if c.KVManager.MatchPath == "" {
+		return fmt.Errorf("KV管理器匹配路径不能为空")
 	}
 	return nil
 }

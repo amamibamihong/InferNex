@@ -91,7 +91,7 @@ func GetServiceByHost(host string) *model.Service {
 	// 对于其他类型的服务发现，遍历查找
 	services := globalDiscovery.GetServices()
 	for _, service := range services {
-		if service.Host == host {
+		if service.IP == host {
 			return &service
 		}
 	}

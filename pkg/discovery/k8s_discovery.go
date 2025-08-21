@@ -34,11 +34,11 @@ type K8sServiceDiscovery struct {
 }
 
 // UpdateServiceMetric 更新指定 host 的某个指标
-func (k *K8sServiceDiscovery) UpdateServiceMetric(host, metricName string, value float64) {
+func (k *K8sServiceDiscovery) UpdateServiceMetric(ip, metricName string, value float64) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	for i := range k.services {
-		if k.services[i].Host == host {
+		if k.services[i].IP == ip {
 			if k.services[i].Metrics == nil {
 				k.services[i].Metrics = make(map[string]float64)
 			}
@@ -227,14 +227,32 @@ func (k *K8sServiceDiscovery) discoverServices() error {
 			if k.InferencePort > 0 {
 				resolvedPort = k.InferencePort
 			}
-			service := model.Service{
-				Url:     fmt.Sprintf("http://%s.%s.svc.cluster.local:%d", svc.Name, k.Namespace, resolvedPort),
-				Host:    svc.Name,
-				Metrics: map[string]float64{},
-				Score:   0,
+			// 使用Service的ClusterIP
+			serviceIP := svc.Spec.ClusterIP
+			if serviceIP == "" || serviceIP == "None" {
+				// TODO:如果没有ClusterIP（如Headless Service），则使用服务名称
+				zlog.LogInfo(fmt.Sprintf("服务 %s 没有ClusterIP，使用服务名称", svc.Name))
+				service := model.Service{
+					Name:      svc.Name,
+					NameSpace: k.Namespace,
+					IP:        svc.Name,
+					Port:      resolvedPort,
+					Metrics:   map[string]float64{},
+					Score:     0,
+				}
+				discoveredServices = append(discoveredServices, service)
+			} else {
+				// 使用Service的ClusterIP
+				service := model.Service{
+					Name:      svc.Name,
+					NameSpace: k.Namespace,
+					IP:        serviceIP,
+					Port:      resolvedPort,
+					Metrics:   map[string]float64{},
+					Score:     0,
+				}
+				discoveredServices = append(discoveredServices, service)
 			}
-
-			discoveredServices = append(discoveredServices, service)
 		}
 	}
 
@@ -245,7 +263,8 @@ func (k *K8sServiceDiscovery) discoverServices() error {
 
 	zlog.LogInfo(fmt.Sprintf("发现 %d 个服务", len(discoveredServices)))
 	for i, svc := range discoveredServices {
-		zlog.LogInfo(fmt.Sprintf("服务[%d]: host=%s url=%s", i, svc.Host, svc.Url))
+		zlog.LogInfo(fmt.Sprintf("服务[%d]: name=%s namespace=%s ip=%s port=%d url=%s",
+			i, svc.Name, svc.NameSpace, svc.IP, svc.Port, svc.GetURL()))
 	}
 	return nil
 }
@@ -258,12 +277,12 @@ func (k *K8sServiceDiscovery) GetServiceCount() int {
 }
 
 // GetServiceByHost 根据主机名获取服务
-func (k *K8sServiceDiscovery) GetServiceByHost(host string) *model.Service {
+func (k *K8sServiceDiscovery) GetServiceByHost(ip string) *model.Service {
 	k.mu.RLock()
 	defer k.mu.RUnlock()
 
 	for _, service := range k.services {
-		if service.Host == host {
+		if service.IP == ip {
 			return &service
 		}
 	}

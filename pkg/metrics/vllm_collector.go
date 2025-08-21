@@ -95,7 +95,7 @@ func (c *VLLMCollector) collectOnce() {
 
 	for _, svc := range services {
 		// 构建metrics URL，在服务URL后添加/metrics
-		metricsURL := buildMetricsURL(svc.Url)
+		metricsURL := buildMetricsURL(svc.GetURL())
 		if metricsURL == "" {
 			continue
 		}
@@ -142,8 +142,8 @@ func (c *VLLMCollector) fetchMetrics(url string, svc model.Service) {
 		// 处理指标族中的所有指标
 		for _, metric := range metricFamily.GetMetric() {
 			value := c.extractMetricValue(metric, metricFamily.GetType())
-			discovery.UpdateServiceMetric(svc.Host, metricName, value)
-			zlog.LogInfo(fmt.Sprintf("%s [%s]: %f", metricName, svc.Host, value))
+			discovery.UpdateServiceMetric(svc.IP, metricName, value)
+			zlog.LogInfo(fmt.Sprintf("%s [%s]: %f", metricName, svc.IP, value))
 		}
 	}
 }

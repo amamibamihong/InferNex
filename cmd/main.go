@@ -51,6 +51,9 @@ func main() {
 	zlog.LogInfo("推理引擎: " + config.Discovery.InferenceEngine)
 	zlog.LogInfo(fmt.Sprintf("服务发现间隔: %d秒", config.Discovery.GetServiceDiscoveryInterval()))
 	zlog.LogInfo(fmt.Sprintf("指标收集间隔: %d秒", config.Collector.GetMetricCollectorInterval()))
+	zlog.LogInfo("KV管理器URL: " + config.KVManager.GetKVManagerURL())
+	zlog.LogInfo(fmt.Sprintf("KV管理器端口: %d", config.KVManager.GetKVManagerPort()))
+	zlog.LogInfo("KV管理器匹配路径: " + config.KVManager.GetKVManagerMatchPath())
 
 	// 初始化全局路由策略
 	if err := strategy.InitializeGlobalStrategy(config); err != nil {

@@ -1,9 +1,13 @@
 package strategy
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"hermes-router/pkg/router/model"
 	"hermes-router/pkg/utils/zlog"
+	"net/http"
+	"time"
 
 	"github.com/pkg/errors"
 )
@@ -18,7 +22,7 @@ func NewKVAwareStrategy(config *model.Config) *KVAwareStrategy {
 	}
 }
 
-func (kvs *KVAwareStrategy) SelectService(serviceList []model.Service) (*model.Service, error) {
+func (kvs *KVAwareStrategy) SelectService(serviceList []model.Service, request *model.ChatCompletionRequest) (*model.Service, error) {
 	if len(serviceList) == 0 {
 		return nil, errors.New("no service available")
 	}
@@ -43,6 +47,9 @@ func (kvs *KVAwareStrategy) SelectService(serviceList []model.Service) (*model.S
 		}
 	}
 
+	// 获取kv manager的kv hit rate
+	kvs.getKVCacheHitRate(services, request)
+
 	// 计算kv aware score
 	for i := range services {
 		services[i].Score = kvs.getKvAwareScore(&services[i], a, b, c, kvHitRate, maxWaiting)
@@ -56,6 +63,8 @@ func (kvs *KVAwareStrategy) SelectService(serviceList []model.Service) (*model.S
 
 func (kvs *KVAwareStrategy) getKvAwareScore(service *model.Service, a float64, b float64, c float64, kvHitRate float64, maxWaiting float64) float64 {
 	score := 0.0
+	// 使用服务自身的KVCacheHitRate
+	// serviceKVHitRate := service.KVCacheHitRate
 	score += a * (1.0 - kvHitRate)
 
 	// 获取指标值用于日志显示
@@ -76,7 +85,90 @@ func (kvs *KVAwareStrategy) getKvAwareScore(service *model.Service, a float64, b
 
 	// 打印得分计算过程
 	zlog.LogInfo(fmt.Sprintf("服务 %s 得分计算: score=%.2f*(1-%.6f)+%.2f*%.6f+%.2f*(%.6f/%.6f)=%.6f",
-		service.Host, a, kvHitRate, b, gpuUsage, c, waiting, maxWaiting, score))
+		service.IP, a, kvHitRate, b, gpuUsage, c, waiting, maxWaiting, score))
 
 	return score
+}
+
+// KVManagerRequest 发送给kvmanager的请求结构
+type KVManagerRequest struct {
+	RequestData map[string]interface{} `json:"request_data"`
+}
+
+// KVManagerResponse kvmanager的响应结构
+type KVManagerResponse struct {
+	ServerScoreList []ServerScore `json:"server_score_list"`
+}
+
+// ServerScore 服务器得分结构
+type ServerScore struct {
+	ServerIP string  `json:"serverIP"`
+	HitRate  float64 `json:"hitrate"`
+}
+
+func (kvs *KVAwareStrategy) getKVCacheHitRate(serviceList []model.Service, request *model.ChatCompletionRequest) error {
+	if len(serviceList) == 0 {
+		return errors.New("no service available")
+	}
+
+	// 构建请求数据
+	requestData := make(map[string]interface{})
+
+	// 添加服务器IP列表
+	var serverIPs []string
+	for _, service := range serviceList {
+		serverIPs = append(serverIPs, service.IP)
+	}
+	requestData["server_ip"] = serverIPs
+
+	requestData["body"] = request
+
+	// 构建完整的请求
+	kvRequest := KVManagerRequest{
+		RequestData: requestData,
+	}
+
+	// 序列化请求
+	requestBody, err := json.Marshal(kvRequest)
+	if err != nil {
+		zlog.LogError(fmt.Sprintf("序列化kvmanager请求失败: %v", err))
+		return errors.New("序列化kvmanager请求失败")
+	}
+
+	// 构建请求URL
+	kvURL := fmt.Sprintf("%s:%d%s",
+		kvs.config.KVManager.GetKVManagerURL(),
+		kvs.config.KVManager.GetKVManagerPort(),
+		kvs.config.KVManager.GetKVManagerMatchPath())
+
+	// 发送HTTP请求
+	client := &http.Client{
+		Timeout: 10 * time.Second,
+	}
+
+	resp, err := client.Post(kvURL, "application/json", bytes.NewBuffer(requestBody))
+	if err != nil {
+		zlog.LogError(fmt.Sprintf("向kvmanager发送请求失败: %v", err))
+		return errors.New("向kvmanager发送请求失败")
+	}
+	defer resp.Body.Close()
+
+	// 解析响应
+	var kvResponse KVManagerResponse
+	if err := json.NewDecoder(resp.Body).Decode(&kvResponse); err != nil {
+		zlog.LogError(fmt.Sprintf("解析kvmanager响应失败: %v", err))
+		return errors.New("解析kvmanager响应失败")
+	}
+
+	for _, serverScore := range kvResponse.ServerScoreList {
+		// 查找对应的服务并更新KVCacheHitRate
+		for i := range serviceList {
+			if serviceList[i].IP == serverScore.ServerIP {
+				serviceList[i].KVCacheHitRate = serverScore.HitRate
+				break
+			}
+		}
+	}
+	return nil
+
 }

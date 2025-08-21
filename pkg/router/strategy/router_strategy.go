@@ -9,7 +9,7 @@ import (
 
 // IRouteStrategy 定义路由策略接口
 type IRouteStrategy interface {
-	SelectService(serviceList []model.Service) (*model.Service, error)
+	SelectService(serviceList []model.Service, request *model.ChatCompletionRequest) (*model.Service, error)
 }
 
 type RouteStrategyFactory struct{}
