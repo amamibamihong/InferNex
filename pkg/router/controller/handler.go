@@ -77,7 +77,14 @@ func (h *Handler) chatCompletions(ctx *gin.Context) {
 		return
 	}
 
-	// 调用服务层处理请求
+	// 检查是否为流式请求
+	if request.Stream != nil && *request.Stream {
+		// 流式请求处理
+		h.routerService.ChatCompletionsStream(&request, ctx.Writer)
+		return
+	}
+
+	// 非流式请求处理
 	result, status := h.routerService.ChatCompletions(&request)
 	ctx.JSON(status, result)
 }

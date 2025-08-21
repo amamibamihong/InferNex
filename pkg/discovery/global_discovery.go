@@ -35,9 +35,9 @@ func InitializeGlobalDiscovery(config *model.Config) error {
 func GetGlobalDiscovery() ServiceDiscovery { return globalDiscovery }
 
 // UpdateServiceMetric 全局更新服务指标（仅当底层为 K8s 发现时可用）
-func UpdateServiceMetric(host, metricName string, value float64) {
+func UpdateServiceMetric(ip, metricName string, value float64) {
 	if k8sDiscovery, ok := globalDiscovery.(*K8sServiceDiscovery); ok {
-		k8sDiscovery.UpdateServiceMetric(host, metricName, value)
+		k8sDiscovery.UpdateServiceMetric(ip, metricName, value)
 	}
 }
 

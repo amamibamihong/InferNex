@@ -18,10 +18,3 @@ type ServiceDiscovery interface {
 	// IsRunning 检查是否正在运行
 	IsRunning() bool
 }
-
-// DiscoveryConfig 服务发现配置
-type DiscoveryConfig struct {
-	Namespace string            // Kubernetes命名空间
-	Labels    map[string]string // 标签选择器
-	Interval  int               // 刷新间隔（秒）
-}
