@@ -32,7 +32,6 @@ func (kvs *KVAwareStrategy) SelectService(serviceList []model.Service, request *
 	a := 1.0
 	b := 1.0
 	c := 1.0
-	kvHitRate := 0.0
 	maxWaiting := 0.0
 	// 浅拷贝serviceList
 	services := make([]model.Service, len(serviceList))
@@ -52,7 +51,7 @@ func (kvs *KVAwareStrategy) SelectService(serviceList []model.Service, request *
 
 	// 计算kv aware score
 	for i := range services {
-		services[i].Score = kvs.getKvAwareScore(&services[i], a, b, c, kvHitRate, maxWaiting)
+		services[i].Score = kvs.getKvAwareScore(&services[i], a, b, c, maxWaiting)
 		if i == 0 || services[i].Score < bestService.Score {
 			bestService = &services[i]
 		}
@@ -61,11 +60,11 @@ func (kvs *KVAwareStrategy) SelectService(serviceList []model.Service, request *
 	return bestService, nil
 }
 
-func (kvs *KVAwareStrategy) getKvAwareScore(service *model.Service, a float64, b float64, c float64, kvHitRate float64, maxWaiting float64) float64 {
+func (kvs *KVAwareStrategy) getKvAwareScore(service *model.Service, a float64, b float64, c float64, maxWaiting float64) float64 {
 	score := 0.0
 	// 使用服务自身的KVCacheHitRate
-	// serviceKVHitRate := service.KVCacheHitRate
-	score += a * (1.0 - kvHitRate)
+	serviceKVHitRate := service.KVCacheHitRate
+	score += a * (1.0 - serviceKVHitRate)
 
 	// 获取指标值用于日志显示
 	gpuUsage := 0.0
@@ -85,7 +84,7 @@ func (kvs *KVAwareStrategy) getKvAwareScore(service *model.Service, a float64, b
 
 	// 打印得分计算过程
 	zlog.LogInfo(fmt.Sprintf("服务 %s 得分计算: score=%.2f*(1-%.6f)+%.2f*%.6f+%.2f*(%.6f/%.6f)=%.6f",
-		service.IP, a, kvHitRate, b, gpuUsage, c, waiting, maxWaiting, score))
+		service.IP, a, serviceKVHitRate, b, gpuUsage, c, waiting, maxWaiting, score))
 
 	return score
 }
