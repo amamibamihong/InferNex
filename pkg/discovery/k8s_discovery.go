@@ -223,7 +223,8 @@ func (k *K8sServiceDiscovery) discoverServices() error {
 	k.mu.Unlock()
 
 	for i, svc := range discoveredServices {
-		zlog.LogInfo(fmt.Sprintf("服务[%d]: name=%s namespace=%s ip=%s port=%d url=%s", i, svc.Name, svc.NameSpace, svc.IP, svc.Port, svc.GetURL()))
+		zlog.LogInfo(fmt.Sprintf("服务[%d]: name=%s namespace=%s ip=%s port=%d url=%s",
+			i, svc.Name, svc.NameSpace, svc.IP, svc.Port, svc.GetURL()))
 	}
 	return nil
 }

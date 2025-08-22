@@ -19,10 +19,10 @@ import (
 	"hermes-router/pkg/router/model"
 )
 
-// DiscoveryFactory 服务发现工厂
+// DiscoveryFactory 服务发现工厂结构体，在创建服务发现实例时使用
 type DiscoveryFactory struct{}
 
-// NewDiscoveryFactory 创建服务发现工厂
+// NewDiscoveryFactory 创建服务发现工厂实例，返回一个DiscoveryFactory结构体指针
 func NewDiscoveryFactory() *DiscoveryFactory {
 	return &DiscoveryFactory{}
 }

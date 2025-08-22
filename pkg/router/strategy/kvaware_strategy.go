@@ -83,7 +83,8 @@ func (kvs *KVAwareStrategy) SelectService(serviceList []model.Service,
 }
 
 // getKvAwareScore 计算服务得分
-func (kvs *KVAwareStrategy) getKvAwareScore(service *model.Service, a float64, b float64, c float64, maxWaiting float64) float64 {
+func (kvs *KVAwareStrategy) getKvAwareScore(service *model.Service,
+	a float64, b float64, c float64, maxWaiting float64) float64 {
 	score := 0.0
 	// 使用服务自身的KVCacheHitRate
 	serviceKVHitRate := service.KVCacheHitRate
@@ -141,7 +142,8 @@ func (kvs *KVAwareStrategy) getKVCacheHitRate(serviceList []model.Service, reque
 }
 
 // buildKVRequestData 构建kvmanager请求数据
-func (kvs *KVAwareStrategy) buildKVRequestData(serviceList []model.Service, request *model.ChatCompletionRequest) map[string]interface{} {
+func (kvs *KVAwareStrategy) buildKVRequestData(serviceList []model.Service,
+	request *model.ChatCompletionRequest) map[string]interface{} {
 	requestData := make(map[string]interface{})
 
 	// 添加服务器IP列表
@@ -274,7 +276,8 @@ func (kvs *KVAwareStrategy) updateServiceKVCacheHitRate(serviceList []model.Serv
 }
 
 // updateSingleServiceKVCacheHitRate 更新单个服务的KV cache命中率
-func (kvs *KVAwareStrategy) updateSingleServiceKVCacheHitRate(serviceList []model.Service, serverIP string, hitRate float64) {
+func (kvs *KVAwareStrategy) updateSingleServiceKVCacheHitRate(serviceList []model.Service,
+	serverIP string, hitRate float64) {
 	for i := range serviceList {
 		if serviceList[i].IP == serverIP {
 			serviceList[i].KVCacheHitRate = hitRate

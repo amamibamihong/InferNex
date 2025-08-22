@@ -17,10 +17,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
-
-	"net/http"
 
 	"hermes-router/pkg/config/global"
 	"hermes-router/pkg/discovery"
@@ -41,7 +40,8 @@ func NewHermesService(config *model.Config) *HermesService {
 }
 
 // ChatCompletions 统一的聊天完成处理函数
-func (s *HermesService) ChatCompletions(request *model.ChatCompletionRequest, w http.ResponseWriter) (*httputil.ResponseJson, int) {
+func (s *HermesService) ChatCompletions(request *model.ChatCompletionRequest,
+	w http.ResponseWriter) (*httputil.ResponseJson, int) {
 	stream := request.Stream != nil && *request.Stream
 
 	// 获取目标服务
@@ -88,7 +88,8 @@ func (s *HermesService) getTargetService(request *model.ChatCompletionRequest) (
 }
 
 // createAndSendRequest 创建并发送HTTP请求
-func (s *HermesService) createAndSendRequest(request *model.ChatCompletionRequest, targetService *model.Service, stream bool) (*http.Response, error) {
+func (s *HermesService) createAndSendRequest(request *model.ChatCompletionRequest,
+	targetService *model.Service, stream bool) (*http.Response, error) {
 	// 构建目标URL
 	targetURL := targetService.GetURL() + "/v1/chat/completions"
 
@@ -145,7 +146,8 @@ func (s *HermesService) checkResponseStatus(resp *http.Response, stream bool, w 
 }
 
 // handleResponse 处理响应
-func (s *HermesService) handleResponse(resp *http.Response, targetService *model.Service, stream bool, w http.ResponseWriter) (*httputil.ResponseJson, int) {
+func (s *HermesService) handleResponse(resp *http.Response, targetService *model.Service,
+	stream bool, w http.ResponseWriter) (*httputil.ResponseJson, int) {
 	if stream {
 		return s.handleStreamResponse(resp, targetService, w)
 	} else {
@@ -154,7 +156,8 @@ func (s *HermesService) handleResponse(resp *http.Response, targetService *model
 }
 
 // handleStreamResponse 处理流式响应
-func (s *HermesService) handleStreamResponse(resp *http.Response, targetService *model.Service, w http.ResponseWriter) (*httputil.ResponseJson, int) {
+func (s *HermesService) handleStreamResponse(resp *http.Response,
+	targetService *model.Service, w http.ResponseWriter) (*httputil.ResponseJson, int) {
 	// 设置响应头
 	s.setStreamResponseHeaders(w)
 
@@ -214,7 +217,8 @@ func (s *HermesService) handleStreamEnd(err error) {
 }
 
 // handleNonStreamResponse 处理非流式响应
-func (s *HermesService) handleNonStreamResponse(resp *http.Response, targetService *model.Service) (*httputil.ResponseJson, int) {
+func (s *HermesService) handleNonStreamResponse(resp *http.Response,
+	targetService *model.Service) (*httputil.ResponseJson, int) {
 	var response model.ChatCompletionResponse
 	if err := json.NewDecoder(resp.Body).Decode(&response); err != nil {
 		errorMsg := "解析响应失败: " + err.Error()

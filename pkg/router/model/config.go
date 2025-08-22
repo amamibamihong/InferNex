@@ -83,6 +83,7 @@ func (d *DiscoveryConfig) GetServiceDiscoveryInterval() int { return d.Interval 
 // GetMetricCollectorInterval 获取指标收集间隔
 func (c *CollectorConfig) GetMetricCollectorInterval() int { return c.Interval }
 
+// GetMetricCollectorType 获取指标收集类型
 func (c *CollectorConfig) GetMetricCollectorType() string { return c.Type }
 
 // GetKVManagerURL 获取KV管理器URL
