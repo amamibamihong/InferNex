@@ -159,6 +159,14 @@ func (kvs *KVAwareStrategy) getKVCacheHitRate(serviceList []model.Service, reque
 	zlog.LogInfo(fmt.Sprintf("kvmanager响应解析成功，status: %d, message: %s, server_score_list数量: %d",
 		kvResponse.Status, kvResponse.Message, len(kvResponse.ServerScoreList)))
 
+	// 打印server_score_list的具体内容
+	for i, serverScoreMap := range kvResponse.ServerScoreList {
+		zlog.LogInfo(fmt.Sprintf("server_score_list[%d]:", i))
+		for serverIP, hitRate := range serverScoreMap {
+			zlog.LogInfo(fmt.Sprintf("  %s: %.6f", serverIP, hitRate))
+		}
+	}
+
 	for _, serverScoreMap := range kvResponse.ServerScoreList {
 		// 遍历map中的每个键值对
 		for serverIP, hitRate := range serverScoreMap {
