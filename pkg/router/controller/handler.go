@@ -1,90 +1,55 @@
+/*
+ * Copyright (c) 2024 Huawei Technologies Co., Ltd.
+ * openFuyao is licensed under Mulan PSL v2.
+ * You can use this software according to the terms and conditions of the Mulan PSL v2.
+ * You may obtain a copy of Mulan PSL v2 at:
+ *          http://license.coscl.org.cn/MulanPSL2
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
+ * EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
+ * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
+ * See the Mulan PSL v2 for more details.
+ */
+
+// Package controller provides the handler for the router service.
 package controller
 
 import (
 	"net/http"
 
-	"hermes-router/pkg/discovery"
+	"github.com/gin-gonic/gin"
+
 	"hermes-router/pkg/router/model"
 	"hermes-router/pkg/router/service"
-	"hermes-router/pkg/router/strategy"
-	"hermes-router/pkg/utils/httputil"
-	"hermes-router/pkg/utils/zlog"
-
-	"github.com/gin-gonic/gin"
 )
 
+// Handler 是路由服务的处理程序
 type Handler struct {
 	routerService service.RouterService
 }
 
+// newHandler 创建一个Handler实例
 func newHandler(handler service.RouterService) *Handler {
 	return &Handler{routerService: handler}
 }
 
-func (h *Handler) helloWorld(ctx *gin.Context) {
-	result, status := h.routerService.HelloWorld()
-	ctx.JSON(status, result)
-}
-
+// chatCompletions 处理聊天完成请求
 func (h *Handler) chatCompletions(ctx *gin.Context) {
 	var request model.ChatCompletionRequest
-
-	// 绑定并验证请求参数
 	if err := ctx.ShouldBindJSON(&request); err != nil {
-		response := &httputil.ResponseJson{
-			Code: 400,
-			Msg:  "Invalid request format: " + err.Error(),
-			Data: nil,
-		}
-		ctx.JSON(http.StatusBadRequest, response)
-		return
-	}
-
-	// 检查策略是否已初始化
-	if !strategy.IsStrategyInitialized() {
-		zlog.LogError("全局路由策略未初始化")
-		response := &httputil.ResponseJson{
-			Code: 500,
-			Msg:  "Internal server error: routing strategy not initialized",
-			Data: nil,
-		}
-		ctx.JSON(http.StatusInternalServerError, response)
-		return
-	}
-
-	// 检查服务发现是否正在运行
-	if !discovery.IsDiscoveryRunning() {
-		zlog.LogError("服务发现未运行")
-		response := &httputil.ResponseJson{
-			Code: 500,
-			Msg:  "Internal server error: service discovery not running",
-			Data: nil,
-		}
-		ctx.JSON(http.StatusInternalServerError, response)
-		return
-	}
-
-	// 从服务发现获取服务列表
-	serviceList := discovery.GetServices()
-	if len(serviceList) == 0 {
-		zlog.LogError("没有发现可用的服务")
-		response := &httputil.ResponseJson{
-			Code: 503,
-			Msg:  "Service unavailable: no services discovered",
-			Data: nil,
-		}
-		ctx.JSON(http.StatusServiceUnavailable, response)
+		ctx.JSON(http.StatusBadRequest, gin.H{
+			"error": "Invalid request body: " + err.Error(),
+		})
 		return
 	}
 
 	// 检查是否为流式请求
-	if request.Stream != nil && *request.Stream {
-		// 流式请求处理
-		h.routerService.ChatCompletionsStream(&request, ctx.Writer)
-		return
-	}
+	isStream := request.Stream != nil && *request.Stream
 
-	// 非流式请求处理
-	result, status := h.routerService.ChatCompletions(&request)
-	ctx.JSON(status, result)
+	// 调用统一的ChatCompletions函数
+	result, status := h.routerService.ChatCompletions(&request, ctx.Writer)
+
+	// 如果是流式请求，不需要返回JSON响应，因为已经直接写入到ctx.Writer
+	if !isStream {
+		ctx.JSON(status, result)
+	}
 }

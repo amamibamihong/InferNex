@@ -25,12 +25,13 @@ import (
 	"hermes-router/pkg/config/k8s"
 	"hermes-router/pkg/config/runtime"
 	"hermes-router/pkg/router/controller"
+	"hermes-router/pkg/router/model"
 	"hermes-router/pkg/utils/zlog"
 )
 
-// APIServer encapsulates an HTTP server and a container for RESTful services,
+// RestfulAPIServer encapsulates an HTTP server and a container for RESTful services,
 // facilitating the setup and management of API endpoints.
-type APIServer struct {
+type RestfulAPIServer struct {
 	// server
 	Server *http.Server
 
@@ -42,8 +43,8 @@ type APIServer struct {
 	KubernetesClient k8s.Client
 }
 
-// NewAPIServer creates a new APIServer instance with the given configuration.
-func NewAPIServer(cfg *runtime.RunConfig) (*APIServer, error) {
+// NewAPIServer creates a new RestfulAPIServer instance with the given configuration.
+func NewAPIServer(cfg *runtime.RunConfig) (*RestfulAPIServer, error) {
 	httpServer, err := initServer(cfg)
 	if err != nil {
 		errorMessage := fmt.Sprintf("LogError creating a new ApiServer: %s", err)
@@ -59,7 +60,7 @@ func NewAPIServer(cfg *runtime.RunConfig) (*APIServer, error) {
 
 	ginEngine := gin.Default()
 
-	return &APIServer{
+	return &RestfulAPIServer{
 		Server:           httpServer,
 		engine:           ginEngine,
 		KubernetesClient: kubernetesClient,
@@ -75,10 +76,10 @@ func initServer(cfg *runtime.RunConfig) (*http.Server, error) {
 	return httpServer, nil
 }
 
-// Run starts the APIServer, registering API endpoints and handling requests.
+// Run starts the RestfulAPIServer, registering API endpoints and handling requests.
 // It supports graceful shutdown on context cancellation.
-func (s *APIServer) Run(ctx context.Context) error {
-	s.registerAPI()
+func (s *RestfulAPIServer) Run(ctx context.Context, config *model.Config) error {
+	s.registerAPI(config)
 	s.Server.Handler = s.engine
 
 	zlog.LogInfo(fmt.Sprintf("HTTP 服务器启动，监听端口: %s", s.Server.Addr))
@@ -99,11 +100,11 @@ func (s *APIServer) Run(ctx context.Context) error {
 }
 
 // registerAPI registers API endpoints. used in Run.
-func (s *APIServer) registerAPI() {
+func (s *RestfulAPIServer) registerAPI(config *model.Config) {
 	runtime.InitHermesRouterGroup(s.engine)
 
 	baseRouter := runtime.GetHermesRouterGroup()
 
-	controller.BindRouterRoute(baseRouter, s.KubernetesClient.Config())
+	controller.BindRouterRoute(baseRouter, config)
 
 }

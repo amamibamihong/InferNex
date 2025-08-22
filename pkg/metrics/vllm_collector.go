@@ -1,3 +1,16 @@
+/*
+ * Copyright (c) 2024 Huawei Technologies Co., Ltd.
+ * openFuyao is licensed under Mulan PSL v2.
+ * You can use this software according to the terms and conditions of the Mulan PSL v2.
+ * You may obtain a copy of Mulan PSL v2 at:
+ *          http://license.coscl.org.cn/MulanPSL2
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
+ * EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
+ * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
+ * See the Mulan PSL v2 for more details.
+ */
+
+// Package metrics provides the metrics for the router service.
 package metrics
 
 import (
@@ -8,7 +21,7 @@ import (
 	"sync"
 	"time"
 
-	dto "github.com/prometheus/client_model/go"
+	io_prometheus_client "github.com/prometheus/client_model/go"
 	"github.com/prometheus/common/expfmt"
 
 	"hermes-router/pkg/discovery"
@@ -164,25 +177,25 @@ func (c *VLLMCollector) isTargetMetric(metricName string) bool {
 }
 
 // extractMetricValue 从Prometheus指标中提取值
-func (c *VLLMCollector) extractMetricValue(metric *dto.Metric, metricType dto.MetricType) float64 {
+func (c *VLLMCollector) extractMetricValue(metric *io_prometheus_client.Metric, metricType io_prometheus_client.MetricType) float64 {
 	switch metricType {
-	case dto.MetricType_COUNTER:
+	case io_prometheus_client.MetricType_COUNTER:
 		if metric.Counter != nil {
 			return metric.Counter.GetValue()
 		}
-	case dto.MetricType_GAUGE:
+	case io_prometheus_client.MetricType_GAUGE:
 		if metric.Gauge != nil {
 			return metric.Gauge.GetValue()
 		}
-	case dto.MetricType_HISTOGRAM:
+	case io_prometheus_client.MetricType_HISTOGRAM:
 		if metric.Histogram != nil {
 			return metric.Histogram.GetSampleSum()
 		}
-	case dto.MetricType_SUMMARY:
+	case io_prometheus_client.MetricType_SUMMARY:
 		if metric.Summary != nil {
 			return metric.Summary.GetSampleSum()
 		}
-	case dto.MetricType_UNTYPED:
+	case io_prometheus_client.MetricType_UNTYPED:
 		if metric.Untyped != nil {
 			return metric.Untyped.GetValue()
 		}

@@ -17,7 +17,6 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"hermes-router/pkg/config/global"

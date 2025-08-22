@@ -1,3 +1,16 @@
+/*
+ * Copyright (c) 2024 Huawei Technologies Co., Ltd.
+ * openFuyao is licensed under Mulan PSL v2.
+ * You can use this software according to the terms and conditions of the Mulan PSL v2.
+ * You may obtain a copy of Mulan PSL v2 at:
+ *          http://license.coscl.org.cn/MulanPSL2
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
+ * EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
+ * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
+ * See the Mulan PSL v2 for more details.
+ */
+
+// Package metrics provides the metrics for the router service.
 package metrics
 
 import (
@@ -7,6 +20,7 @@ import (
 
 var globalCollector MetricCollector
 
+// InitializeGlobalCollector 初始化全局指标采集
 func InitializeGlobalCollector(config *model.Config) error {
 	factory := NewMetricCollectorFactory()
 	collector, err := factory.CreateCollector(config)
@@ -26,4 +40,5 @@ func InitializeGlobalCollector(config *model.Config) error {
 	return nil
 }
 
+// GetGlobalCollector 获取全局指标采集
 func GetGlobalCollector() MetricCollector { return globalCollector }

@@ -1,27 +1,44 @@
+/*
+ * Copyright (c) 2024 Huawei Technologies Co., Ltd.
+ * openFuyao is licensed under Mulan PSL v2.
+ * You can use this software according to the terms and conditions of the Mulan PSL v2.
+ * You may obtain a copy of Mulan PSL v2 at:
+ *          http://license.coscl.org.cn/MulanPSL2
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
+ * EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
+ * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
+ * See the Mulan PSL v2 for more details.
+ */
+
+// Package strategy provides the router strategy for the router service.
 package strategy
 
 import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"hermes-router/pkg/router/model"
-	"hermes-router/pkg/utils/zlog"
 	"net/http"
 	"time"
 
 	"github.com/pkg/errors"
+
+	"hermes-router/pkg/router/model"
+	"hermes-router/pkg/utils/zlog"
 )
 
+// KVAwareStrategy 是kv aware策略的实现
 type KVAwareStrategy struct {
 	config *model.Config
 }
 
+// NewKVAwareStrategy 创建一个KVAwareStrategy实例
 func NewKVAwareStrategy(config *model.Config) *KVAwareStrategy {
 	return &KVAwareStrategy{
 		config: config,
 	}
 }
 
+// SelectService 选择一个服务
 func (kvs *KVAwareStrategy) SelectService(serviceList []model.Service, request *model.ChatCompletionRequest) (*model.Service, error) {
 	if len(serviceList) == 0 {
 		return nil, errors.New("no service available")
@@ -60,6 +77,7 @@ func (kvs *KVAwareStrategy) SelectService(serviceList []model.Service, request *
 	return bestService, nil
 }
 
+// getKvAwareScore 计算服务得分
 func (kvs *KVAwareStrategy) getKvAwareScore(service *model.Service, a float64, b float64, c float64, maxWaiting float64) float64 {
 	score := 0.0
 	// 使用服务自身的KVCacheHitRate
@@ -96,6 +114,7 @@ type KVManagerResponse struct {
 	Status          int                  `json:"status"`
 }
 
+// getKVCacheHitRate 获取kv cache命中率
 func (kvs *KVAwareStrategy) getKVCacheHitRate(serviceList []model.Service, request *model.ChatCompletionRequest) error {
 	if len(serviceList) == 0 {
 		return errors.New("no service available")

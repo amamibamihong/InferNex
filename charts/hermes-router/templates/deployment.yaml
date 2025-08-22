@@ -1,22 +1,38 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: hermes-deployment
-  namespace: ai-inference
+  name: {{ include "hermes-router.fullname" . }}
+  namespace: {{ .Values.app.namespace }}
 spec:
-  replicas: 1
+  replicas: {{ .Values.replicaCount }}
   selector:
     matchLabels:
-      app: hermes
+      {{- include "hermes-router.selectorLabels" . | nindent 6 }}
   template:
     metadata:
       labels:
-        app: hermes
+        {{- include "hermes-router.selectorLabels" . | nindent 8 }}
     spec:
-      serviceAccountName: hermes-sa  # 使用之前创建的服务账户
+      {{- if .Values.serviceAccount.create }}
+      serviceAccountName: {{ include "hermes-router.serviceAccountName" . }}
+      {{- end }}
       containers:
-        - name: hermes-container
-          image: hermes:v1.0.0
+        - name: {{ .Chart.Name }}
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
           ports:
-            - containerPort: 8099
-          imagePullPolicy: IfNotPresent
+            - name: http
+              containerPort: {{ .Values.service.targetPort }}
+              protocol: TCP
+          {{- if .Values.configMap.enabled }}
+          volumeMounts:
+            - name: config-volume
+              mountPath: {{ .Values.configMap.mountPath }}
+              readOnly: true
+          {{- end }}
+      {{- if .Values.configMap.enabled }}
+      volumes:
+        - name: config-volume
+          configMap:
+            name: {{ include "hermes-router.fullname" . }}-config
+      {{- end }}

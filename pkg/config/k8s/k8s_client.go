@@ -10,6 +10,7 @@
  * See the Mulan PSL v2 for more details.
  */
 
+// Package k8s provides the k8s client for the router service.
 package k8s
 
 import (
@@ -21,6 +22,7 @@ import (
 	"k8s.io/client-go/rest"
 )
 
+// Client 是k8s客户端接口
 type Client interface {
 	Kubernetes() kubernetes.Interface
 	Snapshot() versioned.Interface
@@ -28,6 +30,7 @@ type Client interface {
 	Config() *rest.Config
 }
 
+// kubernetesClient 是k8s客户端的实现
 type kubernetesClient struct {
 	k8s           kubernetes.Interface
 	snapshot      versioned.Interface
@@ -35,6 +38,7 @@ type kubernetesClient struct {
 	config        *rest.Config
 }
 
+// NewKubernetesClient 创建k8s客户端
 func NewKubernetesClient(cfg *KubernetesCfg) (Client, error) {
 	if cfg.KubeConfig == nil {
 		return nil, errors.New("kubernetes configuration is missing")
@@ -66,12 +70,16 @@ func NewKubernetesClient(cfg *KubernetesCfg) (Client, error) {
 	}, nil
 }
 
+// Kubernetes 返回k8s客户端
 func (kubernetes *kubernetesClient) Kubernetes() kubernetes.Interface { return kubernetes.k8s }
 
+// ApiExtensions 返回api扩展客户端
 func (kubernetes *kubernetesClient) ApiExtensions() clientset.Interface {
 	return kubernetes.apiExtensions
 }
 
+// Config 返回k8s配置
 func (kubernetes *kubernetesClient) Config() *rest.Config { return kubernetes.config }
 
+// Snapshot 返回快照客户端
 func (kubernetes *kubernetesClient) Snapshot() versioned.Interface { return kubernetes.snapshot }

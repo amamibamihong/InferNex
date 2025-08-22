@@ -1,14 +1,15 @@
+{{- if .Values.serviceAccount.create }}
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: hermes-sa
-  namespace: ai-inference
+  name: {{ include "hermes-router.serviceAccountName" . }}
+  namespace: {{ .Values.app.namespace }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
-  name: hermes-role
-  namespace: ai-inference
+  name: {{ include "hermes-router.fullname" . }}-role
+  namespace: {{ .Values.app.namespace }}
 rules:
   - apiGroups: [""]
     resources: ["services","endpoints"]
@@ -17,13 +18,14 @@ rules:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: hermes-binding
-  namespace: ai-inference
+  name: {{ include "hermes-router.fullname" . }}-binding
+  namespace: {{ .Values.app.namespace }}
 subjects:
   - kind: ServiceAccount
-    name: hermes-sa
-    namespace: ai-inference
+    name: {{ include "hermes-router.serviceAccountName" . }}
+    namespace: {{ .Values.app.namespace }}
 roleRef:
   kind: Role
-  name: hermes-role
+  name: {{ include "hermes-router.fullname" . }}-role
   apiGroup: rbac.authorization.k8s.io
+{{- end }}
