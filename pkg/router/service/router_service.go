@@ -16,6 +16,7 @@ package service
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -39,10 +40,9 @@ func NewHermesService(config *model.Config) *HermesService {
 	return &HermesService{config: config}
 }
 
-// ChatCompletions 统一的聊天完成处理函数
+// ChatCompletions openAI API推理请求转发函数
 func (s *HermesService) ChatCompletions(request *model.ChatCompletionRequest,
-	w http.ResponseWriter) (*httputil.ResponseJson, int) {
-	stream := request.Stream != nil && *request.Stream
+	w http.ResponseWriter, stream bool) (*httputil.ResponseJson, int) {
 
 	// 获取目标服务
 	targetService, err := s.getTargetService(request)
@@ -68,20 +68,21 @@ func (s *HermesService) ChatCompletions(request *model.ChatCompletionRequest,
 
 // getTargetService 获取目标服务
 func (s *HermesService) getTargetService(request *model.ChatCompletionRequest) (*model.Service, error) {
+	// 获取后端可用服务列表
 	globalDiscovery := discovery.GetGlobalDiscovery()
 	serviceList := globalDiscovery.GetServices()
 	if len(serviceList) == 0 {
-		return nil, fmt.Errorf("后端没有服务可用")
+		return nil, errors.New("后端没有服务可用")
 	}
 
 	globalStrategy := strategy.GetGlobalStrategy()
 	if globalStrategy == nil {
-		return nil, fmt.Errorf("路由策略未初始化")
+		return nil, errors.New("路由策略未初始化")
 	}
 
 	targetService, err := globalStrategy.SelectService(serviceList, request)
 	if err != nil || targetService == nil {
-		return nil, fmt.Errorf("没有找到可用的目标服务")
+		return nil, errors.New("没有找到可用的目标服务")
 	}
 
 	return targetService, nil
@@ -140,7 +141,7 @@ func (s *HermesService) checkResponseStatus(resp *http.Response, stream bool, w 
 	if resp.StatusCode != http.StatusOK {
 		errorMsg := fmt.Sprintf("目标服务返回错误状态码: %d", resp.StatusCode)
 		zlog.LogError(errorMsg)
-		return fmt.Errorf("目标服务返回错误")
+		return errors.New("目标服务返回错误")
 	}
 	return nil
 }

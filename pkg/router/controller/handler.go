@@ -46,7 +46,7 @@ func (h *Handler) chatCompletions(ctx *gin.Context) {
 	isStream := request.Stream != nil && *request.Stream
 
 	// 调用统一的ChatCompletions函数
-	result, status := h.routerService.ChatCompletions(&request, ctx.Writer)
+	result, status := h.routerService.ChatCompletions(&request, ctx.Writer, isStream)
 
 	// 如果是流式请求，不需要返回JSON响应，因为已经直接写入到ctx.Writer
 	if !isStream {
