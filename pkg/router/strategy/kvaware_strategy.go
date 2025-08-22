@@ -91,13 +91,9 @@ func (kvs *KVAwareStrategy) getKvAwareScore(service *model.Service, a float64, b
 
 // KVManagerResponse kvmanager的响应结构
 type KVManagerResponse struct {
-	ServerScoreList []ServerScore `json:"server_score_list"`
-}
-
-// ServerScore 服务器得分结构
-type ServerScore struct {
-	ServerIP string  `json:"serverIP"`
-	HitRate  float64 `json:"hitrate"`
+	ServerScoreList []map[string]float64 `json:"server_score_list"`
+	Message         string               `json:"message"`
+	Status          int                  `json:"status"`
 }
 
 func (kvs *KVAwareStrategy) getKVCacheHitRate(serviceList []model.Service, request *model.ChatCompletionRequest) error {
@@ -145,11 +141,11 @@ func (kvs *KVAwareStrategy) getKVCacheHitRate(serviceList []model.Service, reque
 	}
 	defer resp.Body.Close()
 
-	// 检查响应状态码
-	zlog.LogInfo(fmt.Sprintf("kvmanager响应状态码: %d", resp.StatusCode))
+	// 检查HTTP响应状态码
+	zlog.LogInfo(fmt.Sprintf("kvmanager HTTP响应状态码: %d", resp.StatusCode))
 	if resp.StatusCode != http.StatusOK {
-		zlog.LogError(fmt.Sprintf("kvmanager返回错误状态码: %d", resp.StatusCode))
-		return errors.New("kvmanager返回错误状态码")
+		zlog.LogError(fmt.Sprintf("kvmanager HTTP返回错误状态码: %d", resp.StatusCode))
+		return errors.New("kvmanager HTTP返回错误状态码")
 	}
 
 	// 解析响应
@@ -160,15 +156,19 @@ func (kvs *KVAwareStrategy) getKVCacheHitRate(serviceList []model.Service, reque
 	}
 
 	// 输出响应结果日志
-	zlog.LogInfo(fmt.Sprintf("kvmanager响应解析成功，server_score_list数量: %d", len(kvResponse.ServerScoreList)))
+	zlog.LogInfo(fmt.Sprintf("kvmanager响应解析成功，status: %d, message: %s, server_score_list数量: %d",
+		kvResponse.Status, kvResponse.Message, len(kvResponse.ServerScoreList)))
 
-	for _, serverScore := range kvResponse.ServerScoreList {
-		// 查找对应的服务并更新KVCacheHitRate
-		for i := range serviceList {
-			if serviceList[i].IP == serverScore.ServerIP {
-				serviceList[i].KVCacheHitRate = serverScore.HitRate
-				zlog.LogInfo(fmt.Sprintf("更新服务 %s 的KV cache命中率: %.6f", serviceList[i].Name, serverScore.HitRate))
-				break
+	for _, serverScoreMap := range kvResponse.ServerScoreList {
+		// 遍历map中的每个键值对
+		for serverIP, hitRate := range serverScoreMap {
+			// 查找对应的服务并更新KVCacheHitRate
+			for i := range serviceList {
+				if serviceList[i].IP == serverIP {
+					serviceList[i].KVCacheHitRate = hitRate
+					zlog.LogInfo(fmt.Sprintf("更新服务 %s 的KV cache命中率: %.6f", serviceList[i].Name, hitRate))
+					break
+				}
 			}
 		}
 	}
