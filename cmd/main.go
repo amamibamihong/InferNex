@@ -16,12 +16,12 @@ package main
 import (
 	"context"
 	"fmt"
-	"hermes-router/pkg/metrics"
 
 	"hermes-router/pkg/config/apiserver"
 	"hermes-router/pkg/config/global"
 	"hermes-router/pkg/config/runtime"
 	"hermes-router/pkg/discovery"
+	"hermes-router/pkg/metrics"
 	"hermes-router/pkg/router/model"
 	"hermes-router/pkg/router/strategy"
 	"hermes-router/pkg/utils/zlog"

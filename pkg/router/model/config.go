@@ -28,6 +28,7 @@ type DiscoveryConfig struct {
 	InferenceEngine string            `yaml:"inferenceEngine"`
 	InferencePort   int               `yaml:"inferencePort"`
 	ModelName       string            `yaml:"modelName"`
+	Timeout         int               `yaml:"timeout"`
 }
 
 // CollectorConfig 对应 config.yaml 中的 collector 段
@@ -35,6 +36,7 @@ type CollectorConfig struct {
 	Type     string   `yaml:"type"`
 	Interval int      `yaml:"interval"`
 	Metrics  []string `yaml:"metrics"`
+	Timeout  int      `yaml:"timeout"`
 }
 
 // KVManagerConfig 对应 config.yaml 中的 kvmanager 段
@@ -42,6 +44,7 @@ type KVManagerConfig struct {
 	URL       string `yaml:"url"`
 	Port      int    `yaml:"port"`
 	MatchPath string `yaml:"matchPath"`
+	Timeout   int    `yaml:"timeout"`
 }
 
 // Config 根配置结构体

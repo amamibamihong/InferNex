@@ -16,9 +16,11 @@ package service
 import (
 	"bytes"
 	"encoding/json"
-	"net/http"
-	"strconv"
+	"fmt"
+	"strings"
 	"time"
+
+	"net/http"
 
 	"hermes-router/pkg/config/global"
 	"hermes-router/pkg/discovery"
@@ -41,191 +43,222 @@ func NewHermesService(config *model.Config) *HermesService {
 // ChatCompletions 统一的聊天完成处理函数
 func (s *HermesService) ChatCompletions(request *model.ChatCompletionRequest, w http.ResponseWriter) (*httputil.ResponseJson, int) {
 	stream := request.Stream != nil && *request.Stream
+
+	// 获取目标服务
+	targetService, err := s.getTargetService(request)
+	if err != nil {
+		return s.handleError(err, stream, w)
+	}
+
+	// 创建并发送HTTP请求
+	resp, err := s.createAndSendRequest(request, targetService, stream)
+	if err != nil {
+		return s.handleError(err, stream, w)
+	}
+	defer resp.Body.Close()
+
+	// 检查响应状态码
+	if err := s.checkResponseStatus(resp, stream, w); err != nil {
+		return s.handleError(err, stream, w)
+	}
+
+	// 处理响应
+	return s.handleResponse(resp, targetService, stream, w)
+}
+
+// getTargetService 获取目标服务
+func (s *HermesService) getTargetService(request *model.ChatCompletionRequest) (*model.Service, error) {
 	globalDiscovery := discovery.GetGlobalDiscovery()
 	serviceList := globalDiscovery.GetServices()
 	if len(serviceList) == 0 {
-		errorMsg := "后端没有服务可用"
-		if stream {
-			http.Error(w, errorMsg, http.StatusInternalServerError)
-			return nil, http.StatusInternalServerError
-		}
-		return &httputil.ResponseJson{
-			Code: global.NoServiceAvailable,
-			Msg:  errorMsg,
-			Data: "",
-		}, http.StatusInternalServerError
+		return nil, fmt.Errorf("后端没有服务可用")
 	}
 
 	globalStrategy := strategy.GetGlobalStrategy()
 	if globalStrategy == nil {
-		errorMsg := "路由策略未初始化"
-		zlog.LogError(errorMsg)
-		if stream {
-			http.Error(w, errorMsg, http.StatusInternalServerError)
-			return nil, http.StatusInternalServerError
-		}
-		return &httputil.ResponseJson{
-			Code: global.CanNotGetTargetService,
-			Msg:  errorMsg,
-			Data: "",
-		}, http.StatusInternalServerError
+		return nil, fmt.Errorf("路由策略未初始化")
 	}
 
 	targetService, err := globalStrategy.SelectService(serviceList, request)
 	if err != nil || targetService == nil {
-		errorMsg := "没有找到可用的目标服务"
-		if stream {
-			http.Error(w, errorMsg, http.StatusInternalServerError)
-			return nil, http.StatusInternalServerError
-		}
-		return &httputil.ResponseJson{
-			Code: global.CanNotGetTargetService,
-			Msg:  errorMsg,
-			Data: "",
-		}, http.StatusInternalServerError
+		return nil, fmt.Errorf("没有找到可用的目标服务")
 	}
 
-	// 将请求转发到目标服务
+	return targetService, nil
+}
+
+// createAndSendRequest 创建并发送HTTP请求
+func (s *HermesService) createAndSendRequest(request *model.ChatCompletionRequest, targetService *model.Service, stream bool) (*http.Response, error) {
+	// 构建目标URL
 	targetURL := targetService.GetURL() + "/v1/chat/completions"
 
-	// 将请求序列化为JSON
+	// 序列化请求
 	requestBody, err := json.Marshal(request)
 	if err != nil {
-		errorMsg := "序列化请求失败: " + err.Error()
-		zlog.LogError(errorMsg)
-		if stream {
-			http.Error(w, errorMsg, http.StatusInternalServerError)
-			return nil, http.StatusInternalServerError
-		}
-		return &httputil.ResponseJson{
-			Code: global.ServerError,
-			Msg:  errorMsg,
-			Data: "",
-		}, http.StatusInternalServerError
+		return nil, fmt.Errorf("序列化请求失败: %w", err)
 	}
 
 	// 创建HTTP请求
 	httpReq, err := http.NewRequest("POST", targetURL, bytes.NewBuffer(requestBody))
 	if err != nil {
-		errorMsg := "创建HTTP请求失败: " + err.Error()
-		zlog.LogError(errorMsg)
-		if stream {
-			http.Error(w, errorMsg, http.StatusInternalServerError)
-			return nil, http.StatusInternalServerError
-		}
-		return &httputil.ResponseJson{
-			Code: global.ServerError,
-			Msg:  errorMsg,
-			Data: "",
-		}, http.StatusInternalServerError
+		return nil, fmt.Errorf("创建HTTP请求失败: %w", err)
 	}
 
 	// 设置请求头
-	httpReq.Header.Set("Content-Type", "application/json")
-	if stream {
-		httpReq.Header.Set("Accept", "text/event-stream")
-		httpReq.Header.Set("Cache-Control", "no-cache")
-		httpReq.Header.Set("Connection", "keep-alive")
-	} else {
-		httpReq.Header.Set("Accept", "application/json")
-	}
+	s.setRequestHeaders(httpReq, stream)
 
-	// 发送请求
-	var client *http.Client
+	// 创建HTTP客户端并发送请求
+	client := s.createHTTPClient(stream)
+	return client.Do(httpReq)
+}
+
+// setRequestHeaders 设置请求头
+func (s *HermesService) setRequestHeaders(req *http.Request, stream bool) {
+	req.Header.Set("Content-Type", "application/json")
 	if stream {
-		timeout := time.Duration(0) * time.Second
-		client = &http.Client{Timeout: timeout} // 使用配置的流式请求超时时间
+		req.Header.Set("Accept", "text/event-stream")
+		req.Header.Set("Cache-Control", "no-cache")
+		req.Header.Set("Connection", "keep-alive")
+	} else {
+		req.Header.Set("Accept", "application/json")
+	}
+}
+
+// createHTTPClient 创建HTTP客户端
+func (s *HermesService) createHTTPClient(stream bool) *http.Client {
+	if stream {
+		return &http.Client{Timeout: 0} // 流式请求不设置超时
 	} else {
 		timeout := time.Duration(s.config.Timeout) * time.Second
-		client = &http.Client{Timeout: timeout} // 使用配置的非流式请求超时时间
+		return &http.Client{Timeout: timeout}
+	}
+}
+
+// checkResponseStatus 检查响应状态码
+func (s *HermesService) checkResponseStatus(resp *http.Response, stream bool, w http.ResponseWriter) error {
+	if resp.StatusCode != http.StatusOK {
+		errorMsg := fmt.Sprintf("目标服务返回错误状态码: %d", resp.StatusCode)
+		zlog.LogError(errorMsg)
+		return fmt.Errorf("目标服务返回错误")
+	}
+	return nil
+}
+
+// handleResponse 处理响应
+func (s *HermesService) handleResponse(resp *http.Response, targetService *model.Service, stream bool, w http.ResponseWriter) (*httputil.ResponseJson, int) {
+	if stream {
+		return s.handleStreamResponse(resp, targetService, w)
+	} else {
+		return s.handleNonStreamResponse(resp, targetService)
+	}
+}
+
+// handleStreamResponse 处理流式响应
+func (s *HermesService) handleStreamResponse(resp *http.Response, targetService *model.Service, w http.ResponseWriter) (*httputil.ResponseJson, int) {
+	// 设置响应头
+	s.setStreamResponseHeaders(w)
+
+	// 流式转发响应
+	buffer := make([]byte, 4096)
+	zlog.LogInfo("开始流式转发请求到目标服务: " + targetService.IP)
+
+	for {
+		n, err := resp.Body.Read(buffer)
+		if n > 0 {
+			if err := s.writeStreamData(w, buffer[:n]); err != nil {
+				return nil, http.StatusInternalServerError
+			}
+		}
+
+		if err != nil {
+			s.handleStreamEnd(err)
+			break
+		}
 	}
 
-	resp, err := client.Do(httpReq)
-	if err != nil {
-		errorMsg := "转发请求失败: " + err.Error()
+	return nil, http.StatusOK
+}
+
+// setStreamResponseHeaders 设置流式响应头
+func (s *HermesService) setStreamResponseHeaders(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	w.Header().Set("Access-Control-Allow-Headers", "Cache-Control")
+}
+
+// writeStreamData 写入流式数据
+func (s *HermesService) writeStreamData(w http.ResponseWriter, data []byte) error {
+	_, writeErr := w.Write(data)
+	if writeErr != nil {
+		zlog.LogError("写入流式响应失败: " + writeErr.Error())
+		return writeErr
+	}
+
+	// 刷新缓冲区
+	if flusher, ok := w.(http.Flusher); ok {
+		flusher.Flush()
+	}
+
+	return nil
+}
+
+// handleStreamEnd 处理流式响应结束
+func (s *HermesService) handleStreamEnd(err error) {
+	if err.Error() == "EOF" {
+		zlog.LogInfo("流式响应完成")
+	} else {
+		zlog.LogError("读取流式响应失败: " + err.Error())
+	}
+}
+
+// handleNonStreamResponse 处理非流式响应
+func (s *HermesService) handleNonStreamResponse(resp *http.Response, targetService *model.Service) (*httputil.ResponseJson, int) {
+	var response model.ChatCompletionResponse
+	if err := json.NewDecoder(resp.Body).Decode(&response); err != nil {
+		errorMsg := "解析响应失败: " + err.Error()
 		zlog.LogError(errorMsg)
-		if stream {
-			http.Error(w, errorMsg, http.StatusInternalServerError)
-			return nil, http.StatusInternalServerError
-		}
 		return &httputil.ResponseJson{
 			Code: global.ServerError,
 			Msg:  errorMsg,
 			Data: "",
 		}, http.StatusInternalServerError
 	}
-	defer resp.Body.Close()
 
-	// 检查响应状态码
-	if resp.StatusCode != http.StatusOK {
-		errorMsg := "目标服务返回错误状态码: " + strconv.Itoa(resp.StatusCode)
-		zlog.LogError(errorMsg)
-		if stream {
-			http.Error(w, "目标服务返回错误", resp.StatusCode)
-			return nil, resp.StatusCode
-		}
-		return &httputil.ResponseJson{
-			Code: global.ServerError,
-			Msg:  "目标服务返回错误",
-			Data: "",
-		}, resp.StatusCode
-	}
+	zlog.LogInfo("成功转发请求到目标服务: " + targetService.IP)
 
-	// 仅在转发后端服务时进行分支处理
+	return &httputil.ResponseJson{
+		Code: global.Success,
+		Msg:  "successfully processed chat completion",
+		Data: response,
+	}, http.StatusOK
+}
+
+// handleError 统一错误处理
+func (s *HermesService) handleError(err error, stream bool, w http.ResponseWriter) (*httputil.ResponseJson, int) {
+	errorMsg := err.Error()
+	zlog.LogError(errorMsg)
+
 	if stream {
-		// 流式响应处理
-		w.Header().Set("Content-Type", "text/event-stream")
-		w.Header().Set("Cache-Control", "no-cache")
-		w.Header().Set("Connection", "keep-alive")
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Headers", "Cache-Control")
-
-		buffer := make([]byte, 4096)
-		zlog.LogInfo("开始流式转发请求到目标服务: " + targetService.IP)
-
-		for {
-			n, err := resp.Body.Read(buffer)
-			if n > 0 {
-				_, writeErr := w.Write(buffer[:n])
-				if writeErr != nil {
-					zlog.LogError("写入流式响应失败: " + writeErr.Error())
-					return nil, http.StatusInternalServerError
-				}
-
-				if flusher, ok := w.(http.Flusher); ok {
-					flusher.Flush()
-				}
-			}
-
-			if err != nil {
-				if err.Error() == "EOF" {
-					zlog.LogInfo("流式响应完成")
-				} else {
-					zlog.LogError("读取流式响应失败: " + err.Error())
-				}
-				break
-			}
-		}
-		return nil, http.StatusOK
-	} else {
-		// 非流式响应处理
-		var response model.ChatCompletionResponse
-		if err := json.NewDecoder(resp.Body).Decode(&response); err != nil {
-			errorMsg := "解析响应失败: " + err.Error()
-			zlog.LogError(errorMsg)
-			return &httputil.ResponseJson{
-				Code: global.ServerError,
-				Msg:  errorMsg,
-				Data: "",
-			}, http.StatusInternalServerError
-		}
-
-		zlog.LogInfo("成功转发请求到目标服务: " + targetService.IP)
-
-		return &httputil.ResponseJson{
-			Code: global.Success,
-			Msg:  "successfully processed chat completion",
-			Data: response,
-		}, http.StatusOK
+		http.Error(w, errorMsg, http.StatusInternalServerError)
+		return nil, http.StatusInternalServerError
 	}
+
+	// 根据错误类型返回不同的错误码
+	var code int
+	switch {
+	case strings.Contains(errorMsg, "后端没有服务可用"):
+		code = global.NoServiceAvailable
+	case strings.Contains(errorMsg, "路由策略未初始化") || strings.Contains(errorMsg, "没有找到可用的目标服务"):
+		code = global.CanNotGetTargetService
+	default:
+		code = global.ServerError
+	}
+
+	return &httputil.ResponseJson{
+		Code: int32(code),
+		Msg:  errorMsg,
+		Data: "",
+	}, http.StatusInternalServerError
 }

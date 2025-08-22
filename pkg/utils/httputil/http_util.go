@@ -92,7 +92,7 @@ func GetMapListFromMapByKey(body map[string]interface{}, key string) []map[strin
 		}
 		data = append(data, mapItem)
 	}
-	if data == nil {
+	if len(data) == 0 {
 		zlog.FormatError("no data found from prometheus body")
 		return nil
 	}

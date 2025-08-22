@@ -22,9 +22,10 @@ import (
 // MetricCollectorFactory 根据配置创建采集器
 type MetricCollectorFactory struct{}
 
+// NewMetricCollectorFactory 创建采集器工厂
 func NewMetricCollectorFactory() *MetricCollectorFactory { return &MetricCollectorFactory{} }
 
-// Create 根据配置创建采集器
+// CreateCollector 根据配置创建采集器
 func (f *MetricCollectorFactory) CreateCollector(config *model.Config) (MetricCollector, error) {
 	switch config.Collector.Type {
 	case "vllm":

@@ -14,10 +14,10 @@
 package strategy
 
 import (
+	"github.com/pkg/errors"
+
 	"hermes-router/pkg/router/model"
 	"hermes-router/pkg/utils/zlog"
-
-	"github.com/pkg/errors"
 )
 
 // IRouteStrategy 定义路由策略接口
@@ -25,8 +25,10 @@ type IRouteStrategy interface {
 	SelectService(serviceList []model.Service, request *model.ChatCompletionRequest) (*model.Service, error)
 }
 
+// RouteStrategyFactory 路由策略工厂
 type RouteStrategyFactory struct{}
 
+// CreateStrategy 根据配置创建路由策略
 func (rsf RouteStrategyFactory) CreateStrategy(config *model.Config) (IRouteStrategy, error) {
 	strategyType := config.GetStrategyType()
 	zlog.LogInfo("创建路由策略，类型: " + strategyType)

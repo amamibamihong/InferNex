@@ -21,14 +21,15 @@ import (
 	"sync"
 	"time"
 
-	"hermes-router/pkg/router/model"
-	"hermes-router/pkg/utils/zlog"
-
-	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
 	"k8s.io/client-go/util/homedir"
+
+	"hermes-router/pkg/router/model"
+	"hermes-router/pkg/utils/zlog"
 )
 
 // K8sServiceDiscovery K8s服务发现实现
@@ -44,6 +45,7 @@ type K8sServiceDiscovery struct {
 	stopChan      chan struct{}
 	ctx           context.Context
 	cancel        context.CancelFunc
+	Timeout       time.Duration // 服务发现超时时间，单位为秒
 }
 
 // UpdateServiceMetric 更新指定 host 的某个指标
@@ -99,6 +101,7 @@ func NewK8sServiceDiscovery(config *model.DiscoveryConfig, namespace string) (*K
 		stopChan:      make(chan struct{}),
 		ctx:           ctx,
 		cancel:        cancel,
+		Timeout:       time.Duration(config.Timeout) * time.Second,
 	}, nil
 }
 
@@ -185,9 +188,7 @@ func (k *K8sServiceDiscovery) runDiscoveryLoop() {
 
 // discoverServices 发现服务
 func (k *K8sServiceDiscovery) discoverServices() error {
-	// 构建标签选择器
-	// 为每次发现设置超时，避免长时间阻塞
-	ctx, cancel := context.WithTimeout(k.ctx, 10*time.Second)
+	ctx, cancel := context.WithTimeout(k.ctx, k.Timeout)
 	defer cancel()
 	labelSelector := ""
 	if len(k.Labels) > 0 {
@@ -199,10 +200,9 @@ func (k *K8sServiceDiscovery) discoverServices() error {
 		}
 	}
 
-	// 获取服务列表
 	services, err := k.client.CoreV1().Services(k.Namespace).List(
 		ctx,
-		v1.ListOptions{
+		metav1.ListOptions{
 			LabelSelector: labelSelector,
 		},
 	)
@@ -213,60 +213,8 @@ func (k *K8sServiceDiscovery) discoverServices() error {
 	// 转换为内部服务模型
 	var discoveredServices []model.Service
 	for _, svc := range services.Items {
-		// 获取服务的端点信息
-		endpoints, err := k.client.CoreV1().Endpoints(k.Namespace).Get(
-			ctx,
-			svc.Name,
-			v1.GetOptions{},
-		)
-		if err != nil {
-			zlog.LogError(fmt.Sprintf("获取服务 %s 的端点失败: %v", svc.Name, err))
-			continue
-		}
-
-		// 检查是否有可用的端点
-		if len(endpoints.Subsets) == 0 {
-			zlog.LogInfo(fmt.Sprintf("服务 %s 没有可用的端点", svc.Name))
-			continue
-		}
-
-		// 为每个端口创建服务实例
-		for _, port := range svc.Spec.Ports {
-			// 端口过滤：若配置了 InferencePort，则仅采纳该端口
-			if k.InferencePort > 0 && int(port.Port) != k.InferencePort {
-				continue
-			}
-			resolvedPort := int(port.Port)
-			if k.InferencePort > 0 {
-				resolvedPort = k.InferencePort
-			}
-			// 使用Service的ClusterIP
-			serviceIP := svc.Spec.ClusterIP
-			if serviceIP == "" || serviceIP == "None" {
-				// TODO:如果没有ClusterIP（如Headless Service），则使用服务名称
-				zlog.LogInfo(fmt.Sprintf("服务 %s 没有ClusterIP，使用服务名称", svc.Name))
-				service := model.Service{
-					Name:      svc.Name,
-					NameSpace: k.Namespace,
-					IP:        svc.Name,
-					Port:      resolvedPort,
-					Metrics:   map[string]float64{},
-					Score:     0,
-				}
-				discoveredServices = append(discoveredServices, service)
-			} else {
-				// 使用Service的ClusterIP
-				service := model.Service{
-					Name:      svc.Name,
-					NameSpace: k.Namespace,
-					IP:        serviceIP,
-					Port:      resolvedPort,
-					Metrics:   map[string]float64{},
-					Score:     0,
-				}
-				discoveredServices = append(discoveredServices, service)
-			}
-		}
+		servicesFromSvc := k.processService(svc, ctx)
+		discoveredServices = append(discoveredServices, servicesFromSvc...)
 	}
 
 	// 更新服务列表
@@ -274,12 +222,63 @@ func (k *K8sServiceDiscovery) discoverServices() error {
 	k.services = discoveredServices
 	k.mu.Unlock()
 
-	zlog.LogInfo(fmt.Sprintf("发现 %d 个服务", len(discoveredServices)))
 	for i, svc := range discoveredServices {
-		zlog.LogInfo(fmt.Sprintf("服务[%d]: name=%s namespace=%s ip=%s port=%d url=%s",
-			i, svc.Name, svc.NameSpace, svc.IP, svc.Port, svc.GetURL()))
+		zlog.LogInfo(fmt.Sprintf("服务[%d]: name=%s namespace=%s ip=%s port=%d url=%s", i, svc.Name, svc.NameSpace, svc.IP, svc.Port, svc.GetURL()))
 	}
 	return nil
+}
+
+// processService 处理单个Kubernetes服务，返回对应的内部服务列表
+func (k *K8sServiceDiscovery) processService(svc corev1.Service, ctx context.Context) []model.Service {
+	var services []model.Service
+
+	endpoints, err := k.client.CoreV1().Endpoints(k.Namespace).Get(
+		ctx,
+		svc.Name,
+		metav1.GetOptions{},
+	)
+	if err != nil {
+		zlog.LogError(fmt.Sprintf("获取服务 %s 的端点失败: %v", svc.Name, err))
+		return services
+	}
+
+	// 检查是否有可用的端点
+	if len(endpoints.Subsets) == 0 {
+		zlog.LogInfo(fmt.Sprintf("服务 %s 没有可用的端点", svc.Name))
+		return services
+	}
+
+	// 为每个端口创建服务实例
+	for _, port := range svc.Spec.Ports {
+		if k.InferencePort > 0 && int(port.Port) != k.InferencePort {
+			continue
+		}
+
+		resolvedPort := int(port.Port)
+		if k.InferencePort > 0 {
+			resolvedPort = k.InferencePort
+		}
+
+		// 使用Service的ClusterIP
+		serviceIP := svc.Spec.ClusterIP
+		if serviceIP == "" || serviceIP == "None" {
+			zlog.LogInfo(fmt.Sprintf("服务 %s 没有ClusterIP", svc.Name))
+			continue
+		} else {
+			// 使用Service的ClusterIP
+			service := model.Service{
+				Name:      svc.Name,
+				NameSpace: k.Namespace,
+				IP:        serviceIP,
+				Port:      resolvedPort,
+				Metrics:   map[string]float64{},
+				Score:     0,
+			}
+			services = append(services, service)
+		}
+	}
+
+	return services
 }
 
 // GetServiceCount 获取服务数量

@@ -21,7 +21,7 @@ import (
 	"sync"
 	"time"
 
-	io_prometheus_client "github.com/prometheus/client_model/go"
+	"github.com/prometheus/client_model/go"
 	"github.com/prometheus/common/expfmt"
 
 	"hermes-router/pkg/discovery"
@@ -43,6 +43,7 @@ type VLLMCollector struct {
 	httpCli  *http.Client
 }
 
+// NewVLLMCollector 创建VLLM采集器
 func NewVLLMCollector(config *model.Config) *VLLMCollector {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &VLLMCollector{
@@ -52,10 +53,11 @@ func NewVLLMCollector(config *model.Config) *VLLMCollector {
 		stopChan: make(chan struct{}),
 		ctx:      ctx,
 		cancel:   cancel,
-		httpCli:  &http.Client{Timeout: 5 * time.Second},
+		httpCli:  &http.Client{Timeout: time.Duration(config.Timeout) * time.Second},
 	}
 }
 
+// Start 启动VLLM采集器
 func (c *VLLMCollector) Start() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -68,6 +70,7 @@ func (c *VLLMCollector) Start() error {
 	return nil
 }
 
+// Stop 停止VLLM采集器
 func (c *VLLMCollector) Stop() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -81,6 +84,7 @@ func (c *VLLMCollector) Stop() error {
 	return nil
 }
 
+// IsRunning 检查VLLM采集器是否正在运行
 func (c *VLLMCollector) IsRunning() bool { c.mu.RLock(); defer c.mu.RUnlock(); return c.running }
 
 func (c *VLLMCollector) loop() {
@@ -117,8 +121,6 @@ func (c *VLLMCollector) collectOnce() {
 }
 
 func buildMetricsURL(serviceURL string) string {
-	// serviceURL 格式: http://vllm-service.ai-inference.svc.cluster.local:8000
-	// 将其转换为 http://vllm-service.ai-inference.svc.cluster.local:8000/metrics
 	if !strings.HasSuffix(serviceURL, "/metrics") {
 		return serviceURL + "/metrics"
 	}
@@ -164,11 +166,6 @@ func (c *VLLMCollector) fetchMetrics(url string, svc model.Service) {
 // isTargetMetric 检查指标名是否在配置的目标指标列表中
 func (c *VLLMCollector) isTargetMetric(metricName string) bool {
 	for _, targetMetric := range c.metrics {
-		// 支持前缀匹配，例如配置中的 "vllm:gpu_cache_usage_perc" 可以匹配 "vllm_gpu_cache_usage_perc"
-		/*if strings.HasPrefix(metricName, strings.ReplaceAll(targetMetric, ":", "_")) {
-			return true
-		}*/
-		// 也支持精确匹配
 		if metricName == targetMetric {
 			return true
 		}
@@ -177,7 +174,8 @@ func (c *VLLMCollector) isTargetMetric(metricName string) bool {
 }
 
 // extractMetricValue 从Prometheus指标中提取值
-func (c *VLLMCollector) extractMetricValue(metric *io_prometheus_client.Metric, metricType io_prometheus_client.MetricType) float64 {
+func (c *VLLMCollector) extractMetricValue(metric *io_prometheus_client.Metric,
+	metricType io_prometheus_client.MetricType) float64 {
 	switch metricType {
 	case io_prometheus_client.MetricType_COUNTER:
 		if metric.Counter != nil {

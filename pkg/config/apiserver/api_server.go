@@ -19,7 +19,6 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-
 	"github.com/pkg/errors"
 
 	"hermes-router/pkg/config/k8s"
