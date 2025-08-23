@@ -18,5 +18,5 @@ collector:
     - vllm:num_requests_waiting
 kvmanager:
   url: "http://10.96.126.241"
-  port: 31080
+  port: 8080
   matchPath: "/match_sort"

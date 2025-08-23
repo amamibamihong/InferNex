@@ -36,7 +36,7 @@ app:
   strategy: "kv-aware"
 
   # 非流式响应超时时间
-  timeout: 10
+  timeout: 120
 
   # 服务发现配置
   discovery:
