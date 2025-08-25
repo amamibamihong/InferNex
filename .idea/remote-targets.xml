@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="RemoteTargetsManager">
+    <targets>
+      <target name="root@192.168.100.48:22" type="ssh/sftp" uuid="b98a15c0-b354-43b1-964b-8fe3ce7c05bb">
+        <config>
+          <option name="projectRootOnTarget" value="/root/qinwen/hermes-router" />
+          <option name="serverName" value="root@192.168.100.48:22 password" />
+        </config>
+        <ContributedStateBase type="GoLanguageRuntime">
+          <config>
+            <option name="compiledExecutablesVolume">
+              <VolumeState>
+                <option name="remotePath" value="/root/qinwen/hermes-router/executabels" />
+              </VolumeState>
+            </option>
+            <option name="goPath" value="/root/go" />
+            <option name="goRoot" value="/root/lvxinxin/software/go/bin/go" />
+            <option name="goVersion" value="go1.24.0 linux/amd64" />
+            <option name="projectSourcesVolume">
+              <VolumeState>
+                <option name="remotePath" value="/root/qinwen/hermes-router" />
+              </VolumeState>
+            </option>
+          </config>
+        </ContributedStateBase>
+      </target>
+    </targets>
+  </component>
+</project>
