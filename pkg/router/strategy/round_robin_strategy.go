@@ -55,15 +55,20 @@ func (rrs *RoundRobinStrategy) SelectService(serviceList []model.Service,
 		return nil, errors.New("service list is empty")
 	}
 
-	// 确保索引为正数并取模
-	adjustedIndex := ((currentIndex % serviceCount) + serviceCount) % serviceCount
+	// 当索引超过服务列表长度时，重置为0避免整数溢出
+	if currentIndex >= serviceCount {
+		atomic.StoreInt64(&globalRoundRobinIndex, 0)
+		currentIndex = 0
+	}
+
+	// 直接使用currentIndex，因为已经确保在有效范围内
+	adjustedIndex := currentIndex
 
 	// 选择目标服务
 	targetService := &serviceList[adjustedIndex]
 
 	zlog.LogInfo("轮询策略选择服务: " + targetService.IP +
 		", 当前索引: " + fmt.Sprintf("%d", currentIndex) +
-		", 调整后索引: " + fmt.Sprintf("%d", adjustedIndex) +
 		", 服务总数: " + fmt.Sprintf("%d", serviceCount))
 
 	return targetService, nil
