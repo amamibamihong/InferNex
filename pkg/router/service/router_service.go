@@ -18,15 +18,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"time"
 
-	"hermes-router/pkg/config/global"
 	"hermes-router/pkg/discovery"
 	"hermes-router/pkg/router/model"
 	"hermes-router/pkg/router/strategy"
-	"hermes-router/pkg/utils/httputil"
 	"hermes-router/pkg/utils/zlog"
 )
 
@@ -40,10 +39,9 @@ func NewHermesService(config *model.Config) *HermesService {
 	return &HermesService{config: config}
 }
 
-// ChatCompletions openAI API推理请求转发函数
+// ChatCompletions 处理聊天完成请求
 func (s *HermesService) ChatCompletions(request *model.ChatCompletionRequest,
-	w http.ResponseWriter, stream bool) (*httputil.ResponseJson, int) {
-
+	w http.ResponseWriter, stream bool) int {
 	// 获取目标服务
 	targetService, err := s.getTargetService(request)
 	if err != nil {
@@ -148,17 +146,17 @@ func (s *HermesService) checkResponseStatus(resp *http.Response, stream bool, w 
 
 // handleResponse 处理响应
 func (s *HermesService) handleResponse(resp *http.Response, targetService *model.Service,
-	stream bool, w http.ResponseWriter) (*httputil.ResponseJson, int) {
+	stream bool, w http.ResponseWriter) int {
 	if stream {
 		return s.handleStreamResponse(resp, targetService, w)
 	} else {
-		return s.handleNonStreamResponse(resp, targetService)
+		return s.handleNonStreamResponse(resp, targetService, w)
 	}
 }
 
 // handleStreamResponse 处理流式响应
 func (s *HermesService) handleStreamResponse(resp *http.Response,
-	targetService *model.Service, w http.ResponseWriter) (*httputil.ResponseJson, int) {
+	targetService *model.Service, w http.ResponseWriter) int {
 	// 设置响应头
 	s.setStreamResponseHeaders(w)
 
@@ -170,7 +168,7 @@ func (s *HermesService) handleStreamResponse(resp *http.Response,
 		n, err := resp.Body.Read(buffer)
 		if n > 0 {
 			if err := s.writeStreamData(w, buffer[:n]); err != nil {
-				return nil, http.StatusInternalServerError
+				return http.StatusInternalServerError
 			}
 		}
 
@@ -180,7 +178,7 @@ func (s *HermesService) handleStreamResponse(resp *http.Response,
 		}
 	}
 
-	return nil, http.StatusOK
+	return http.StatusOK
 }
 
 // setStreamResponseHeaders 设置流式响应头
@@ -219,51 +217,47 @@ func (s *HermesService) handleStreamEnd(err error) {
 
 // handleNonStreamResponse 处理非流式响应
 func (s *HermesService) handleNonStreamResponse(resp *http.Response,
-	targetService *model.Service) (*httputil.ResponseJson, int) {
-	var response model.ChatCompletionResponse
-	if err := json.NewDecoder(resp.Body).Decode(&response); err != nil {
-		errorMsg := "解析响应失败: " + err.Error()
+	targetService *model.Service, w http.ResponseWriter) int {
+	// 直接复制vLLM的响应头
+	for key, values := range resp.Header {
+		for _, value := range values {
+			w.Header().Add(key, value)
+		}
+	}
+
+	// 直接复制vLLM的响应体
+	_, err := io.Copy(w, resp.Body)
+	if err != nil {
+		errorMsg := "复制响应体失败: " + err.Error()
 		zlog.LogError(errorMsg)
-		return &httputil.ResponseJson{
-			Code: global.ServerError,
-			Msg:  errorMsg,
-			Data: "",
-		}, http.StatusInternalServerError
+		return http.StatusInternalServerError
 	}
 
 	zlog.LogInfo("成功转发请求到目标服务: " + targetService.IP)
-
-	return &httputil.ResponseJson{
-		Code: global.Success,
-		Msg:  "successfully processed chat completion",
-		Data: response,
-	}, http.StatusOK
+	return http.StatusOK
 }
 
 // handleError 统一错误处理
-func (s *HermesService) handleError(err error, stream bool, w http.ResponseWriter) (*httputil.ResponseJson, int) {
+func (s *HermesService) handleError(err error, stream bool, w http.ResponseWriter) int {
 	errorMsg := err.Error()
 	zlog.LogError(errorMsg)
 
 	if stream {
 		http.Error(w, errorMsg, http.StatusInternalServerError)
-		return nil, http.StatusInternalServerError
+		return http.StatusInternalServerError
 	}
 
 	// 根据错误类型返回不同的错误码
-	var code int
+	var statusCode int
 	switch {
 	case strings.Contains(errorMsg, "后端没有服务可用"):
-		code = global.NoServiceAvailable
+		statusCode = http.StatusServiceUnavailable
 	case strings.Contains(errorMsg, "路由策略未初始化") || strings.Contains(errorMsg, "没有找到可用的目标服务"):
-		code = global.CanNotGetTargetService
+		statusCode = http.StatusBadGateway
 	default:
-		code = global.ServerError
+		statusCode = http.StatusInternalServerError
 	}
 
-	return &httputil.ResponseJson{
-		Code: int32(code),
-		Msg:  errorMsg,
-		Data: "",
-	}, http.StatusInternalServerError
+	http.Error(w, errorMsg, statusCode)
+	return statusCode
 }
