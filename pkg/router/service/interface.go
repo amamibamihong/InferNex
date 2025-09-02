@@ -17,10 +17,9 @@ import (
 	"net/http"
 
 	"hermes-router/pkg/router/model"
-	"hermes-router/pkg/utils/httputil"
 )
 
 // RouterService 是路由服务的接口
 type RouterService interface {
-	ChatCompletions(request *model.ChatCompletionRequest, w http.ResponseWriter, stream bool) (*httputil.ResponseJson, int)
+	ChatCompletions(request *model.ChatCompletionRequest, w http.ResponseWriter, stream bool) int
 }
