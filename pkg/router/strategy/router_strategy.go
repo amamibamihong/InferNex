@@ -38,6 +38,10 @@ func (rsf RouteStrategyFactory) CreateStrategy(config *model.Config) (IRouteStra
 		strategy := NewKVAwareStrategy(config)
 		zlog.LogInfo("成功创建KV-Aware策略实例")
 		return strategy, nil
+	case "round-robin":
+		strategy := NewRoundRobinStrategy(config)
+		zlog.LogInfo("成功创建Round-Robin策略实例")
+		return strategy, nil
 	default:
 		zlog.LogError("未知的策略类型: " + strategyType)
 		return nil, errors.New("unknown strategy: " + strategyType)
