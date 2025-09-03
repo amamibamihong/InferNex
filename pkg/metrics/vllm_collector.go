@@ -21,7 +21,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/prometheus/client_model/go"
+	io_prometheus_client "github.com/prometheus/client_model/go"
 	"github.com/prometheus/common/expfmt"
 
 	"hermes-router/pkg/discovery"
@@ -158,7 +158,7 @@ func (c *VLLMCollector) fetchMetrics(url string, svc model.Service) {
 		for _, metric := range metricFamily.GetMetric() {
 			value := c.extractMetricValue(metric, metricFamily.GetType())
 			discovery.UpdateServiceMetric(svc.IP, metricName, value)
-			zlog.LogInfo(fmt.Sprintf("%s [%s]: %f", metricName, svc.IP, value))
+			zlog.LogDebug(fmt.Sprintf("%s [%s]: %f", metricName, svc.IP, value))
 		}
 	}
 }

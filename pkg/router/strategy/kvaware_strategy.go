@@ -207,8 +207,8 @@ func (kvs *KVAwareStrategy) buildKVRequestURL() string {
 
 // logKVRequest 记录kvmanager请求日志
 func (kvs *KVAwareStrategy) logKVRequest(kvURL string, requestData map[string]interface{}) {
-	zlog.LogInfo(fmt.Sprintf("向kvmanager发送请求，URL: %s", kvURL))
-	zlog.LogInfo(fmt.Sprintf("请求参数: server_ip=%v, body=%v", requestData["server_ip"], requestData["body"]))
+	zlog.LogDebug(fmt.Sprintf("向kvmanager发送请求，URL: %s", kvURL))
+	zlog.LogDebug(fmt.Sprintf("请求参数: server_ip=%v, body=%v", requestData["server_ip"], requestData["body"]))
 }
 
 // executeKVRequest 执行kvmanager HTTP请求
@@ -228,7 +228,7 @@ func (kvs *KVAwareStrategy) executeKVRequest(kvURL string, requestBody []byte) (
 
 // checkKVResponseStatus 检查kvmanager响应状态码
 func (kvs *KVAwareStrategy) checkKVResponseStatus(resp *http.Response) error {
-	zlog.LogInfo(fmt.Sprintf("kvmanager HTTP响应状态码: %d", resp.StatusCode))
+	zlog.LogDebug(fmt.Sprintf("kvmanager HTTP响应状态码: %d", resp.StatusCode))
 	if resp.StatusCode != http.StatusOK {
 		zlog.LogError(fmt.Sprintf("kvmanager HTTP返回错误状态码: %d", resp.StatusCode))
 		return errors.New("kvmanager HTTP返回错误状态码")
@@ -281,7 +281,7 @@ func (kvs *KVAwareStrategy) updateSingleServiceKVCacheHitRate(serviceList []mode
 	for i := range serviceList {
 		if serviceList[i].IP == serverIP {
 			serviceList[i].KVCacheHitRate = hitRate
-			zlog.LogInfo(fmt.Sprintf("更新服务 %s 的KV cache命中率: %.6f", serviceList[i].Name, hitRate))
+			zlog.LogDebug(fmt.Sprintf("更新服务 %s 的KV cache命中率: %.6f", serviceList[i].Name, hitRate))
 			break
 		}
 	}
