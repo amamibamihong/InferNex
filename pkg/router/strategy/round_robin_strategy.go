@@ -57,8 +57,8 @@ func (rrs *RoundRobinStrategy) SelectService(serviceList []model.Service,
 
 	// 当索引超过服务列表长度时，重置为0避免整数溢出
 	if currentIndex >= serviceCount {
-		atomic.StoreInt64(&globalRoundRobinIndex, 0)
 		currentIndex = 0
+		atomic.StoreInt64(&globalRoundRobinIndex, 1)
 	}
 
 	// 直接使用currentIndex，因为已经确保在有效范围内
