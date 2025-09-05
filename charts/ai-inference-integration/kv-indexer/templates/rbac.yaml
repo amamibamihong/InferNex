@@ -1,0 +1,30 @@
+# rbac.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: cacheindex-sa
+  namespace: ai-inference
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: cacheindex-role
+  namespace: ai-inference
+rules:
+- apiGroups: [""]
+  resources: ["services"]
+  verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: cacheindex-rolebinding
+  namespace: ai-inference
+subjects:
+- kind: ServiceAccount
+  name: cacheindex-sa
+  namespace: ai-inference
+roleRef:
+  kind: Role
+  name: cacheindex-role
+  apiGroup: rbac.authorization.k8s.io

@@ -1,0 +1,13 @@
+# kv-indexer 配置
+image:
+  repository: harbor.openfuyao.com/openfuyao/cache_index
+  tag: "latest"
+  pullPolicy: IfNotPresent
+
+resources:
+  limits:
+    cpu: 4
+    memory: 16Gi
+  requests:
+    cpu: 4
+    memory: 16Gi

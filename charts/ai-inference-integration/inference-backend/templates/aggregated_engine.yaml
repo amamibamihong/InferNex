@@ -1,0 +1,98 @@
+{{- if .Values.isPDAggregated }}
+{{- range $i := until (int .Values.replicaCount) }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vllm-{{ $i }}
+  namespace: ai-inference
+  labels:
+    app: vllm
+    inference-backend: "true"
+    instance-id: "{{ $i }}"
+spec:
+  replicas: {{ $.Values.app.aggregated.replicaAmount }}
+  selector:
+    matchLabels:
+      app: vllm
+      inference-backend: "true"
+      instance-id: "{{ $i }}"
+  template:
+    metadata:
+      labels:
+        app: vllm
+        inference-backend: "true"
+        instance-id: "{{ $i }}"
+    spec:
+      containers:
+        - name: vllm-leader
+          image: {{ $.Values.image.aggregated.repository }}:{{ $.Values.image.aggregated.tag }}
+          imagePullPolicy: {{ $.Values.image.aggregated.pullPolicy }}
+          env:
+            - name: VLLM_USE_V1
+              value: "1"
+          command:
+            - sh
+            - -c
+            - |
+              vllm serve \
+                {{ $.Values.app.model }} \
+                --enable-prefix-caching \
+                --port {{ $.Values.app.aggregated.vllmBasePort }} \
+                --tensor-parallel-size {{ $.Values.app.aggregated.tensorParallelism }} \
+                --max-model-len 10000 \
+                --max-num-batched-tokens 2000 \
+                --gpu-memory-utilization 0.8 \
+                --data-parallel-size {{ $.Values.app.aggregated.dataParallelism }} \
+                --block-size 128 \
+                --kv-events-config '{"enable_kv_cache_events": true, "publisher":"zmq", "topic":"kv-events"}'
+          resources:
+            {{- toYaml $.Values.resources.aggregated | nindent 12 }}
+          ports:
+            - name: http-api
+              containerPort: {{ $.Values.app.aggregated.vllmBasePort }}
+            - name: zmq-pub
+              containerPort: 5557
+          volumeMounts:
+            - name: shm
+              mountPath: /dev/shm
+            - name: dcmi
+              mountPath: /usr/local/dcmi
+            - name: npusmi
+              mountPath: /usr/local/bin/npu-smi
+            - name: lib64
+              mountPath: /usr/local/Ascend/driver/lib64
+            - name: version
+              mountPath: /usr/local/Ascend/driver/version.info
+            - name: installinfo
+              mountPath: /etc/ascend_install.info
+            - name: rootcache
+              mountPath: /root/.cache
+      volumes:
+      - name: shm
+        emptyDir:
+          medium: Memory
+          sizeLimit: "24Gi"
+      - name: dcmi
+        hostPath:
+          path: /usr/local/dcmi
+      - name: npusmi
+        hostPath:
+          path: /usr/local/bin/npu-smi
+          type: File
+      - name: lib64
+        hostPath:
+          path: /usr/local/Ascend/driver/lib64
+      - name: version
+        hostPath:
+          path: /usr/local/Ascend/driver/version.info
+          type: File
+      - name: installinfo
+        hostPath:
+          path: /etc/ascend_install.info
+          type: File
+      - name: rootcache
+        hostPath:
+          path: /home/llm_cache
+{{- end }}
+{{- end }}

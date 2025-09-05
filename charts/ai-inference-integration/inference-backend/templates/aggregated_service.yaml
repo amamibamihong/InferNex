@@ -1,0 +1,28 @@
+{{- if .Values.isPDAggregated }}
+{{- range $i := until (int .Values.replicaCount) }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vllm-service-{{ $i }}
+  namespace: ai-inference
+  labels:
+    app: vllm
+    inference-backend: "true"
+spec:
+  selector:
+    app: vllm
+    inference-backend: "true"
+    instance-id: "{{ $i }}"
+  ports:
+  - name: http-api
+    port: {{ $.Values.app.aggregated.aggregatedBasePort }}
+    targetPort: {{ $.Values.app.aggregated.aggregatedBasePort }}
+    protocol: TCP
+  - name: zmq-pub
+    port: 5557
+    targetPort: 5557
+    protocol: TCP
+  type: ClusterIP
+{{- end }}
+{{- end }}

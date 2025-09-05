@@ -1,0 +1,34 @@
+{{- if not .Values.isPDAggregated }}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: vllm-proxy-sa
+  namespace: ai-inference
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: vllm-proxy-role
+  namespace: ai-inference
+rules:
+- apiGroups: [""]
+  resources: ["pods"]
+  verbs: ["get", "list", "watch"]
+- apiGroups: [""]
+  resources: ["pods/status"]
+  verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: vllm-proxy-rolebinding
+  namespace: ai-inference
+subjects:
+- kind: ServiceAccount
+  name: vllm-proxy-sa
+  namespace: ai-inference
+roleRef:
+  kind: Role
+  name: vllm-proxy-role
+  apiGroup: rbac.authorization.k8s.io
+{{- end }}

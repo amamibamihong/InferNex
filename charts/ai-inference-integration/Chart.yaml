@@ -1,0 +1,14 @@
+apiVersion: v2
+name: ai-inference-integration
+description: A Helm chart for openFuyao AI inference integration package based on vllm and mooncake. 
+type: application
+version: 0.0.0-latest
+appVersion: "latest"
+keywords: ["artificial-intelligence"]
+dependencies:
+  - name: hermes-router
+    version: 0.1.0-latest
+  - name: inference-backend
+    version: 0.0.0-latest
+  - name: kv-indexer
+    version: 0.0.0-latest

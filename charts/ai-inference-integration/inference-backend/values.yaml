@@ -1,0 +1,56 @@
+# inference-backend 配置
+replicaCount: 1
+
+# PDA 聚合模式配置
+isPDAggregated: true
+
+app:
+  model: "Qwen/Qwen3-8B"
+  aggregated:
+    replicaAmount: 1
+    vllmBasePort: 8000
+    tensorParallelism: 1
+    dataParallelism: 1
+  disaggregated:
+    proxyServer:
+      basePort: 8000
+    prefill:
+      replicaAmount: 1
+      vllmBasePort: 8100
+      connectorBasePort: 20001
+      tensorParallelism: 1
+      dataParallelism: 1
+    decode:
+      replicaAmount: 1
+      vllmBasePort: 8200
+      connectorBasePort: 20002
+      tensorParallelism: 1
+      dataParallelism: 1
+
+resources:
+  aggregated:
+    limits:
+      huawei.com/Ascend910: {{ mul .app.aggregated.tensorParallelism .app.aggregated.dataParallelism | quote }}
+    requests:
+      huawei.com/Ascend910: {{ mul .app.aggregated.tensorParallelism .app.aggregated.dataParallelism | quote }}
+  disaggregated:
+    prefill:
+      limits:
+        huawei.com/Ascend910: {{ mul .app.disaggregated.prefill.tensorParallelism .app.disaggregated.prefill.dataParallelism | quote }}
+      requests:
+        huawei.com/Ascend910: {{ mul .app.disaggregated.prefill.tensorParallelism .app.disaggregated.prefill.dataParallelism | quote }}
+    decode:
+      limits:
+        huawei.com/Ascend910: {{ mul .app.disaggregated.decode.tensorParallelism .app.disaggregated.decode.dataParallelism | quote }}
+      requests:
+        huawei.com/Ascend910: {{ mul .app.disaggregated.decode.tensorParallelism .app.disaggregated.decode.dataParallelism | quote }}
+
+image:
+  aggregated:
+    repository: quay.io/ascend/vllm-ascend:v0.9.1rc1
+    tag: "latest"
+    pullPolicy: IfNotPresent
+  disaggregated:
+    repository: harbor.openfuyao.com/openfuyao/mooncake-ascend-pr:v5
+    tag: "latest"
+    pullPolicy: IfNotPresent
