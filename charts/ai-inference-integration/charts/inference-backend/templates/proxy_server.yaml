@@ -5,7 +5,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: proxy-server-deployment-{{ $i }}
-  namespace: ai-inference
+  namespace: {{ $.Values.app.namespace }}
   labels:
     app: proxy-server
     proxy-service: "true"
@@ -41,7 +41,7 @@ spec:
               --decoder-container decode-engine \
               --prefiller-port-name prefill-port \
               --decoder-port-name decode-port \
-              --namespace ai-inference \
+              --namespace {{ $.Values.app.namespace }} \
               --port {{ $.Values.app.disaggregated.proxyServer.basePort }}
         resources:
           limits:

@@ -5,7 +5,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: decode-engine-deployment-{{ $i }}
-  namespace: ai-inference
+  namespace: {{ $.Values.app.namespace }}
   labels:
     app: decode
     instance-id: "{{ $i }}"
