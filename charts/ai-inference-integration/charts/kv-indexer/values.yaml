@@ -1,5 +1,10 @@
 app:
   namespace: ai-inference
+  serviceDiscovery: # discovery service for inference backend services
+    namespace: ai-inference
+    labelSelector: "app=vllm"
+    portName: "zmq-pub"
+    refreshInterval: 10
 
 service:
   name: cache-index-service

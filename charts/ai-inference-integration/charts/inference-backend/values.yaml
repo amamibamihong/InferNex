@@ -15,6 +15,9 @@ app:
   disaggregated:
     proxyServer:
       basePort: 8000
+      discovery: # discovery service for vllm pods
+        namespace: ai-inference
+        interval: 10
     prefill:
       replicaAmount: 1
       vllmBasePort: 8100
@@ -27,6 +30,9 @@ app:
       connectorBasePort: 20002
       tensorParallelism: 1
       dataParallelism: 1
+
+service:
+  label: vllm
 
 resources:
   aggregated:

@@ -45,6 +45,9 @@ inference-backend:
     disaggregated:
       proxyServer:
         basePort: 8000
+        discovery: # discovery service for vllm pods
+          namespace: ai-inference
+          interval: 10
       prefill:
         replicaAmount: 1
         vllmBasePort: 8100
@@ -57,6 +60,9 @@ inference-backend:
         connectorBasePort: 20002
         tensorParallelism: 1
         dataParallelism: 1
+        
+  service:
+    label: vllm
 
   resources:
     aggregated:
@@ -92,6 +98,10 @@ kv-indexer:
 
   app:
     namespace: ai-inference
+    serviceDiscovery: # discovery service for inference backend services
+      namespace: ai-inference
+      labelSelector: "app=vllm"
+      refreshInterval: 10
 
   service:
     name: cache-index-service
