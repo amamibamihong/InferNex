@@ -6,6 +6,7 @@ isPDAggregated: true
 
 app:
   model: "Qwen/Qwen3-8B"
+  namespace: ai-inference
   aggregated:
     replicaAmount: 1
     vllmBasePort: 8000

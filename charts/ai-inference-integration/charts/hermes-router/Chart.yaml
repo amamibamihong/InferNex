@@ -1,7 +1,0 @@
-apiVersion: v2
-name: hermes-router
-description: The core capability of an hermes-router is to receive users' inference requests, forward them to 
-  appropriate inference service backends, and optimize inference efficiency by perceiving global KV Cache.
-version: 0.1.0-latest
-appVersion: latest
-keywords: ["artificial-intelligence"]

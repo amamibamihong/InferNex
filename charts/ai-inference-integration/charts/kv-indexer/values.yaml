@@ -1,4 +1,10 @@
-# kv-indexer 配置
+app:
+  namespace: ai-inference
+
+service:
+  name: cache-index-service
+  port: 8080
+
 image:
   repository: harbor.openfuyao.com/openfuyao/cache_index
   tag: "latest"

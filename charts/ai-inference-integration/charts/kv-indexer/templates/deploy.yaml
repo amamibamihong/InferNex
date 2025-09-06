@@ -2,7 +2,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: kv-indexer-deployment
-  namespace: ai-inference
+  namespace: {{ .Values.app.namespace }}
   labels:
     app: cache
 spec:
@@ -32,3 +32,4 @@ spec:
             memory: {{ .Values.resources.requests.memory }}
         ports:
         - containerPort: 28080
+          name: http

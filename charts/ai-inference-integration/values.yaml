@@ -1,21 +1,46 @@
+global:
+  namespace: ai-inference
+  kvIndexerService: cache-index-service
+  kvIndexerPort: 8080
+
+# smart router
 hermes-router:
   enabled: true
   replicaCount: 1
 
   app:
+    namespace: {{ .Values.global.namespace }}
     strategy: "kv-aware"
+
+    # metrics collector
+    collector:
+      type: "vllm"
+      interval: 5  
+      timeout: 10
+      metrics:
+        - vllm:gpu_cache_usage_perc # vllm gpu cache usage percentage
+        - vllm:num_requests_waiting # vllm number of requests waiting
+
+    # KV indexer manager
+    kvmanager:
+      url: "http://{{ .Values.global.kvIndexerService }}"
+      port: {{ .Values.global.kvIndexerPort }}
+      matchPath: "/match_sort"
+      timeout: 10 
   
   image:
     repository: harbor.openfuyao.com/openfuyao/hermes-router
     tag: "latest"
     pullPolicy: IfNotPresent
 
+# inference backend current with vllm 0.10.0
 inference-backend:
   replicaCount: 1
 
   isPDAggregated: false
 
   app:
+    namespace: {{ .Values.global.namespace }}
     model: "Qwen/Qwen3-8B"
     aggregated:
       replicaAmount: 1
@@ -66,8 +91,16 @@ inference-backend:
       tag: "v5"
       pullPolicy: IfNotPresent
 
+# kv indexer
 kv-indexer:
   enabled: true
+
+  app:
+    namespace: {{ .Values.global.namespace }}
+
+  service:
+    name: {{ .Values.global.kvIndexerService }}
+    port: {{ .Values.global.kvIndexerPort }}
   
   image:
     repository: harbor.openfuyao.com/openfuyao/cache_index

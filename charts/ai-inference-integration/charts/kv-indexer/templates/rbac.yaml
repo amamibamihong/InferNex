@@ -3,13 +3,13 @@ apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: cacheindex-sa
-  namespace: ai-inference
+  namespace: {{ .Values.app.namespace }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   name: cacheindex-role
-  namespace: ai-inference
+  namespace: {{ .Values.app.namespace }}
 rules:
 - apiGroups: [""]
   resources: ["services"]
@@ -19,11 +19,11 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: cacheindex-rolebinding
-  namespace: ai-inference
+  namespace: {{ .Values.app.namespace }}
 subjects:
 - kind: ServiceAccount
   name: cacheindex-sa
-  namespace: ai-inference
+  namespace: {{ .Values.app.namespace }}
 roleRef:
   kind: Role
   name: cacheindex-role
