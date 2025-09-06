@@ -23,6 +23,14 @@ spec:
         env:
         - name: LOG_LEVEL
           value: "INFO"
+        - name: SERVICE_DISCOVERY_NAMESPACE
+          value: {{ .Values.app.namespace | quote }}
+        - name: SERVICE_DISCOVERY_LABEL_SELECTOR
+          value: {{ .Values.app.serviceDiscovery.labelSelector | quote }}
+        - name: SERVICE_DISCOVERY_PORT_NAME
+          value: {{ .Values.app.serviceDiscovery.portName | quote }}
+        - name: SERVICE_DISCOVERY_REFRESH_INTERVAL
+          value: {{ .Values.app.serviceDiscovery.refreshInterval | quote }}
         resources:
           limits:
             cpu: {{ .Values.resources.limits.cpu }}

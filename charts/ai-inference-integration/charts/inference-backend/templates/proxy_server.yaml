@@ -41,8 +41,9 @@ spec:
               --decoder-container decode-engine \
               --prefiller-port-name prefill-port \
               --decoder-port-name decode-port \
-              --namespace {{ $.Values.app.namespace }} \
+              --namespace {{ $.Values.app.disaggregated.proxyServer.discovery.namespace }} \
               --port {{ $.Values.app.disaggregated.proxyServer.basePort }}
+              --discovery-interval {{ $.Values.app.disaggregated.proxyServer.discovery.interval }}
         resources:
           limits:
             memory: "2Gi"
