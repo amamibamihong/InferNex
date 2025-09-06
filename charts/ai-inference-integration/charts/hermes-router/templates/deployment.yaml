@@ -16,29 +16,6 @@ spec:
       {{- if .Values.serviceAccount.create }}
       serviceAccountName: {{ include "hermes-router.serviceAccountName" . }}
       {{- end }}
-      initContainers:
-      - name: wait-for-kv-indexer
-        image: curlimages/curl:latest
-        command:
-        - /bin/sh
-        - -c
-        - |
-          echo "wait for kv-indexer cache-index-service"
-          
-          echo "wait for cache-index-service"
-          until curl -f http://cache-index-service:8080/health; do
-            echo "wait for cache-index-service"
-            sleep 5
-          done
-          
-          echo "cache-index-service is ready!"
-        resources:
-          limits:
-            cpu: 100m
-            memory: 128Mi
-          requests:
-            cpu: 50m
-            memory: 64Mi
       containers:
         - name: {{ .Chart.Name }}
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
