@@ -53,9 +53,12 @@ spec:
             --kv-events-config '{"enable_kv_cache_events": true, "publisher":"zmq", "topic":"kv-events"}' \
             --kv-transfer-config '{"kv_connector":"MooncakeConnectorV1","kv_role":"kv_producer","kv_buffer_device":"npu","kv_connector_module_path":"vllm_ascend.distributed.mooncake_connector","kv_parallel_size": 1,"kv_port": "{{ $.Values.app.disaggregated.prefill.connectorBasePort }}","engine_id": "0","kv_rank": 0,"kv_connector_extra_config":{"prefill":{"tp_size":{{ $.Values.app.disaggregated.prefill.tensorParallelism }},"dp_size":{{ $.Values.app.disaggregated.prefill.dataParallelism }}},"decode":{"tp_size":{{ $.Values.app.disaggregated.prefill.tensorParallelism }},"dp_size":{{ $.Values.app.disaggregated.prefill.dataParallelism }}}}}'
         resources:
-          {{- toYaml $.Values.app.resources.disaggregated.prefill | nindent 10 }}
+          requests:
+            {{ $.Values.resources.disaggregated.prefill.requests.deviceName }}: {{ mul $.Values.app.disaggregated.prefill.tensorParallelism $.Values.app.disaggregated.prefill.dataParallelism | quote }}
+          limits:
+            {{ $.Values.resources.disaggregated.prefill.limits.deviceName }}: {{ mul $.Values.app.disaggregated.prefill.tensorParallelism $.Values.app.disaggregated.prefill.dataParallelism | quote }}
         ports:
-        - containerPort: {{ $.Values.disaggregated.prefill.vllmBasePort }}
+        - containerPort: {{ $.Values.app.disaggregated.prefill.vllmBasePort }}
           name: prefill-port
         - containerPort: 5557
           name: kv-event-p 

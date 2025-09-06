@@ -57,7 +57,7 @@ app:
   
   # KV管理器配置
   kvmanager:
-    url: "http://10.96.126.241"
+    url: "http://cache-index-service"
     port: 8080
     matchPath: "/match_sort"
     timeout: 10 # kvmanager请求超时时间，单位为秒

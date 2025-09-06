@@ -1,6 +1,3 @@
-global:
-  inferenceBackendReplicaCount: 1
-
 hermes-router:
   enabled: true
   replicaCount: 1
@@ -14,7 +11,7 @@ hermes-router:
     pullPolicy: IfNotPresent
 
 inference-backend:
-  replicaCount: {{ .Values.global.inferenceBackendReplicaCount }}
+  replicaCount: 1
 
   isPDAggregated: false
 
@@ -44,25 +41,25 @@ inference-backend:
   resources:
     aggregated:
       limits:
-        huawei.com/Ascend910: {{ mul .app.aggregated.tensorParallelism .app.aggregated.dataParallelism | quote }}
+        deviceName: "huawei.com/Ascend910"
       requests:
-        huawei.com/Ascend910: {{ mul .app.aggregated.tensorParallelism .app.aggregated.dataParallelism | quote }}
+        deviceName: "huawei.com/Ascend910"
     disaggregated:
       prefill:
         limits:
-          huawei.com/Ascend910: {{ mul .app.disaggregated.prefill.tensorParallelism .app.disaggregated.prefill.dataParallelism | quote }}
+          deviceName: "huawei.com/Ascend910"
         requests:
-          huawei.com/Ascend910: {{ mul .app.disaggregated.prefill.tensorParallelism .app.disaggregated.prefill.dataParallelism | quote }}
+          deviceName: "huawei.com/Ascend910"
       decode:
         limits:
-          huawei.com/Ascend910: {{ mul .app.disaggregated.decode.tensorParallelism .app.disaggregated.decode.dataParallelism | quote }}
+          deviceName: "huawei.com/Ascend910"
         requests:
-          huawei.com/Ascend910: {{ mul .app.disaggregated.decode.tensorParallelism .app.disaggregated.decode.dataParallelism | quote }}
+          deviceName: "huawei.com/Ascend910"
 
   image:
     aggregated:
-      repository: quay.io/ascend/vllm-ascend:v0.9.1rc1
-      tag: "latest"
+      repository: quay.io/ascend/vllm-ascend
+      tag: "v0.10.0rc1"
       pullPolicy: IfNotPresent
     disaggregated:
       repository: harbor.openfuyao.com/openfuyao/mooncake-ascend-pr:v5

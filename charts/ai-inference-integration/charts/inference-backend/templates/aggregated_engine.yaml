@@ -47,7 +47,10 @@ spec:
                 --block-size 128 \
                 --kv-events-config '{"enable_kv_cache_events": true, "publisher":"zmq", "topic":"kv-events"}'
           resources:
-            {{- toYaml $.Values.resources.aggregated | nindent 12 }}
+            requests:
+              {{ $.Values.resources.aggregated.requests.deviceName }}: {{ mul $.Values.app.aggregated.tensorParallelism $.Values.app.aggregated.dataParallelism | quote }}
+            limits:
+              {{ $.Values.resources.aggregated.requests.deviceName }}: {{ mul $.Values.app.aggregated.tensorParallelism $.Values.app.aggregated.dataParallelism | quote }}
           ports:
             - name: http-api
               containerPort: {{ $.Values.app.aggregated.vllmBasePort }}
