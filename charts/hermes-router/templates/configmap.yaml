@@ -7,7 +7,7 @@ metadata:
     {{- include "hermes-router.labels" . | nindent 4 }}
 data:
   {{ .Values.configMap.configFileName }}: |
-    namespace: "{{ .Values.app.namespace }}"
+    namespace: "{{ .Release.Namespace }}"
     strategy: "{{ .Values.app.strategy }}"
     timeout: {{ .Values.app.timeout }}
     discovery:

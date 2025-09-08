@@ -30,8 +30,6 @@ resources:
 
 # 应用配置
 app:
-  # 命名空间
-  namespace: "ai-inference"
   # 路由策略
   strategy: "kv-aware"
 

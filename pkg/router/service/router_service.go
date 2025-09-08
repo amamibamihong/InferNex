@@ -233,7 +233,7 @@ func (s *HermesService) handleNonStreamResponse(resp *http.Response,
 		return http.StatusInternalServerError
 	}
 
-	zlog.LogInfo("成功转发请求到目标服务: " + targetService.IP)
+	zlog.LogInfo("成功获取目标服务响应: " + targetService.IP)
 	return http.StatusOK
 }
 
