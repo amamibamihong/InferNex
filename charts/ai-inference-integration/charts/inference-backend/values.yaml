@@ -6,7 +6,6 @@ isPDAggregated: true
 
 app:
   model: "Qwen/Qwen3-8B"
-  namespace: ai-inference
   aggregated:
     replicaAmount: 1
     vllmBasePort: 8000
@@ -16,7 +15,6 @@ app:
     proxyServer:
       basePort: 8000
       discovery: # discovery service for vllm pods
-        namespace: ai-inference
         interval: 10
     prefill:
       replicaAmount: 1

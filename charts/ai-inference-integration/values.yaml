@@ -4,7 +4,6 @@ hermes-router:
   replicaCount: 1
 
   app:
-    namespace: ai-inference
     strategy: "kv-aware"
 
     # metrics collector
@@ -35,7 +34,6 @@ inference-backend:
   isPDAggregated: false
 
   app:
-    namespace: ai-inference
     model: "Qwen/Qwen3-8B"
     aggregated:
       replicaAmount: 1
@@ -46,7 +44,6 @@ inference-backend:
       proxyServer:
         basePort: 8000
         discovery: # discovery service for vllm pods
-          namespace: ai-inference
           interval: 10
       prefill:
         replicaAmount: 1
@@ -97,9 +94,7 @@ kv-indexer:
   enabled: true
 
   app:
-    namespace: ai-inference
     serviceDiscovery: # discovery service for inference backend services
-      namespace: ai-inference
       labelSelector: "app=vllm"
       refreshInterval: 10
 

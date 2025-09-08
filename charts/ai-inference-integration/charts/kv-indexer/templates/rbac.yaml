@@ -3,13 +3,13 @@ apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: cacheindex-sa
-  namespace: {{ .Values.app.namespace }}
+  namespace: {{ .Release.Namespace }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
   name: cacheindex-role
-  namespace: {{ .Values.app.namespace }}
+  namespace: {{ .Release.Namespace }}
 rules:
 - apiGroups: [""]
   resources: ["services"]
@@ -19,11 +19,11 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: cacheindex-rolebinding
-  namespace: {{ .Values.app.namespace }}
+  namespace: {{ .Release.Namespace }}
 subjects:
 - kind: ServiceAccount
   name: cacheindex-sa
-  namespace: {{ .Values.app.namespace }}
+  namespace: {{ .Release.Namespace }}
 roleRef:
   kind: Role
   name: cacheindex-role

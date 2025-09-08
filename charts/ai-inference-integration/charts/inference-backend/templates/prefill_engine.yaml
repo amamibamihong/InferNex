@@ -5,7 +5,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: prefill-engine-deployment-{{ $i }}
-  namespace: {{ $.Values.app.namespace }}
+  namespace: {{ .Release.Namespace }}
   labels:
     app: prefill
     proxy-service: "true"
