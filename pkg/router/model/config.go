@@ -41,10 +41,13 @@ type CollectorConfig struct {
 
 // KVManagerConfig 对应 config.yaml 中的 kvmanager 段
 type KVManagerConfig struct {
-	URL       string `yaml:"url"`
-	Port      int    `yaml:"port"`
-	MatchPath string `yaml:"matchPath"`
-	Timeout   int    `yaml:"timeout"`
+	URL               string  `yaml:"url"`
+	Port              int     `yaml:"port"`
+	MatchPath         string  `yaml:"matchPath"`
+	Timeout           int     `yaml:"timeout"`
+	KVHitRateWeight   float64 `yaml:"kvHitRateWeight"`   // KV命中率权重
+	GPUUsageWeight    float64 `yaml:"gpuUsageWeight"`    // GPU使用率权重
+	WaitingReqsWeight float64 `yaml:"waitingReqsWeight"` // 等待请求数权重
 }
 
 // Config 根配置结构体

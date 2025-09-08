@@ -34,4 +34,7 @@ data:
       port: {{ .Values.app.kvmanager.port }}
       matchPath: "{{ .Values.app.kvmanager.matchPath }}"
       timeout: {{ .Values.app.kvmanager.timeout }}
+      kvHitRateWeight: {{ .Values.app.kvmanager.kvHitRateWeight }}
+      gpuUsageWeight: {{ .Values.app.kvmanager.gpuUsageWeight }}
+      waitingReqsWeight: {{ .Values.app.kvmanager.waitingReqsWeight }}
 {{- end }}
