@@ -5,7 +5,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: proxy-server-deployment-{{ $i }}
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ $.Release.Namespace }}
   labels:
     app: proxy-server
     proxy-service: "true"
@@ -32,8 +32,8 @@ spec:
         args:
           - |
             python3 -m pip install kubernetes && \
-            cd /workspace/vllm-ascend/examples/disaggregate_prefill_v1/ && \
-            python3 load_balance_proxy_server_my_example.py \
+            cd /workspace/vllm-ascend/examples/disaggregated_prefill_v1/ && \
+            python3   k8s_proxy_server_example.py \
               --host 0.0.0.0 \
               --prefiller-label "app=prefill,instance-id={{ $i }}" \
               --decoder-label "app=decode,instance-id={{ $i }}" \
@@ -41,7 +41,7 @@ spec:
               --decoder-container decode-engine \
               --prefiller-port-name prefill-port \
               --decoder-port-name decode-port \
-              --namespace {{ .Release.Namespace }} \
+              --namespace {{ $.Release.Namespace }} \
               --port {{ $.Values.app.disaggregated.proxyServer.basePort }}
               --discovery-interval {{ $.Values.app.disaggregated.proxyServer.discovery.interval }}
         resources:

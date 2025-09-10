@@ -5,7 +5,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: decode-engine-deployment-{{ $i }}
-  namespace: {{ .Release.Namespace }}
+  namespace: {{ $.Release.Namespace }}
   labels:
     app: decode
     instance-id: "{{ $i }}"
@@ -27,8 +27,8 @@ spec:
         command: ["/bin/bash", "-c"]
         args:
         - |
-          # 导出ASCEND_RT_VISIBLE_DEVICES_TMP环境变量
-          export ASCEND_RT_VISIBLE_DEVICES_TMP=$(ls /dev/davinci* 2>/dev/null | grep -o '[0-9]\+' | sort -n | paste -sd',' -)
+          # PHYSICAL_DEVICES stands for the physical devices assigned to the container
+          export PHYSICAL_DEVICES=$(ls /dev/davinci* 2>/dev/null | grep -o '[0-9]\+' | sort -n | paste -sd',' -)
 
           # 生成JSON配置文件
           JSON_CONTENT="{\"local_hostname\": \"$POD_IP\", \"device_name\": \"\",\"protocol\":\"ascend\"}"
