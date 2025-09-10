@@ -5,11 +5,11 @@ app:
     refreshInterval: 10
 
 service:
-  name: cache-index-service
+  name: cache-indexer-service
   port: 8080
 
 image:
-  repository: harbor.openfuyao.com/openfuyao/cache_index
+  repository: harbor.openfuyao.com/openfuyao/cache_indexer
   tag: "latest"
   pullPolicy: IfNotPresent
 

@@ -6,4 +6,4 @@
 
 推理后端：基于 VLLM 高性能推理引擎的AI推理后端，支持 xPyD 架构、Mooncake KV Cache 管理以及多实例灵活部署。
 
-KV Indexer: 分布式全局 KV Cache 元数据管理组件，为智能路由提供 kv-aware 感知能力，实现全局 KV Cache 资源的高效利用。
+Cache Indexer: 分布式全局 KV Cache 元数据管理组件，为智能路由提供 kv-aware 感知能力，实现全局 KV Cache 资源的高效利用。

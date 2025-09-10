@@ -1,7 +1,7 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: kv-indexer-deployment
+  name: cache-indexer-deployment
   namespace: {{ .Release.Namespace }}
   labels:
     app: cache

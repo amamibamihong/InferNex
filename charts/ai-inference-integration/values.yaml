@@ -15,10 +15,10 @@ hermes-router:
         - vllm:gpu_cache_usage_perc # vllm gpu cache usage percentage
         - vllm:num_requests_waiting # vllm number of requests waiting
 
-    # KV indexer manager
+    # KV cache indexer manager
     kvmanager:
-      url: "http://cache-index-service" # kvindexer service name
-      port: 8080 # kvindexer service port
+      url: "http://cache-indexer-service" # cache indexer service name
+      port: 8080 # cache indexer service port
       matchPath: "/match_sort"
       timeout: 10 
   
@@ -89,8 +89,8 @@ inference-backend:
       tag: "v5"
       pullPolicy: IfNotPresent
 
-# kv indexer
-kv-indexer:
+# cache indexer
+cache-indexer:
   enabled: true
 
   app:
@@ -99,10 +99,10 @@ kv-indexer:
       refreshInterval: 10
 
   service:
-    name: cache-index-service
+    name: cache-indexer-service
     port: 8080
   
   image:
-    repository: harbor.openfuyao.com/openfuyao/cache_index
+    repository: harbor.openfuyao.com/openfuyao/cache_indexer
     tag: "latest"
     pullPolicy: IfNotPresent

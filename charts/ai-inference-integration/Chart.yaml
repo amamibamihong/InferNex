@@ -11,5 +11,5 @@ dependencies:
     repository: https://harbor.openfuyao.com/chartrepo/openfuyao
   - name: inference-backend
     version: 0.0.0-latest
-  - name: kv-indexer
+  - name: cache-indexer
     version: 0.0.0-latest
