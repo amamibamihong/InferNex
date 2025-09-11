@@ -6,6 +6,12 @@ hermes-router:
   app:
     strategy: "kv-aware"
 
+    # discovery service for inference backend services
+    discovery: 
+      interval: 10  
+      labelSelector:
+        app: vllm
+
     # metrics collector
     collector:
       type: "vllm"
@@ -93,8 +99,9 @@ inference-backend:
 cache-indexer:
   enabled: true
 
+  # discovery service for inference backend services
   app:
-    serviceDiscovery: # discovery service for inference backend services
+    serviceDiscovery: 
       labelSelector: "app=vllm"
       refreshInterval: 10
 
