@@ -1,0 +1,112 @@
+{{- if not .Values.isPDAggregated }}
+{{- range $i := until (int .Values.replicaCount) }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: decode-engine-deployment-{{ $i }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    app: decode
+    instance-id: "{{ $i }}"
+spec:
+  replicas: {{ $.Values.app.disaggregated.decode.replicaAmount }}
+  selector:
+    matchLabels:
+      app: decode
+      instance-id: "{{ $i }}"
+  template:
+    metadata:
+      labels:
+        app: decode
+        instance-id: "{{ $i }}"
+    spec:
+      containers:
+      - name: decode-engine
+        image: {{ $.Values.image.disaggregated.repository }}:{{ $.Values.image.disaggregated.tag }}
+        command: ["/bin/bash", "-c"]
+        args:
+        - |
+          # PHYSICAL_DEVICES stands for the physical devices assigned to the container
+          export PHYSICAL_DEVICES=$(ls /dev/davinci* 2>/dev/null | grep -o '[0-9]\+' | sort -n | paste -sd',' -)
+
+          # 生成JSON配置文件
+          JSON_CONTENT="{\"local_hostname\": \"$POD_IP\", \"device_name\": \"\",\"protocol\":\"ascend\"}"
+          echo "$JSON_CONTENT" > /app/mooncake.json
+
+          # 启动vllm服务
+          MOONCAKE_CONFIG_PATH=/app/mooncake.json VLLM_USE_V1=1 python3 -m vllm.entrypoints.openai.api_server \
+            --model {{ $.Values.app.model }} \
+            --no-enable-prefix-caching \
+            --port {{ $.Values.app.disaggregated.decode.vllmBasePort }} \
+            --tensor-parallel-size {{ $.Values.app.disaggregated.decode.tensorParallelism }} \
+            --max-model-len 10000 \
+            --max-num-batched-tokens 2000 \
+            --data-parallel-size {{ $.Values.app.disaggregated.decode.dataParallelism }} \
+            --data-parallel-address localhost \
+            --data-parallel-rpc-port 9100 \
+            --gpu-memory-utilization 0.8 \
+            --kv-transfer-config '{"kv_connector":"MooncakeConnectorV1","kv_role":"kv_consumer","kv_buffer_device":"npu","kv_connector_module_path":"vllm_ascend.distributed.mooncake_connector","kv_parallel_size": 1,"kv_port": "{{ $.Values.app.disaggregated.decode.connectorBasePort }}","engine_id": "1","kv_rank": 1,"kv_connector_extra_config":{"prefill":{"tp_size":{{ $.Values.app.disaggregated.decode.tensorParallelism }},"dp_size":{{ $.Values.app.disaggregated.decode.dataParallelism }}},"decode":{"tp_size":{{ $.Values.app.disaggregated.decode.tensorParallelism }},"dp_size":{{ $.Values.app.disaggregated.decode.dataParallelism }}}}}'
+        resources:
+          requests:
+            {{ $.Values.resources.disaggregated.decode.requests.deviceName }}: {{ mul $.Values.app.disaggregated.decode.tensorParallelism $.Values.app.disaggregated.decode.dataParallelism | quote }}
+          limits:
+            {{ $.Values.resources.disaggregated.decode.limits.deviceName }}: {{ mul $.Values.app.disaggregated.decode.tensorParallelism $.Values.app.disaggregated.decode.dataParallelism | quote }}
+        ports:
+        - containerPort: {{ $.Values.app.disaggregated.decode.vllmBasePort }}
+          name: decode-port
+        - containerPort: 5557
+          name: kv-event-d
+        volumeMounts:
+        - name: shm
+          mountPath: /dev/shm
+        - name: dcmi
+          mountPath: /usr/local/dcmi
+        - name: npusmi
+          mountPath: /usr/local/bin/npu-smi
+        - name: lib64
+          mountPath: /usr/local/Ascend/driver/lib64
+        - name: version
+          mountPath: /usr/local/Ascend/driver/version.info
+        - name: installinfo
+          mountPath: /etc/ascend_install.info
+        - name: rootcache
+          mountPath: /root/.cache
+        - name: hccntool
+          mountPath: /usr/bin/hccn_tool
+        - name: hccnconf
+          mountPath: /etc/hccn.conf
+      volumes:
+      - name: shm
+        emptyDir:
+          medium: Memory
+          sizeLimit: "24Gi"
+      - name: dcmi
+        hostPath:
+          path: /usr/local/dcmi
+      - name: npusmi
+        hostPath:
+          path: /usr/local/bin/npu-smi
+          type: File
+      - name: lib64
+        hostPath:
+          path: /usr/local/Ascend/driver/lib64
+      - name: version
+        hostPath:
+          path: /usr/local/Ascend/driver/version.info
+          type: File
+      - name: installinfo
+        hostPath:
+          path: /etc/ascend_install.info
+          type: File
+      - name: rootcache
+        hostPath:
+          path: /home/llm_cache
+      - name: hccntool
+        hostPath:
+          path: /usr/bin/hccn_tool
+      - name: hccnconf
+        hostPath:
+          path: /etc/hccn.conf
+{{- end }}
+{{- end }}

@@ -1,0 +1,115 @@
+# smart router
+hermes-router:
+  enabled: true
+  replicaCount: 1
+
+  app:
+    strategy: "kv-aware"
+
+    # discovery service for inference backend services
+    discovery: 
+      interval: 10  
+      labelSelector:
+        app: vllm
+
+    # metrics collector
+    collector:
+      type: "vllm"
+      interval: 5  
+      timeout: 10
+      metrics:
+        - vllm:gpu_cache_usage_perc # vllm gpu cache usage percentage
+        - vllm:num_requests_waiting # vllm number of requests waiting
+
+    # KV cache indexer manager
+    kvmanager:
+      url: "http://cache-indexer-service" # cache indexer service name
+      port: 8080 # cache indexer service port
+      matchPath: "/match_sort"
+      timeout: 10 
+  
+  image:
+    repository: harbor.openfuyao.com/openfuyao/hermes-router
+    tag: "latest"
+    pullPolicy: IfNotPresent
+
+# inference backend current with vllm 0.10.0
+inference-backend:
+  replicaCount: 1
+
+  isPDAggregated: false
+
+  app:
+    model: "Qwen/Qwen3-8B"
+    aggregated:
+      replicaAmount: 1
+      vllmBasePort: 8000
+      tensorParallelism: 1
+      dataParallelism: 1
+    disaggregated:
+      proxyServer:
+        basePort: 8000
+        discovery: # discovery service for vllm pods
+          interval: 10
+      prefill:
+        replicaAmount: 1
+        vllmBasePort: 8100
+        connectorBasePort: 20001
+        tensorParallelism: 1
+        dataParallelism: 1
+      decode:
+        replicaAmount: 1
+        vllmBasePort: 8200
+        connectorBasePort: 20002
+        tensorParallelism: 1
+        dataParallelism: 1
+        
+  service:
+    label: vllm
+
+  resources:
+    aggregated:
+      limits:
+        deviceName: "huawei.com/Ascend910"
+      requests:
+        deviceName: "huawei.com/Ascend910"
+    disaggregated:
+      prefill:
+        limits:
+          deviceName: "huawei.com/Ascend910"
+        requests:
+          deviceName: "huawei.com/Ascend910"
+      decode:
+        limits:
+          deviceName: "huawei.com/Ascend910"
+        requests:
+          deviceName: "huawei.com/Ascend910"
+
+  image:
+    aggregated:
+      repository: quay.io/ascend/vllm-ascend
+      tag: "v0.10.0rc1"
+      pullPolicy: IfNotPresent
+    disaggregated:
+      repository: harbor.openfuyao.com/openfuyao/vllm-ascend
+      tag: "v0.10.0rc1-mooncake"
+      pullPolicy: IfNotPresent
+
+# cache indexer
+cache-indexer:
+  enabled: true
+
+  # discovery service for inference backend services
+  app:
+    serviceDiscovery: 
+      labelSelector: "app=vllm"
+      refreshInterval: 10
+
+  service:
+    name: cache-indexer-service
+    port: 8080
+  
+  image:
+    repository: harbor.openfuyao.com/openfuyao/cache-indexer
+    tag: "latest"
+    pullPolicy: IfNotPresent
