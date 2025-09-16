@@ -47,6 +47,9 @@ inference-backend:
       tensorParallelism: 1
       dataParallelism: 1
     disaggregated:
+      batchByRequestLength: true
+      kvConnector: "MooncakeConnectorV1"
+      kvConnectorModulePath: "vllm_ascend.distributed.mooncake_connector"
       proxyServer:
         basePort: 8000
         discovery: # discovery service for vllm pods
