@@ -42,8 +42,8 @@ func NewKubernetesCfg() *KubernetesCfg {
 	return &KubernetesCfg{
 		KubeConfigFile: getKubeConfigFile(),
 		KubeConfig:     GetKubeConfig(),
-		QPS:            1e6,
-		Burst:          1e6,
+		QPS:            1e6, // 默认值
+		Burst:          1e6, // 默认值
 	}
 }
 

@@ -38,7 +38,7 @@ type K8sServiceDiscovery struct {
 	Labels        map[string]string // 标签选择器
 	Interval      int               // 刷新间隔（秒）
 	InferencePort int               // 推理服务端口
-	client        *kubernetes.Clientset
+	client        kubernetes.Interface
 	services      []model.Service
 	mu            sync.RWMutex
 	running       bool
