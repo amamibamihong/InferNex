@@ -46,7 +46,7 @@ spec:
             --data-parallel-address localhost \
             --data-parallel-rpc-port 9100 \
             --gpu-memory-utilization 0.8 \
-            --kv-transfer-config '{"kv_connector":"MooncakeConnectorV1","kv_role":"kv_consumer","kv_buffer_device":"npu","kv_connector_module_path":"vllm_ascend.distributed.mooncake_connector","kv_parallel_size": 1,"kv_port": "{{ $.Values.app.disaggregated.decode.connectorBasePort }}","engine_id": "1","kv_rank": 1,"kv_connector_extra_config":{"prefill":{"tp_size":{{ $.Values.app.disaggregated.decode.tensorParallelism }},"dp_size":{{ $.Values.app.disaggregated.decode.dataParallelism }}},"decode":{"tp_size":{{ $.Values.app.disaggregated.decode.tensorParallelism }},"dp_size":{{ $.Values.app.disaggregated.decode.dataParallelism }}}}}'
+            --kv-transfer-config '{"kv_connector":"MooncakeConnectorV1","kv_role":"kv_consumer","kv_buffer_device":"npu","kv_connector_module_path":"vllm_ascend.distributed.mooncake_connector","kv_parallel_size": 1,"kv_port": "{{ $.Values.app.disaggregated.decode.connectorBasePort }}","engine_id": "1","kv_rank": 1,"kv_connector_extra_config":{"prefill":{"tp_size":{{ $.Values.app.disaggregated.prefill.tensorParallelism }},"dp_size":{{ $.Values.app.disaggregated.prefill.dataParallelism }}},"decode":{"tp_size":{{ $.Values.app.disaggregated.decode.tensorParallelism }},"dp_size":{{ $.Values.app.disaggregated.decode.dataParallelism }}}}}'
         resources:
           requests:
             {{ $.Values.resources.disaggregated.decode.requests.deviceName }}: {{ mul $.Values.app.disaggregated.decode.tensorParallelism $.Values.app.disaggregated.decode.dataParallelism | quote }}
