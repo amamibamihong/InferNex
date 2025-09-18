@@ -12,9 +12,9 @@ app:
     tensorParallelism: 1
     dataParallelism: 1
   disaggregated:
-    ascend_scheduler_config:
+    ascendSchedulerConfig:
       enabled: true
-      batch_by_request_length: true
+      batchByRequestLength: true
     kvConnector: "MooncakeConnectorV1"
     kvConnectorModulePath: "vllm_ascend.distributed.mooncake_connector"
     proxyServer:
