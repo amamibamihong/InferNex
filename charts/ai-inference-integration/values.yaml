@@ -1,7 +1,5 @@
 # smart router
 hermes-router:
-  enabled: true
-  replicaCount: 1
 
   app:
     strategy: "kv-aware"
@@ -102,7 +100,6 @@ inference-backend:
 
 # cache indexer
 cache-indexer:
-  enabled: true
 
   # discovery service for inference backend services
   app:
