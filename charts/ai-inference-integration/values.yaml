@@ -1,7 +1,5 @@
 # smart router
 hermes-router:
-  enabled: true
-  replicaCount: 1
 
   app:
     strategy: "kv-aware"
@@ -47,6 +45,11 @@ inference-backend:
       tensorParallelism: 1
       dataParallelism: 1
     disaggregated:
+      ascendSchedulerConfig:
+        enabled: true
+        batchByRequestLength: true
+      kvConnector: "MooncakeConnectorV1"
+      kvConnectorModulePath: "vllm_ascend.distributed.mooncake_connector"
       proxyServer:
         basePort: 8000
         discovery: # discovery service for vllm pods
@@ -92,12 +95,11 @@ inference-backend:
       pullPolicy: IfNotPresent
     disaggregated:
       repository: harbor.openfuyao.com/openfuyao/vllm-ascend
-      tag: "v0.10.0rc1-mooncake"
+      tag: "v0.10.0rc1-dev"
       pullPolicy: IfNotPresent
 
 # cache indexer
 cache-indexer:
-  enabled: true
 
   # discovery service for inference backend services
   app:
