@@ -61,6 +61,6 @@ image:
     tag: "v0.10.0rc1"
     pullPolicy: IfNotPresent
   disaggregated:
-    repository: harbor.openfuyao.com/openfuyao/mooncake-ascend-pr:v5
-    tag: "latest"
+    repository: harbor.openfuyao.com/openfuyao/vllm-ascend
+    tag: "v0.10.0rc1-dev"
     pullPolicy: IfNotPresent

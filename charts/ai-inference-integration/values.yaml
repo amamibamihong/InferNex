@@ -97,7 +97,7 @@ inference-backend:
       pullPolicy: IfNotPresent
     disaggregated:
       repository: harbor.openfuyao.com/openfuyao/vllm-ascend
-      tag: "v0.10.0rc1-mooncake"
+      tag: "v0.10.0rc1-dev"
       pullPolicy: IfNotPresent
 
 # cache indexer
