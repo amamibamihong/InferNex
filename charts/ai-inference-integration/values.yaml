@@ -45,9 +45,6 @@ inference-backend:
       tensorParallelism: 1
       dataParallelism: 1
     disaggregated:
-      ascendSchedulerConfig:
-        enabled: true
-        batchByRequestLength: true
       kvConnector: "MooncakeConnectorV1"
       kvConnectorModulePath: "vllm_ascend.distributed.mooncake_connector"
       proxyServer:
