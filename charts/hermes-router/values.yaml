@@ -8,7 +8,7 @@ global:
 
 # 镜像配置
 image:
-  repository: harbor.openfuyao.com/openfuyao/hermes-router
+  repository: cr.openfuyao.cn/openfuyao/hermes-router
   tag: "latest"
   pullPolicy: IfNotPresent
 
