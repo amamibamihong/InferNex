@@ -58,6 +58,6 @@ image:
     tag: "v0.10.0rc1"
     pullPolicy: IfNotPresent
   disaggregated:
-    repository: harbor.openfuyao.com/openfuyao/vllm-ascend
+    repository: cr.openfuyao.cn/openfuyao/vllm-ascend
     tag: "v0.10.0rc1-dev"
     pullPolicy: IfNotPresent
