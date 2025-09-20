@@ -1,42 +1,34 @@
 # smart router
 hermes-router:
-
   app:
     strategy: "kv-aware"
-
     # discovery service for inference backend services
-    discovery: 
-      interval: 10  
+    discovery:
+      interval: 10
       labelSelector:
         app: vllm
-
     # metrics collector
     collector:
       type: "vllm"
-      interval: 5  
+      interval: 5
       timeout: 10
       metrics:
         - vllm:gpu_cache_usage_perc # vllm gpu cache usage percentage
         - vllm:num_requests_waiting # vllm number of requests waiting
-
     # KV cache indexer manager
     kvmanager:
       url: "http://cache-indexer-service" # cache indexer service name
       port: 8080 # cache indexer service port
       matchPath: "/match_sort"
-      timeout: 10 
-  
+      timeout: 10
   image:
     repository: cr.openfuyao.cn/openfuyao/hermes-router
     tag: "latest"
     pullPolicy: IfNotPresent
-
 # inference backend current with vllm 0.10.0
 inference-backend:
   replicaCount: 1
-
   isPDAggregated: false
-
   app:
     model: "Qwen/Qwen3-8B"
     aggregated:
@@ -63,10 +55,8 @@ inference-backend:
         connectorBasePort: 20002
         tensorParallelism: 1
         dataParallelism: 1
-        
   service:
     label: vllm
-
   resources:
     aggregated:
       limits:
@@ -84,7 +74,6 @@ inference-backend:
           deviceName: "huawei.com/Ascend910"
         requests:
           deviceName: "huawei.com/Ascend910"
-
   image:
     aggregated:
       repository: quay.io/ascend/vllm-ascend
@@ -94,20 +83,16 @@ inference-backend:
       repository: cr.openfuyao.cn/openfuyao/vllm-ascend
       tag: "v0.10.0rc1-dev"
       pullPolicy: IfNotPresent
-
 # cache indexer
 cache-indexer:
-
   # discovery service for inference backend services
   app:
-    serviceDiscovery: 
+    serviceDiscovery:
       labelSelector: "app=vllm"
       refreshInterval: 10
-
   service:
     name: cache-indexer-service
     port: 8080
-  
   image:
     repository: cr.openfuyao.cn/openfuyao/cache-indexer
     tag: "latest"
