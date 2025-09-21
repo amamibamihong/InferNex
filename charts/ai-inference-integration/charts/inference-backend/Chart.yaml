@@ -1,6 +1,7 @@
 apiVersion: v2
 name: inference-backend
 description: The inference-backend is the high performance vllm inference service backends that integrated with Mooncake and Ascend. Clients can deploy with both PD aggregated and disaggregated mode.
-version: 0.0.0-latest
-appVersion: latest
+version: 0.15.0
+appVersion: v25.09
 keywords: ["artificial-intelligence"]
+dependencies: []
