@@ -27,6 +27,15 @@ spec:
       containers:
       - name: prefill-engine
         image: {{ $.Values.image.disaggregated.repository }}:{{ $.Values.image.disaggregated.tag }}
+        env:
+        - name: POD_NAME
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.name
+        - name: POD_IP
+          valueFrom:
+            fieldRef:
+              fieldPath: status.podIP
         command: ["/bin/bash", "-c"]
         args:
         - |
@@ -51,7 +60,7 @@ spec:
             --gpu-memory-utilization 0.8 \
             --block-size 128 \
             --kv-events-config '{"enable_kv_cache_events": true, "publisher":"zmq", "topic":"kv-events"}' \
-            --kv-transfer-config '{"kv_connector":"{{ $.Values.app.disaggregated.kvConnector }}","kv_role":"kv_producer","kv_buffer_device":"npu","kv_connector_module_path":"{{ $.Values.app.disaggregated.kvConnectorModulePath }}","kv_parallel_size": 1,"kv_port": "{{ $.Values.app.disaggregated.prefill.connectorBasePort }}","engine_id": "0","kv_rank": 0,"kv_connector_extra_config":{"prefill":{"tp_size":{{ $.Values.app.disaggregated.prefill.tensorParallelism }},"dp_size":{{ $.Values.app.disaggregated.prefill.dataParallelism }}},"decode":{"tp_size":{{ $.Values.app.disaggregated.decode.tensorParallelism }},"dp_size":{{ $.Values.app.disaggregated.decode.dataParallelism }}}}}'
+            --kv-transfer-config '{"kv_connector":"{{ $.Values.app.disaggregated.kvConnector }}","kv_role":"kv_producer","kv_buffer_device":"npu","kv_connector_module_path":"{{ $.Values.app.disaggregated.kvConnectorModulePath }}","kv_parallel_size": 1,"kv_port": "{{ $.Values.app.disaggregated.prefill.connectorBasePort }}","engine_id": "'$POD_NAME'","kv_rank": 0,"kv_connector_extra_config":{"prefill":{"tp_size":{{ $.Values.app.disaggregated.prefill.tensorParallelism }},"dp_size":{{ $.Values.app.disaggregated.prefill.dataParallelism }}},"decode":{"tp_size":{{ $.Values.app.disaggregated.decode.tensorParallelism }},"dp_size":{{ $.Values.app.disaggregated.decode.dataParallelism }}}}}'
         resources:
           requests:
             {{ $.Values.resources.disaggregated.prefill.requests.deviceName }}: {{ mul $.Values.app.disaggregated.prefill.tensorParallelism $.Values.app.disaggregated.prefill.dataParallelism | quote }}
