@@ -76,7 +76,7 @@ inference-backend:
           deviceName: "huawei.com/Ascend910"
   image:
     aggregated:
-      repository: quay.io/ascend/vllm-ascend
+      repository: hub.oepkgs.net/openfuyao/vllm-ascend
       tag: "v0.10.0rc1"
       pullPolicy: IfNotPresent
     disaggregated:
