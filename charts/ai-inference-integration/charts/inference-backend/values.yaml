@@ -24,6 +24,7 @@ app:
       connectorBasePort: 20001
       tensorParallelism: 1
       dataParallelism: 1
+      batchRequest: true
     decode:
       replicaAmount: 1
       vllmBasePort: 8200
