@@ -10,7 +10,7 @@
 - `cache-indexer`: 分布式全局kv cache元数据管理组件，为路由提供kv-aware感知能力，实现全局kv cache资源的高效利用。
 
 ## 性能表现
-### kv-aware
+### hermes-router：kv-aware路由策略
 为验证kv-aware路由策略有效性，我们在包含4个vLLM实例（4 × Ascend910B4）的聚合架构的推理后端集群中开展测试。为模拟真实场景中的请求分布，我们构建了包含1000条请求的数据集，其中30%的请求带有长度为4096 tokens的相同前缀，请求内容长度为256 tokens，这些请求的发起频率为70个/秒。
 
 > 完整的测试设计与结果请参阅[AI推理优化性能测试报告](https://gitcode.com/openFuyao/sig-ai-inference/pull/25)
