@@ -88,7 +88,7 @@ inference-backend:
 
   image:
     aggregated:
-      repository: hub.oepkgs.net/openfuyao/ascend/vllm-ascend
+      repository: cr.openfuyao.cn/openfuyao/ascend/vllm-ascend
       tag: "v0.10.0rc1"
       pullPolicy: IfNotPresent
     disaggregated:
