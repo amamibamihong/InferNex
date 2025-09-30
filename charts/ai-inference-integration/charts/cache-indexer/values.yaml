@@ -10,7 +10,7 @@ service:
 
 image:
   repository: cr.openfuyao.cn/openfuyao/cache_indexer
-  tag: "latest"
+  tag: "v25.09"
   pullPolicy: IfNotPresent
 
 resources:
