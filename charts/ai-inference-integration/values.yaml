@@ -23,7 +23,7 @@ hermes-router:
       timeout: 10
   image:
     repository: cr.openfuyao.cn/openfuyao/hermes-router
-    tag: "latest"
+    tag: "v25.09"
     pullPolicy: IfNotPresent
 # inference backend current with vllm 0.10.0
 inference-backend:
@@ -81,7 +81,7 @@ inference-backend:
       pullPolicy: IfNotPresent
     disaggregated:
       repository: cr.openfuyao.cn/openfuyao/vllm-ascend
-      tag: "openFuyao-v25.09"
+      tag: "v25.09"
       pullPolicy: IfNotPresent
 # cache indexer
 cache-indexer:
@@ -95,5 +95,5 @@ cache-indexer:
     port: 8080
   image:
     repository: cr.openfuyao.cn/openfuyao/cache-indexer
-    tag: "latest"
+    tag: "v25.09"
     pullPolicy: IfNotPresent
