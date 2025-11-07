@@ -24,3 +24,10 @@ service:
 replicaCount: 1
 
 
+hf:
+  createSecret: true
+  existingSecret: ""
+  secretName: "hf-token"
+  secretKey: "HF_TOKEN"
+  token: ${HF_TOKEN}
+

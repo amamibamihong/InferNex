@@ -1,0 +1,15 @@
+{{- if .Values.destinationRule.enabled }}
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: {{ .Values.destinationRule.name | default "epp-insecure-tls" }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  host: {{ .Values.destinationRule.host | default "vllm-qwen3-8b-epp" }}
+  trafficPolicy:
+    tls:
+      mode: {{ .Values.destinationRule.tls.mode | default "SIMPLE" }}
+      insecureSkipVerify: {{ .Values.destinationRule.tls.insecureSkipVerify | default true }}
+{{- end }}
+
+

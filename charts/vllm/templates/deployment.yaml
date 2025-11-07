@@ -47,8 +47,8 @@ spec:
             - name: HUGGING_FACE_HUB_TOKEN
               valueFrom:
                 secretKeyRef:
-                  name: hf-token
-                  key: HF_TOKEN
+                  name: {{ if .Values.hf.existingSecret }}{{ .Values.hf.existingSecret }}{{ else }}{{ .Values.hf.secretName | default "hf-token" }}{{ end }}
+                  key: {{ default "HF_TOKEN" .Values.hf.secretKey }}
             - name: PORT
               value: "8000"
             - name: ZMQ_PORT
@@ -107,4 +107,4 @@ spec:
           type: File
       - name: rootcache
         hostPath:
-          path: {{ .Values.rootCachePath | default "/home/llm_cache" }}
+          path: {{ .Values.modelServer.rootCachePath | default "/home/llm_cache" }}
