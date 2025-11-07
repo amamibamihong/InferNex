@@ -1,12 +1,41 @@
+########################################
+# Versions / Providers
+########################################
 GATEWAY_API_VERSION ?= v1.2.1
+IGW_CHART_VERSION ?= v1.1.0
+GATEWAY_PROVIDER ?= istio
+
+########################################
+# Paths / Namespaces / Tools
+########################################
 MANIFESTS_DIR ?= ./manifests
 ISTIO_NAMESPACE ?= istio-system
 ISTIOCTL ?= istioctl
-IGW_CHART_VERSION ?= v1.1.0
-GATEWAY_PROVIDER ?= istio
+NAMESPACE ?= router-dev
+
+########################################
+# Model Configuration
+########################################
 MODEL ?= Qwen/Qwen3-8B
 MODEL_NAME := $(shell printf '%s' '$(MODEL)' | tr '/A-Z' '-a-z')
-NAMESPACE ?= router-dev
+
+########################################
+# Build / Runtime
+########################################
+CONTAINER_RUNTIME := $(shell { command -v docker >/dev/null 2>&1 && echo "docker"; command -v podman >/dev/null 2>&1 && echo "podman"; } || echo "unknown")
+export CONTAINER_RUNTIME
+TARGETOS := linux
+TARGETARCH := $(shell go env GOARCH)
+PLATFORMS := linux/arm64
+EPP_IMAGE := hermes-router/epp:dev
+
+########################################
+# Revisions / Tags
+########################################
+ISTIO_TAG := $(shell curl -s https://storage.googleapis.com/istio-build/dev/1.28-dev)
+COMMIT := $(shell git rev-parse HEAD)
+BUILD_REF := $(shell git rev-parse --abbrev-ref HEAD)-$(shell date +%Y%m%d%H%M%S)
+
 .PHONY: help
 help:
 	@echo "Targets:"
@@ -19,14 +48,6 @@ help:
 	@echo "  deploy-inferencepool          Install InferencePool chart (version=$(IGW_CHART_VERSION))"
 	@echo "  deploy-inference-gateway      Apply Inference Gateway (Istio) manifests"
 	@echo "  cleanup-inference             Cleanup inference demo resources"
-
-CONTAINER_RUNTIME := $(shell { command -v docker >/dev/null 2>&1 && echo "docker"; command -v podman >/dev/null 2>&1 && echo "podman"; } || echo "unknown")
-export CONTAINER_RUNTIME
-TARGETOS := linux
-TARGETARCH := $(shell go env GOARCH)
-PLATFORMS := linux/arm64
-EPP_IMAGE := hermes-router/epp:dev
-ISTIO_TAG := $(shell curl -s https://storage.googleapis.com/istio-build/dev/1.28-dev)
 
 # 创建k8s命名空间，需要判断命名空间是否存在
 .PHONY: create-namespace
@@ -46,7 +67,8 @@ image-build:
 	--platform=$(PLATFORMS) \
 	--build-arg TARGETOS=linux \
 	--build-arg TARGETARCH=arm64 \
-	--build-arg COMMIT=$(shell git rev-parse HEAD) \
+	--build-arg COMMIT=$(COMMIT) \
+	--build-arg BUILD_REF=$(BUILD_REF) \
 	-t $(EPP_IMAGE) \
 	-f Dockerfile.epp \
 	.
@@ -85,8 +107,6 @@ istio-install: check-istioctl
 	$(ISTIOCTL) install -y --set tag=$(ISTIO_TAG) --set hub=gcr.io/istio-testing --set values.pilot.env.ENABLE_GATEWAY_API_INFERENCE_EXTENSION=true
 	@echo "[OK] Istio installed"
 
-# 在开发阶段使用helm渲染到npu-deployment.yaml
-# 后期可以使用helm install
 .PHONY: deploy-vllm
 deploy-vllm:
 	@if [ -z "$$HF_TOKEN" ]; then \
@@ -139,13 +159,10 @@ dev-env: istio-install deploy-vllm deploy-inferencepool deploy-inference-gateway
 .PHONY: cleanup
 cleanup:
 	@echo "[WARN] Cleaning up inference demo resources"
-	-helm uninstall -n $(NAMESPACE) vllm-$(MODEL_NAME)
+	-helm uninstall -n $(NAMESPACE) inference-gateway
+	-helm uninstall -n $(NAMESPACE) inference-pool
+	-helm uninstall -n $(NAMESPACE) vllm
 	-kubectl delete -n $(NAMESPACE) -f $(MANIFESTS_DIR)/base/inferenceobjective.yaml --ignore-not-found
-	-kubectl delete -n $(NAMESPACE) -f $(MANIFESTS_DIR)/base/vllm/npu-deployment.yaml --ignore-not-found
-	-kubectl delete -n $(NAMESPACE) secret hf-token --ignore-not-found
-	-kubectl delete -n $(NAMESPACE) -f $(MANIFESTS_DIR)/base/gateway/istio/gateway.yaml --ignore-not-found
-	-kubectl delete -n $(NAMESPACE) -f $(MANIFESTS_DIR)/base/gateway/istio/destination-rule.yaml --ignore-not-found
-	-kubectl delete -n $(NAMESPACE) -f $(MANIFESTS_DIR)/base/gateway/istio/httproute.yaml --ignore-not-found
 	-$(ISTIOCTL) uninstall -y --purge
 	-kubectl delete ns $(ISTIO_NAMESPACE)
 	-kubectl delete ns $(NAMESPACE)
