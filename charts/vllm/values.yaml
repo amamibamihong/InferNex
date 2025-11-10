@@ -1,28 +1,26 @@
 image:
   repository: quay.io/ascend/vllm-ascend
-  tag: latest
+  tag: v0.11.0rc0
   pullPolicy: IfNotPresent
 
 modelServer:
-  name: vllm-Qwen3-8B
+  name: vllm-qwen-qwen3-8b
   model: Qwen/Qwen3-8B
   enablePrefixCaching: true
-  gpuMemoryUtilization: 0.8
+  gpuMemoryUtilization: 0.9
   blockSize: 128
   maxNumSeqs: 256
   kvEventsConfig:
     enable_kv_cache_events: true
     publisher: zmq
     topic: kv-events
-  extraArgs: ["--log-level", "debug", "--enforce-eager"]
+  # extraArgs: ["--enforce-eager"]
   
-
 service:
   port: 8000
   zmqPort: 5557
   
 replicaCount: 1
-
 
 hf:
   createSecret: true

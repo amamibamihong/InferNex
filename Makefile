@@ -76,9 +76,9 @@ image-build:
 .PHONY: image-push
 image-push:
 	@echo "[INFO] Pushing EPP image $(EPP_IMAGE) to K8S"
-	$(CONTAINER_RUNTIME) save $(EPP_IMAGE) -o $(EPP_IMAGE).tar
-	ctr -n k8s.io images import $(EPP_IMAGE).tar
-	rm $(EPP_IMAGE).tar
+	$(CONTAINER_RUNTIME) save $(EPP_IMAGE) -o epp_dev.tar
+	ctr -n k8s.io images import epp_dev.tar
+	rm epp_dev.tar
 
 .PHONY: install-inference-extension-crds
 install-inference-extension-crds:
@@ -120,17 +120,16 @@ deploy-vllm:
 		--set hf.createSecret=true \
 		--set hf.secretName=hf-token \
 		--set hf.secretKey=HF_TOKEN \
-		--set hf.token=$$HF_TOKEN
+		--set hf.token=$$HF_TOKEN \
 		--set modelServer.rootCachePath=/home/llm_cache
 
 .PHONY: deploy-inferencepool
 deploy-inferencepool:
 	@echo "[INFO] Installing InferencePool chart version=$(IGW_CHART_VERSION) provider=$(GATEWAY_PROVIDER)"
-	helm upgrade --install inference-pool charts/inferencepool \
+	helm upgrade --install vllm-$(MODEL_NAME) charts/inferencepool \
 	  --namespace $(NAMESPACE) --create-namespace \
 	  --set inferencePool.modelServers.matchLabels.app=vllm-$(MODEL_NAME) \
-	  --set provider.name=$(GATEWAY_PROVIDER) \
-	  --set namespace=$(NAMESPACE)
+	  --set provider.name=$(GATEWAY_PROVIDER)
 
 .PHONY: deploy-inference-gateway
 deploy-inference-gateway:
@@ -138,8 +137,7 @@ deploy-inference-gateway:
 	helm upgrade --install inference-gateway charts/gateway \
 	  -n $(NAMESPACE) --create-namespace \
 	  --set gateway.className=$(GATEWAY_PROVIDER) \
-	  --set httpRoute.backend.name=vllm-$(MODEL_NAME) \
-	  --set destinationRule.host=vllm-$(MODEL_NAME)-epp
+	  --set httpRoute.backend.name=vllm-$(MODEL_NAME)
 	@echo "[INFO] Showing HTTPRoute details"
 	kubectl get httproute -n $(NAMESPACE) -o name | grep llm-route | xargs -r kubectl -n $(NAMESPACE) get -o yaml
 
@@ -160,7 +158,7 @@ dev-env: istio-install deploy-vllm deploy-inferencepool deploy-inference-gateway
 cleanup:
 	@echo "[WARN] Cleaning up inference demo resources"
 	-helm uninstall -n $(NAMESPACE) inference-gateway
-	-helm uninstall -n $(NAMESPACE) inference-pool
+	-helm uninstall -n $(NAMESPACE) vllm-$(MODEL_NAME) 
 	-helm uninstall -n $(NAMESPACE) vllm
 	-kubectl delete -n $(NAMESPACE) -f $(MANIFESTS_DIR)/base/inferenceobjective.yaml --ignore-not-found
 	-$(ISTIOCTL) uninstall -y --purge

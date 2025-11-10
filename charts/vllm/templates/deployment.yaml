@@ -21,19 +21,17 @@ spec:
         - name: {{ .Values.modelServer.name | replace "/" "-" | lower }}
           image: {{ .Values.image.repository }}:{{ .Values.image.tag }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
-          command: ["vllm", "serve"]
+          command: ["vllm", "serve", "{{ .Values.modelServer.model }}"]
           args:
-            - "--model"
-            - {{ .Values.modelServer.model }}
             {{- if .Values.modelServer.enablePrefixCaching }}
             - "--enable-prefix-caching"
             {{- end }}
             - "--gpu-memory-utilization"
-            - {{ .Values.modelServer.gpuMemoryUtilization | default 0.8 }}
+            - {{ (.Values.modelServer.gpuMemoryUtilization | default 0.8) | quote }}
             - "--block-size"
-            - {{ .Values.modelServer.blockSize | default 128 }}
+            - {{ (.Values.modelServer.blockSize | default 128) | quote }}
             - "--max-num-seqs"
-            - {{ .Values.modelServer.maxNumSeqs | default 256 }}
+            - {{ (.Values.modelServer.maxNumSeqs | default 256) | quote }}
             - "--kv-events-config"
             - {{ toJson .Values.modelServer.kvEventsConfig | quote }}
             {{- range .Values.modelServer.extraArgs }}

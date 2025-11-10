@@ -48,9 +48,9 @@ COPY --from=builder /workspace/bin/epp /app/epp
 USER root
 RUN microdnf install -y dnf && \
     dnf install -y 'https://dl.fedoraproject.org/pub/epel/epel-release-latest-9.noarch.rpm' && \
-    dnf install -y zeromq && \
+    dnf install -y zeromq findutils && \
     dnf clean all && \
-    rm -rf /var/cache/dnf/* /var/cache/yum/* /var/cache/yum/metadata/* &&\
+    rm -rf /var/cache/dnf/* /var/cache/yum/* /var/cache/yum/metadata/* && \
     find /var/cache -type s -delete
 
 

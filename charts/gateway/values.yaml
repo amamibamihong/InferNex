@@ -15,16 +15,8 @@ httpRoute:
   backend:
     group: inference.networking.k8s.io
     kind: InferencePool
-    name: vllm-qwen3-8b
+    name: vllm-qwen-qwen3-8b
   pathPrefix: /
   requestTimeout: 300s
-
-destinationRule:
-  enabled: true
-  name: epp-insecure-tls
-  host: vllm-qwen3-8b-epp
-  tls:
-    mode: SIMPLE
-    insecureSkipVerify: true
 
 

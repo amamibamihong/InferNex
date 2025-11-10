@@ -2,9 +2,9 @@ inferenceExtension:
   replicas: 1
   image:
     name: epp
-    hub: registry.k8s.io/gateway-api-inference-extension
-    tag: v1.1.0
-    pullPolicy: Always
+    hub: localhost/hermes-router
+    tag: dev
+    pullPolicy: IfNotPresent
   extProcPort: 9002
   env: []
   pluginsConfigFile: "default-plugins.yaml"
@@ -12,16 +12,10 @@ inferenceExtension:
     apiVersion: inference.networking.x-k8s.io/v1alpha1
     kind: EndpointPickerConfig
     plugins:
-    - type: queue-scorer
-    - type: kv-cache-utilization-scorer
-    - type: prefix-cache-scorer
     - type: const-score-scorer
     schedulingProfiles:
     - name: default
       plugins:
-      - pluginRef: queue-scorer
-      - pluginRef: kv-cache-utilization-scorer
-      - pluginRef: prefix-cache-scorer
       - pluginRef: const-score-scorer
   # Define additional container ports
   extraContainerPorts: []
@@ -47,7 +41,7 @@ inferenceExtension:
   flags:
     # Log verbosity
     - name: v
-      value: 1
+      value: 2
   affinity: {}
   tolerations: []
   # Monitoring configuration for EPP
@@ -76,9 +70,9 @@ inferencePool:
     - number: 8000
   modelServerType: vllm # vllm, triton-tensorrt-llm
   apiVersion: inference.networking.k8s.io/v1
-  # modelServers: # REQUIRED
-  #   matchLabels:
-  #     app: vllm-llama3-8b-instruct
+  modelServers: # REQUIRED
+    matchLabels:
+      app: vllm-qwen-qwen3-8b
 
   # Should only used if apiVersion is inference.networking.x-k8s.io/v1alpha2, 
   # This will soon be deprecated when upstream GW providers support v1, just doing something simple for now.

@@ -8,10 +8,10 @@ spec:
     app: {{ .Values.modelServer.name | replace "/" "-" | lower }}
   ports:
   - port: {{ .Values.service.port }}
-    targetPort: http
+    targetPort: http-api
     name: http
   - port: {{ .Values.service.zmqPort }}
-    targetPort: zmq
+    targetPort: zmq-pub
     name: zmq
   type: ClusterIP
 
