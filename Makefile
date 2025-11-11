@@ -126,8 +126,11 @@ deploy-vllm:
 .PHONY: deploy-inferencepool
 deploy-inferencepool:
 	@echo "[INFO] Installing InferencePool chart version=$(IGW_CHART_VERSION) provider=$(GATEWAY_PROVIDER)"
-	helm upgrade --install vllm-$(MODEL_NAME) charts/inferencepool \
+	helm upgrade --install vllm-$(MODEL_NAME) \
+	  oci://registry.k8s.io/gateway-api-inference-extension/charts/inferencepool \
+	  --version $(IGW_CHART_VERSION) \
 	  --namespace $(NAMESPACE) --create-namespace \
+	  -f charts/inferencepool/values.yaml \
 	  --set inferencePool.modelServers.matchLabels.app=vllm-$(MODEL_NAME) \
 	  --set provider.name=$(GATEWAY_PROVIDER)
 

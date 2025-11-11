@@ -7,16 +7,17 @@ inferenceExtension:
     pullPolicy: IfNotPresent
   extProcPort: 9002
   env: []
-  pluginsConfigFile: "default-plugins.yaml"
-  pluginsConfig:
-    apiVersion: inference.networking.x-k8s.io/v1alpha1
-    kind: EndpointPickerConfig
-    plugins:
-    - type: const-score-scorer
-    schedulingProfiles:
-    - name: default
+  pluginsConfigFile: "my-plugins.yaml"
+  pluginsCustomConfig:
+    my-plugins.yaml: |
+      apiVersion: inference.networking.x-k8s.io/v1alpha1
+      kind: EndpointPickerConfig
       plugins:
-      - pluginRef: const-score-scorer
+      - type: const-score-scorer
+      schedulingProfiles:
+      - name: default
+        plugins:
+        - pluginRef: const-score-scorer
   # Define additional container ports
   extraContainerPorts: []
   # Define additional service ports
