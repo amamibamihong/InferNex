@@ -1,6 +1,7 @@
 package plugins
 
 import (
+	"hermes-router/pkg/plugins/filter"
 	"hermes-router/pkg/plugins/picker"
 	"hermes-router/pkg/plugins/scorer"
 
@@ -11,4 +12,5 @@ import (
 func RegisterAllPlugins() {
 	plugins.Register(picker.PickerMinRandomType, picker.PickerMinRandomFactory)
 	plugins.Register(scorer.AggKVCacheAwareType, scorer.AggKVCacheAwareFactory)
+	plugins.Register(filter.FilterByPDLabelType, filter.FilterByPdLabelFactory)
 }
