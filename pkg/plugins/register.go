@@ -12,5 +12,5 @@ import (
 func RegisterAllPlugins() {
 	plugins.Register(picker.PickerMinRandomType, picker.PickerMinRandomFactory)
 	plugins.Register(scorer.AggKVCacheAwareType, scorer.AggKVCacheAwareFactory)
-	plugins.Register(filter.FilterByPDLabelType, filter.FilterByPdLabelFactory)
+	plugins.Register(filter.FilterByPDLabelType, filter.FilterByPDLabelFactory)
 }
