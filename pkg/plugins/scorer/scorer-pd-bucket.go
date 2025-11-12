@@ -350,4 +350,61 @@ func (pdb *PDBucket) Score(ctx context.Context, cycleState *types.CycleState, re
 	// calculate every pd group's score
 	scoredPDGroups = pdb.scorePDGroupList(*pdGroupList, requestLength)
 
+	// 选出分数最小的pdGroup,然后根据active tokens计算每个pod的分数
+	// 选出active tokens最小的prefill和decode，然后将分数最小的prefill和decode以及leaderpod分数置为1.0，其余置为0
+	// 返回map[types.Pod]float64
+	result := make(map[types.Pod]float64, len(pods))
+	for _, p := range pods {
+		result[p] = 0
+	}
+
+	// argmin 选择分数最小的组
+	var selected *filter.PDGroup
+	minGroupScore := math.MaxFloat64
+	for g, s := range scoredPDGroups {
+		if s < minGroupScore {
+			minGroupScore = s
+			selected = g
+		}
+	}
+	if selected == nil {
+		return result
+	}
+
+	// leader 置为 1.0（若存在）
+	if selected.LeaderPod != nil {
+		result[selected.LeaderPod] = 1.0
+	}
+
+	// 选择组内 active tokens 最小的 prefill 与 decode
+	var minPrefill types.Pod
+	var minDecode types.Pod
+	minPrefillTokens := math.MaxFloat64
+	minDecodeTokens := math.MaxFloat64
+
+	for _, p := range selected.PrefillPods {
+		name := p.GetPod().PodName
+		tokens := pdb.activeTokens[name]
+		if tokens < minPrefillTokens {
+			minPrefillTokens = tokens
+			minPrefill = p
+		}
+	}
+	for _, d := range selected.DecodePods {
+		name := d.GetPod().PodName
+		tokens := pdb.activeTokens[name]
+		if tokens < minDecodeTokens {
+			minDecodeTokens = tokens
+			minDecode = d
+		}
+	}
+
+	if minPrefill != nil {
+		result[minPrefill] = 1.0
+	}
+	if minDecode != nil {
+		result[minDecode] = 1.0
+	}
+
+	return result
 }
