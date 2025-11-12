@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"hermes-router/pkg/common"
+	"hermes-router/pkg/plugins/filter"
 	"math"
 	"net"
 	"sync"
@@ -126,36 +127,6 @@ type requestRoute struct {
 	decodeTokensAdded  float64
 }
 
-type PDGroup struct {
-	ID          string
-	PrefillPods []types.Pod
-	DecodePods  []types.Pod
-	LeaderPod   types.Pod
-}
-
-type PDGroupList struct {
-	Groups []PDGroup
-}
-
-//	wantRes: &types.SchedulingResult{
-//		ProfileResults: map[string]*types.ProfileRunResult{
-//			decode: {
-//				TargetPods: []types.Pod{
-//					&types.ScoredPod{
-//						Pod: noRolePod1,
-//					},
-//				},
-//			},
-//			prefill: {
-//				TargetPods: []types.Pod{
-//					&types.ScoredPod{
-//						Pod: pod1,
-//					},
-//				},
-//			},
-//		},
-//		PrimaryProfileName: decode,
-//	},
 func (pdb *PDBucket) PreRequest(ctx context.Context, request *types.LLMRequest, schedulingResult *types.SchedulingResult) {
 	logger := log.FromContext(ctx).V(logutil.DEBUG)
 
@@ -250,8 +221,8 @@ func (pdb *PDBucket) ResponseComplete(ctx context.Context, request *types.LLMReq
 	delete(pdb.inflight, reqID)
 }
 
-func (pdb *PDBucket) scorePDGroupList(pdGroupList PDGroupList, requestLength int) map[*PDGroup]float64 {
-	scoredPDGroups := make(map[*PDGroup]float64)
+func (pdb *PDBucket) scorePDGroupList(pdGroupList filter.PDGroupList, requestLength int) map[*filter.PDGroup]float64 {
+	scoredPDGroups := make(map[*filter.PDGroup]float64)
 	totalScore := 0.0
 	// calculate every pd group's score
 	// the score is the sum of the active tokens of the prefill pods and the decode pods divided by the number of decode pods
@@ -272,7 +243,7 @@ func (pdb *PDBucket) scorePDGroupList(pdGroupList PDGroupList, requestLength int
 	}
 
 	// calculate the active factors: active tokens / total score, find the min and max
-	activeFactors := make(map[*PDGroup]float64)
+	activeFactors := make(map[*filter.PDGroup]float64)
 	minActiveFactor := math.MaxFloat64
 	maxActiveFactor := -math.MaxFloat64
 	for _, pdGroup := range pdGroupList.Groups {
@@ -293,7 +264,7 @@ func (pdb *PDBucket) scorePDGroupList(pdGroupList PDGroupList, requestLength int
 
 	// compute min/max of active factors
 
-	finalScores := make(map[*PDGroup]float64, len(pdGroupList.Groups))
+	finalScores := make(map[*filter.PDGroup]float64, len(pdGroupList.Groups))
 
 	if maxActiveFactor-minActiveFactor > 0.5 {
 		// direct use active factors
@@ -303,7 +274,7 @@ func (pdb *PDBucket) scorePDGroupList(pdGroupList PDGroupList, requestLength int
 	} else {
 		// compute tp atoms
 		totalTP := 0.0
-		groupTP := make(map[*PDGroup]float64, len(pdGroupList.Groups))
+		groupTP := make(map[*filter.PDGroup]float64, len(pdGroupList.Groups))
 		for _, pdGroup := range pdGroupList.Groups {
 			sumTP := 0.0
 			for _, pod := range pdGroup.PrefillPods {
@@ -360,9 +331,9 @@ func (pdb *PDBucket) updateBucketSeperateLength(requestLength int) {
 }
 
 func (pdb *PDBucket) Score(ctx context.Context, cycleState *types.CycleState, request *types.LLMRequest, pods []types.Pod) map[types.Pod]float64 {
-	scoredPDGroups := make(map[*PDGroup]float64)
+	scoredPDGroups := make(map[*filter.PDGroup]float64)
 	// fetch PDBucket from cycleState
-	pdGroupList, err := types.ReadCycleStateKey[*filter.PDGroupList](state, filter.PDGroupsCycleStateKey)
+	pdGroupList, err := types.ReadCycleStateKey[*filter.PDGroupList](cycleState, filter.PDGroupsCycleStateKey)
 	if err != nil {
 		log.FromContext(ctx).Error(err, "failed to read PDGroupList from cycleState")
 		return nil
