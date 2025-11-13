@@ -1,4 +1,6 @@
 app:
+  useOnlineHuggingFace: true
+  cachePath: /home/llm_cache
   serviceDiscovery: # discovery service for inference backend services
     labelSelector: "app=vllm"
     portName: "zmq-pub"

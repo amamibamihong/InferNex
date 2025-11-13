@@ -31,6 +31,8 @@ spec:
           env:
             - name: VLLM_USE_V1
               value: "1"
+            - name: HF_HUB_OFFLINE
+              value: "{{ if $.Values.app.useOnlineHuggingFace }}1{{ else }}0{{ end }}"
           command:
             - sh
             - -c
@@ -96,6 +98,6 @@ spec:
           type: File
       - name: rootcache
         hostPath:
-          path: /home/llm_cache
+          path: {{ $.Values.app.cachePath }}
 {{- end }}
 {{- end }}

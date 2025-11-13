@@ -33,6 +33,8 @@ spec:
           valueFrom:
             fieldRef:
               fieldPath: status.podIP
+        - name: HF_HUB_OFFLINE
+          value: "{{ if $.Values.app.useOnlineHuggingFace }}1{{ else }}0{{ end }}"
         command: ["/bin/bash", "-c"]
         args:
         - |
@@ -110,7 +112,7 @@ spec:
           type: File
       - name: rootcache
         hostPath:
-          path: /home/llm_cache
+          path: {{ $.Values.app.cachePath }}
       - name: hccntool
         hostPath:
           path: /usr/bin/hccn_tool
