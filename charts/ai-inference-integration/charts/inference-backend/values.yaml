@@ -6,6 +6,8 @@ isPDAggregated: true
 
 app:
   model: "Qwen/Qwen3-8B"
+  useOnlineHuggingFace: true
+  cachePath: /home/llm_cache
   aggregated:
     replicaAmount: 1
     vllmBasePort: 8000

@@ -39,6 +39,8 @@ inference-backend:
 
   app:
     model: "Qwen/Qwen3-8B"
+    useOnlineHuggingFace: true
+    cachePath: /home/llm_cache
     aggregated:
       replicaAmount: 1
       vllmBasePort: 8000
@@ -101,6 +103,8 @@ cache-indexer:
 
   # discovery service for inference backend services
   app:
+    useOnlineHuggingFace: true
+    cachePath: /home/llm_cache
     serviceDiscovery: 
       labelSelector: "app=vllm"
       refreshInterval: 10
