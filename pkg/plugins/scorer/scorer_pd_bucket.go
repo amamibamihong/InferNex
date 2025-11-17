@@ -4,8 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"hermes-router/pkg/common"
-	"hermes-router/pkg/plugins/filter"
+	"hermes-router/pkg/plugins/common"
 	"hermes-router/pkg/plugins/prerequest"
 	"math"
 	"sync"
@@ -199,7 +198,7 @@ func (pdb *PDBucket) ResponseComplete(ctx context.Context, request *types.LLMReq
 	delete(pdb.inflight, reqID)
 }
 
-func (pdb *PDBucket) scorePDGroupList(pdGroupList filter.PDGroupList, requestLength int) *filter.PDGroupList {
+func (pdb *PDBucket) scorePDGroupList(pdGroupList common.PDGroupList, requestLength int) *common.PDGroupList {
 	pdb.mutex.Lock()
 	defer pdb.mutex.Unlock()
 
@@ -290,7 +289,7 @@ func (pdb *PDBucket) updateBucketSeperateLength(requestLength int) {
 
 func (pdb *PDBucket) Score(ctx context.Context, cycleState *types.CycleState, request *types.LLMRequest, pods []types.Pod) map[types.Pod]float64 {
 	// fetch PDBucket from cycleState
-	pdGroupList, err := types.ReadCycleStateKey[*filter.PDGroupList](cycleState, filter.PDGroupsCycleStateKey)
+	pdGroupList, err := types.ReadCycleStateKey[*common.PDGroupList](cycleState, common.PDGroupsCycleStateKey)
 	if err != nil {
 		log.FromContext(ctx).Error(err, "failed to read PDGroupList from cycleState")
 		return nil
@@ -305,7 +304,7 @@ func (pdb *PDBucket) Score(ctx context.Context, cycleState *types.CycleState, re
 	pdb.updateBucketSeperateLength(requestLength)
 	// calculate every pd group's score
 	pdGroupList = pdb.scorePDGroupList(*pdGroupList, requestLength)
-	cycleState.Write(filter.PDGroupsCycleStateKey, pdGroupList)
+	cycleState.Write(common.PDGroupsCycleStateKey, pdGroupList)
 	return map[types.Pod]float64{}
 }
 
@@ -316,7 +315,7 @@ func (pdb *PDBucket) Pick(ctx context.Context, cycleState *types.CycleState, sco
 	logger := log.FromContext(ctx).V(logutil.DEBUG).WithName("PickerPDBucket.Pick")
 
 	// 从 cycleState 读取 PDGroupList
-	pdGroupList, err := types.ReadCycleStateKey[*filter.PDGroupList](cycleState, filter.PDGroupsCycleStateKey)
+	pdGroupList, err := types.ReadCycleStateKey[*common.PDGroupList](cycleState, common.PDGroupsCycleStateKey)
 	if err != nil {
 		log.FromContext(ctx).Error(err, "failed to read PDGroupList from cycleState")
 		return &types.ProfileRunResult{}
@@ -385,7 +384,7 @@ func (pdb *PDBucket) Pick(ctx context.Context, cycleState *types.CycleState, sco
 
 // pickMinActiveTokenPod 在给定 PDGroup 的 Pod 列表中，选择 active tokens 最小的 Pod。
 // active tokens 信息来自 PDGroup.PodActiveTokens，由 scorer 计算并写入，picker 侧只读，不涉及并发写。
-func (pdb *PDBucket) pickMinActiveTokenPod(pods []types.Pod, group *filter.PDGroup) (types.Pod, float64) {
+func (pdb *PDBucket) pickMinActiveTokenPod(pods []types.Pod, group *common.PDGroup) (types.Pod, float64) {
 	var selected types.Pod
 	minTokens := math.MaxFloat64
 
