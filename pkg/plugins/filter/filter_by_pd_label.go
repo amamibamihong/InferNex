@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"sort"
 
+	"hermes-router/pkg/plugins/common"
+
 	"sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/plugins"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/scheduling/framework"
@@ -15,8 +17,6 @@ import (
 const (
 	// FilterByPDLabelType 是filter-by-pd-label插件的类型名称
 	FilterByPDLabelType = "filter-by-pd-label"
-	// PDGroupsCycleStateKey 是pd组状态的键
-	PDGroupsCycleStateKey plugins.StateKey = "filter-by-pd-label/pd-groups"
 )
 
 // FilterByPDLabelParameters 是插件的参数，需要用户在配置文件指定
@@ -93,7 +93,7 @@ func (f *FilterByPDLabel) Filter(ctx context.Context, state *types.CycleState, r
 	}
 
 	// groupMap 是存放pd组信息的map，key为pd组名称，value为pd组结构体PDGroup
-	groupMap := make(map[string]*PDGroup)
+	groupMap := make(map[string]*common.PDGroup)
 
 	// 遍历pods，将pods根据pd组标签进行分组
 	for _, pod := range pods {
@@ -114,7 +114,7 @@ func (f *FilterByPDLabel) Filter(ctx context.Context, state *types.CycleState, r
 
 		group := groupMap[groupID]
 		if group == nil {
-			group = &PDGroup{}
+			group = &common.PDGroup{}
 			groupMap[groupID] = group
 		}
 
@@ -133,7 +133,7 @@ func (f *FilterByPDLabel) Filter(ctx context.Context, state *types.CycleState, r
 
 	// 如果pd组数量为0，则删除state中的pd组状态
 	if len(groupMap) == 0 {
-		state.Delete(PDGroupsCycleStateKey)
+		state.Delete(common.PDGroupsCycleStateKey)
 		return pods
 	}
 
@@ -144,10 +144,10 @@ func (f *FilterByPDLabel) Filter(ctx context.Context, state *types.CycleState, r
 	}
 	sort.Strings(groupIDs)
 
-	groups := make([]PDGroup, 0, len(groupMap))
+	groups := make([]common.PDGroup, 0, len(groupMap))
 	for _, id := range groupIDs {
 		g := groupMap[id]
-		groups = append(groups, PDGroup{
+		groups = append(groups, common.PDGroup{
 			ID:          id,
 			PrefillPods: append([]types.Pod(nil), g.PrefillPods...),
 			DecodePods:  append([]types.Pod(nil), g.DecodePods...),
@@ -155,35 +155,7 @@ func (f *FilterByPDLabel) Filter(ctx context.Context, state *types.CycleState, r
 		})
 	}
 
-	state.Write(PDGroupsCycleStateKey, &PDGroupList{Groups: groups})
+	state.Write(common.PDGroupsCycleStateKey, &common.PDGroupList{Groups: groups})
 
 	return pods
-}
-
-type PDGroup struct {
-	ID          string
-	PrefillPods []types.Pod
-	DecodePods  []types.Pod
-	LeaderPod   types.Pod
-}
-
-type PDGroupList struct {
-	Groups []PDGroup
-}
-
-func (p *PDGroupList) Clone() plugins.StateData {
-	if p == nil {
-		return &PDGroupList{}
-	}
-
-	cloned := make([]PDGroup, len(p.Groups))
-	for i, group := range p.Groups {
-		cloned[i] = PDGroup{
-			ID:          group.ID,
-			PrefillPods: append([]types.Pod(nil), group.PrefillPods...),
-			DecodePods:  append([]types.Pod(nil), group.DecodePods...),
-			LeaderPod:   group.LeaderPod,
-		}
-	}
-	return &PDGroupList{Groups: cloned}
 }

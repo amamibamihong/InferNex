@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"hermes-router/pkg/plugins/common"
+
 	backend "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/backend"
 	backendmetrics "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/backend/metrics"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/plugins"
@@ -13,8 +15,8 @@ import (
 )
 
 const (
-	roleLabelName    = "pd-role"
-	groupLabelName   = "pd-group-id"
+	roleLabelName    = "openFuyap.com/pdRole"
+	groupLabelName   = "openFuyap.com/pdGroupId"
 	prefillRoleValue = "prefill"
 	decodeRoleValue  = "decode"
 	leaderRoleValue  = "leader"
@@ -41,7 +43,7 @@ func TestFilterByPDLabelGroupsPodsAndWritesToState(t *testing.T) {
 		t.Fatalf("expected %d pods returned, got %d", len(pods), len(resultPods))
 	}
 
-	pdGroupList, err := types.ReadCycleStateKey[*PDGroupList](state, PDGroupsCycleStateKey)
+	pdGroupList, err := types.ReadCycleStateKey[*common.PDGroupList](state, common.PDGroupsCycleStateKey)
 	if err != nil {
 		t.Fatalf("failed to read pd groups from cycle state: %v", err)
 	}
