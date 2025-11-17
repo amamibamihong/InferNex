@@ -161,10 +161,13 @@ func (f *FilterByPDLabel) Filter(ctx context.Context, state *types.CycleState, r
 }
 
 type PDGroup struct {
-	ID          string
-	PrefillPods []types.Pod
-	DecodePods  []types.Pod
-	LeaderPod   types.Pod
+	ID                 string
+	PrefillPods        []types.Pod
+	DecodePods         []types.Pod
+	LeaderPod          types.Pod
+	Score              float64
+	SelectedPrefillPod types.Pod
+	SelectedDecodePod  types.Pod
 }
 
 type PDGroupList struct {

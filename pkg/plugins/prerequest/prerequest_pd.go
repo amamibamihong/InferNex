@@ -1,0 +1,134 @@
+// Package prerequest provides pre-request plugins for GIE.
+package prerequest
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"hermes-router/pkg/common"
+	"net"
+
+	"sigs.k8s.io/controller-runtime/pkg/log"
+	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/backend"
+	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/plugins"
+	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/requestcontrol"
+	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/scheduling/types"
+	logutil "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/util/logging"
+)
+
+const (
+	PDHeaderHandlerType = "pd-header-handler"
+)
+
+// compile-time type assertion
+var _ requestcontrol.PreRequest = &PDHeaderHandler{}
+
+// PrefillHeaderHandlerFactory  defines the factory function for the PrefillHeaderHandler
+func PDHeaderHandlerFactory(name string, _ json.RawMessage, _ plugins.Handle) (plugins.Plugin, error) {
+	return NewPDHeaderHandler().WithName(name), nil
+}
+
+// NewPDHeaderHandler initializes a new PDHeaderHandler and returns its pointer.
+func NewPDHeaderHandler() *PDHeaderHandler {
+	return &PDHeaderHandler{
+		typedName: plugins.TypedName{Type: PDHeaderHandlerType},
+	}
+}
+
+// PrefillHeaderHandler PreRequest plugin
+type PDHeaderHandler struct {
+	typedName plugins.TypedName
+}
+
+// TypedName returns the typed name of the plugin.
+func (p *PDHeaderHandler) TypedName() plugins.TypedName {
+	return p.typedName
+}
+
+// WithName sets the name of the plugin.
+func (p *PDHeaderHandler) WithName(name string) *PDHeaderHandler {
+	p.typedName.Name = name
+	return p
+}
+
+// PDRoute 描述从 primary profile 中解析出的 PD 三元组。
+type PDRoute struct {
+	Leader  *backend.Pod
+	Prefill *backend.Pod
+	Decode  *backend.Pod
+}
+
+// ExtractPrimaryPDRoute 根据 schedulingResult.PrimaryProfileName 解析出 primary profile 的
+// (leader, prefill, decode) 三元组。若数据不完整或存在 nil，则记录日志并返回 nil。
+func ExtractPrimaryPDRoute(ctx context.Context, schedulingResult *types.SchedulingResult) *PDRoute {
+	if schedulingResult == nil {
+		return nil
+	}
+
+	logger := log.FromContext(ctx).V(logutil.DEFAULT)
+
+	primaryProfileResult := schedulingResult.ProfileResults[schedulingResult.PrimaryProfileName]
+	if primaryProfileResult == nil || primaryProfileResult.TargetPods == nil || len(primaryProfileResult.TargetPods) == 0 {
+		logger.Error(fmt.Errorf("nil target pod in primaryProfileResult"), "primaryProfileResult", primaryProfileResult)
+		return nil
+	}
+
+	// 约定顺序：(leader, prefill, decode)。若数量不足，视为配置错误。
+	prefillIdx, decodeIdx := 1, 2
+	if len(primaryProfileResult.TargetPods) <= decodeIdx ||
+		primaryProfileResult.TargetPods[prefillIdx] == nil ||
+		primaryProfileResult.TargetPods[decodeIdx] == nil {
+		logger.Error(fmt.Errorf("nil target pod in primaryProfileResult"),
+			"prefillIdx", prefillIdx, "decodeIdx", decodeIdx)
+		return nil
+	}
+
+	prefill := primaryProfileResult.TargetPods[prefillIdx].GetPod()
+	decode := primaryProfileResult.TargetPods[decodeIdx].GetPod()
+	if prefill == nil || decode == nil {
+		logger.Error(fmt.Errorf("GetPod() returned nil"), "prefillIdx", prefillIdx, "decodeIdx", decodeIdx)
+		return nil
+	}
+
+	var leader *backend.Pod
+	if len(primaryProfileResult.TargetPods) > 0 && primaryProfileResult.TargetPods[0] != nil {
+		leader = primaryProfileResult.TargetPods[0].GetPod()
+	}
+
+	return &PDRoute{
+		Leader:  leader,
+		Prefill: prefill,
+		Decode:  decode,
+	}
+}
+
+// InjectPDHeadersFromRoute 根据 PDRoute 将 prefill / decode 地址写入请求头。
+func InjectPDHeadersFromRoute(ctx context.Context, request *types.LLMRequest, route *PDRoute) {
+	if route == nil || route.Prefill == nil || route.Decode == nil {
+		return
+	}
+
+	logger := log.FromContext(ctx).V(logutil.DEBUG)
+
+	prefillHostPort := net.JoinHostPort(route.Prefill.Address, route.Prefill.Port)
+	decodeHostPort := net.JoinHostPort(route.Decode.Address, route.Decode.Port)
+
+	if request.Headers == nil {
+		request.Headers = make(map[string]string)
+	}
+	request.Headers[common.PrefillPodHeader] = prefillHostPort
+	request.Headers[common.DecodePodHeader] = decodeHostPort
+
+	logger.Info("injected PD prefill/decode headers", "prefill", route.Prefill, "decode", route.Decode)
+}
+
+// InjectPDHeaders 从 schedulingResult 中解析出 primary profile 的 PDRoute，
+// 然后调用 InjectPDHeadersFromRoute 写入请求头。
+func InjectPDHeaders(ctx context.Context, request *types.LLMRequest, schedulingResult *types.SchedulingResult) {
+	route := ExtractPrimaryPDRoute(ctx, schedulingResult)
+	InjectPDHeadersFromRoute(ctx, request, route)
+}
+
+func (p *PDHeaderHandler) PreRequest(ctx context.Context, request *types.LLMRequest, schedulingResult *types.SchedulingResult) {
+	InjectPDHeaders(ctx, request, schedulingResult)
+}
