@@ -5,7 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"hermes-router/pkg/common"
+	"hermes-router/pkg/plugins/common"
 	"net"
 
 	"sigs.k8s.io/controller-runtime/pkg/log"
