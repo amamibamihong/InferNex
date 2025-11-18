@@ -4,17 +4,17 @@ metadata:
   name: vllm-qwen3-8b
   namespace: router-dev
   labels:
-    app: vllm-qwen3-8b
+    openfuyao.com/model: vllm-qwen3-8b
     inference-backend: "true"
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app: vllm-qwen3-8b
+      openfuyao.com/model: vllm-qwen3-8b
   template:
     metadata:
       labels:
-        app: vllm-qwen3-8b
+        openfuyao.com/model: vllm-qwen3-8b
         inference-backend: "true"
     spec:
       containers:

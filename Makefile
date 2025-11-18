@@ -131,7 +131,6 @@ deploy-inferencepool:
 	  --version $(IGW_CHART_VERSION) \
 	  --namespace $(NAMESPACE) --create-namespace \
 	  -f charts/inferencepool/values.yaml \
-	  --set inferencePool.modelServers.matchLabels.app=vllm-$(MODEL_NAME) \
 	  --set provider.name=$(GATEWAY_PROVIDER)
 
 .PHONY: deploy-inference-gateway

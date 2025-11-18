@@ -5,7 +5,7 @@ metadata:
   namespace: {{ .Release.Namespace }}
 spec:
   selector:
-    app: {{ .Values.modelServer.name | replace "/" "-" | lower }}
+    openfuyao.com/model: {{ .Values.modelServer.name | replace "/" "-" | lower }}
   ports:
   - port: {{ .Values.service.port }}
     targetPort: http-api

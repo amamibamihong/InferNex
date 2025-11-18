@@ -5,7 +5,7 @@ metadata:
   namespace: router-dev
 spec:
   selector:
-    app: vllm-qwen3-8b
+    openfuyao.com/model: vllm-qwen3-8b
   ports:
   - port: 8000
     targetPort: http

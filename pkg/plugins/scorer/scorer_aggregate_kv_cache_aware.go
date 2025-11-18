@@ -145,6 +145,11 @@ func (s *AggKVCacheAware) getKVCacheHitRate(podKVList []podWithKVCache, request 
 	return nil
 }
 
+type KVCacheManagerRequestBody struct {
+	Model    string      `json:"model"`
+	Messages interface{} `json:"messages"`
+}
+
 func (s *AggKVCacheAware) buildRequestBody(pods []podWithKVCache, request *types.LLMRequest) (map[string]interface{}, error) {
 	// 参数合法性校验
 	if request == nil {
@@ -166,9 +171,27 @@ func (s *AggKVCacheAware) buildRequestBody(pods []podWithKVCache, request *types
 		serverIPs = append(serverIPs, k8sPod.Address)
 	}
 
+	// 根据请求类型（Completions 或 ChatCompletions）设置 Messages
+	var messages interface{}
+	if request.Body.ChatCompletions != nil {
+		// ChatCompletions 请求，使用 Messages 列表
+		messages = request.Body.ChatCompletions.Messages
+	} else if request.Body.Completions != nil {
+		// Completions 请求，vllm 直接对 prompt 进行 tokenize，不使用 chat template
+		// 将 prompt 作为字符串传递，cache-indexer 需要支持直接 tokenize prompt
+		messages = request.Body.Completions.Prompt
+	} else {
+		return nil, errors.New("unsupported request body type: neither Completions nor ChatCompletions")
+	}
+
+	requestBody := KVCacheManagerRequestBody{
+		Model:    request.TargetModel,
+		Messages: messages,
+	}
+
 	requestData := map[string]interface{}{
 		"server_ip": serverIPs,
-		"body":      request,
+		"body":      requestBody,
 	}
 
 	return requestData, nil

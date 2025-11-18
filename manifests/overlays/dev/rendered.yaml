@@ -236,7 +236,7 @@ spec:
       - number: 8000
   selector:
     matchLabels:
-      app: "vllm-Qwen3-8B"
+      openfuyao.com/model: "vllm-Qwen3-8B"
   endpointPickerRef:
     name: release-name-epp
     port:

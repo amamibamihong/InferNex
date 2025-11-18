@@ -4,18 +4,20 @@ metadata:
   name: {{ .Values.modelServer.name | replace "/" "-" | lower }}
   namespace: {{ .Release.Namespace }}
   labels:
-    app: {{ .Values.modelServer.name | replace "/" "-" | lower }}
     inference-backend: "true"
+    openfuyao.com/model: {{ .Values.modelServer.name | replace "/" "-" | lower }}
 spec:
   replicas: {{ .Values.replicaCount }}
   selector:
     matchLabels:
-      app: {{ .Values.modelServer.name | replace "/" "-" | lower }}
+      openfuyao.com/model: {{ .Values.modelServer.name | replace "/" "-" | lower }}
   template:
     metadata:
       labels:
-        app: {{ .Values.modelServer.name | replace "/" "-" | lower }}
         inference-backend: "true"
+        openfuyao.com/model: {{ .Values.modelServer.name | replace "/" "-" | lower }}
+        openfuyao.com/engine: vllm
+        openfuyao.com/pdRole: aggregate
     spec:
       containers:
         - name: {{ .Values.modelServer.name | replace "/" "-" | lower }}

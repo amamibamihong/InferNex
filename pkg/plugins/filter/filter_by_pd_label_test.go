@@ -15,8 +15,8 @@ import (
 )
 
 const (
-	roleLabelName    = "openFuyap.com/pdRole"
-	groupLabelName   = "openFuyap.com/pdGroupId"
+	roleLabelName    = "openfuyao.com/pdRole"
+	groupLabelName   = "openfuyao.com/pdGroupId"
 	prefillRoleValue = "prefill"
 	decodeRoleValue  = "decode"
 	leaderRoleValue  = "leader"
