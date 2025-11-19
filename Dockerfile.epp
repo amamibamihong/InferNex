@@ -41,8 +41,6 @@ RUN go build -a -o bin/epp -ldflags="-extldflags '-L$(pwd)/lib' -X sigs.k8s.io/g
 # Refer to https://catalog.redhat.com/software/containers/ubi9/ubi-minimal/615bd9b4075b022acc111bf5 for more details
 FROM registry.access.redhat.com/ubi9/ubi-minimal:latest
 WORKDIR /
-COPY --from=builder /workspace/bin/epp /app/epp
-
 # Install zeromq runtime library needed by the manager.
 # The final image is UBI9, so we need epel-release-9.
 USER root
@@ -53,6 +51,7 @@ RUN microdnf install -y dnf && \
     rm -rf /var/cache/dnf/* /var/cache/yum/* /var/cache/yum/metadata/* && \
     find /var/cache -type s -delete
 
+COPY --from=builder /workspace/bin/epp /app/epp
 
 USER 65532:65532
 
