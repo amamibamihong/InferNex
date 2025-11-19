@@ -105,12 +105,12 @@ func (s *AggKVCacheAware) Score(ctx context.Context, state *types.CycleState, re
 		}
 	}
 	// 2. 调用/kvcache接口获取pods列表中每个pod的kv cache命中率
-	if err := s.getKVCacheHitRate(podKVList, request); err != nil {
+	if err := s.getKVCacheHitRate(ctx, podKVList, request); err != nil {
 		log.FromContext(ctx).Error(err, "failed to get kv cache hit rate")
 		return podScoreMap
 	}
 	// 3. 根据指标以及得分函数权重计算每个pod的得分
-	if err := s.calculatePodKVScore(podKVList); err != nil {
+	if err := s.calculatePodKVScore(ctx, podKVList); err != nil {
 		//TODO: 当前仅打印日志,不返回错误,因为即使计算得分失败,也不会影响后续的调度流程
 		log.FromContext(ctx).Error(err, "failed to calculate pod kv score")
 		return podScoreMap
@@ -123,7 +123,7 @@ func (s *AggKVCacheAware) Score(ctx context.Context, state *types.CycleState, re
 	return podScoreMap
 }
 
-func (s *AggKVCacheAware) getKVCacheHitRate(podKVList []podWithKVCache, request *types.LLMRequest) error {
+func (s *AggKVCacheAware) getKVCacheHitRate(ctx context.Context, podKVList []podWithKVCache, request *types.LLMRequest) error {
 	if len(podKVList) == 0 {
 		return errors.New("pods list is empty")
 	}
@@ -133,7 +133,7 @@ func (s *AggKVCacheAware) getKVCacheHitRate(podKVList []podWithKVCache, request 
 		return err
 	}
 	// 发送请求并获取响应
-	response, err := s.sendRequest(requestData)
+	response, err := s.sendRequest(ctx, requestData)
 	if err != nil {
 		return err
 	}
@@ -197,7 +197,7 @@ func (s *AggKVCacheAware) buildRequestBody(pods []podWithKVCache, request *types
 	return requestData, nil
 }
 
-func (s *AggKVCacheAware) sendRequest(requestData map[string]interface{}) (KVCacheManagerResponse, error) {
+func (s *AggKVCacheAware) sendRequest(ctx context.Context, requestData map[string]interface{}) (KVCacheManagerResponse, error) {
 	// 序列化请求体
 	requestBody, err := json.Marshal(requestData)
 	if err != nil {
@@ -205,18 +205,19 @@ func (s *AggKVCacheAware) sendRequest(requestData map[string]interface{}) (KVCac
 	}
 	// 构建请求URL
 	requestURL := fmt.Sprintf("http://%s:%d%s", s.params.KVCacheManagerIP, s.params.KVCacheManagerPort, s.params.KVCacheManagerPath)
-	// 发送请求
+	// 初始化http客户端
 	client := &http.Client{
 		Timeout: s.params.KVCacheManagerTimeout,
 	}
 	// 发送POST请求并获取响应
 	response, err := client.Post(requestURL, "application/json", bytes.NewBuffer(requestBody))
 	if err != nil {
-		return KVCacheManagerResponse{}, fmt.Errorf("failed to send request: %w", err)
+		return KVCacheManagerResponse{}, fmt.Errorf("failed to send request, error is: %w", err)
 	}
+
 	// 检查响应状态码
 	if response.StatusCode != http.StatusOK {
-		return KVCacheManagerResponse{}, fmt.Errorf("failed to send request: %s", response.Status)
+		return KVCacheManagerResponse{}, fmt.Errorf("failed to send request, status is: %s", response.Status)
 	}
 	defer response.Body.Close()
 	// 反序列化响应体
@@ -224,6 +225,15 @@ func (s *AggKVCacheAware) sendRequest(requestData map[string]interface{}) (KVCac
 	if err := json.NewDecoder(response.Body).Decode(&responseBody); err != nil {
 		return KVCacheManagerResponse{}, fmt.Errorf("failed to decode response body: %w", err)
 	}
+	// 将ServerScoreList序列化为JSON字符串以便日志打印
+	serverScoreListJSON, _ := json.Marshal(responseBody.ServerScoreList)
+	// 记录成功响应的日志
+	log.FromContext(ctx).V(logutil.DEBUG).Info("Successfully received response from KV cache manager",
+		"url", requestURL,
+		"status", responseBody.Status,
+		"message", responseBody.Message,
+		"serverCount", len(responseBody.ServerScoreList),
+		"serverScoreList", string(serverScoreListJSON))
 	return responseBody, nil
 }
 
@@ -244,7 +254,7 @@ func (s *AggKVCacheAware) updatePodKVCacheHitRate(podKVList []podWithKVCache, re
 	return nil
 }
 
-func (s *AggKVCacheAware) calculatePodKVScore(podKVList []podWithKVCache) error {
+func (s *AggKVCacheAware) calculatePodKVScore(ctx context.Context, podKVList []podWithKVCache) error {
 	// 获取权重参数
 	alpha := s.params.KVCacheHitNotRateWeight
 	beta := s.params.XPUCacheUsageWeight
@@ -259,9 +269,27 @@ func (s *AggKVCacheAware) calculatePodKVScore(podKVList []podWithKVCache) error 
 	}
 	// 计算每个pod的得分
 	for i, podKV := range podKVList {
+		// 处理等待队列权重项：当maxWaitingRequest为0时，所有pod都没有等待请求，权重项为0
+		var waitingRequestWeight float64
+		if maxWaitingRequest > 0 {
+			waitingRequestWeight = gamma * float64(podKV.GetMetrics().WaitingQueueSize) / float64(maxWaitingRequest)
+		} else {
+			waitingRequestWeight = 0
+		}
+
 		podKVList[i].Score = alpha*(1.0-podKV.KVCacheHitRate) +
 			beta*podKV.GetMetrics().KVCacheUsagePercent +
-			gamma*float64(podKV.GetMetrics().WaitingQueueSize)/float64(maxWaitingRequest)
+			waitingRequestWeight
+
+		// 记录每个pod的得分（DEBUG级别）
+		backendPod := podKV.GetPod()
+		log.FromContext(ctx).V(logutil.DEBUG).Info("Calculated pod score",
+			"podAddress", backendPod.Address,
+			"score", podKVList[i].Score,
+			"kvCacheHitRate", podKV.KVCacheHitRate,
+			"kvCacheUsagePercent", podKV.GetMetrics().KVCacheUsagePercent,
+			"waitingQueueSize", podKV.GetMetrics().WaitingQueueSize,
+			"maxWaitingRequest", maxWaitingRequest)
 	}
 
 	return nil
