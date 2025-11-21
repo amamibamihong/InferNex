@@ -1,0 +1,48 @@
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: proxy-server-deployment
+  namespace: router-dev
+  labels:
+    app: proxy-server
+    proxy-service: "true"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: proxy-server
+      proxy-service: "true"
+  template:
+    metadata:
+      labels:
+        app: proxy-server
+        proxy-service: "true"
+    spec:
+      serviceAccountName: vllm-proxy-sa
+      containers:
+      - name: proxy-server
+        image: hermes-router/proxy:dev
+        command: ["/bin/bash", "-c"]
+        args:
+          - |
+            python3 k8s_proxy_server_example.py \
+              --host 0.0.0.0 \
+              --prefiller-label openfuyao.com/pdRole=prefill \
+              --decoder-label openfuyao.com/pdRole=decode \
+              --prefiller-container vllm-qwen3-8b \
+              --decoder-container vllm-qwen3-8b \
+              --prefiller-port-name http-api \
+              --decoder-port-name http-api \
+              --namespace router-dev
+        resources:
+          limits:
+            memory: "2Gi"
+            cpu: "250m"
+          requests:
+            memory: "2Gi"
+            cpu: "250m"
+        ports:
+        - containerPort: 8000
+          name: proxy-port
+

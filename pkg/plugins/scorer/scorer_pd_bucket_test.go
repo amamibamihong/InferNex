@@ -2,6 +2,9 @@ package scorer
 
 import (
 	"context"
+	"fmt"
+	"math"
+	"strconv"
 	"testing"
 
 	"hermes-router/pkg/plugins/common"
@@ -16,10 +19,252 @@ import (
 const (
 	testPDLabelName      = "test/pdRole"
 	testPDGroupLabelName = "test/pdGroupId"
+	testTPLabelName      = "test/pdTP"
 	testRolePrefill      = "prefill"
 	testRoleDecode       = "decode"
 	testRoleLeader       = "leader"
 )
+
+func assertFloatApproxEqual(t *testing.T, got, want float64) {
+	t.Helper()
+	tolerance := 1e-6 * math.Max(1.0, math.Abs(want))
+	if math.Abs(got-want) > tolerance {
+		t.Fatalf("got %f, want %f (tolerance=%f)", got, want, tolerance)
+	}
+}
+
+func TestCalculateActiveFactors(t *testing.T) {
+	t.Run("basic_distribution", func(t *testing.T) {
+		// given
+		pdb := &PDBucket{}
+		groupLoads := []float64{2.0, 3.0, 5.0}
+
+		// when
+		activeFactors, minFactor, maxFactor := pdb.calculateActiveFactors(groupLoads)
+
+		// then
+		total := 10.0
+		expected := []float64{
+			2.0 / (total + 1e-6),
+			3.0 / (total + 1e-6),
+			5.0 / (total + 1e-6),
+		}
+		for i := range expected {
+			assertFloatApproxEqual(t, activeFactors[i], expected[i])
+		}
+		assertFloatApproxEqual(t, minFactor, expected[0])
+		assertFloatApproxEqual(t, maxFactor, expected[2])
+	})
+
+	t.Run("all_zero_loads", func(t *testing.T) {
+		// given
+		pdb := &PDBucket{}
+		groupLoads := []float64{0, 0}
+
+		// when
+		activeFactors, minFactor, maxFactor := pdb.calculateActiveFactors(groupLoads)
+
+		// then
+		for _, factor := range activeFactors {
+			if factor != 0 {
+				t.Fatalf("expected zero active factor, got %f", factor)
+			}
+		}
+		if minFactor != 0 || maxFactor != 0 {
+			t.Fatalf("expected zero min/max active factor, got min=%f max=%f", minFactor, maxFactor)
+		}
+	})
+}
+
+func TestCalculateTPFactors(t *testing.T) {
+	t.Run("tp_share_biases_scores", func(t *testing.T) {
+		// given
+		pdb := &PDBucket{
+			alpha: 0.7,
+			beta:  0.3,
+		}
+		groupPrefillTP := []float64{1, 4}
+		totalPrefillTP := 5.0
+		activeFactors := []float64{0.4, 0.6}
+		requestLength := 100
+		bucketSeperateLength := 1000.0
+
+		// when
+		tpFactors := pdb.calculateTPFactors(groupPrefillTP, totalPrefillTP, bucketSeperateLength, requestLength)
+		finalScores := pdb.calculateFinalScores(activeFactors, tpFactors)
+
+		// then
+		assertFloatApproxEqual(t, finalScores[0], 0.199)
+		assertFloatApproxEqual(t, finalScores[1], 0.501)
+	})
+
+	t.Run("larger_tp_share_gets_higher_score", func(t *testing.T) {
+		// given
+		pdb := &PDBucket{
+			alpha: 0.5,
+			beta:  0.5,
+		}
+		groupPrefillTP := []float64{1, 2}
+		totalPrefillTP := 3.0
+		activeFactors := []float64{0.5, 0.5}
+		requestLength := 100
+		bucketSeperateLength := 200.0
+
+		// when
+		tpFactors := pdb.calculateTPFactors(groupPrefillTP, totalPrefillTP, bucketSeperateLength, requestLength)
+		finalScores := pdb.calculateFinalScores(activeFactors, tpFactors)
+
+		// then
+		if !(finalScores[1] > finalScores[0]) {
+			t.Fatalf("expected second group to have higher score, got group1=%f group2=%f",
+				finalScores[0], finalScores[1])
+		}
+	})
+}
+
+func TestScorePDGroupList(t *testing.T) {
+	t.Run("imbalanced_load_uses_active_factors", func(t *testing.T) {
+		// given
+		pdb := &PDBucket{
+			alpha:                0.6,
+			beta:                 0.4,
+			bucketSeperateLength: 1000.0,
+			activeTokens:         make(map[string]float64),
+			prefillTPSize:        make(map[string]int),
+		}
+		group1, group2 := buildTwoPDGroupsPods(1, 4)
+		pdGroupList := common.PDGroupList{
+			Groups: []common.PDGroup{
+				{
+					ID:          group1.groupID,
+					PrefillPods: group1.prefillPods(),
+					DecodePods:  []types.Pod{group1.decodePod},
+				},
+				{
+					ID:          group2.groupID,
+					PrefillPods: group2.prefillPods(),
+					DecodePods:  []types.Pod{group2.decodePod},
+				},
+			},
+		}
+		group1.applyPrefillTPSizeTo(pdb.prefillTPSize)
+		group2.applyPrefillTPSizeTo(pdb.prefillTPSize)
+
+		// 令 group-1 负载远高于 group-2，触发“直接使用 active factors”路径
+		pdb.activeTokens[group1.prefillName] = 600
+		pdb.activeTokens[group1.decodeName] = 0
+		pdb.activeTokens[group2.prefillName] = 50
+		pdb.activeTokens[group2.decodeName] = 50
+
+		// when
+		scored := pdb.scorePDGroupList(pdGroupList, 200)
+
+		// then
+		loadG1 := pdb.activeTokens[group1.prefillName] + pdb.activeTokens[group1.decodeName]
+		loadG2 := pdb.activeTokens[group2.prefillName] + pdb.activeTokens[group2.decodeName]
+		totalLoad := loadG1 + loadG2 + 1e-6
+		expectedActive := []float64{
+			loadG1 / totalLoad,
+			loadG2 / totalLoad,
+		}
+		for i, want := range expectedActive {
+			assertFloatApproxEqual(t, scored.Groups[i].Score, want)
+		}
+	})
+
+	t.Run("balanced_load_applies_tp_factors", func(t *testing.T) {
+		// given
+		alpha := 0.6
+		beta := 0.4
+		requestLength := 100
+		bucketSeperateLength := 1000.0
+		pdb := &PDBucket{
+			alpha:                alpha,
+			beta:                 beta,
+			bucketSeperateLength: bucketSeperateLength,
+			activeTokens:         make(map[string]float64),
+			prefillTPSize:        make(map[string]int),
+		}
+		group1, group2 := buildTwoPDGroupsPods(1, 4)
+		group1.applyPrefillTPSizeTo(pdb.prefillTPSize)
+		group2.applyPrefillTPSizeTo(pdb.prefillTPSize)
+		pdGroupList := common.PDGroupList{
+			Groups: []common.PDGroup{
+				{
+					ID:          group1.groupID,
+					PrefillPods: group1.prefillPods(),
+					DecodePods:  []types.Pod{group1.decodePod},
+				},
+				{
+					ID:          group2.groupID,
+					PrefillPods: group2.prefillPods(),
+					DecodePods:  []types.Pod{group2.decodePod},
+				},
+			},
+		}
+		// 令两个 PD 组的负载接近，触发需要 TP 因子加权的路径
+		pdb.activeTokens[group1.prefillName] = 120
+		pdb.activeTokens[group1.decodeName] = 80
+		pdb.activeTokens[group2.prefillName] = 130
+		pdb.activeTokens[group2.decodeName] = 70
+		// when
+		scored := pdb.scorePDGroupList(pdGroupList, requestLength)
+
+		// then
+		decodeCount := func(group common.PDGroup) float64 {
+			if len(group.DecodePods) == 0 {
+				return 1
+			}
+			return float64(len(group.DecodePods))
+		}
+		loadGroup1 := (pdb.activeTokens[group1.prefillName] + pdb.activeTokens[group1.decodeName]) / decodeCount(pdGroupList.Groups[0])
+		loadGroup2 := (pdb.activeTokens[group2.prefillName] + pdb.activeTokens[group2.decodeName]) / decodeCount(pdGroupList.Groups[1])
+		totalLoad := loadGroup1 + loadGroup2 + 1e-6
+
+		activeFactors := []float64{
+			loadGroup1 / totalLoad,
+			loadGroup2 / totalLoad,
+		}
+
+		totalPrefillTP := float64(group1.totalPrefillTP() + group2.totalPrefillTP())
+		avgTPShare := 1.0 / float64(len(pdGroupList.Groups))
+		requestLengthFactor := 1.0 - float64(requestLength)/bucketSeperateLength
+		tpFactors := []float64{
+			(float64(group1.totalPrefillTP())/totalPrefillTP - avgTPShare) * requestLengthFactor,
+			(float64(group2.totalPrefillTP())/totalPrefillTP - avgTPShare) * requestLengthFactor,
+		}
+		expectedScores := []float64{
+			alpha*activeFactors[0] + beta*tpFactors[0],
+			alpha*activeFactors[1] + beta*tpFactors[1],
+		}
+
+		for i, want := range expectedScores {
+			assertFloatApproxEqual(t, scored.Groups[i].Score, want)
+		}
+	})
+}
+
+func TestUpdateBucketSeperateLength(t *testing.T) {
+	t.Run("moves_towards_request_length", func(t *testing.T) {
+		// given
+		pdb := &PDBucket{
+			decayFactor:          0.8,
+			bucketSeperateLength: 1000.0,
+		}
+
+		// when
+		pdb.updateBucketSeperateLength(400)
+
+		// then
+		assertFloatApproxEqual(t, pdb.bucketSeperateLength, 880.0)
+
+		// when: 连续更新
+		pdb.updateBucketSeperateLength(1600)
+
+		// then
+		assertFloatApproxEqual(t, pdb.bucketSeperateLength, 1024.0)
+	})
+}
 
 func TestPDBucketEndToEnd(t *testing.T) {
 	t.Run("two_pd_groups_multiple_requests", func(t *testing.T) {
@@ -38,7 +283,7 @@ func TestPDBucketEndToEnd(t *testing.T) {
 		}
 
 		// 构造两个 PDGroup 的 pods，并通过 FilterByPDLabel 写入 CycleState
-		podsGroup1, podsGroup2 := buildTwoPDGroupsPods()
+		podsGroup1, podsGroup2 := buildTwoPDGroupsPods(1, 4)
 		allPods := append(podsGroup1.allPods(), podsGroup2.allPods()...)
 
 		state := types.NewCycleState()
@@ -65,8 +310,8 @@ func TestPDBucketEndToEnd(t *testing.T) {
 		}
 
 		// 设置不同的 prefillTPSize 以触发 TP 分配逻辑
-		pdb.prefillTPSize[podsGroup1.prefillName] = 1
-		pdb.prefillTPSize[podsGroup2.prefillName] = 4
+		podsGroup1.applyPrefillTPSizeTo(pdb.prefillTPSize)
+		podsGroup2.applyPrefillTPSizeTo(pdb.prefillTPSize)
 
 		// 第一个请求：短请求长度，activeTokens 初始为 0，期望根据 tpShare 选择 group-1
 		req1 := newCompletionsRequest("req-1", 100)
@@ -216,43 +461,110 @@ type pdGroupPods struct {
 	prefillName string
 	decodeName  string
 
-	leaderPod  types.Pod
-	prefillPod types.Pod
-	decodePod  types.Pod
+	leaderPod types.Pod
+	decodePod types.Pod
+
+	prefillPod        types.Pod
+	extraPrefillPods  []types.Pod
+	extraPrefillNames []string
+
+	prefillTPSizes map[string]int
 }
 
 func (p pdGroupPods) allPods() []types.Pod {
-	return []types.Pod{p.leaderPod, p.prefillPod, p.decodePod}
+	pods := []types.Pod{p.leaderPod, p.prefillPod, p.decodePod}
+	pods = append(pods, p.extraPrefillPods...)
+	return pods
 }
 
-func buildTwoPDGroupsPods() (pdGroupPods, pdGroupPods) {
-	return buildPDGroupPods("group-1"), buildPDGroupPods("group-2")
+func (p pdGroupPods) prefillPods() []types.Pod {
+	pods := []types.Pod{p.prefillPod}
+	return append(pods, p.extraPrefillPods...)
 }
 
-func buildPDGroupPods(groupID string) pdGroupPods {
-	leaderName := groupID + "-leader"
-	prefillName := groupID + "-prefill"
-	decodeName := groupID + "-decode"
-
-	leaderPod := newLabeledPod(leaderName, groupID, testRoleLeader)
-	prefillPod := newLabeledPod(prefillName, groupID, testRolePrefill)
-	decodePod := newLabeledPod(decodeName, groupID, testRoleDecode)
-
-	return pdGroupPods{
-		groupID:     groupID,
-		leaderName:  leaderName,
-		prefillName: prefillName,
-		decodeName:  decodeName,
-		leaderPod:   leaderPod,
-		prefillPod:  prefillPod,
-		decodePod:   decodePod,
+func (p pdGroupPods) applyPrefillTPSizeTo(target map[string]int) {
+	for name, size := range p.prefillTPSizes {
+		target[name] = size
 	}
 }
 
-func newLabeledPod(podName, groupID, roleValue string) types.Pod {
+func (p pdGroupPods) totalPrefillTP() int {
+	total := 0
+	for _, size := range p.prefillTPSizes {
+		total += size
+	}
+	return total
+}
+
+func buildTwoPDGroupsPods(tpSizes ...int) (pdGroupPods, pdGroupPods) {
+	group1TP := 1
+	group2PrimaryTP := 4
+	group2SecondaryTP := 2
+	if len(tpSizes) > 0 && tpSizes[0] > 0 {
+		group1TP = tpSizes[0]
+	}
+	if len(tpSizes) > 1 && tpSizes[1] > 0 {
+		group2PrimaryTP = tpSizes[1]
+	}
+	if len(tpSizes) > 2 && tpSizes[2] > 0 {
+		group2SecondaryTP = tpSizes[2]
+	}
+	return buildPDGroupPodsWithTPSizes("group-1", []int{group1TP}),
+		buildPDGroupPodsWithTPSizes("group-2", []int{group2PrimaryTP, group2SecondaryTP})
+}
+
+func buildPDGroupPodsWithTPSizes(groupID string, prefillTPSizes []int) pdGroupPods {
+	if len(prefillTPSizes) == 0 {
+		prefillTPSizes = []int{1}
+	}
+	leaderName := groupID + "-leader"
+	decodeName := groupID + "-decode"
+
+	leaderPod := newLabeledPod(leaderName, groupID, testRoleLeader, 0)
+	decodePod := newLabeledPod(decodeName, groupID, testRoleDecode, 0)
+
+	prefillPods := make([]types.Pod, len(prefillTPSizes))
+	prefillNames := make([]string, len(prefillTPSizes))
+	prefillTPMap := make(map[string]int, len(prefillTPSizes))
+	for i, size := range prefillTPSizes {
+		name := fmt.Sprintf("%s-prefill", groupID)
+		if i > 0 {
+			name = fmt.Sprintf("%s-prefill-%d", groupID, i+1)
+		}
+		pod := newLabeledPod(name, groupID, testRolePrefill, size)
+		prefillPods[i] = pod
+		prefillNames[i] = name
+		prefillTPMap[name] = tpSizeFromLabel(pod)
+	}
+
+	extraPods := []types.Pod{}
+	extraNames := []string{}
+	if len(prefillPods) > 1 {
+		extraPods = append(extraPods, prefillPods[1:]...)
+		extraNames = append(extraNames, prefillNames[1:]...)
+	}
+
+	return pdGroupPods{
+		groupID:           groupID,
+		leaderName:        leaderName,
+		prefillName:       prefillNames[0],
+		decodeName:        decodeName,
+		leaderPod:         leaderPod,
+		prefillPod:        prefillPods[0],
+		decodePod:         decodePod,
+		extraPrefillPods:  extraPods,
+		extraPrefillNames: extraNames,
+		prefillTPSizes:    prefillTPMap,
+	}
+}
+
+func newLabeledPod(podName, groupID, roleValue string, tpSize int) types.Pod {
 	labels := map[string]string{
 		testPDLabelName:      roleValue,
 		testPDGroupLabelName: groupID,
+	}
+	if tpSize > 0 && roleValue == testRolePrefill {
+		labels[testTPLabelName] = strconv.Itoa(tpSize)
 	}
 
 	return &types.PodMetrics{
@@ -262,6 +574,18 @@ func newLabeledPod(podName, groupID, roleValue string) types.Pod {
 		},
 		MetricsState: &backendmetrics.MetricsState{},
 	}
+}
+
+func tpSizeFromLabel(pod types.Pod) int {
+	if pod == nil || pod.GetPod() == nil {
+		return 1
+	}
+	if val, ok := pod.GetPod().Labels[testTPLabelName]; ok {
+		if size, err := strconv.Atoi(val); err == nil && size > 0 {
+			return size
+		}
+	}
+	return 1
 }
 
 func newCompletionsRequest(requestID string, promptLength int) *types.LLMRequest {
