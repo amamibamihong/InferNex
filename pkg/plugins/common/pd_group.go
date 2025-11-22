@@ -13,12 +13,11 @@ const (
 // PDGroup 表示一个PD（Prefill-Decode）架构的Pod组
 type PDGroup struct {
 	ID                 string
-	PrefillPods        []types.Pod
-	DecodePods         []types.Pod
-	LeaderPod          types.Pod
-	Score              float64   // PD组的整体得分
-	SelectedPrefillPod types.Pod // PD组最佳Prefill
-	SelectedDecodePod  types.Pod // PD组最佳Decode
+	PrefillPods        []types.ScoredPod
+	DecodePods         []types.ScoredPod
+	LeaderPod          types.ScoredPod // LeaderPod.Score 表示整个PDGroup的得分
+	SelectedPrefillPod types.ScoredPod // PD组最佳Prefill
+	SelectedDecodePod  types.ScoredPod // PD组最佳Decode
 }
 
 // PDGroupList 表示多个PD组的列表
@@ -34,14 +33,36 @@ func (p *PDGroupList) Clone() plugins.StateData {
 
 	cloned := make([]PDGroup, len(p.Groups))
 	for i, group := range p.Groups {
+		clonedPrefillPods := make([]types.ScoredPod, len(group.PrefillPods))
+		for j, pod := range group.PrefillPods {
+			clonedPrefillPods[j] = types.ScoredPod{
+				Pod:   pod.Pod,
+				Score: pod.Score,
+			}
+		}
+		clonedDecodePods := make([]types.ScoredPod, len(group.DecodePods))
+		for j, pod := range group.DecodePods {
+			clonedDecodePods[j] = types.ScoredPod{
+				Pod:   pod.Pod,
+				Score: pod.Score,
+			}
+		}
 		cloned[i] = PDGroup{
-			ID:                 group.ID,
-			PrefillPods:        append([]types.Pod(nil), group.PrefillPods...),
-			DecodePods:         append([]types.Pod(nil), group.DecodePods...),
-			LeaderPod:          group.LeaderPod,
-			Score:              group.Score,
-			SelectedPrefillPod: group.SelectedPrefillPod,
-			SelectedDecodePod:  group.SelectedDecodePod,
+			ID:          group.ID,
+			PrefillPods: clonedPrefillPods,
+			DecodePods:  clonedDecodePods,
+			LeaderPod: types.ScoredPod{
+				Pod:   group.LeaderPod.Pod,
+				Score: group.LeaderPod.Score,
+			},
+			SelectedPrefillPod: types.ScoredPod{
+				Pod:   group.SelectedPrefillPod.Pod,
+				Score: group.SelectedPrefillPod.Score,
+			},
+			SelectedDecodePod: types.ScoredPod{
+				Pod:   group.SelectedDecodePod.Pod,
+				Score: group.SelectedDecodePod.Score,
+			},
 		}
 	}
 	return &PDGroupList{Groups: cloned}

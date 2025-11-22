@@ -18,7 +18,7 @@ import (
 
 const (
 	testPDLabelName      = "test/pdRole"
-	testPDGroupLabelName = "test/pdGroupId"
+	testPDGroupLabelName = "test/pdGroupID"
 	testTPLabelName      = "test/pdTP"
 	testRolePrefill      = "prefill"
 	testRoleDecode       = "decode"
@@ -122,6 +122,15 @@ func TestCalculateTPFactors(t *testing.T) {
 	})
 }
 
+// 辅助函数：将 Pod 列表转换为 ScoredPod 列表
+func toScoredPods(pods []types.Pod) []types.ScoredPod {
+	scoredPods := make([]types.ScoredPod, len(pods))
+	for i, pod := range pods {
+		scoredPods[i] = types.ScoredPod{Pod: pod, Score: 0.0}
+	}
+	return scoredPods
+}
+
 func TestScorePDGroupList(t *testing.T) {
 	t.Run("imbalanced_load_uses_active_factors", func(t *testing.T) {
 		// given
@@ -137,13 +146,15 @@ func TestScorePDGroupList(t *testing.T) {
 			Groups: []common.PDGroup{
 				{
 					ID:          group1.groupID,
-					PrefillPods: group1.prefillPods(),
-					DecodePods:  []types.Pod{group1.decodePod},
+					PrefillPods: toScoredPods(group1.prefillPods()),
+					DecodePods:  toScoredPods([]types.Pod{group1.decodePod}),
+					LeaderPod:   types.ScoredPod{Pod: group1.leaderPod, Score: 0.0},
 				},
 				{
 					ID:          group2.groupID,
-					PrefillPods: group2.prefillPods(),
-					DecodePods:  []types.Pod{group2.decodePod},
+					PrefillPods: toScoredPods(group2.prefillPods()),
+					DecodePods:  toScoredPods([]types.Pod{group2.decodePod}),
+					LeaderPod:   types.ScoredPod{Pod: group2.leaderPod, Score: 0.0},
 				},
 			},
 		}
@@ -168,7 +179,7 @@ func TestScorePDGroupList(t *testing.T) {
 			loadG2 / totalLoad,
 		}
 		for i, want := range expectedActive {
-			assertFloatApproxEqual(t, scored.Groups[i].Score, want)
+			assertFloatApproxEqual(t, scored.Groups[i].LeaderPod.Score, want)
 		}
 	})
 
@@ -192,13 +203,15 @@ func TestScorePDGroupList(t *testing.T) {
 			Groups: []common.PDGroup{
 				{
 					ID:          group1.groupID,
-					PrefillPods: group1.prefillPods(),
-					DecodePods:  []types.Pod{group1.decodePod},
+					PrefillPods: toScoredPods(group1.prefillPods()),
+					DecodePods:  toScoredPods([]types.Pod{group1.decodePod}),
+					LeaderPod:   types.ScoredPod{Pod: group1.leaderPod, Score: 0.0},
 				},
 				{
 					ID:          group2.groupID,
-					PrefillPods: group2.prefillPods(),
-					DecodePods:  []types.Pod{group2.decodePod},
+					PrefillPods: toScoredPods(group2.prefillPods()),
+					DecodePods:  toScoredPods([]types.Pod{group2.decodePod}),
+					LeaderPod:   types.ScoredPod{Pod: group2.leaderPod, Score: 0.0},
 				},
 			},
 		}
@@ -239,7 +252,7 @@ func TestScorePDGroupList(t *testing.T) {
 		}
 
 		for i, want := range expectedScores {
-			assertFloatApproxEqual(t, scored.Groups[i].Score, want)
+			assertFloatApproxEqual(t, scored.Groups[i].LeaderPod.Score, want)
 		}
 	})
 }
@@ -324,8 +337,8 @@ func TestPDBucketEndToEnd(t *testing.T) {
 		if len(pdGroupListAfterScore1.Groups) != 2 {
 			t.Fatalf("expected 2 PD groups after first Score, got %d", len(pdGroupListAfterScore1.Groups))
 		}
-		group1Score := pdGroupListAfterScore1.Groups[0].Score
-		group2Score := pdGroupListAfterScore1.Groups[1].Score
+		group1Score := pdGroupListAfterScore1.Groups[0].LeaderPod.Score
+		group2Score := pdGroupListAfterScore1.Groups[1].LeaderPod.Score
 		if group1Score >= group2Score {
 			t.Fatalf("expected group1 score < group2 score for first request, got group1=%f, group2=%f", group1Score, group2Score)
 		}
@@ -380,8 +393,8 @@ func TestPDBucketEndToEnd(t *testing.T) {
 		if len(pdGroupListAfterScore2.Groups) != 2 {
 			t.Fatalf("expected 2 PD groups after second Score, got %d", len(pdGroupListAfterScore2.Groups))
 		}
-		group1Score2 := pdGroupListAfterScore2.Groups[0].Score
-		group2Score2 := pdGroupListAfterScore2.Groups[1].Score
+		group1Score2 := pdGroupListAfterScore2.Groups[0].LeaderPod.Score
+		group2Score2 := pdGroupListAfterScore2.Groups[1].LeaderPod.Score
 		if group2Score2 >= group1Score2 {
 			t.Fatalf("expected group2 score < group1 score for second request, got group1=%f, group2=%f", group1Score2, group2Score2)
 		}

@@ -90,7 +90,7 @@ func TestAggKVCacheAwareScore(t *testing.T) {
 		t.Fatalf("failed to convert port: %v", err)
 	}
 
-	scorer := NewAggKVCacheAware(context.Background(), KVCacheAwareParameters{
+	scorer := NewAggKVCacheAware(context.Background(), common.KVCacheAwareParameters{
 		KVCacheHitNotRateWeight: kvCacheWeight,
 		XPUCacheUsageWeight:     xpuUsageWeight,
 		WaitingRequestWeight:    waitingWeight,
@@ -190,7 +190,7 @@ func TestAggKVCacheAwareScoreKVManagerError(t *testing.T) {
 		t.Fatalf("failed to convert port: %v", err)
 	}
 
-	scorer := NewAggKVCacheAware(context.Background(), KVCacheAwareParameters{
+	scorer := NewAggKVCacheAware(context.Background(), common.KVCacheAwareParameters{
 		KVCacheHitNotRateWeight: kvCacheWeight,
 		XPUCacheUsageWeight:     xpuUsageWeight,
 		WaitingRequestWeight:    waitingWeight,

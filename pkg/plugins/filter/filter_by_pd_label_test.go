@@ -16,7 +16,7 @@ import (
 
 const (
 	roleLabelName    = "openfuyao.com/pdRole"
-	groupLabelName   = "openfuyao.com/pdGroupId"
+	groupLabelName   = "openfuyao.com/pdGroupID"
 	prefillRoleValue = "prefill"
 	decodeRoleValue  = "decode"
 	leaderRoleValue  = "leader"
@@ -62,13 +62,22 @@ func TestFilterByPDLabelGroupsPodsAndWritesToState(t *testing.T) {
 		if len(group.DecodePods) != podsPerDecode {
 			t.Fatalf("group %s expected %d decode pods, got %d", group.ID, podsPerDecode, len(group.DecodePods))
 		}
-		if group.LeaderPod == nil {
+		if group.LeaderPod.Pod == nil {
 			t.Fatalf("group %s missing leader pod", group.ID)
 		}
 
-		validatePodsRole(t, group.PrefillPods, prefillRoleValue)
-		validatePodsRole(t, group.DecodePods, decodeRoleValue)
-		validatePodsRole(t, []types.Pod{group.LeaderPod}, leaderRoleValue)
+		// 将 ScoredPod 转换为 Pod 进行验证
+		prefillPods := make([]types.Pod, len(group.PrefillPods))
+		for i, pod := range group.PrefillPods {
+			prefillPods[i] = pod.Pod
+		}
+		decodePods := make([]types.Pod, len(group.DecodePods))
+		for i, pod := range group.DecodePods {
+			decodePods[i] = pod.Pod
+		}
+		validatePodsRole(t, prefillPods, prefillRoleValue)
+		validatePodsRole(t, decodePods, decodeRoleValue)
+		validatePodsRole(t, []types.Pod{group.LeaderPod.Pod}, leaderRoleValue)
 	}
 }
 

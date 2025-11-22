@@ -211,7 +211,7 @@ func (pdb *PDBucket) scorePDGroupList(pdGroupList common.PDGroupList, requestLen
 		tpSum := 0.0
 
 		for _, pod := range group.PrefillPods {
-			if pod == nil || pod.GetPod() == nil {
+			if pod.Pod == nil || pod.GetPod() == nil {
 				continue
 			}
 			podName := pod.GetPod().PodName
@@ -224,7 +224,7 @@ func (pdb *PDBucket) scorePDGroupList(pdGroupList common.PDGroupList, requestLen
 		}
 
 		for _, pod := range group.DecodePods {
-			if pod == nil || pod.GetPod() == nil {
+			if pod.Pod == nil || pod.GetPod() == nil {
 				continue
 			}
 			load += pdb.activeTokens[pod.GetPod().PodName]
@@ -256,7 +256,7 @@ func (pdb *PDBucket) scorePDGroupList(pdGroupList common.PDGroupList, requestLen
 
 	for i := range pdGroupList.Groups {
 		if i < len(finalScores) {
-			pdGroupList.Groups[i].Score = finalScores[i]
+			pdGroupList.Groups[i].LeaderPod.Score = finalScores[i]
 		}
 	}
 
@@ -359,7 +359,7 @@ func (pdb *PDBucket) Score(ctx context.Context, cycleState *types.CycleState, re
 	pdGroupList = pdb.scorePDGroupList(*pdGroupList, requestLength)
 
 	for i := range pdGroupList.Groups {
-		logger.Info("pdGroup", "groupID", pdGroupList.Groups[i].ID, "groupScore", pdGroupList.Groups[i].Score)
+		logger.Info("pdGroup", "groupID", pdGroupList.Groups[i].ID, "groupScore", pdGroupList.Groups[i].LeaderPod.Score)
 	}
 
 	cycleState.Write(common.PDGroupsCycleStateKey, pdGroupList)
@@ -383,8 +383,8 @@ func (pdb *PDBucket) Pick(ctx context.Context, cycleState *types.CycleState, sco
 	minGroupScore := math.MaxFloat64
 	minGroupIndex := -1
 	for i := range pdGroupList.Groups {
-		if pdGroupList.Groups[i].Score < minGroupScore {
-			minGroupScore = pdGroupList.Groups[i].Score
+		if pdGroupList.Groups[i].LeaderPod.Score < minGroupScore {
+			minGroupScore = pdGroupList.Groups[i].LeaderPod.Score
 			minGroupIndex = i
 		}
 	}
@@ -396,7 +396,7 @@ func (pdb *PDBucket) Pick(ctx context.Context, cycleState *types.CycleState, sco
 
 	selectedGroup := &pdGroupList.Groups[minGroupIndex]
 
-	if selectedGroup.LeaderPod == nil || selectedGroup.LeaderPod.GetPod() == nil {
+	if selectedGroup.LeaderPod.Pod == nil || selectedGroup.LeaderPod.GetPod() == nil {
 		logger.V(logutil.DEFAULT).Info("selected PDGroup has no valid LeaderPod")
 		return &types.ProfileRunResult{}
 	}
@@ -415,7 +415,7 @@ func (pdb *PDBucket) Pick(ctx context.Context, cycleState *types.CycleState, sco
 
 	logger.Info("selected PDGroup and pods",
 		"groupID", selectedGroup.ID,
-		"groupScore", selectedGroup.Score,
+		"groupScore", selectedGroup.LeaderPod.Score,
 		"leaderPod", selectedGroup.LeaderPod.GetPod().PodName,
 		"prefillPod", minPrefillPod.GetPod().PodName,
 		"prefillTokens", minPrefillTokens,
@@ -424,21 +424,22 @@ func (pdb *PDBucket) Pick(ctx context.Context, cycleState *types.CycleState, sco
 
 	return &types.ProfileRunResult{
 		TargetPods: []types.Pod{
-			selectedGroup.LeaderPod,
-			minPrefillPod,
-			minDecodePod,
+			selectedGroup.LeaderPod.Pod,
+			minPrefillPod.Pod,
+			minDecodePod.Pod,
 		},
 	}
 }
 
-func (pdb *PDBucket) pickMinActiveTokenPod(pods []types.Pod) (types.Pod, float64) {
+func (pdb *PDBucket) pickMinActiveTokenPod(pods []types.ScoredPod) (*types.ScoredPod, float64) {
 	pdb.mutex.Lock()
 	defer pdb.mutex.Unlock()
-	var selected types.Pod
+	var selected *types.ScoredPod
 	minTokens := math.MaxFloat64
 
-	for _, pod := range pods {
-		if pod == nil || pod.GetPod() == nil {
+	for i := range pods {
+		pod := &pods[i]
+		if pod.Pod == nil || pod.GetPod() == nil {
 			continue
 		}
 		podName := pod.GetPod().PodName

@@ -61,17 +61,21 @@ type PDRoute struct {
 // ExtractPrimaryPDRoute 根据 schedulingResult.PrimaryProfileName 解析出 primary profile 的
 // (leader, prefill, decode) 三元组。若数据不完整或存在 nil，则记录日志并返回 nil。
 func ExtractPrimaryPDRoute(ctx context.Context, schedulingResult *types.SchedulingResult) *PDRoute {
+
+	logger := log.FromContext(ctx)
+	logger.V(logutil.DEBUG).Info("prerequest_pd: starting")
+
 	if schedulingResult == nil {
 		return nil
 	}
-
-	logger := log.FromContext(ctx).V(logutil.DEFAULT)
 
 	primaryProfileResult := schedulingResult.ProfileResults[schedulingResult.PrimaryProfileName]
 	if primaryProfileResult == nil || primaryProfileResult.TargetPods == nil || len(primaryProfileResult.TargetPods) == 0 {
 		logger.Error(fmt.Errorf("nil target pod in primaryProfileResult"), "primaryProfileResult", primaryProfileResult)
 		return nil
 	}
+
+	logger.V(logutil.DEBUG).Info("prerequest_pd: Read scheduling result successfully")
 
 	// 约定顺序：(leader, prefill, decode)。若数量不足，视为配置错误。
 	prefillIdx, decodeIdx := 1, 2
@@ -95,10 +99,34 @@ func ExtractPrimaryPDRoute(ctx context.Context, schedulingResult *types.Scheduli
 		leader = primaryProfileResult.TargetPods[0].GetPod()
 	}
 
+	logger.V(logutil.DEBUG).Info("prerequest_pd: Extract primary pd route successfully", "leader", leader.Address, "prefill", prefill.Address, "decode", decode.Address)
+
 	return &PDRoute{
 		Leader:  leader,
 		Prefill: prefill,
 		Decode:  decode,
+	}
+}
+
+// getPortByRole 根据 Pod 的角色标签返回对应的端口号
+// prefill pod 使用 8100，decode pod 使用 8200，其他情况使用默认端口
+func getPortByRole(pod *backend.Pod, defaultPort string) string {
+	if pod == nil || pod.Labels == nil {
+		return defaultPort
+	}
+
+	role, exists := pod.Labels["openfuyao.com/pdRole"]
+	if !exists {
+		return defaultPort
+	}
+
+	switch role {
+	case "prefill":
+		return "8100"
+	case "decode":
+		return "8200"
+	default:
+		return defaultPort
 	}
 }
 
@@ -110,8 +138,12 @@ func InjectPDHeadersFromRoute(ctx context.Context, request *types.LLMRequest, ro
 
 	logger := log.FromContext(ctx).V(logutil.DEBUG)
 
-	prefillHostPort := net.JoinHostPort(route.Prefill.Address, route.Prefill.Port)
-	decodeHostPort := net.JoinHostPort(route.Decode.Address, route.Decode.Port)
+	// 根据 Pod 的角色标签动态确定端口
+	prefillPort := getPortByRole(route.Prefill, route.Prefill.Port)
+	decodePort := getPortByRole(route.Decode, route.Decode.Port)
+
+	prefillHostPort := net.JoinHostPort(route.Prefill.Address, prefillPort)
+	decodeHostPort := net.JoinHostPort(route.Decode.Address, decodePort)
 
 	if request.Headers == nil {
 		request.Headers = make(map[string]string)
@@ -119,7 +151,11 @@ func InjectPDHeadersFromRoute(ctx context.Context, request *types.LLMRequest, ro
 	request.Headers[common.PrefillPodHeader] = prefillHostPort
 	request.Headers[common.DecodePodHeader] = decodeHostPort
 
-	logger.Info("injected PD prefill/decode headers", "prefill", route.Prefill, "decode", route.Decode)
+	logger.Info("injected PD prefill/decode headers",
+		"prefill", prefillHostPort,
+		"decode", decodeHostPort,
+		"prefillPod", route.Prefill.Address,
+		"decodePod", route.Decode.Address)
 }
 
 // InjectPDHeaders 从 schedulingResult 中解析出 primary profile 的 PDRoute，

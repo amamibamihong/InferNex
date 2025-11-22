@@ -82,6 +82,8 @@ func (f *FilterByPDLabel) WithName(name string) *FilterByPDLabel {
 func (f *FilterByPDLabel) Filter(ctx context.Context, state *types.CycleState, request *types.LLMRequest, pods []types.Pod) []types.Pod {
 	logger := log.FromContext(ctx)
 
+	logger.V(logutil.DEBUG).Info("Filter starting")
+
 	if state == nil || len(pods) == 0 {
 		return pods
 	}
@@ -120,11 +122,20 @@ func (f *FilterByPDLabel) Filter(ctx context.Context, state *types.CycleState, r
 
 		switch roleValue {
 		case f.prefillValue:
-			group.PrefillPods = append(group.PrefillPods, pod)
+			group.PrefillPods = append(group.PrefillPods, types.ScoredPod{
+				Pod:   pod,
+				Score: 0.0,
+			})
 		case f.decodeValue:
-			group.DecodePods = append(group.DecodePods, pod)
+			group.DecodePods = append(group.DecodePods, types.ScoredPod{
+				Pod:   pod,
+				Score: 0.0,
+			})
 		case f.leaderValue:
-			group.LeaderPod = pod
+			group.LeaderPod = types.ScoredPod{
+				Pod:   pod,
+				Score: 0.0,
+			}
 		default:
 			logger.V(logutil.DEFAULT).Info("pod role does not match any pd role value, skip",
 				"pod", backendPod.PodName, "roleValue", roleValue)
@@ -149,13 +160,15 @@ func (f *FilterByPDLabel) Filter(ctx context.Context, state *types.CycleState, r
 		g := groupMap[id]
 		groups = append(groups, common.PDGroup{
 			ID:          id,
-			PrefillPods: append([]types.Pod(nil), g.PrefillPods...),
-			DecodePods:  append([]types.Pod(nil), g.DecodePods...),
+			PrefillPods: append([]types.ScoredPod(nil), g.PrefillPods...),
+			DecodePods:  append([]types.ScoredPod(nil), g.DecodePods...),
 			LeaderPod:   g.LeaderPod,
 		})
 	}
 
 	state.Write(common.PDGroupsCycleStateKey, &common.PDGroupList{Groups: groups})
+
+	logger.V(logutil.DEBUG).Info("Filter finished", "groupCount", len(groups))
 
 	return pods
 }

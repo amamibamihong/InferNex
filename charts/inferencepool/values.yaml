@@ -7,27 +7,40 @@ inferenceExtension:
     pullPolicy: IfNotPresent
   extProcPort: 9002
   env: []
-  pluginsConfigFile: "my-plugins.yaml"
+  pluginsConfigFile: "epp-pd-kv-cache-aware.yaml"
   pluginsCustomConfig:
-    my-plugins.yaml: |
+    epp-pd-kv-cache-aware.yaml: |
       apiVersion: inference.networking.x-k8s.io/v1alpha1
       kind: EndpointPickerConfig
       plugins:
-      - type: scorer-aggregate-kv-cache-aware
+      - type: filter-by-pd-label
+        parameters:
+          pdLabelName: openfuyao.com/pdRole
+          pdGroupLabelName: openfuyao.com/pdGroupID
+          prefillValue: prefill
+          decodeValue: decode
+          leaderValue: leader
+      - type: scorer-pd-kv-cache-aware
         parameters:
           kvCacheHitNotRateWeight: 1.0
           xpuCacheUsageWeight: 1.0
-          waitingRequestWeight: 1.0
+          prefillWaitingRequestWeight: 1.0
+          decodeWaitingRequestWeight: 1.0
+          prefillPodScoreWeight: 1.0
+          decodePodScoreWeight: 1.0
           kvCacheManagerIP: cache-indexer-service
           kvCacheManagerPort: 8080
           kvCacheManagerPath: /match_sort
           kvCacheManagerTimeout: 5000000000
-      - type: picker-min-random
+      - type: picker-pd-kv-cache-aware
+      - type: pd-header-handler
       schedulingProfiles:
       - name: default
         plugins:
-        - pluginRef: scorer-aggregate-kv-cache-aware
-        - pluginRef: picker-min-random
+        - pluginRef: filter-by-pd-label
+        - pluginRef: scorer-pd-kv-cache-aware
+        - pluginRef: picker-pd-kv-cache-aware
+        - pluginRef: pd-header-handler
   # Define additional container ports
   extraContainerPorts: []
   # Define additional service ports
@@ -52,7 +65,7 @@ inferenceExtension:
   flags:
     # Log verbosity
     - name: v
-      value: 2
+      value: 4
   affinity: {}
   tolerations: []
   # Monitoring configuration for EPP
@@ -83,7 +96,7 @@ inferencePool:
   apiVersion: inference.networking.k8s.io/v1
   modelServers: # REQUIRED
     matchLabels:
-      openfuyao.com/model: vllm-qwen-qwen3-8b
+      openfuyao.com/model: qwen-qwen3-8b
 
   # Should only used if apiVersion is inference.networking.x-k8s.io/v1alpha2, 
   # This will soon be deprecated when upstream GW providers support v1, just doing something simple for now.

@@ -25,6 +25,10 @@ const (
 	DefaultPrefillWaitingRequestWeight = 1.0
 	// DefaultDecodeWaitingRequestWeight 默认Decode等待请求数权重（PD架构）
 	DefaultDecodeWaitingRequestWeight = 1.0
+	// DefaultPrefillPodScoreWeight 默认Prefill Pod得分权重（PD架构）
+	DefaultPrefillPodScoreWeight = 1.0
+	// DefaultDecodePodScoreWeight 默认Decode Pod得分权重（PD架构）
+	DefaultDecodePodScoreWeight = 1.0
 	// DefaultKVCacheManagerTimeout 默认KV cache manager请求超时时间
 	DefaultKVCacheManagerTimeout = 5 * time.Second
 )
@@ -196,4 +200,113 @@ func (k *KVCacheAware) parseResponse(response KVCacheManagerResponse) map[string
 		}
 	}
 	return scoreMap
+}
+
+// KVCacheAwareParameters 是kv cache aware scorer的参数结构体,来自epp配置文件
+type KVCacheAwareParameters struct {
+	// 得分公式中KV Cache未命中率的权重，默认为1.0;
+	KVCacheHitNotRateWeight float64 `json:"kvCacheHitNotRateWeight"`
+	// 得分公式中XPU Cache使用率的权重，默认为1.0;
+	XPUCacheUsageWeight float64 `json:"xpuCacheUsageWeight"`
+	// 得分公式中等待请求数的权重，默认为1.0;用于aggregate
+	WaitingRequestWeight float64 `json:"waitingRequestWeight"`
+	// PD架构下得分公式中Prefill等待请求数的权重，默认为1.0;
+	PrefillWaitingRequestWeight float64 `json:"prefillWaitingRequestWeight"`
+	// PD架构下得分公式中Decode等待请求数的权重，默认为1.0;
+	DecodeWaitingRequestWeight float64 `json:"decodeWaitingRequestWeight"`
+	// PD架构下得分公式中Prefill Pod得分权重，默认为1.0;
+	PrefillPodScoreWeight float64 `json:"prefillPodScoreWeight"`
+	// PD架构下得分公式中Decode Pod得分权重，默认为1.0;
+	DecodePodScoreWeight float64 `json:"decodePodScoreWeight"`
+
+	KVCacheManagerIP   string `json:"kvCacheManagerIP"`
+	KVCacheManagerPort int    `json:"kvCacheManagerPort"`
+	KVCacheManagerPath string `json:"kvCacheManagerPath"`
+	// kv cache manager请求超时时间，默认为5秒;支持格式: 5s, 5m, 5h,etc.
+	KVCacheManagerTimeout time.Duration `json:"kvCacheManagerTimeout"`
+}
+
+// KVCacheScoreWeights 是KV cache得分计算的权重参数
+type KVCacheScoreWeights struct {
+	// KVCacheHitNotRateWeight KV Cache未命中率的权重
+	KVCacheHitNotRateWeight float64
+	// XPUCacheUsageWeight XPU Cache使用率的权重
+	XPUCacheUsageWeight float64
+	// WaitingRequestWeight 等待请求数的权重
+	WaitingRequestWeight float64
+}
+
+// calculateMaxWaitingRequest 计算所有pod中的最大等待请求数
+// scoredPods: pod列表
+// 返回值: 所有pod中的最大等待请求数
+func CalculateMaxWaitingRequest(scoredPods []types.ScoredPod) int {
+	maxWaitingRequest := 0
+	for _, scoredPod := range scoredPods {
+		pod := scoredPod.Pod
+		metrics := pod.GetMetrics()
+		if metrics != nil && metrics.WaitingQueueSize > maxWaitingRequest {
+			maxWaitingRequest = metrics.WaitingQueueSize
+		}
+	}
+	return maxWaitingRequest
+}
+
+// CalculateWaitingRequestWeight 计算等待队列权重项得分
+// gamma: 等待请求数的权重
+// waitingQueueSize: 当前pod的等待队列大小
+// maxWaitingRequest: 所有pod中的最大等待请求数
+// 返回值: 等待队列权重项得分，当maxWaitingRequest为0时返回0
+func CalculateWaitingRequestWeight(gamma float64, waitingQueueSize int, maxWaitingRequest int) float64 {
+	if maxWaitingRequest > 0 {
+		return gamma * float64(waitingQueueSize) / float64(maxWaitingRequest)
+	}
+	return 0
+}
+
+// CalculatePodKVScore 根据指标和权重计算每个pod的KV cache得分
+// hitRateMap: 每个pod IP地址对应的kv cache命中率
+// scoredPods: 待计算得分的pods列表，得分将写入每个scoredPod.Score中
+func CalculatePodKVScore(ctx context.Context, weights KVCacheScoreWeights, hitRateMap map[string]float64, scoredPods []types.ScoredPod) {
+	alpha := weights.KVCacheHitNotRateWeight
+	beta := weights.XPUCacheUsageWeight
+	gamma := weights.WaitingRequestWeight
+
+	// 计算最大等待请求数
+	maxWaitingRequest := CalculateMaxWaitingRequest(scoredPods)
+
+	// 计算每个pod的得分
+	for i := range scoredPods {
+		scoredPod := &scoredPods[i]
+		pod := scoredPod.Pod
+		backendPod := pod.GetPod()
+		if backendPod == nil {
+			continue
+		}
+
+		// 获取kv cache命中率，如果没有则默认为0
+		hitRate := hitRateMap[backendPod.Address]
+
+		metrics := pod.GetMetrics()
+		var kvCacheUsagePercent float64
+		var waitingQueueSize int
+		if metrics != nil {
+			kvCacheUsagePercent = metrics.KVCacheUsagePercent
+			waitingQueueSize = metrics.WaitingQueueSize
+		}
+
+		// 计算等待队列权重项得分
+		waitingRequestWeight := CalculateWaitingRequestWeight(gamma, waitingQueueSize, maxWaitingRequest)
+
+		score := alpha*(1.0-hitRate) + beta*kvCacheUsagePercent + waitingRequestWeight
+		scoredPod.Score = score
+
+		// 记录每个pod的得分（DEBUG级别）
+		log.FromContext(ctx).V(logutil.DEBUG).Info("Calculated pod score",
+			"podAddress", backendPod.Address,
+			"score", score,
+			"kvCacheHitRate", hitRate,
+			"kvCacheUsagePercent", kvCacheUsagePercent,
+			"waitingQueueSize", waitingQueueSize,
+			"maxWaitingRequest", maxWaitingRequest)
+	}
 }

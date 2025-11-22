@@ -16,7 +16,8 @@ NAMESPACE ?= router-dev
 ########################################
 # Model Configuration
 ########################################
-MODEL ?= Qwen/Qwen3-8B
+# comment 怎么在这里定义了model名称啊，应该定义在values.yaml里
+MODEL ?= Qwen/Qwen3-8B 
 MODEL_NAME := $(shell printf '%s' '$(MODEL)' | tr '/A-Z' '-a-z')
 
 ########################################
@@ -50,6 +51,11 @@ help:
 	@echo "  deploy-inferencepool          Install InferencePool chart (version=$(IGW_CHART_VERSION))"
 	@echo "  deploy-inference-gateway      Apply Inference Gateway (Istio) manifests"
 	@echo "  cleanup-inference             Cleanup inference demo resources"
+	@echo ""
+	@echo "Image Build & Push:"
+	@echo "  image-build                   Build EPP image"
+	@echo "  image-push                    Push EPP image to K8S (with localhost tag)"
+	@echo "  image-build-push              Build and push EPP image in one command"
 
 # 创建k8s命名空间，需要判断命名空间是否存在
 .PHONY: create-namespace
@@ -102,9 +108,19 @@ image-build-vllm-mooncake-ascend:
 .PHONY: image-push
 image-push:
 	@echo "[INFO] Pushing EPP image $(EPP_IMAGE) to K8S"
+	@echo "[INFO] Removing old image if exists"
+	@ctr -n k8s.io images rm localhost/hermes-router/epp:dev 2>/dev/null || true
 	$(CONTAINER_RUNTIME) save $(EPP_IMAGE) -o epp_dev.tar
 	ctr -n k8s.io images import epp_dev.tar
+	@echo "[INFO] Creating localhost tag for EPP image"
+	@ctr -n k8s.io images tag $(EPP_IMAGE) localhost/hermes-router/epp:dev 2>/dev/null || \
+		ctr -n k8s.io images tag docker.io/$(EPP_IMAGE) localhost/hermes-router/epp:dev
 	rm epp_dev.tar
+	@echo "[INFO] EPP image pushed successfully"
+
+.PHONY: image-build-push # add by @qinwen
+image-build-push: image-build image-push
+	@echo "[INFO] EPP image built and pushed successfully"
 
 .PHONY: image-push-vllm-mooncake-ascend
 image-push-vllm-mooncake-ascend:
@@ -195,8 +211,23 @@ deploy-inference-gateway:
 	@echo "[INFO] Showing HTTPRoute details"
 	kubectl get httproute -n $(NAMESPACE) -o name | grep llm-route | xargs -r kubectl -n $(NAMESPACE) get -o yaml
 
+# 部署聚合架构的开发环境
 .PHONY: dev-env
 dev-env: istio-install deploy-vllm deploy-inferencepool deploy-inference-gateway
+	@echo "[INFO] Installing Istio control plane with Inference Extension"
+	@echo "[INFO] Istio installed"
+	@echo "[INFO] Deploying development environment"
+	@echo "[INFO] vLLM: $(MODEL)"
+	@echo "[INFO] InferencePool: $(IGW_CHART_VERSION)"
+	@echo "[INFO] Inference Gateway: $(GATEWAY_PROVIDER)"
+	@echo "[INFO] Deploying development environment"
+	@echo "[INFO] vLLM: $(MODEL)"
+	@echo "[INFO] InferencePool: $(IGW_CHART_VERSION)"
+	@echo "[INFO] Inference Gateway: $(GATEWAY_PROVIDER)"
+
+# 部署PD架构的开发环境 add by @qinwen
+.PHONY: dev-env-pd 
+dev-env-pd: istio-install deploy-vllm-pd deploy-inferencepool deploy-inference-gateway
 	@echo "[INFO] Installing Istio control plane with Inference Extension"
 	@echo "[INFO] Istio installed"
 	@echo "[INFO] Deploying development environment"

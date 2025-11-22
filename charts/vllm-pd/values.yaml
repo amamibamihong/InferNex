@@ -1,6 +1,10 @@
 # inference-backend 配置
 replicaCount: 1
 
+# add by @qinwen
+modelServer:
+  name: qwen-qwen3-8b
+
 app:
   model: "Qwen/Qwen3-8B"
   useOnlineHuggingFace: true

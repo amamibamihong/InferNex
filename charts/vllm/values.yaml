@@ -4,7 +4,7 @@ image:
   pullPolicy: IfNotPresent
 
 modelServer:
-  name: vllm-qwen-qwen3-8b
+  name: qwen-qwen3-8b
   model: Qwen/Qwen3-8B
   enablePrefixCaching: true
   gpuMemoryUtilization: 0.9

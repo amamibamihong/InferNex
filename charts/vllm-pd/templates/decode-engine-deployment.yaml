@@ -26,6 +26,7 @@ spec:
         openfuyao.com/pdGroupID: {{ $.Values.app.disaggregated.groupID | quote }}
         openfuyao.com/tpSize: {{ $.Values.app.disaggregated.decode.tensorParallelism | quote }}
     spec:
+      nodeName: node
       containers:
       - name: decode-engine
         image: {{ $.Values.image.disaggregated.repository }}:{{ $.Values.image.disaggregated.tag }}
@@ -71,8 +72,6 @@ spec:
         ports:
         - containerPort: {{ $.Values.app.disaggregated.decode.vllmBasePort }}
           name: decode-port
-        - containerPort: 5557
-          name: kv-event-d
         volumeMounts:
         - name: shm
           mountPath: /dev/shm
