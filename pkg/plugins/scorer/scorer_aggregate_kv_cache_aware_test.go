@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"testing"
 
+	"hermes-router/pkg/plugins/common"
+
 	backend "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/backend"
 	backendmetrics "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/backend/metrics"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/scheduling/types"
@@ -59,7 +61,7 @@ func TestAggKVCacheAwareScore(t *testing.T) {
 		}
 		capturedServerIPs = req.ServerIP
 
-		resp := KVCacheManagerResponse{
+		resp := common.KVCacheManagerResponse{
 			ServerScoreList: []map[string]float64{
 				{primaryPodIP: primaryKVCacheHitRate},
 				{secondaryPodIP: secondaryKVCacheHitRate},
@@ -95,7 +97,7 @@ func TestAggKVCacheAwareScore(t *testing.T) {
 		KVCacheManagerIP:        host,
 		KVCacheManagerPort:      port,
 		KVCacheManagerPath:      kvCacheEndpointPath,
-		KVCacheManagerTimeout:   defaultKVCacheManagerTimeout,
+		KVCacheManagerTimeout:   common.DefaultKVCacheManagerTimeout,
 	})
 
 	pod1 := &types.PodMetrics{
@@ -121,7 +123,15 @@ func TestAggKVCacheAwareScore(t *testing.T) {
 
 	pods := []types.Pod{pod1, pod2}
 
-	request := &types.LLMRequest{RequestId: primaryRequestID}
+	request := &types.LLMRequest{
+		RequestId:   primaryRequestID,
+		TargetModel: "test-model",
+		Body: &types.LLMRequestBody{
+			Completions: &types.CompletionsRequest{
+				Prompt: "test prompt",
+			},
+		},
+	}
 	scores := scorer.Score(context.Background(), &types.CycleState{}, request, pods)
 
 	if len(scores) != len(pods) {
@@ -187,7 +197,7 @@ func TestAggKVCacheAwareScoreKVManagerError(t *testing.T) {
 		KVCacheManagerIP:        host,
 		KVCacheManagerPort:      port,
 		KVCacheManagerPath:      "",
-		KVCacheManagerTimeout:   defaultKVCacheManagerTimeout,
+		KVCacheManagerTimeout:   common.DefaultKVCacheManagerTimeout,
 	})
 
 	pod := &types.PodMetrics{
@@ -201,7 +211,15 @@ func TestAggKVCacheAwareScoreKVManagerError(t *testing.T) {
 		},
 	}
 
-	request := &types.LLMRequest{RequestId: errorRequestID}
+	request := &types.LLMRequest{
+		RequestId:   errorRequestID,
+		TargetModel: "test-model",
+		Body: &types.LLMRequestBody{
+			Completions: &types.CompletionsRequest{
+				Prompt: "test prompt",
+			},
+		},
+	}
 	scores := scorer.Score(context.Background(), &types.CycleState{}, request, []types.Pod{pod})
 
 	if len(scores) != 0 {

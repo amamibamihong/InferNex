@@ -19,11 +19,11 @@ const (
 
 func PDKvCacheAwareFactory(name string, rawParameters json.RawMessage, handle plugins.Handle) (plugins.Plugin, error) {
 	params := KVCacheAwareParameters{
-		KVCacheHitNotRateWeight:     defaultKVCacheNotHitRateWeight,
-		XPUCacheUsageWeight:         defaultXPUCacheUsageWeight,
-		PrefillWaitingRequestWeight: defaultPrefillWaitingRequestWeight,
-		DecodeWaitingRequestWeight:  defaultDecodeWaitingRequestWeight,
-		KVCacheManagerTimeout:       defaultKVCacheManagerTimeout,
+		KVCacheHitNotRateWeight:     common.DefaultKVCacheNotHitRateWeight,
+		XPUCacheUsageWeight:         common.DefaultXPUCacheUsageWeight,
+		PrefillWaitingRequestWeight: common.DefaultPrefillWaitingRequestWeight,
+		DecodeWaitingRequestWeight:  common.DefaultDecodeWaitingRequestWeight,
+		KVCacheManagerTimeout:       common.DefaultKVCacheManagerTimeout,
 		// 需要增加几个参数
 	}
 	if rawParameters != nil {
@@ -40,15 +40,24 @@ func NewPDKvCacheAware(ctx context.Context, params KVCacheAwareParameters) *PDKv
 	logger := log.FromContext(ctx)
 	logger.V(logutil.DEFAULT).Info("Initializing PD KV cache aware scorer", "params", params)
 
+	kvCacheAware := common.NewKVCacheAware(common.KVCacheAwareConfig{
+		ManagerIP:   params.KVCacheManagerIP,
+		ManagerPort: params.KVCacheManagerPort,
+		ManagerPath: params.KVCacheManagerPath,
+		Timeout:     params.KVCacheManagerTimeout,
+	})
+
 	return &PDKvCacheAware{
-		typedName: plugins.TypedName{Type: PDKvCacheAwareType},
-		params:    params,
+		typedName:    plugins.TypedName{Type: PDKvCacheAwareType},
+		params:       params,
+		kvCacheAware: kvCacheAware,
 	}
 }
 
 type PDKvCacheAware struct {
-	typedName plugins.TypedName
-	params    KVCacheAwareParameters
+	typedName    plugins.TypedName
+	params       KVCacheAwareParameters
+	kvCacheAware *common.KVCacheAware
 }
 
 func (s *PDKvCacheAware) TypedName() plugins.TypedName {
@@ -80,13 +89,26 @@ func (s *PDKvCacheAware) Score(ctx context.Context, state *types.CycleState, req
 		prefillPodList = append(prefillPodList, group.PrefillPods...)
 	}
 
-	// 将prefillPodList作为参数发送给kv cache manager并获取响应
+	// 3. 将prefillPodList作为参数发送给kv cache manager并获取响应
+	// hitRateMap包含每个prefill pod的IP地址和对应的kv cache命中率
+	hitRateMap, err := s.kvCacheAware.GetKVCacheHitRate(ctx, prefillPodList, request)
+	if err != nil {
+		log.FromContext(ctx).Error(err, "failed to get kv cache hit rate for prefill pods")
+		return podScoreMap
+	}
 
-	// 将响应中的ServerScoreList赋值给prefillPodList
-
-	// 根据指标及得分函数计算每个PodGroup的得分
+	// 4.根据指标及得分函数计算每个PodGroup的得分
 
 	// 比较每个PodGroup的得分，选择得分最低的PodGroup作为最终的PodGroup（这是Picker）
 
 	return podScoreMap
+}
+
+func (s *PDKvCacheAware) calculatePodGroupScore(ctx context.Context, pdGroupList *common.PDGroupList) error {
+	// TODO: 实现PD组得分计算逻辑
+	// 1.根据hitmap计算每个prefill的得分并存入prefill.score中，将最低分的prefill记录到podGroup.bestPrefill
+	// 2.计算每个decode得分，将最低分的decode记录到podGroup.bestDecode
+	// 3.累加prefill和decode的得分，记录到LeaderPod.score
+
+	return nil
 }
