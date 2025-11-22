@@ -8,8 +8,8 @@ import (
 )
 
 const (
-	PrefillPodHeader = "x-prefiller-host-port"
-	DecodePodHeader  = "x-decoder-host-port"
+	PrefillPodHeader = "x-openfuyao-prefill-pod-address-port"
+	DecodePodHeader  = "x-openfuyao-decode-pod-address-port"
 )
 
 func RequestLengthOf(req *types.LLMRequest) (int, error) {

@@ -199,35 +199,90 @@ func (pdb *PDBucket) ResponseComplete(ctx context.Context, request *types.LLMReq
 }
 
 func (pdb *PDBucket) scorePDGroupList(pdGroupList common.PDGroupList, requestLength int) *common.PDGroupList {
+	groupLoads := make([]float64, len(pdGroupList.Groups))
+	groupPrefillTP := make([]float64, len(pdGroupList.Groups))
+
 	pdb.mutex.Lock()
-	defer pdb.mutex.Unlock()
-
-	totalScore := 0.0
-	// calculate every pd group's score
-	// the score is the sum of the active tokens of the prefill pods and the decode pods divided by the number of decode pods
+	bucketSeperateLength := pdb.bucketSeperateLength
 	for i := range pdGroupList.Groups {
-		activeTokens := 0.0
-		for _, pod := range pdGroupList.Groups[i].PrefillPods {
-			activeTokens += pdb.activeTokens[pod.GetPod().PodName]
-		}
-		for _, pod := range pdGroupList.Groups[i].DecodePods {
-			activeTokens += pdb.activeTokens[pod.GetPod().PodName]
+		group := pdGroupList.Groups[i]
+
+		load := 0.0
+		tpSum := 0.0
+
+		for _, pod := range group.PrefillPods {
+			if pod == nil || pod.GetPod() == nil {
+				continue
+			}
+			podName := pod.GetPod().PodName
+			load += pdb.activeTokens[podName]
+			if tpSize, ok := pdb.prefillTPSize[podName]; ok && tpSize > 0 {
+				tpSum += float64(tpSize)
+			} else {
+				tpSum += 1.0
+			}
 		}
 
-		numDecodePods := len(pdGroupList.Groups[i].DecodePods)
-		pdGroupScore := activeTokens / float64(numDecodePods)
+		for _, pod := range group.DecodePods {
+			if pod == nil || pod.GetPod() == nil {
+				continue
+			}
+			load += pdb.activeTokens[pod.GetPod().PodName]
+		}
 
-		pdGroupList.Groups[i].Score = pdGroupScore
-		totalScore += pdGroupScore
+		decodeCount := len(group.DecodePods)
+		if decodeCount == 0 {
+			decodeCount = 1
+		}
+
+		groupLoads[i] = load / float64(decodeCount)
+		groupPrefillTP[i] = tpSum
+	}
+	pdb.mutex.Unlock()
+
+	activeFactors, minActiveFactor, maxActiveFactor := pdb.calculateActiveFactors(groupLoads)
+
+	var finalScores []float64
+	if pdb.isNotLoadBalance(minActiveFactor, maxActiveFactor) {
+		finalScores = activeFactors
+	} else {
+		totalPrefillTP := 0.0
+		for _, sum := range groupPrefillTP {
+			totalPrefillTP += sum
+		}
+		tpFactors := pdb.calculateTPFactors(groupPrefillTP, totalPrefillTP, bucketSeperateLength, requestLength)
+		finalScores = pdb.calculateFinalScores(activeFactors, tpFactors)
 	}
 
-	// calculate the active factors: active tokens / total score, find the min and max
-	activeFactors := make([]float64, len(pdGroupList.Groups))
+	for i := range pdGroupList.Groups {
+		if i < len(finalScores) {
+			pdGroupList.Groups[i].Score = finalScores[i]
+		}
+	}
+
+	return &pdGroupList
+}
+
+// active factor = groupLoad / (sum(groupLoads) + epsilon)
+func (pdb *PDBucket) calculateActiveFactors(groupLoads []float64) ([]float64, float64, float64) {
+	activeFactors := make([]float64, len(groupLoads))
+	if len(groupLoads) == 0 {
+		return activeFactors, 0, 0
+	}
+
+	totalLoad := 0.0
+	for _, load := range groupLoads {
+		totalLoad += load
+	}
+
 	minActiveFactor := math.MaxFloat64
 	maxActiveFactor := -math.MaxFloat64
-	for i := range pdGroupList.Groups {
-		activeFactor := pdGroupList.Groups[i].Score / (totalScore + 1e-6)
+	denominator := totalLoad + 1e-6
+
+	for i, load := range groupLoads {
+		activeFactor := load / denominator
 		activeFactors[i] = activeFactor
+
 		if activeFactor < minActiveFactor {
 			minActiveFactor = activeFactor
 		}
@@ -236,49 +291,47 @@ func (pdb *PDBucket) scorePDGroupList(pdGroupList common.PDGroupList, requestLen
 		}
 	}
 
-	if maxActiveFactor-minActiveFactor > 0.5 {
-		// direct use active factors
-		for i := range pdGroupList.Groups {
-			pdGroupList.Groups[i].Score = activeFactors[i]
-		}
-	} else {
-		// compute tp atoms
-		totalTP := 0.0
-		groupTP := make([]float64, len(pdGroupList.Groups))
-		for i := range pdGroupList.Groups {
-			sumTP := 0.0
-			for _, pod := range pdGroupList.Groups[i].PrefillPods {
-				// fallback to 1 if not present
-				if v, ok := pdb.prefillTPSize[pod.GetPod().PodName]; ok && v > 0 {
-					sumTP += float64(v)
-				} else {
-					sumTP += 1.0
-				}
-			}
-			groupTP[i] = sumTP
-			totalTP += sumTP
-		}
+	return activeFactors, minActiveFactor, maxActiveFactor
+}
 
-		avgShare := 1.0 / float64(len(pdGroupList.Groups))
+func (pdb *PDBucket) isNotLoadBalance(minActiveFactor, maxActiveFactor float64) bool {
+	return maxActiveFactor-minActiveFactor > 0.5
+}
 
-		// request length factor
-		sep := pdb.bucketSeperateLength
-		rl := float64(requestLength)
-		reqLenFactor := 1.0 - (rl / sep)
-
-		for i := range pdGroupList.Groups {
-			tpShare := 0.0
-			if totalTP > 0 {
-				tpShare = groupTP[i] / totalTP
-			}
-			tpAtom := tpShare - avgShare
-			tpFactor := tpAtom * reqLenFactor
-
-			pdGroupList.Groups[i].Score = pdb.alpha*activeFactors[i] + pdb.beta*tpFactor
-		}
+func (pdb *PDBucket) calculateTPFactors(groupPrefillTP []float64, totalPrefillTP float64, bucketSeperateLength float64, requestLength int) []float64 {
+	tpFactors := make([]float64, len(groupPrefillTP))
+	if len(groupPrefillTP) == 0 {
+		return tpFactors
 	}
 
-	return &pdGroupList
+	avgTPShare := 1.0 / float64(len(groupPrefillTP))
+	requestLengthFactor := 1.0
+	if bucketSeperateLength > 0 {
+		requestLengthFactor -= float64(requestLength) / bucketSeperateLength
+	}
+
+	for i, tpSum := range groupPrefillTP {
+		tpShare := 0.0
+		if totalPrefillTP > 0 {
+			tpShare = tpSum / totalPrefillTP
+		}
+		tpAtom := tpShare - avgTPShare
+		tpFactors[i] = tpAtom * requestLengthFactor
+	}
+
+	return tpFactors
+}
+
+func (pdb *PDBucket) calculateFinalScores(activeFactors, tpFactors []float64) []float64 {
+	finalScores := make([]float64, len(activeFactors))
+	for i := range activeFactors {
+		tpFactor := 0.0
+		if i < len(tpFactors) {
+			tpFactor = tpFactors[i]
+		}
+		finalScores[i] = pdb.alpha*activeFactors[i] + pdb.beta*tpFactor
+	}
+	return finalScores
 }
 
 func (pdb *PDBucket) updateBucketSeperateLength(requestLength int) {
@@ -288,7 +341,7 @@ func (pdb *PDBucket) updateBucketSeperateLength(requestLength int) {
 }
 
 func (pdb *PDBucket) Score(ctx context.Context, cycleState *types.CycleState, request *types.LLMRequest, pods []types.Pod) map[types.Pod]float64 {
-	// fetch PDBucket from cycleState
+	logger := log.FromContext(ctx).V(logutil.DEBUG).WithName("PDBucket.Score")
 	pdGroupList, err := types.ReadCycleStateKey[*common.PDGroupList](cycleState, common.PDGroupsCycleStateKey)
 	if err != nil {
 		log.FromContext(ctx).Error(err, "failed to read PDGroupList from cycleState")
@@ -304,17 +357,18 @@ func (pdb *PDBucket) Score(ctx context.Context, cycleState *types.CycleState, re
 	pdb.updateBucketSeperateLength(requestLength)
 	// calculate every pd group's score
 	pdGroupList = pdb.scorePDGroupList(*pdGroupList, requestLength)
+
+	for i := range pdGroupList.Groups {
+		logger.Info("pdGroup", "groupID", pdGroupList.Groups[i].ID, "groupScore", pdGroupList.Groups[i].Score)
+	}
+
 	cycleState.Write(common.PDGroupsCycleStateKey, pdGroupList)
 	return map[types.Pod]float64{}
 }
 
-// Pick 从 PDGroupList 中选择 Score 最小的 PDGroup，
-// 然后从该组中选择 active tokens 最小的 Prefill 和 Decode Pod。
-// 返回 ProfileRunResult，TargetPods 顺序为 [Leader, Prefill, Decode]。
 func (pdb *PDBucket) Pick(ctx context.Context, cycleState *types.CycleState, scoredPods []*types.ScoredPod) *types.ProfileRunResult {
 	logger := log.FromContext(ctx).V(logutil.DEBUG).WithName("PickerPDBucket.Pick")
 
-	// 从 cycleState 读取 PDGroupList
 	pdGroupList, err := types.ReadCycleStateKey[*common.PDGroupList](cycleState, common.PDGroupsCycleStateKey)
 	if err != nil {
 		log.FromContext(ctx).Error(err, "failed to read PDGroupList from cycleState")
@@ -326,7 +380,6 @@ func (pdb *PDBucket) Pick(ctx context.Context, cycleState *types.CycleState, sco
 		return &types.ProfileRunResult{}
 	}
 
-	// 选择 Score 最小的 PDGroup
 	minGroupScore := math.MaxFloat64
 	minGroupIndex := -1
 	for i := range pdGroupList.Groups {
@@ -343,21 +396,18 @@ func (pdb *PDBucket) Pick(ctx context.Context, cycleState *types.CycleState, sco
 
 	selectedGroup := &pdGroupList.Groups[minGroupIndex]
 
-	// 检查 LeaderPod 是否存在
 	if selectedGroup.LeaderPod == nil || selectedGroup.LeaderPod.GetPod() == nil {
 		logger.V(logutil.DEFAULT).Info("selected PDGroup has no valid LeaderPod")
 		return &types.ProfileRunResult{}
 	}
 
-	// 从选中的 PDGroup 中选择 active tokens 最小的 Prefill Pod
-	minPrefillPod, minPrefillTokens := pdb.pickMinActiveTokenPod(selectedGroup.PrefillPods, selectedGroup)
+	minPrefillPod, minPrefillTokens := pdb.pickMinActiveTokenPod(selectedGroup.PrefillPods)
 	if minPrefillPod == nil || minPrefillPod.GetPod() == nil {
 		logger.V(logutil.DEFAULT).Info("selected PDGroup has no valid Prefill Pod")
 		return &types.ProfileRunResult{}
 	}
 
-	// 从选中的 PDGroup 中选择 active tokens 最小的 Decode Pod
-	minDecodePod, minDecodeTokens := pdb.pickMinActiveTokenPod(selectedGroup.DecodePods, selectedGroup)
+	minDecodePod, minDecodeTokens := pdb.pickMinActiveTokenPod(selectedGroup.DecodePods)
 	if minDecodePod == nil || minDecodePod.GetPod() == nil {
 		logger.V(logutil.DEFAULT).Info("selected PDGroup has no valid Decode Pod")
 		return &types.ProfileRunResult{}
@@ -372,7 +422,6 @@ func (pdb *PDBucket) Pick(ctx context.Context, cycleState *types.CycleState, sco
 		"decodePod", minDecodePod.GetPod().PodName,
 		"decodeTokens", minDecodeTokens)
 
-	// 返回选中的三个 Pod：Leader, Prefill, Decode
 	return &types.ProfileRunResult{
 		TargetPods: []types.Pod{
 			selectedGroup.LeaderPod,
@@ -382,9 +431,9 @@ func (pdb *PDBucket) Pick(ctx context.Context, cycleState *types.CycleState, sco
 	}
 }
 
-// pickMinActiveTokenPod 在给定 PDGroup 的 Pod 列表中，选择 active tokens 最小的 Pod。
-// active tokens 信息来自 PDGroup.PodActiveTokens，由 scorer 计算并写入，picker 侧只读，不涉及并发写。
-func (pdb *PDBucket) pickMinActiveTokenPod(pods []types.Pod, group *common.PDGroup) (types.Pod, float64) {
+func (pdb *PDBucket) pickMinActiveTokenPod(pods []types.Pod) (types.Pod, float64) {
+	pdb.mutex.Lock()
+	defer pdb.mutex.Unlock()
 	var selected types.Pod
 	minTokens := math.MaxFloat64
 

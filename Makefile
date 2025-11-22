@@ -22,12 +22,14 @@ MODEL_NAME := $(shell printf '%s' '$(MODEL)' | tr '/A-Z' '-a-z')
 ########################################
 # Build / Runtime
 ########################################
-CONTAINER_RUNTIME := $(shell { command -v docker >/dev/null 2>&1 && echo "docker"; command -v podman >/dev/null 2>&1 && echo "podman"; } || echo "unknown")
+CONTAINER_RUNTIME := $(shell command -v nerdctl >/dev/null 2>&1 && echo "nerdctl" && exit 0; command -v docker >/dev/null 2>&1 && echo "docker" && exit 0; command -v podman >/dev/null 2>&1 && echo "podman" && exit 0; echo "unknown")
 export CONTAINER_RUNTIME
 TARGETOS := linux
 TARGETARCH := $(shell go env GOARCH)
 PLATFORMS := linux/arm64
 EPP_IMAGE := hermes-router/epp:dev
+PROXY_IMAGE := hermes-router/proxy:dev
+VLLM_MOONCAKE_ASCEND_IMAGE := vllm-mooncake-ascend:v0.10.0rc1-dev
 
 ########################################
 # Revisions / Tags
@@ -73,12 +75,50 @@ image-build:
 	-f Dockerfile.epp \
 	.
 
+.PHONY: image-build-proxy
+image-build-proxy:
+	@echo "[INFO] Building Proxy image using $(CONTAINER_RUNTIME)"
+	$(CONTAINER_RUNTIME) build \
+	--platform=$(PLATFORMS) \
+	--build-arg TARGETOS=linux \
+	--build-arg TARGETARCH=arm64 \
+	--build-arg COMMIT=$(COMMIT) \
+	--build-arg BUILD_REF=$(BUILD_REF) \
+	-t $(PROXY_IMAGE) \
+	-f scripts/proxy/Dockerfile \
+	.
+
+.PHONY: image-build-vllm-mooncake-ascend
+image-build-vllm-mooncake-ascend:
+	@echo "[INFO] Building vLLM Mooncake Ascend image using $(CONTAINER_RUNTIME)"
+	$(CONTAINER_RUNTIME) build \
+	--platform=$(PLATFORMS) \
+	--build-arg CANN_VERSION=8.2.RC1 \
+	--build-arg COMPILE_CUSTOM_KERNELS=1 \
+	-t $(VLLM_MOONCAKE_ASCEND_IMAGE) \
+	-f Dockerfile.v5 \
+	.
+
 .PHONY: image-push
 image-push:
 	@echo "[INFO] Pushing EPP image $(EPP_IMAGE) to K8S"
 	$(CONTAINER_RUNTIME) save $(EPP_IMAGE) -o epp_dev.tar
 	ctr -n k8s.io images import epp_dev.tar
 	rm epp_dev.tar
+
+.PHONY: image-push-vllm-mooncake-ascend
+image-push-vllm-mooncake-ascend:
+	@echo "[INFO] Pushing vLLM Mooncake Ascend image $(VLLM_MOONCAKE_ASCEND_IMAGE) to K8S"
+	$(CONTAINER_RUNTIME) save $(VLLM_MOONCAKE_ASCEND_IMAGE) -o vllm-mooncake-ascend_dev.tar
+	ctr -n k8s.io images import vllm-mooncake-ascend_dev.tar
+	rm vllm-mooncake-ascend_dev.tar
+
+.PHONY: image-push-proxy
+image-push-proxy:
+	@echo "[INFO] Pushing Proxy image $(PROXY_IMAGE) to K8S"
+	$(CONTAINER_RUNTIME) save $(PROXY_IMAGE) -o proxy_dev.tar
+	ctr -n k8s.io images import proxy_dev.tar
+	rm proxy_dev.tar
 
 .PHONY: install-inference-extension-crds
 install-inference-extension-crds:
@@ -123,6 +163,18 @@ deploy-vllm:
 		--set hf.token=$$HF_TOKEN \
 		--set modelServer.rootCachePath=/home/llm_cache
 
+.PHONY: deploy-vllm-pd
+deploy-vllm-pd:
+	@if [ -z "$$HF_TOKEN" ]; then \
+	  echo "[ERROR] HF_TOKEN is not set"; \
+	  exit 1; \
+	fi
+
+	@echo "[INFO] Installing vLLM PD chart"
+	helm upgrade --install vllm-pd charts/vllm-pd \
+		-n ${NAMESPACE} --create-namespace \
+		--set modelServer.name=$(MODEL) \
+
 .PHONY: deploy-inferencepool
 deploy-inferencepool:
 	@echo "[INFO] Installing InferencePool chart version=$(IGW_CHART_VERSION) provider=$(GATEWAY_PROVIDER)"
@@ -163,6 +215,47 @@ cleanup:
 	-helm uninstall -n $(NAMESPACE) vllm-$(MODEL_NAME) 
 	-helm uninstall -n $(NAMESPACE) vllm
 	-kubectl delete -n $(NAMESPACE) -f $(MANIFESTS_DIR)/base/inferenceobjective.yaml --ignore-not-found
+	-kubectl delete -n $(NAMESPACE) -f $(MANIFESTS_DIR)/base/vllm/proxy-deployment.yaml --ignore-not-found
+	-kubectl delete -n $(NAMESPACE) -f $(MANIFESTS_DIR)/base/vllm/proxy-service.yaml --ignore-not-found
+	-kubectl delete -n $(NAMESPACE) -f $(MANIFESTS_DIR)/base/vllm/proxy-rbac.yaml --ignore-not-found
 	-$(ISTIOCTL) uninstall -y --purge
 	-kubectl delete ns $(ISTIO_NAMESPACE)
 	-kubectl delete ns $(NAMESPACE)
+
+
+########################################
+# Debug
+########################################
+.PHONY: uninstall-proxy
+uninstall-proxy:
+	@echo "[INFO] Uninstalling Proxy chart"
+	helm uninstall -n $(NAMESPACE) vllm-pd
+
+.PHONY: debug
+debug:
+	@echo "[INFO] Debugging Proxy chart"
+	kubectl get pods -n $(NAMESPACE) -o wide
+	kubectl get services -n $(NAMESPACE) -o wide
+	kubectl get deployments -n $(NAMESPACE) -o wide
+	kubectl logs -n $(NAMESPACE) -l app=proxy-server
+
+.PHONY: test-request
+test-request:
+	@echo "[INFO] Sending test request to proxy service"
+	@PROXY_SVC=$$(kubectl get svc -n $(NAMESPACE) -l proxy-service=true -o jsonpath='{.items[0].metadata.name}' 2>/dev/null); \
+	if [ -z "$$PROXY_SVC" ]; then \
+	  echo "[ERROR] No proxy service found with label proxy-service=true"; \
+	  exit 1; \
+	fi; \
+	PROXY_IP=$$(kubectl get svc -n $(NAMESPACE) $$PROXY_SVC -o jsonpath='{.spec.clusterIP}'); \
+	PROXY_PORT=$$(kubectl get svc -n $(NAMESPACE) $$PROXY_SVC -o jsonpath='{.spec.ports[?(@.name=="http-api")].port}'); \
+	echo "[INFO] Proxy service: $$PROXY_SVC ($$PROXY_IP:$$PROXY_PORT)"; \
+	echo "[INFO] Creating test request..."; \
+	echo '{"model":"$(MODEL)","messages":[{"role":"user","content":"Hello, how are you?"}],"max_tokens":50,"temperature":0.7}' > /tmp/test_request.json; \
+	echo "[INFO] Sending POST request to http://$$PROXY_IP:$$PROXY_PORT/v1/chat/completions"; \
+	curl -X POST http://$$PROXY_IP:$$PROXY_PORT/v1/chat/completions \
+	  -H "Content-Type: application/json" \
+	  -d @/tmp/test_request.json \
+	  --max-time 30 \
+	  -v
+
