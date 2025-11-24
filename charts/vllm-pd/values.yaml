@@ -18,7 +18,7 @@ app:
       discovery: # discovery service for vllm pods
         interval: 10
     prefill:
-      replicaAmount: 1
+      replicaAmount: 2
       vllmBasePort: 8100
       connectorBasePort: 20001
       tensorParallelism: 1

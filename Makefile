@@ -17,7 +17,7 @@ NAMESPACE ?= router-dev
 # Model Configuration
 ########################################
 # comment 怎么在这里定义了model名称啊，应该定义在values.yaml里
-MODEL ?= Qwen/Qwen3-8B 
+MODEL ?= Qwen/Qwen3-8B
 MODEL_NAME := $(shell printf '%s' '$(MODEL)' | tr '/A-Z' '-a-z')
 
 ########################################
@@ -56,6 +56,12 @@ help:
 	@echo "  image-build                   Build EPP image"
 	@echo "  image-push                    Push EPP image to K8S (with localhost tag)"
 	@echo "  image-build-push              Build and push EPP image in one command"
+	@echo ""
+	@echo "Debug & Logs:"
+	@echo "  debug                         Show pods/services/deployments status"
+	@echo "  logs-pd                       Show last 50 lines of decode/prefill/proxy pod logs"
+	@echo "  logs-pd-follow               Follow logs of decode/prefill/proxy pods in real-time"
+	@echo "  test-request                 Send a test request to proxy service"
 
 # 创建k8s命名空间，需要判断命名空间是否存在
 .PHONY: create-namespace
@@ -104,37 +110,6 @@ image-build-vllm-mooncake-ascend:
 	-t $(VLLM_MOONCAKE_ASCEND_IMAGE) \
 	-f Dockerfile.v5 \
 	.
-
-.PHONY: image-push
-image-push:
-	@echo "[INFO] Pushing EPP image $(EPP_IMAGE) to K8S"
-	@echo "[INFO] Removing old image if exists"
-	@ctr -n k8s.io images rm localhost/hermes-router/epp:dev 2>/dev/null || true
-	$(CONTAINER_RUNTIME) save $(EPP_IMAGE) -o epp_dev.tar
-	ctr -n k8s.io images import epp_dev.tar
-	@echo "[INFO] Creating localhost tag for EPP image"
-	@ctr -n k8s.io images tag $(EPP_IMAGE) localhost/hermes-router/epp:dev 2>/dev/null || \
-		ctr -n k8s.io images tag docker.io/$(EPP_IMAGE) localhost/hermes-router/epp:dev
-	rm epp_dev.tar
-	@echo "[INFO] EPP image pushed successfully"
-
-.PHONY: image-build-push # add by @qinwen
-image-build-push: image-build image-push
-	@echo "[INFO] EPP image built and pushed successfully"
-
-.PHONY: image-push-vllm-mooncake-ascend
-image-push-vllm-mooncake-ascend:
-	@echo "[INFO] Pushing vLLM Mooncake Ascend image $(VLLM_MOONCAKE_ASCEND_IMAGE) to K8S"
-	$(CONTAINER_RUNTIME) save $(VLLM_MOONCAKE_ASCEND_IMAGE) -o vllm-mooncake-ascend_dev.tar
-	ctr -n k8s.io images import vllm-mooncake-ascend_dev.tar
-	rm vllm-mooncake-ascend_dev.tar
-
-.PHONY: image-push-proxy
-image-push-proxy:
-	@echo "[INFO] Pushing Proxy image $(PROXY_IMAGE) to K8S"
-	$(CONTAINER_RUNTIME) save $(PROXY_IMAGE) -o proxy_dev.tar
-	ctr -n k8s.io images import proxy_dev.tar
-	rm proxy_dev.tar
 
 .PHONY: install-inference-extension-crds
 install-inference-extension-crds:
@@ -284,9 +259,76 @@ test-request:
 	echo "[INFO] Creating test request..."; \
 	echo '{"model":"$(MODEL)","messages":[{"role":"user","content":"Hello, how are you?"}],"max_tokens":50,"temperature":0.7}' > /tmp/test_request.json; \
 	echo "[INFO] Sending POST request to http://$$PROXY_IP:$$PROXY_PORT/v1/chat/completions"; \
-	curl -X POST http://$$PROXY_IP:$$PROXY_PORT/v1/chat/completions \
+	curl -X POST http://localhost:8001/v1/chat/completions \
 	  -H "Content-Type: application/json" \
 	  -d @/tmp/test_request.json \
 	  --max-time 30 \
 	  -v
 
+.PHONY: logs-pd
+logs-pd:
+	@echo "[INFO] Fetching logs for PD architecture pods (decode/prefill/proxy)"
+	@echo ""
+	@echo "=========================================="
+	@echo "Decode Pod Logs"
+	@echo "=========================================="
+	@DECODE_POD=$$(kubectl get pods -n $(NAMESPACE) -l openfuyao.com/pdRole=decode -o jsonpath='{.items[0].metadata.name}' 2>/dev/null); \
+	if [ -z "$$DECODE_POD" ]; then \
+	  echo "[WARN] No decode pod found"; \
+	else \
+	  echo "[INFO] Pod: $$DECODE_POD"; \
+	  kubectl logs -n $(NAMESPACE) $$DECODE_POD --tail=50; \
+	fi
+	@echo ""
+	@echo "=========================================="
+	@echo "Prefill Pod Logs"
+	@echo "=========================================="
+	@PREFILL_POD=$$(kubectl get pods -n $(NAMESPACE) -l openfuyao.com/pdRole=prefill -o jsonpath='{.items[0].metadata.name}' 2>/dev/null); \
+	if [ -z "$$PREFILL_POD" ]; then \
+	  echo "[WARN] No prefill pod found"; \
+	else \
+	  echo "[INFO] Pod: $$PREFILL_POD"; \
+	  kubectl logs -n $(NAMESPACE) $$PREFILL_POD --tail=50; \
+	fi
+	@echo ""
+	@echo "=========================================="
+	@echo "Proxy Pod Logs"
+	@echo "=========================================="
+	@PROXY_POD=$$(kubectl get pods -n $(NAMESPACE) -l openfuyao.com/pdRole=leader -o jsonpath='{.items[0].metadata.name}' 2>/dev/null); \
+	if [ -z "$$PROXY_POD" ]; then \
+	  echo "[WARN] No proxy pod found"; \
+	else \
+	  echo "[INFO] Pod: $$PROXY_POD"; \
+	  kubectl logs -n $(NAMESPACE) $$PROXY_POD --tail=50; \
+	fi
+	@echo ""
+	@echo "[INFO] Use 'make logs-pd-follow' to follow logs in real-time"
+
+.PHONY: logs-pd-follow
+logs-pd-follow:
+	@echo "[INFO] Following logs for PD architecture pods"
+	@echo "[INFO] Press Ctrl+C to stop"
+	@echo ""
+	@DECODE_POD=$$(kubectl get pods -n $(NAMESPACE) -l app.kubernetes.io/component=decode -o jsonpath='{.items[0].metadata.name}' 2>/dev/null); \
+	PREFILL_POD=$$(kubectl get pods -n $(NAMESPACE) -l app.kubernetes.io/component=prefill -o jsonpath='{.items[0].metadata.name}' 2>/dev/null); \
+	PROXY_POD=$$(kubectl get pods -n $(NAMESPACE) -l app=proxy-server -o jsonpath='{.items[0].metadata.name}' 2>/dev/null); \
+	if [ -z "$$DECODE_POD" ] && [ -z "$$PREFILL_POD" ] && [ -z "$$PROXY_POD" ]; then \
+	  echo "[ERROR] No PD pods found"; \
+	  exit 1; \
+	fi; \
+	kubectl logs -n $(NAMESPACE) -f -l app.kubernetes.io/component=decode --prefix=true --all-containers=true & \
+	kubectl logs -n $(NAMESPACE) -f -l app.kubernetes.io/component=prefill --prefix=true --all-containers=true & \
+	kubectl logs -n $(NAMESPACE) -f -l app=proxy-server --prefix=true --all-containers=true & \
+	wait
+
+.PHONY: port-forward
+port-forward:
+	@echo "[INFO] Port forwarding to proxy service"
+	@GATEWAY_SVC=$$(kubectl get svc -n $(NAMESPACE) -o yaml | yq '.items[] | select(.metadata.name | test("inference-gateway")).metadata.name' | head -n1); \
+	if [ -z "$$GATEWAY_SVC" ]; then \
+	  echo "[ERROR] No inference gateway service found in namespace $(NAMESPACE)"; \
+	  exit 1; \
+	fi; \
+	ENDPOINT="http://localhost:8001"; \
+	echo "[INFO] Using service $$GATEWAY_SVC, endpoint $$ENDPOINT"; \
+	kubectl port-forward -n $(NAMESPACE) service/$$GATEWAY_SVC 8001:80

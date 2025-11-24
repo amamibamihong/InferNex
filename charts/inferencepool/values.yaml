@@ -2,14 +2,48 @@ inferenceExtension:
   replicas: 1
   image:
     name: epp
-    hub: localhost/hermes-router
+    hub: hermes-router
     tag: dev
     pullPolicy: IfNotPresent
   extProcPort: 9002
   env: []
-  pluginsConfigFile: "epp-pd-kv-cache-aware.yaml"
+  # pluginsConfigFile: "epp-pd-kv-cache-aware.yaml"
+  # pluginsCustomConfig:
+  #   epp-pd-kv-cache-aware.yaml: |
+  #     apiVersion: inference.networking.x-k8s.io/v1alpha1
+  #     kind: EndpointPickerConfig
+  #     plugins:
+  #     - type: filter-by-pd-label
+  #       parameters:
+  #         pdLabelName: openfuyao.com/pdRole
+  #         pdGroupLabelName: openfuyao.com/pdGroupID
+  #         prefillValue: prefill
+  #         decodeValue: decode
+  #         leaderValue: leader
+  #     - type: scorer-pd-kv-cache-aware
+  #       parameters:
+  #         kvCacheHitNotRateWeight: 1.0
+  #         xpuCacheUsageWeight: 1.0
+  #         prefillWaitingRequestWeight: 1.0
+  #         decodeWaitingRequestWeight: 1.0
+  #         prefillPodScoreWeight: 1.0
+  #         decodePodScoreWeight: 1.0
+  #         kvCacheManagerIP: cache-indexer-service
+  #         kvCacheManagerPort: 8080
+  #         kvCacheManagerPath: /match_sort
+  #         kvCacheManagerTimeout: 5000000000
+  #     - type: picker-pd-kv-cache-aware
+  #     - type: pd-header-handler
+  #     schedulingProfiles:
+  #     - name: default
+  #       plugins:
+  #       - pluginRef: filter-by-pd-label
+  #       - pluginRef: scorer-pd-kv-cache-aware
+  #       - pluginRef: picker-pd-kv-cache-aware
+  #       - pluginRef: pd-header-handler
+  pluginsConfigFile: "epp-pd-bucket.yaml"
   pluginsCustomConfig:
-    epp-pd-kv-cache-aware.yaml: |
+    epp-pd-bucket.yaml: |
       apiVersion: inference.networking.x-k8s.io/v1alpha1
       kind: EndpointPickerConfig
       plugins:
@@ -20,26 +54,19 @@ inferenceExtension:
           prefillValue: prefill
           decodeValue: decode
           leaderValue: leader
-      - type: scorer-pd-kv-cache-aware
+      - type: scorer-pd-bucket
         parameters:
-          kvCacheHitNotRateWeight: 1.0
-          xpuCacheUsageWeight: 1.0
-          prefillWaitingRequestWeight: 1.0
-          decodeWaitingRequestWeight: 1.0
-          prefillPodScoreWeight: 1.0
-          decodePodScoreWeight: 1.0
-          kvCacheManagerIP: cache-indexer-service
-          kvCacheManagerPort: 8080
-          kvCacheManagerPath: /match_sort
-          kvCacheManagerTimeout: 5000000000
-      - type: picker-pd-kv-cache-aware
+          alpha: 0.5
+          beta: 0.5
+          decayFactor: 0.5
+          bucketSeperateLength: 10
       - type: pd-header-handler
       schedulingProfiles:
       - name: default
         plugins:
         - pluginRef: filter-by-pd-label
-        - pluginRef: scorer-pd-kv-cache-aware
-        - pluginRef: picker-pd-kv-cache-aware
+        - pluginRef: scorer-pd-bucket
+          weight: 1
         - pluginRef: pd-header-handler
   # Define additional container ports
   extraContainerPorts: []
@@ -66,7 +93,17 @@ inferenceExtension:
     # Log verbosity
     - name: v
       value: 4
-  affinity: {}
+    - name: refresh-metrics-interval
+      value: "10s"
+  affinity:
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+        - matchExpressions:
+          - key: kubernetes.io/hostname
+            operator: In
+            values:
+            - node
   tolerations: []
   # Monitoring configuration for EPP
   monitoring:

@@ -22,6 +22,8 @@ spec:
         openfuyao.com/pdGroupID: {{ $.Values.app.disaggregated.groupID }}
     spec:
       serviceAccountName: vllm-proxy-sa
+      nodeSelector:
+        kubernetes.io/hostname: node
       containers:
       - name: proxy-server
         image: {{ $.Values.image.proxy.repository }}:{{ $.Values.image.proxy.tag }}

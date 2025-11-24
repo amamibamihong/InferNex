@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	PDBucketType = "pd-bucket"
+	PDBucketType = "scorer-pd-bucket"
 )
 
 type scorerPDBucketParameters struct {
