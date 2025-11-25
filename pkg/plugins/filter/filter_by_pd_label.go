@@ -28,10 +28,11 @@ import (
 )
 
 const (
+	// FilterByPDLabelType is the type name of the filter-by-pd-label plugin.
 	FilterByPDLabelType = "filter-by-pd-label"
 )
 
-// FilterByPDLabelParameters is the plugin parameters that need to be specified by users in EPP configuration files.
+// FilterByPDLabelParameters is the plugin parameters in EPP configuration files.
 type FilterByPDLabelParameters struct {
 	PDLabelName string `json:"pdLabelName"`
 	// PDGroupLabelName is the name of the PD group that the pod belongs to.
@@ -53,15 +54,19 @@ type FilterByPDLabel struct {
 	leaderValue    string
 }
 
-// FilterByPDLabelFactory is a factory function that creates a plugin instance based on parameters specified by users in EPP configuration files.
-func FilterByPDLabelFactory(name string, rawParameters json.RawMessage, handle plugins.Handle) (plugins.Plugin, error) {
-	return NewFilterByPDLabel(handle.Context(), name, rawParameters), nil
+// FilterByPDLabelFactory is a factory function that creates a plugin instance
+// based on parameters specified by users in EPP configuration files.
+func FilterByPDLabelFactory(name string, raw json.RawMessage, h plugins.Handle) (plugins.Plugin, error) {
+	return NewFilterByPDLabel(h.Context(), name, raw), nil
 }
 
-// NewFilterByPDLabel creates a plugin instance based on parameters specified by users in EPP configuration files.
+// NewFilterByPDLabel creates a plugin instance based on parameters in EPP configuration files.
 func NewFilterByPDLabel(ctx context.Context, name string, rawParameters json.RawMessage) *FilterByPDLabel {
 	params := FilterByPDLabelParameters{}
-	_ = json.Unmarshal(rawParameters, &params)
+	err := json.Unmarshal(rawParameters, &params)
+	if err != nil {
+		return nil
+	}
 
 	return &FilterByPDLabel{
 		typedName:      plugins.TypedName{Type: FilterByPDLabelType, Name: name},

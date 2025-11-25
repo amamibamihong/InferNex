@@ -84,6 +84,9 @@ const (
 	testResponseStatus  = 200
 	testResponseMessage = "success"
 	testHTTPMethodPost  = "POST"
+
+	expectedHitRateNumber  = 2
+	expectedServerIPNumber = 2
 )
 
 func setupMockKVCacheServer(t *testing.T) (*httptest.Server, *[]string) {
@@ -109,7 +112,10 @@ func setupMockKVCacheServer(t *testing.T) (*httptest.Server, *[]string) {
 			Status:  testResponseStatus,
 			Message: testResponseMessage,
 		}
-		json.NewEncoder(w).Encode(resp)
+		err := json.NewEncoder(w).Encode(resp)
+		if err != nil {
+			t.Fatalf("failed to encode response: %v", err)
+		}
 	})
 	server := httptest.NewServer(mux)
 	return server, &capturedServerIPs
@@ -156,7 +162,7 @@ func TestGetKVCacheHitRateSuccess(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if len(hitRateMap) != 2 {
+	if len(hitRateMap) != expectedHitRateNumber {
 		t.Fatalf("expected 2 hit rates, got %d", len(hitRateMap))
 	}
 	if hitRateMap[testPod1IP] != testHitRate1 {
@@ -165,7 +171,7 @@ func TestGetKVCacheHitRateSuccess(t *testing.T) {
 	if hitRateMap[testPod2IP] != testHitRate2 {
 		t.Errorf("expected hit rate %f for pod2, got %f", testHitRate2, hitRateMap[testPod2IP])
 	}
-	if len(*capturedServerIPs) != 2 {
+	if len(*capturedServerIPs) != expectedServerIPNumber {
 		t.Fatalf("expected 2 server IPs, got %d", len(*capturedServerIPs))
 	}
 }
@@ -340,29 +346,33 @@ func TestSendRequestSuccess(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc(testEndpointPath, func(w http.ResponseWriter, r *http.Request) {
 		resp := KVCacheManagerResponse{
-			ServerScoreList: []map[string]float64{
-				{testPod1IP: testHitRate1},
-			},
-			Status:  testResponseStatus,
-			Message: testResponseMessage,
+			ServerScoreList: []map[string]float64{{testPod1IP: testHitRate1}},
+			Status:          testResponseStatus, Message: testResponseMessage,
 		}
-		json.NewEncoder(w).Encode(resp)
+		err := json.NewEncoder(w).Encode(resp)
+		if err != nil {
+			t.Fatalf("failed to encode response: %v", err)
+		}
 	})
 
 	server := httptest.NewServer(mux)
 	defer server.Close()
-
-	serverURL, _ := url.Parse(server.URL)
-	host, portStr, _ := net.SplitHostPort(serverURL.Host)
-	port, _ := strconv.Atoi(portStr)
+	serverURL, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatalf("failed to parse server URL: %v", err)
+	}
+	host, portStr, err := net.SplitHostPort(serverURL.Host)
+	if err != nil {
+		t.Fatalf("failed to split host/port: %v", err)
+	}
+	port, err := strconv.Atoi(portStr)
+	if err != nil {
+		t.Fatalf("failed to convert port: %v", err)
+	}
 
 	kvCacheAware := NewKVCacheAware(host, port, testEndpointPath, testTimeout)
-	requestData := map[string]interface{}{
-		"server_ip": []string{testPod1IP},
-		"body": KVCacheManagerRequestBody{
-			Model:    testModelName,
-			Messages: testPrompt,
-		},
+	requestData := map[string]interface{}{"server_ip": []string{testPod1IP},
+		"body": KVCacheManagerRequestBody{Model: testModelName, Messages: testPrompt},
 	}
 
 	response, err := kvCacheAware.sendRequest(context.Background(), requestData)
@@ -388,26 +398,33 @@ func TestSendRequestNonOKStatus(t *testing.T) {
 	mux.HandleFunc(testEndpointPath, func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(testErrorStatus)
 	})
-
 	server := httptest.NewServer(mux)
 	defer server.Close()
 
-	serverURL, _ := url.Parse(server.URL)
-	host, portStr, _ := net.SplitHostPort(serverURL.Host)
-	port, _ := strconv.Atoi(portStr)
-
-	kvCacheAware := NewKVCacheAware(host, port, testEndpointPath, testTimeout)
-	requestData := map[string]interface{}{
-		"server_ip": []string{testPod1IP},
-		"body":      map[string]interface{}{},
+	serverURL, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatalf("failed to parse server URL: %v", err)
 	}
-
-	_, err := kvCacheAware.sendRequest(context.Background(), requestData)
-
-	if err == nil {
+	host, portStr, err := net.SplitHostPort(serverURL.Host)
+	if err != nil {
+		t.Fatalf("failed to split host/port: %v", err)
+	}
+	port, err := strconv.Atoi(portStr)
+	if err != nil {
+		t.Fatalf("failed to convert port: %v", err)
+	}
+	kvCacheAware := NewKVCacheAware(host, port, testEndpointPath, testTimeout)
+	requestData := map[string]interface{}{"server_ip": []string{testPod1IP},
+		"body": map[string]interface{}{}}
+	_, expectedErr := kvCacheAware.sendRequest(context.Background(), requestData)
+	if expectedErr == nil {
 		t.Fatal("expected error for non-OK status, got nil")
 	}
 }
+
+const (
+	expectedHitRateNumberForParseResponse = 2
+)
 
 // TestParseResponse tests parseResponse function.
 func TestParseResponse(t *testing.T) {
@@ -423,7 +440,7 @@ func TestParseResponse(t *testing.T) {
 
 	hitRateMap := kvCacheAware.parseResponse(response)
 
-	if len(hitRateMap) != 2 {
+	if len(hitRateMap) != expectedHitRateNumberForParseResponse {
 		t.Fatalf("expected 2 hit rates, got %d", len(hitRateMap))
 	}
 	if hitRateMap[testPod1IP] != testHitRate1 {
@@ -506,7 +523,7 @@ func TestCalculateMaxWaitingRequestWithNilMetrics(t *testing.T) {
 
 // TestCalculateMaxWaitingRequestEmpty tests CalculateMaxWaitingRequest with empty list.
 func TestCalculateMaxWaitingRequestEmpty(t *testing.T) {
-	scoredPods := []types.ScoredPod{}
+	var scoredPods []types.ScoredPod
 
 	maxWaitingRequest := CalculateMaxWaitingRequest(scoredPods)
 
