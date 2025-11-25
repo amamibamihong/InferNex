@@ -1,3 +1,16 @@
+/*
+ * Copyright (c) 2024 Huawei Technologies Co., Ltd.
+ * openFuyao is licensed under Mulan PSL v2.
+ * You can use this software according to the terms and conditions of the Mulan PSL v2.
+ * You may obtain a copy of Mulan PSL v2 at:
+ *          http://license.coscl.org.cn/MulanPSL2
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
+ * EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
+ * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
+ * See the Mulan PSL v2 for more details.
+ */
+
+// Package scorer provides scoring plugins for various routing strategies.
 package scorer
 
 import (
@@ -5,23 +18,23 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"hermes-router/pkg/plugins/common"
-
 	"sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/plugins"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/scheduling/framework"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/scheduling/types"
-	logutil "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/util/logging"
+	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/util/logging"
+
+	"hermes-router/pkg/plugins/common"
 )
 
 const (
 	AggKVCacheAwareType = "scorer-aggregate-kv-cache-aware"
 )
 
-// 编译期接口校验
+// Compile-time interface verification.
 var _ framework.Scorer = &AggKVCacheAware{}
 
-// AggKVCacheAwareFactory 是kv cache aware scorer的工厂函数,根据json参数创建kv cache aware scorer实例
+// AggKVCacheAwareFactory creates a KV cache aware scorer instance from configuration parameters.
 func AggKVCacheAwareFactory(name string, rawParameters json.RawMessage, handle plugins.Handle) (plugins.Plugin, error) {
 	params := common.KVCacheAwareParameters{
 		KVCacheHitNotRateWeight: common.DefaultKVCacheNotHitRateWeight,
@@ -38,16 +51,14 @@ func AggKVCacheAwareFactory(name string, rawParameters json.RawMessage, handle p
 	return NewAggKVCacheAware(handle.Context(), params).WithName(name), nil
 }
 
+// NewAggKVCacheAware creates a KV cache aware scorer instance with the given parameters.
 func NewAggKVCacheAware(ctx context.Context, params common.KVCacheAwareParameters) *AggKVCacheAware {
-	logger := log.FromContext(ctx)
-	logger.V(logutil.DEFAULT).Info("Initializing KV cache aware aggregate scorer", "params", params)
-
-	kvCacheAware := common.NewKVCacheAware(common.KVCacheAwareConfig{
-		ManagerIP:   params.KVCacheManagerIP,
-		ManagerPort: params.KVCacheManagerPort,
-		ManagerPath: params.KVCacheManagerPath,
-		Timeout:     params.KVCacheManagerTimeout,
-	})
+	kvCacheAware := common.NewKVCacheAware(
+		params.KVCacheManagerIP,
+		params.KVCacheManagerPort,
+		params.KVCacheManagerPath,
+		params.KVCacheManagerTimeout,
+	)
 
 	return &AggKVCacheAware{
 		typedName:    plugins.TypedName{Type: AggKVCacheAwareType},
@@ -56,25 +67,29 @@ func NewAggKVCacheAware(ctx context.Context, params common.KVCacheAwareParameter
 	}
 }
 
+// AggKVCacheAware implements a scoring plugin based on KV cache hit rate and other factors.
 type AggKVCacheAware struct {
 	typedName    plugins.TypedName
 	params       common.KVCacheAwareParameters
 	kvCacheAware *common.KVCacheAware
 }
 
+// TypedName returns the plugin's type and name identifier.
 func (s *AggKVCacheAware) TypedName() plugins.TypedName {
 	return s.typedName
 }
 
+// WithName sets the plugin's name identifier.
 func (s *AggKVCacheAware) WithName(name string) *AggKVCacheAware {
 	s.typedName.Name = name
 	return s
 }
 
+// Score calculates scores for each pod based on KV cache hit rate, XPU cache usage, and waiting request queue size.
 func (s *AggKVCacheAware) Score(ctx context.Context, state *types.CycleState, request *types.LLMRequest, pods []types.Pod) map[types.Pod]float64 {
-	// 0. 初始化返回结果map[types.Pod]float64
+	logger := log.FromContext(ctx)
+
 	podScoreMap := make(map[types.Pod]float64, len(pods))
-	// 1. 初始化scoredPods列表
 	scoredPods := make([]types.ScoredPod, len(pods))
 	for i, pod := range pods {
 		scoredPods[i] = types.ScoredPod{
@@ -82,20 +97,22 @@ func (s *AggKVCacheAware) Score(ctx context.Context, state *types.CycleState, re
 			Score: 0.0,
 		}
 	}
-	// 2. 调用/kvcache接口获取pods列表中每个pod的kv cache命中率
+
+	// Get KV cache hit rate for each pod from the KV cache manager.
 	hitRateMap, err := s.kvCacheAware.GetKVCacheHitRate(ctx, pods, request)
 	if err != nil {
-		log.FromContext(ctx).Error(err, "failed to get kv cache hit rate")
+		logger.V(logging.DEFAULT).Error(err, "failed to get kv cache hit rate")
 		return podScoreMap
 	}
-	// 3. 根据指标以及得分函数权重计算每个pod的得分，直接输出到scoredPods
-	common.CalculatePodKVScore(ctx, common.KVCacheScoreWeights{
-		KVCacheHitNotRateWeight: s.params.KVCacheHitNotRateWeight,
-		XPUCacheUsageWeight:     s.params.XPUCacheUsageWeight,
-		WaitingRequestWeight:    s.params.WaitingRequestWeight,
-	}, hitRateMap, scoredPods)
 
-	// 4. 将scoredPods中的得分转换到podScoreMap
+	// Calculate pod scores based on metrics and weights, outputting to scoredPods.
+	common.CalculatePodKVScore(ctx,
+		s.params.KVCacheHitNotRateWeight,
+		s.params.XPUCacheUsageWeight,
+		s.params.WaitingRequestWeight,
+		hitRateMap,
+		scoredPods)
+
 	for _, scoredPod := range scoredPods {
 		podScoreMap[scoredPod.Pod] = scoredPod.Score
 	}

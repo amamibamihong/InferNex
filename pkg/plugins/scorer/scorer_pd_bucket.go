@@ -1,11 +1,22 @@
+/*
+ * Copyright (c) 2024 Huawei Technologies Co., Ltd.
+ * openFuyao is licensed under Mulan PSL v2.
+ * You can use this software according to the terms and conditions of the Mulan PSL v2.
+ * You may obtain a copy of Mulan PSL v2 at:
+ *          http://license.coscl.org.cn/MulanPSL2
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
+ * EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
+ * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
+ * See the Mulan PSL v2 for more details.
+ */
+
+// Package scorer provides scoring plugins for various routing strategies.
 package scorer
 
 import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"hermes-router/pkg/plugins/common"
-	"hermes-router/pkg/plugins/prerequest"
 	"math"
 	"sync"
 
@@ -15,7 +26,10 @@ import (
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/requestcontrol"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/scheduling/framework"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/scheduling/types"
-	logutil "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/util/logging"
+	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/util/logging"
+
+	"hermes-router/pkg/plugins/common"
+	"hermes-router/pkg/plugins/prerequest"
 )
 
 const (
@@ -128,7 +142,7 @@ type requestRoute struct {
 }
 
 func (pdb *PDBucket) PreRequest(ctx context.Context, request *types.LLMRequest, schedulingResult *types.SchedulingResult) {
-	logger := log.FromContext(ctx).V(logutil.DEFAULT)
+	logger := log.FromContext(ctx).V(logging.DEFAULT)
 
 	route := prerequest.ExtractPrimaryPDRoute(ctx, schedulingResult)
 	if route == nil {
@@ -165,7 +179,7 @@ func (pdb *PDBucket) PreRequest(ctx context.Context, request *types.LLMRequest, 
 }
 
 func (pdb *PDBucket) ResponseComplete(ctx context.Context, request *types.LLMRequest, response *requestcontrol.Response, targetPod *backend.Pod) {
-	logger := log.FromContext(ctx).V(logutil.DEBUG).WithName("PDBucket.ResponseComplete")
+	logger := log.FromContext(ctx).V(logging.DEBUG).WithName("PDBucket.ResponseComplete")
 	if request == nil {
 		return
 	}
@@ -341,7 +355,7 @@ func (pdb *PDBucket) updateBucketSeperateLength(requestLength int) {
 }
 
 func (pdb *PDBucket) Score(ctx context.Context, cycleState *types.CycleState, request *types.LLMRequest, pods []types.Pod) map[types.Pod]float64 {
-	logger := log.FromContext(ctx).V(logutil.DEBUG).WithName("PDBucket.Score")
+	logger := log.FromContext(ctx).V(logging.DEBUG).WithName("PDBucket.Score")
 	pdGroupList, err := types.ReadCycleStateKey[*common.PDGroupList](cycleState, common.PDGroupsCycleStateKey)
 	if err != nil {
 		log.FromContext(ctx).Error(err, "failed to read PDGroupList from cycleState")
@@ -367,7 +381,7 @@ func (pdb *PDBucket) Score(ctx context.Context, cycleState *types.CycleState, re
 }
 
 func (pdb *PDBucket) Pick(ctx context.Context, cycleState *types.CycleState, scoredPods []*types.ScoredPod) *types.ProfileRunResult {
-	logger := log.FromContext(ctx).V(logutil.DEBUG).WithName("PickerPDBucket.Pick")
+	logger := log.FromContext(ctx).V(logging.DEBUG).WithName("PickerPDBucket.Pick")
 
 	pdGroupList, err := types.ReadCycleStateKey[*common.PDGroupList](cycleState, common.PDGroupsCycleStateKey)
 	if err != nil {
@@ -376,7 +390,7 @@ func (pdb *PDBucket) Pick(ctx context.Context, cycleState *types.CycleState, sco
 	}
 
 	if pdGroupList == nil || len(pdGroupList.Groups) == 0 {
-		logger.V(logutil.DEFAULT).Info("PDGroupList is empty")
+		logger.V(logging.DEFAULT).Info("PDGroupList is empty")
 		return &types.ProfileRunResult{}
 	}
 
@@ -390,26 +404,26 @@ func (pdb *PDBucket) Pick(ctx context.Context, cycleState *types.CycleState, sco
 	}
 
 	if minGroupIndex == -1 {
-		logger.V(logutil.DEFAULT).Info("no valid PDGroup found")
+		logger.V(logging.DEFAULT).Info("no valid PDGroup found")
 		return &types.ProfileRunResult{}
 	}
 
 	selectedGroup := &pdGroupList.Groups[minGroupIndex]
 
 	if selectedGroup.LeaderPod.Pod == nil || selectedGroup.LeaderPod.GetPod() == nil {
-		logger.V(logutil.DEFAULT).Info("selected PDGroup has no valid LeaderPod")
+		logger.V(logging.DEFAULT).Info("selected PDGroup has no valid LeaderPod")
 		return &types.ProfileRunResult{}
 	}
 
 	minPrefillPod, minPrefillTokens := pdb.pickMinActiveTokenPod(selectedGroup.PrefillPods)
 	if minPrefillPod == nil || minPrefillPod.GetPod() == nil {
-		logger.V(logutil.DEFAULT).Info("selected PDGroup has no valid Prefill Pod")
+		logger.V(logging.DEFAULT).Info("selected PDGroup has no valid Prefill Pod")
 		return &types.ProfileRunResult{}
 	}
 
 	minDecodePod, minDecodeTokens := pdb.pickMinActiveTokenPod(selectedGroup.DecodePods)
 	if minDecodePod == nil || minDecodePod.GetPod() == nil {
-		logger.V(logutil.DEFAULT).Info("selected PDGroup has no valid Decode Pod")
+		logger.V(logging.DEFAULT).Info("selected PDGroup has no valid Decode Pod")
 		return &types.ProfileRunResult{}
 	}
 
