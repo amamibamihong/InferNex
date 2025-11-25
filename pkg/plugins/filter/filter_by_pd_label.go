@@ -1,3 +1,16 @@
+/*
+ * Copyright (c) 2024 Huawei Technologies Co., Ltd.
+ * openFuyao is licensed under Mulan PSL v2.
+ * You can use this software according to the terms and conditions of the Mulan PSL v2.
+ * You may obtain a copy of Mulan PSL v2 at:
+ *          http://license.coscl.org.cn/MulanPSL2
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
+ * EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
+ * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
+ * See the Mulan PSL v2 for more details.
+ */
+
+// Package filter provides various filter plugins.
 package filter
 
 import (
@@ -5,24 +18,23 @@ import (
 	"encoding/json"
 	"sort"
 
-	"hermes-router/pkg/plugins/common"
-
 	"sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/plugins"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/scheduling/framework"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/scheduling/types"
-	logutil "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/util/logging"
+	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/util/logging"
+
+	"hermes-router/pkg/plugins/common"
 )
 
 const (
-	// FilterByPDLabelType 是filter-by-pd-label插件的类型名称
 	FilterByPDLabelType = "filter-by-pd-label"
 )
 
-// FilterByPDLabelParameters 是插件的参数，需要用户在配置文件指定
+// FilterByPDLabelParameters is the plugin parameters that need to be specified by users in EPP configuration files.
 type FilterByPDLabelParameters struct {
 	PDLabelName string `json:"pdLabelName"`
-	// PDGroupLabelName 是pod所属pd组的名称
+	// PDGroupLabelName is the name of the PD group that the pod belongs to.
 	PDGroupLabelName string `json:"pdGroupLabelName"`
 	PrefillValue     string `json:"prefillValue"`
 	DecodeValue      string `json:"decodeValue"`
@@ -31,7 +43,7 @@ type FilterByPDLabelParameters struct {
 
 var _ framework.Filter = &FilterByPDLabel{}
 
-// FilterByPDLabel 是插件的结构体
+// FilterByPDLabel is the plugin struct that implements the framework.Filter interface.
 type FilterByPDLabel struct {
 	typedName      plugins.TypedName
 	roleLabelName  string
@@ -41,12 +53,12 @@ type FilterByPDLabel struct {
 	leaderValue    string
 }
 
-// FilterByPDLabelFactory 是插件的工厂函数，用于创建插件实例
+// FilterByPDLabelFactory is a factory function that creates a plugin instance based on parameters specified by users in EPP configuration files.
 func FilterByPDLabelFactory(name string, rawParameters json.RawMessage, handle plugins.Handle) (plugins.Plugin, error) {
 	return NewFilterByPDLabel(handle.Context(), name, rawParameters), nil
 }
 
-// NewFilterByPDLabel 是插件的构造函数，用于创建插件实例
+// NewFilterByPDLabel creates a plugin instance based on parameters specified by users in EPP configuration files.
 func NewFilterByPDLabel(ctx context.Context, name string, rawParameters json.RawMessage) *FilterByPDLabel {
 	params := FilterByPDLabelParameters{}
 	_ = json.Unmarshal(rawParameters, &params)
@@ -61,12 +73,12 @@ func NewFilterByPDLabel(ctx context.Context, name string, rawParameters json.Raw
 	}
 }
 
-// TypedName GIE Filter规定接口，返回插件的类型名称
+// TypedName returns the plugin's type name.
 func (f *FilterByPDLabel) TypedName() plugins.TypedName {
 	return f.typedName
 }
 
-// WithName GIE Filter规定接口，设置插件的名称
+// WithName sets the plugin's name.
 func (f *FilterByPDLabel) WithName(name string) *FilterByPDLabel {
 	return &FilterByPDLabel{
 		typedName:      plugins.TypedName{Type: FilterByPDLabelType, Name: name},
@@ -78,38 +90,52 @@ func (f *FilterByPDLabel) WithName(name string) *FilterByPDLabel {
 	}
 }
 
-// Filter GIE Filter规定接口，将pods根据pd组标签进行分组并保存在state中
+// Filter groups pods by PD group labels and saves them in state.
 func (f *FilterByPDLabel) Filter(ctx context.Context, state *types.CycleState, request *types.LLMRequest, pods []types.Pod) []types.Pod {
+	groupMap := f.groupPodsByPDLabels(ctx, pods)
+
+	// Delete PD group state if no groups found, to clean up residual data from multiple scheduling attempts of the same request.
+	if len(groupMap) == 0 {
+		state.Delete(common.PDGroupsCycleStateKey)
+		return pods
+	}
+
+	// Sort PD group names alphabetically to avoid inconsistent order when reading from state due to map's unordered nature.
+	groupIDs := make([]string, 0, len(groupMap))
+	for id := range groupMap {
+		groupIDs = append(groupIDs, id)
+	}
+	sort.Strings(groupIDs)
+
+	groups := make([]common.PDGroup, 0, len(groupMap))
+	for _, id := range groupIDs {
+		g := groupMap[id]
+		groups = append(groups, common.PDGroup{
+			ID:          id,
+			PrefillPods: append([]types.ScoredPod(nil), g.PrefillPods...),
+			DecodePods:  append([]types.ScoredPod(nil), g.DecodePods...),
+			LeaderPod:   g.LeaderPod,
+		})
+	}
+
+	state.Write(common.PDGroupsCycleStateKey, &common.PDGroupList{Groups: groups})
+
+	return pods
+}
+
+// groupPodsByPDLabels groups pods by PD labels and returns a map of group ID to PDGroup.
+func (f *FilterByPDLabel) groupPodsByPDLabels(ctx context.Context, pods []types.Pod) map[string]*common.PDGroup {
 	logger := log.FromContext(ctx)
-
-	logger.V(logutil.DEBUG).Info("Filter starting")
-
-	if state == nil || len(pods) == 0 {
-		return pods
-	}
-
-	if f.roleLabelName == "" || f.groupLabelName == "" {
-		logger.V(logutil.DEFAULT).Info("pd label filter missing configuration, skip grouping",
-			"roleLabelName", f.roleLabelName, "groupLabelName", f.groupLabelName)
-		return pods
-	}
-
-	// groupMap 是存放pd组信息的map，key为pd组名称，value为pd组结构体PDGroup
 	groupMap := make(map[string]*common.PDGroup)
 
-	// 遍历pods，将pods根据pd组标签进行分组
 	for _, pod := range pods {
 		backendPod := pod.GetPod()
-		if backendPod == nil {
-			logger.V(logutil.DEFAULT).Info("pod missing backend metadata, skip")
-			continue
-		}
 
 		roleValue, roleExists := backendPod.Labels[f.roleLabelName]
 		groupID, groupExists := backendPod.Labels[f.groupLabelName]
 
 		if !roleExists || !groupExists || groupID == "" {
-			logger.V(logutil.DEFAULT).Info("pod missing pd grouping labels, skip",
+			logger.V(logging.DEFAULT).Info("pod missing pd grouping labels, skip",
 				"pod", backendPod.PodName, "roleExists", roleExists, "groupExists", groupExists)
 			continue
 		}
@@ -137,38 +163,10 @@ func (f *FilterByPDLabel) Filter(ctx context.Context, state *types.CycleState, r
 				Score: 0.0,
 			}
 		default:
-			logger.V(logutil.DEFAULT).Info("pod role does not match any pd role value, skip",
+			logger.V(logging.DEFAULT).Info("pod role does not match any pd role value, skip",
 				"pod", backendPod.PodName, "roleValue", roleValue)
 		}
 	}
 
-	// 如果pd组数量为0，则删除state中的pd组状态
-	if len(groupMap) == 0 {
-		state.Delete(common.PDGroupsCycleStateKey)
-		return pods
-	}
-
-	// 将pd组名称按字母顺序排序，避免后续读取state时顺序因map无序导致顺序不一致
-	groupIDs := make([]string, 0, len(groupMap))
-	for id := range groupMap {
-		groupIDs = append(groupIDs, id)
-	}
-	sort.Strings(groupIDs)
-
-	groups := make([]common.PDGroup, 0, len(groupMap))
-	for _, id := range groupIDs {
-		g := groupMap[id]
-		groups = append(groups, common.PDGroup{
-			ID:          id,
-			PrefillPods: append([]types.ScoredPod(nil), g.PrefillPods...),
-			DecodePods:  append([]types.ScoredPod(nil), g.DecodePods...),
-			LeaderPod:   g.LeaderPod,
-		})
-	}
-
-	state.Write(common.PDGroupsCycleStateKey, &common.PDGroupList{Groups: groups})
-
-	logger.V(logutil.DEBUG).Info("Filter finished", "groupCount", len(groups))
-
-	return pods
+	return groupMap
 }

@@ -1,3 +1,15 @@
+/*
+ * Copyright (c) 2024 Huawei Technologies Co., Ltd.
+ * openFuyao is licensed under Mulan PSL v2.
+ * You can use this software according to the terms and conditions of the Mulan PSL v2.
+ * You may obtain a copy of Mulan PSL v2 at:
+ *          http://license.coscl.org.cn/MulanPSL2
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
+ * EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
+ * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
+ * See the Mulan PSL v2 for more details.
+ */
+
 // Package prerequest provides pre-request plugins for GIE.
 package prerequest
 
@@ -5,7 +17,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"hermes-router/pkg/plugins/common"
 	"net"
 
 	"sigs.k8s.io/controller-runtime/pkg/log"
@@ -13,7 +24,9 @@ import (
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/plugins"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/requestcontrol"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/scheduling/types"
-	logutil "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/util/logging"
+	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/util/logging"
+
+	"hermes-router/pkg/plugins/common"
 )
 
 const (
@@ -63,7 +76,7 @@ type PDRoute struct {
 func ExtractPrimaryPDRoute(ctx context.Context, schedulingResult *types.SchedulingResult) *PDRoute {
 
 	logger := log.FromContext(ctx)
-	logger.V(logutil.DEBUG).Info("prerequest_pd: starting")
+	logger.V(logging.DEBUG).Info("prerequest_pd: starting")
 
 	if schedulingResult == nil {
 		return nil
@@ -75,7 +88,7 @@ func ExtractPrimaryPDRoute(ctx context.Context, schedulingResult *types.Scheduli
 		return nil
 	}
 
-	logger.V(logutil.DEBUG).Info("prerequest_pd: Read scheduling result successfully")
+	logger.V(logging.DEBUG).Info("prerequest_pd: Read scheduling result successfully")
 
 	// 约定顺序：(leader, prefill, decode)。若数量不足，视为配置错误。
 	prefillIdx, decodeIdx := 1, 2
@@ -99,7 +112,7 @@ func ExtractPrimaryPDRoute(ctx context.Context, schedulingResult *types.Scheduli
 		leader = primaryProfileResult.TargetPods[0].GetPod()
 	}
 
-	logger.V(logutil.DEBUG).Info("prerequest_pd: Extract primary pd route successfully", "leader", leader.Address, "prefill", prefill.Address, "decode", decode.Address)
+	logger.V(logging.DEBUG).Info("prerequest_pd: Extract primary pd route successfully", "leader", leader.Address, "prefill", prefill.Address, "decode", decode.Address)
 
 	return &PDRoute{
 		Leader:  leader,
@@ -136,7 +149,7 @@ func InjectPDHeadersFromRoute(ctx context.Context, request *types.LLMRequest, ro
 		return
 	}
 
-	logger := log.FromContext(ctx).V(logutil.DEBUG)
+	logger := log.FromContext(ctx).V(logging.DEBUG)
 
 	// 根据 Pod 的角色标签动态确定端口
 	prefillPort := getPortByRole(route.Prefill, route.Prefill.Port)

@@ -1,11 +1,22 @@
+/*
+ * Copyright (c) 2024 Huawei Technologies Co., Ltd.
+ * openFuyao is licensed under Mulan PSL v2.
+ * You can use this software according to the terms and conditions of the Mulan PSL v2.
+ * You may obtain a copy of Mulan PSL v2 at:
+ *          http://license.coscl.org.cn/MulanPSL2
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
+ * EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
+ * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
+ * See the Mulan PSL v2 for more details.
+ */
+
+// Package scorer provides scoring plugins for various routing strategies.
 package scorer
 
 import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"hermes-router/pkg/plugins/common"
-	"hermes-router/pkg/plugins/prerequest"
 	"math"
 	"sync"
 
@@ -16,6 +27,12 @@ import (
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/scheduling/framework"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/scheduling/types"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/util/logging"
+<<<<<<< HEAD
+=======
+
+	"hermes-router/pkg/plugins/common"
+	"hermes-router/pkg/plugins/prerequest"
+>>>>>>> origin
 )
 
 const (
@@ -128,7 +145,11 @@ type requestRoute struct {
 }
 
 func (pdb *PDBucket) PreRequest(ctx context.Context, request *types.LLMRequest, schedulingResult *types.SchedulingResult) {
+<<<<<<< HEAD
 	logger := log.FromContext(ctx).WithName("PDBucket.PreRequest")
+=======
+	logger := log.FromContext(ctx).V(logging.DEFAULT)
+>>>>>>> origin
 
 	route := prerequest.ExtractPrimaryPDRoute(ctx, schedulingResult)
 	if route == nil {
@@ -166,7 +187,11 @@ func (pdb *PDBucket) PreRequest(ctx context.Context, request *types.LLMRequest, 
 }
 
 func (pdb *PDBucket) ResponseComplete(ctx context.Context, request *types.LLMRequest, response *requestcontrol.Response, targetPod *backend.Pod) {
+<<<<<<< HEAD
 	logger := log.FromContext(ctx).WithName("PDBucket.ResponseComplete")
+=======
+	logger := log.FromContext(ctx).V(logging.DEBUG).WithName("PDBucket.ResponseComplete")
+>>>>>>> origin
 	if request == nil {
 		logger.V(logging.DEFAULT).Info("request is nil on ResponseComplete")
 		return
@@ -383,7 +408,11 @@ func (pdb *PDBucket) Score(ctx context.Context, cycleState *types.CycleState, re
 }
 
 func (pdb *PDBucket) Pick(ctx context.Context, cycleState *types.CycleState, scoredPods []*types.ScoredPod) *types.ProfileRunResult {
+<<<<<<< HEAD
 	logger := log.FromContext(ctx).WithName("PDBucket.Pick")
+=======
+	logger := log.FromContext(ctx).V(logging.DEBUG).WithName("PickerPDBucket.Pick")
+>>>>>>> origin
 
 	pdGroupList, err := types.ReadCycleStateKey[*common.PDGroupList](cycleState, common.PDGroupsCycleStateKey)
 	if err != nil {
