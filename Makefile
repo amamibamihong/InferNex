@@ -30,7 +30,7 @@ TARGETARCH := $(shell go env GOARCH)
 PLATFORMS := linux/arm64
 EPP_IMAGE := hermes-router/epp:dev
 PROXY_IMAGE := hermes-router/proxy:dev
-VLLM_MOONCAKE_ASCEND_IMAGE := vllm-mooncake-ascend:v0.10.0rc1-dev
+VLLM_MOONCAKE_ASCEND_IMAGE := vllm-mooncake-ascend:v0.11.0rc1-dev
 
 ########################################
 # Revisions / Tags
@@ -257,69 +257,23 @@ test-request:
 	PROXY_PORT=$$(kubectl get svc -n $(NAMESPACE) $$PROXY_SVC -o jsonpath='{.spec.ports[?(@.name=="http-api")].port}'); \
 	echo "[INFO] Proxy service: $$PROXY_SVC ($$PROXY_IP:$$PROXY_PORT)"; \
 	echo "[INFO] Creating test request..."; \
-	echo '{"model":"$(MODEL)","messages":[{"role":"user","content":"Hello, how are you?"}],"max_tokens":50,"temperature":0.7}' > /tmp/test_request.json; \
+	printf '%s\n' '{' \
+	  '  "model": "$(MODEL)",' \
+	  '  "messages": [' \
+	  '    {' \
+	  '      "role": "user",' \
+	  '      "content": "你是一位资深的云原生与人工智能基础设施工程师，同时具备扎实的软件工程背景和对开源社区生态的深刻理解。请以“从单体架构到分布式推理：现代 AI 工程化落地的技术演进与实践挑战”为题，撰写一篇兼具技术深度与可读性的综述性文章。文章需涵盖以下核心维度：历史演进：简要回顾从传统单体服务到微服务，再到当前面向大模型的推理服务架构的变迁逻辑，重点说明驱动架构变化的关键技术因素（如算力瓶颈、模型规模、延迟要求等）。关键技术组件：分析当前主流的大模型推理部署方案（如 vLLM、Triton Inference Server、TGI 等）在调度、显存管理、批处理（continuous batching）、并行策略（tensor/pipeline/model parallelism）等方面的实现差异与优化思路。工程化挑战：讨论在实际生产环境中部署分布式推理服务时常见的问题，例如 GPU/NPU 资源隔离、容器化支持（Docker/Podman）、设备权限管理（如 /dev/davinci*）、KV 缓存传输效率、跨节点通信开销，以及如何通过 Helm Charts 和 Kubernetes Operators 实现标准化交付。运维与可观测性：说明如何对推理服务进行监控（如 Prometheus 指标、日志结构化）、如何基于命名空间（如 monitoring-ns 标签）实现细粒度观测，以及如何通过端口转发（kubectl port-forward）进行调试而不影响生产流量。未来展望：结合你对开源社区（如 Arch Linux CN、openEuler）和开发者工具链（如 starship、fzf、autojump、tmux）的理解，探讨开发者体验（Developer Experience, DevEx）在 AI 基础设施演进中的作用，以及“代码即基础设施”（Code-as-Infrastructure）理念如何进一步降低 AI 工程门槛。文章应避免泛泛而谈，需结合真实场景（如 LLM 服务在低延迟高吞吐场景下的调度需求），适当引用开源项目的设计哲学，并体现对标准化、自动化、可复现性等工程原则的重视。语言风格应专业但不晦涩，适合具有中级以上系统工程经验的技术读者阅读。"' \
+	  '    }' \
+	  '  ],'  \
+	  '  "max_tokens": 1000,' \
+	  '  "temperature": 0.7' \
+	  '}' > /tmp/test_request.json; \
 	echo "[INFO] Sending POST request to http://$$PROXY_IP:$$PROXY_PORT/v1/chat/completions"; \
-	curl -X POST http://localhost:8001/v1/chat/completions \
+	curl -X POST http://$$PROXY_IP:$$PROXY_PORT/v1/chat/completions \
 	  -H "Content-Type: application/json" \
 	  -d @/tmp/test_request.json \
 	  --max-time 30 \
 	  -v
-
-.PHONY: logs-pd
-logs-pd:
-	@echo "[INFO] Fetching logs for PD architecture pods (decode/prefill/proxy)"
-	@echo ""
-	@echo "=========================================="
-	@echo "Decode Pod Logs"
-	@echo "=========================================="
-	@DECODE_POD=$$(kubectl get pods -n $(NAMESPACE) -l openfuyao.com/pdRole=decode -o jsonpath='{.items[0].metadata.name}' 2>/dev/null); \
-	if [ -z "$$DECODE_POD" ]; then \
-	  echo "[WARN] No decode pod found"; \
-	else \
-	  echo "[INFO] Pod: $$DECODE_POD"; \
-	  kubectl logs -n $(NAMESPACE) $$DECODE_POD --tail=50; \
-	fi
-	@echo ""
-	@echo "=========================================="
-	@echo "Prefill Pod Logs"
-	@echo "=========================================="
-	@PREFILL_POD=$$(kubectl get pods -n $(NAMESPACE) -l openfuyao.com/pdRole=prefill -o jsonpath='{.items[0].metadata.name}' 2>/dev/null); \
-	if [ -z "$$PREFILL_POD" ]; then \
-	  echo "[WARN] No prefill pod found"; \
-	else \
-	  echo "[INFO] Pod: $$PREFILL_POD"; \
-	  kubectl logs -n $(NAMESPACE) $$PREFILL_POD --tail=50; \
-	fi
-	@echo ""
-	@echo "=========================================="
-	@echo "Proxy Pod Logs"
-	@echo "=========================================="
-	@PROXY_POD=$$(kubectl get pods -n $(NAMESPACE) -l openfuyao.com/pdRole=leader -o jsonpath='{.items[0].metadata.name}' 2>/dev/null); \
-	if [ -z "$$PROXY_POD" ]; then \
-	  echo "[WARN] No proxy pod found"; \
-	else \
-	  echo "[INFO] Pod: $$PROXY_POD"; \
-	  kubectl logs -n $(NAMESPACE) $$PROXY_POD --tail=50; \
-	fi
-	@echo ""
-	@echo "[INFO] Use 'make logs-pd-follow' to follow logs in real-time"
-
-.PHONY: logs-pd-follow
-logs-pd-follow:
-	@echo "[INFO] Following logs for PD architecture pods"
-	@echo "[INFO] Press Ctrl+C to stop"
-	@echo ""
-	@DECODE_POD=$$(kubectl get pods -n $(NAMESPACE) -l app.kubernetes.io/component=decode -o jsonpath='{.items[0].metadata.name}' 2>/dev/null); \
-	PREFILL_POD=$$(kubectl get pods -n $(NAMESPACE) -l app.kubernetes.io/component=prefill -o jsonpath='{.items[0].metadata.name}' 2>/dev/null); \
-	PROXY_POD=$$(kubectl get pods -n $(NAMESPACE) -l app=proxy-server -o jsonpath='{.items[0].metadata.name}' 2>/dev/null); \
-	if [ -z "$$DECODE_POD" ] && [ -z "$$PREFILL_POD" ] && [ -z "$$PROXY_POD" ]; then \
-	  echo "[ERROR] No PD pods found"; \
-	  exit 1; \
-	fi; \
-	kubectl logs -n $(NAMESPACE) -f -l app.kubernetes.io/component=decode --prefix=true --all-containers=true & \
-	kubectl logs -n $(NAMESPACE) -f -l app.kubernetes.io/component=prefill --prefix=true --all-containers=true & \
-	kubectl logs -n $(NAMESPACE) -f -l app=proxy-server --prefix=true --all-containers=true & \
-	wait
 
 .PHONY: port-forward
 port-forward:

@@ -75,16 +75,9 @@ ARG COMPILE_CUSTOM_KERNELS=1
 ENV COMPILE_CUSTOM_KERNELS=${COMPILE_CUSTOM_KERNELS}
 
 # Install vLLM
-ADD --keep-git-dir=true https://github.com/vllm-project/vllm.git#v0.10.0 /workspace/vllm
+ADD --keep-git-dir=true https://github.com/vllm-project/vllm.git#v0.11.0 /workspace/vllm
 # Install vLLM ascend 0.10.0rc1 with mooncake connector commits cherry-pick
-ADD --keep-git-dir=true https://github.com/vllm-project/vllm-ascend.git#v0.10.0rc1 /workspace/vllm-ascend/
-
-RUN cd /workspace/vllm-ascend && \
-    git remote add openfuyao https://gitcode.com/openFuyao/vllm-ascend.git && \
-    git config user.email "lileqi@huawei.com" && \
-    git config user.name "lileqi" && \
-    git fetch openfuyao v0.10.0rc1-dev && \
-    git cherry-pick 5c1d7fea36e0d6bf4008fcb52fe5d33b9d1caff3 055338be563398192f3c69824663ff3a73bc3889
+ADD --keep-git-dir=true https://github.com/vllm-project/vllm-ascend.git#v0.11.0rc1 /workspace/vllm-ascend/
 
 # In x86, triton will be installed by vllm. But in Ascend, triton doesn't work correctly. we need to uninstall it.
 RUN VLLM_TARGET_DEVICE="empty" python3 -m pip install -v -e /workspace/vllm/ --extra-index https://download.pytorch.org/whl/cpu/ && \
@@ -103,7 +96,7 @@ RUN export PIP_EXTRA_INDEX_URL=https://mirrors.huaweicloud.com/ascend/repos/pypi
     python3 -m pip cache purge
 
 # Install modelscope (for fast download) and ray (for multinode)
-RUN python3 -m pip install modelscope ray && \
+RUN python3 -m pip install modelscope ray transformers==4.57.1 && \
     python3 -m pip cache purge
 
 CMD ["/bin/bash"]

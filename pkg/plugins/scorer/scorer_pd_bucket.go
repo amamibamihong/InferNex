@@ -15,7 +15,7 @@ import (
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/requestcontrol"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/scheduling/framework"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/scheduling/types"
-	logutil "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/util/logging"
+	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/util/logging"
 )
 
 const (
@@ -58,30 +58,30 @@ func (pdb *PDBucket) WithName(name string) *PDBucket {
 
 // NewLoadAware creates a new load based scorer
 func NewPDBucket(ctx context.Context, params *scorerPDBucketParameters) *PDBucket {
-	logger := log.FromContext(ctx)
+	logger := log.FromContext(ctx).WithName("PDBucket.NewPDBucket")
 
 	if params == nil {
-		logger.Error(fmt.Errorf("parameters are nil"), "failed to create PDBucket")
+		logger.V(logging.DEFAULT).Error(fmt.Errorf("parameters are nil"), "failed to create PDBucket")
 		return nil
 	}
 
 	if params.Alpha <= 0 || params.Alpha > 1 {
-		logger.Error(fmt.Errorf("alpha must be between 0 and 1"), "failed to create PDBucket")
+		logger.V(logging.DEFAULT).Error(fmt.Errorf("alpha must be between 0 and 1"), "failed to create PDBucket")
 		return nil
 	}
 
 	if params.Beta <= 0 || params.Beta > 1 {
-		logger.Error(fmt.Errorf("beta must be between 0 and 1"), "failed to create PDBucket")
+		logger.V(logging.DEFAULT).Error(fmt.Errorf("beta must be between 0 and 1"), "failed to create PDBucket")
 		return nil
 	}
 
 	if params.DecayFactor <= 0 || params.DecayFactor > 1 {
-		logger.Error(fmt.Errorf("decayFactor must be between 0 and 1"), "failed to create PDBucket")
+		logger.V(logging.DEFAULT).Error(fmt.Errorf("decayFactor must be between 0 and 1"), "failed to create PDBucket")
 		return nil
 	}
 
 	if params.BucketSeperateLength <= 0 {
-		logger.Error(fmt.Errorf("bucketSeperateLength must be positive"), "failed to create PDBucket")
+		logger.V(logging.DEFAULT).Error(fmt.Errorf("bucketSeperateLength must be positive"), "failed to create PDBucket")
 		return nil
 	}
 
@@ -128,16 +128,17 @@ type requestRoute struct {
 }
 
 func (pdb *PDBucket) PreRequest(ctx context.Context, request *types.LLMRequest, schedulingResult *types.SchedulingResult) {
-	logger := log.FromContext(ctx).V(logutil.DEFAULT)
+	logger := log.FromContext(ctx).WithName("PDBucket.PreRequest")
 
 	route := prerequest.ExtractPrimaryPDRoute(ctx, schedulingResult)
 	if route == nil {
+		logger.V(logging.DEFAULT).Info("no primary pd route found")
 		return
 	}
 
 	requestLength, err := common.RequestLengthOf(request)
 	if err != nil {
-		logger.Error(err, "failed to get request length")
+		logger.V(logging.DEFAULT).Error(err, "failed to get request length")
 		return
 	}
 
@@ -161,17 +162,18 @@ func (pdb *PDBucket) PreRequest(ctx context.Context, request *types.LLMRequest, 
 	}
 
 	prerequest.InjectPDHeadersFromRoute(ctx, request, route)
-	logger.Info("injected PD prefill/decode headers", "prefill", route.Prefill, "decode", route.Decode)
+	logger.V(logging.DEFAULT).Info("injected PD prefill/decode headers", "prefill", route.Prefill, "decode", route.Decode)
 }
 
 func (pdb *PDBucket) ResponseComplete(ctx context.Context, request *types.LLMRequest, response *requestcontrol.Response, targetPod *backend.Pod) {
-	logger := log.FromContext(ctx).V(logutil.DEBUG).WithName("PDBucket.ResponseComplete")
+	logger := log.FromContext(ctx).WithName("PDBucket.ResponseComplete")
 	if request == nil {
+		logger.V(logging.DEFAULT).Info("request is nil on ResponseComplete")
 		return
 	}
 	reqID := request.RequestId
 	if reqID == "" {
-		logger.Info("no request id on ResponseComplete")
+		logger.V(logging.DEFAULT).Info("request id is empty on ResponseComplete")
 		return
 	}
 
@@ -180,7 +182,7 @@ func (pdb *PDBucket) ResponseComplete(ctx context.Context, request *types.LLMReq
 	defer pdb.mutex.Unlock()
 	route, ok := pdb.inflight[reqID]
 	if !ok {
-		logger.Info("inflight route not found on completion", "requestID", reqID)
+		logger.V(logging.DEFAULT).Info("inflight route not found on completion", "requestID", reqID)
 		return
 	}
 	if route.prefillPodName != "" {
@@ -199,11 +201,42 @@ func (pdb *PDBucket) ResponseComplete(ctx context.Context, request *types.LLMReq
 }
 
 func (pdb *PDBucket) scorePDGroupList(pdGroupList common.PDGroupList, requestLength int) *common.PDGroupList {
+	groupLoads, groupPrefillTP, bucketSeperateLength := pdb.calculateGroupLoadsAndPrefillTP(pdGroupList)
+
+	activeFactors, minActiveFactor, maxActiveFactor := pdb.calculateActiveFactors(groupLoads)
+
+	var finalScores []float64
+	if pdb.isNotLoadBalance(minActiveFactor, maxActiveFactor) {
+		finalScores = activeFactors
+	} else {
+		totalPrefillTP := 0.0
+		for _, sum := range groupPrefillTP {
+			totalPrefillTP += sum
+		}
+		tpFactors := pdb.calculateTPFactors(groupPrefillTP, totalPrefillTP, bucketSeperateLength, requestLength)
+		finalScores = pdb.calculateFinalScores(activeFactors, tpFactors)
+	}
+
+	for i := range pdGroupList.Groups {
+		if i < len(finalScores) {
+			pdGroupList.Groups[i].LeaderPod.Score = finalScores[i]
+		}
+	}
+
+	return &pdGroupList
+}
+
+// calculateGroupLoadsAndPrefillTP calculates the load and prefill TP size
+// for each PD group in a thread-safe manner.
+func (pdb *PDBucket) calculateGroupLoadsAndPrefillTP(pdGroupList common.PDGroupList) ([]float64, []float64, float64) {
 	groupLoads := make([]float64, len(pdGroupList.Groups))
 	groupPrefillTP := make([]float64, len(pdGroupList.Groups))
 
 	pdb.mutex.Lock()
+	defer pdb.mutex.Unlock()
+
 	bucketSeperateLength := pdb.bucketSeperateLength
+
 	for i := range pdGroupList.Groups {
 		group := pdGroupList.Groups[i]
 
@@ -238,29 +271,8 @@ func (pdb *PDBucket) scorePDGroupList(pdGroupList common.PDGroupList, requestLen
 		groupLoads[i] = load / float64(decodeCount)
 		groupPrefillTP[i] = tpSum
 	}
-	pdb.mutex.Unlock()
 
-	activeFactors, minActiveFactor, maxActiveFactor := pdb.calculateActiveFactors(groupLoads)
-
-	var finalScores []float64
-	if pdb.isNotLoadBalance(minActiveFactor, maxActiveFactor) {
-		finalScores = activeFactors
-	} else {
-		totalPrefillTP := 0.0
-		for _, sum := range groupPrefillTP {
-			totalPrefillTP += sum
-		}
-		tpFactors := pdb.calculateTPFactors(groupPrefillTP, totalPrefillTP, bucketSeperateLength, requestLength)
-		finalScores = pdb.calculateFinalScores(activeFactors, tpFactors)
-	}
-
-	for i := range pdGroupList.Groups {
-		if i < len(finalScores) {
-			pdGroupList.Groups[i].LeaderPod.Score = finalScores[i]
-		}
-	}
-
-	return &pdGroupList
+	return groupLoads, groupPrefillTP, bucketSeperateLength
 }
 
 // active factor = groupLoad / (sum(groupLoads) + epsilon)
@@ -341,17 +353,21 @@ func (pdb *PDBucket) updateBucketSeperateLength(requestLength int) {
 }
 
 func (pdb *PDBucket) Score(ctx context.Context, cycleState *types.CycleState, request *types.LLMRequest, pods []types.Pod) map[types.Pod]float64 {
-	logger := log.FromContext(ctx).V(logutil.DEBUG).WithName("PDBucket.Score")
+	logger := log.FromContext(ctx).WithName("PDBucket.Score")
+	// This scorer updates PDGroup scores in cycleState and does not produce per-pod scores.
+	// For consistency with other scorers, always return a non-nil (possibly empty) map.
+	podScoreMap := make(map[types.Pod]float64, len(pods))
+
 	pdGroupList, err := types.ReadCycleStateKey[*common.PDGroupList](cycleState, common.PDGroupsCycleStateKey)
 	if err != nil {
-		log.FromContext(ctx).Error(err, "failed to read PDGroupList from cycleState")
-		return nil
+		logger.V(logging.DEFAULT).Error(err, "failed to read PDGroupList from cycleState")
+		return podScoreMap
 	}
 
 	requestLength, err := common.RequestLengthOf(request)
 	if err != nil {
-		log.FromContext(ctx).Error(err, "failed to get request length")
-		return nil
+		logger.V(logging.DEFAULT).Error(err, "failed to get request length")
+		return podScoreMap
 	}
 
 	pdb.updateBucketSeperateLength(requestLength)
@@ -359,24 +375,24 @@ func (pdb *PDBucket) Score(ctx context.Context, cycleState *types.CycleState, re
 	pdGroupList = pdb.scorePDGroupList(*pdGroupList, requestLength)
 
 	for i := range pdGroupList.Groups {
-		logger.Info("pdGroup", "groupID", pdGroupList.Groups[i].ID, "groupScore", pdGroupList.Groups[i].LeaderPod.Score)
+		logger.V(logging.DEBUG).Info("pdGroup", "groupID", pdGroupList.Groups[i].ID, "groupScore", pdGroupList.Groups[i].LeaderPod.Score)
 	}
 
 	cycleState.Write(common.PDGroupsCycleStateKey, pdGroupList)
-	return map[types.Pod]float64{}
+	return podScoreMap
 }
 
 func (pdb *PDBucket) Pick(ctx context.Context, cycleState *types.CycleState, scoredPods []*types.ScoredPod) *types.ProfileRunResult {
-	logger := log.FromContext(ctx).V(logutil.DEBUG).WithName("PickerPDBucket.Pick")
+	logger := log.FromContext(ctx).WithName("PDBucket.Pick")
 
 	pdGroupList, err := types.ReadCycleStateKey[*common.PDGroupList](cycleState, common.PDGroupsCycleStateKey)
 	if err != nil {
-		log.FromContext(ctx).Error(err, "failed to read PDGroupList from cycleState")
+		logger.V(logging.DEFAULT).Error(err, "failed to read PDGroupList from cycleState")
 		return &types.ProfileRunResult{}
 	}
 
 	if pdGroupList == nil || len(pdGroupList.Groups) == 0 {
-		logger.V(logutil.DEFAULT).Info("PDGroupList is empty")
+		logger.V(logging.DEFAULT).Info("PDGroupList is empty")
 		return &types.ProfileRunResult{}
 	}
 
@@ -390,30 +406,30 @@ func (pdb *PDBucket) Pick(ctx context.Context, cycleState *types.CycleState, sco
 	}
 
 	if minGroupIndex == -1 {
-		logger.V(logutil.DEFAULT).Info("no valid PDGroup found")
+		logger.V(logging.DEFAULT).Info("no valid PDGroup found")
 		return &types.ProfileRunResult{}
 	}
 
 	selectedGroup := &pdGroupList.Groups[minGroupIndex]
 
 	if selectedGroup.LeaderPod.Pod == nil || selectedGroup.LeaderPod.GetPod() == nil {
-		logger.V(logutil.DEFAULT).Info("selected PDGroup has no valid LeaderPod")
+		logger.V(logging.DEFAULT).Info("selected PDGroup has no valid LeaderPod")
 		return &types.ProfileRunResult{}
 	}
 
 	minPrefillPod, minPrefillTokens := pdb.pickMinActiveTokenPod(selectedGroup.PrefillPods)
 	if minPrefillPod == nil || minPrefillPod.GetPod() == nil {
-		logger.V(logutil.DEFAULT).Info("selected PDGroup has no valid Prefill Pod")
+		logger.V(logging.DEFAULT).Info("selected PDGroup has no valid Prefill Pod")
 		return &types.ProfileRunResult{}
 	}
 
 	minDecodePod, minDecodeTokens := pdb.pickMinActiveTokenPod(selectedGroup.DecodePods)
 	if minDecodePod == nil || minDecodePod.GetPod() == nil {
-		logger.V(logutil.DEFAULT).Info("selected PDGroup has no valid Decode Pod")
+		logger.V(logging.DEFAULT).Info("selected PDGroup has no valid Decode Pod")
 		return &types.ProfileRunResult{}
 	}
 
-	logger.Info("selected PDGroup and pods",
+	logger.V(logging.DEFAULT).Info("selected PDGroup and pods",
 		"groupID", selectedGroup.ID,
 		"groupScore", selectedGroup.LeaderPod.Score,
 		"leaderPod", selectedGroup.LeaderPod.GetPod().PodName,
