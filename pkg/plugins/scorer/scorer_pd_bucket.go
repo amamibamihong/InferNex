@@ -27,12 +27,9 @@ import (
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/scheduling/framework"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/scheduling/types"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/util/logging"
-<<<<<<< HEAD
-=======
 
 	"hermes-router/pkg/plugins/common"
 	"hermes-router/pkg/plugins/prerequest"
->>>>>>> origin
 )
 
 const (
@@ -145,11 +142,7 @@ type requestRoute struct {
 }
 
 func (pdb *PDBucket) PreRequest(ctx context.Context, request *types.LLMRequest, schedulingResult *types.SchedulingResult) {
-<<<<<<< HEAD
 	logger := log.FromContext(ctx).WithName("PDBucket.PreRequest")
-=======
-	logger := log.FromContext(ctx).V(logging.DEFAULT)
->>>>>>> origin
 
 	route := prerequest.ExtractPrimaryPDRoute(ctx, schedulingResult)
 	if route == nil {
@@ -187,11 +180,7 @@ func (pdb *PDBucket) PreRequest(ctx context.Context, request *types.LLMRequest, 
 }
 
 func (pdb *PDBucket) ResponseComplete(ctx context.Context, request *types.LLMRequest, response *requestcontrol.Response, targetPod *backend.Pod) {
-<<<<<<< HEAD
 	logger := log.FromContext(ctx).WithName("PDBucket.ResponseComplete")
-=======
-	logger := log.FromContext(ctx).V(logging.DEBUG).WithName("PDBucket.ResponseComplete")
->>>>>>> origin
 	if request == nil {
 		logger.V(logging.DEFAULT).Info("request is nil on ResponseComplete")
 		return
@@ -408,11 +397,7 @@ func (pdb *PDBucket) Score(ctx context.Context, cycleState *types.CycleState, re
 }
 
 func (pdb *PDBucket) Pick(ctx context.Context, cycleState *types.CycleState, scoredPods []*types.ScoredPod) *types.ProfileRunResult {
-<<<<<<< HEAD
 	logger := log.FromContext(ctx).WithName("PDBucket.Pick")
-=======
-	logger := log.FromContext(ctx).V(logging.DEBUG).WithName("PickerPDBucket.Pick")
->>>>>>> origin
 
 	pdGroupList, err := types.ReadCycleStateKey[*common.PDGroupList](cycleState, common.PDGroupsCycleStateKey)
 	if err != nil {
