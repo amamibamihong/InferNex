@@ -27,17 +27,30 @@ import (
 )
 
 const (
-	DefaultKVCacheNotHitRateWeight     = 1.0
-	DefaultXPUCacheUsageWeight         = 1.0
-	DefaultWaitingRequestWeight        = 1.0
+	// DefaultKVCacheNotHitRateWeight is the default weight for KV cache not hit rate.
+	DefaultKVCacheNotHitRateWeight = 1.0
+	// DefaultXPUCacheUsageWeight is the default weight for XPU cache usage metric.
+	DefaultXPUCacheUsageWeight = 1.0
+	// DefaultWaitingRequestWeight is the default weight for waiting request metric,
+	// used for aggregate architecture inference backends.
+	DefaultWaitingRequestWeight = 1.0
+	// DefaultPrefillWaitingRequestWeight is the default weight for Prefill pod waiting request metric,
+	// used for PD architecture inference backends.
 	DefaultPrefillWaitingRequestWeight = 1.0
-	DefaultDecodeWaitingRequestWeight  = 1.0
-	DefaultPrefillPodScoreWeight       = 1.0
-	DefaultDecodePodScoreWeight        = 1.0
-	DefaultKVCacheManagerTimeout       = 5 * time.Second
+	// DefaultDecodeWaitingRequestWeight is the default weight for Decode pod waiting request metric,
+	// used for PD architecture inference backends.
+	DefaultDecodeWaitingRequestWeight = 1.0
+	// DefaultPrefillPodScoreWeight is the default weight for Prefill pod final score,
+	// used for PD architecture inference backends.
+	DefaultPrefillPodScoreWeight = 1.0
+	// DefaultDecodePodScoreWeight is the default weight for Decode pod final score,
+	// used for PD architecture inference backends.
+	DefaultDecodePodScoreWeight = 1.0
+	// DefaultKVCacheManagerTimeout is the default timeout for KV cache manager requests.
+	DefaultKVCacheManagerTimeout = 5 * time.Second
 )
 
-// KVCacheAwareParameters is the common parameter struct for KV cache aware scorer, used to accept parameters from EPP configuration files.
+// KVCacheAwareParameters is the parameter struct for KV cache aware scorer.
 type KVCacheAwareParameters struct {
 	KVCacheHitNotRateWeight     float64 `json:"kvCacheHitNotRateWeight"`
 	XPUCacheUsageWeight         float64 `json:"xpuCacheUsageWeight"`
@@ -55,7 +68,8 @@ type KVCacheAwareParameters struct {
 	KVCacheManagerTimeout time.Duration `json:"kvCacheManagerTimeout"`
 }
 
-// KVCacheAware is a common struct for getting KV cache hit rates, managing requests and responses to the KV cache manager.
+// KVCacheAware is a common struct for getting KV cache hit rates,
+// managing requests and responses to the KV cache manager.
 type KVCacheAware struct {
 	managerIP   string
 	managerPort int
@@ -74,8 +88,9 @@ func NewKVCacheAware(managerIP string, managerPort int, managerPath string, time
 }
 
 // GetKVCacheHitRate gets the KV cache hit rate for each pod in the pods list.
-// Returns a map[string]float64 where the key is the pod IP address and the value is the KV cache hit rate.
-func (k *KVCacheAware) GetKVCacheHitRate(ctx context.Context, pods []types.Pod, request *types.LLMRequest) (map[string]float64, error) {
+// the return map's key is the pod IP address and the value is the KV cache hit rate.
+func (k *KVCacheAware) GetKVCacheHitRate(ctx context.Context, pods []types.Pod, request *types.LLMRequest) (
+	map[string]float64, error) {
 	if len(pods) == 0 {
 		return nil, fmt.Errorf("pods list is empty")
 	}
@@ -97,7 +112,8 @@ func (k *KVCacheAware) GetKVCacheHitRate(ctx context.Context, pods []types.Pod, 
 // KVCacheManagerRequestBody is the request body sent to the KV cache manager.
 type KVCacheManagerRequestBody struct {
 	Model string `json:"model"`
-	// Messages contains the inference content from LLMRequest, supporting both Completions and ChatCompletions request types.
+	// Messages contains the inference content from LLMRequest,
+	// supporting both Completions and ChatCompletions request types.
 	Messages interface{} `json:"messages"`
 }
 
@@ -110,7 +126,8 @@ type KVCacheManagerResponse struct {
 }
 
 // buildRequestBody builds the request body KVCacheManagerRequestBody.
-func (k *KVCacheAware) buildRequestBody(pods []types.Pod, request *types.LLMRequest) (map[string]interface{}, error) {
+func (k *KVCacheAware) buildRequestBody(pods []types.Pod, request *types.LLMRequest) (
+	map[string]interface{}, error) {
 	if request == nil {
 		return nil, fmt.Errorf("llm request is nil")
 	}
@@ -157,7 +174,8 @@ func (k *KVCacheAware) buildRequestBody(pods []types.Pod, request *types.LLMRequ
 }
 
 // sendRequest sends the request to the KV cache manager and returns the response body.
-func (k *KVCacheAware) sendRequest(ctx context.Context, requestData map[string]interface{}) (KVCacheManagerResponse, error) {
+func (k *KVCacheAware) sendRequest(ctx context.Context, requestData map[string]interface{}) (
+	KVCacheManagerResponse, error) {
 	requestBody, err := json.Marshal(requestData)
 	if err != nil {
 		return KVCacheManagerResponse{}, fmt.Errorf("failed to marshal request body: %w", err)
@@ -182,18 +200,19 @@ func (k *KVCacheAware) sendRequest(ctx context.Context, requestData map[string]i
 		return KVCacheManagerResponse{}, fmt.Errorf("failed to decode response body: %w", err)
 	}
 
-	serverScoreListJSON, _ := json.Marshal(responseBody.ServerScoreList)
+	serverScoreListJSON, err := json.Marshal(responseBody.ServerScoreList)
+	if err != nil {
+		return KVCacheManagerResponse{}, fmt.Errorf("failed to marshal server score list: %w", err)
+	}
+
 	log.FromContext(ctx).V(logging.DEBUG).Info("Successfully received response from KV cache manager",
-		"url", requestURL,
-		"status", responseBody.Status,
-		"message", responseBody.Message,
-		"serverCount", len(responseBody.ServerScoreList),
-		"serverScoreList", string(serverScoreListJSON))
+		"url", requestURL, "status", responseBody.Status, "message", responseBody.Message,
+		"serverCount", len(responseBody.ServerScoreList), "serverScoreList", string(serverScoreListJSON))
 
 	return responseBody, nil
 }
 
-// parseResponse parses the response body KVCacheManagerResponse and returns the KV cache hit rate for each pod.
+// parseResponse parses the response body and returns the KV cache hit rate for each pod.
 func (k *KVCacheAware) parseResponse(response KVCacheManagerResponse) map[string]float64 {
 	scoreMap := make(map[string]float64, len(response.ServerScoreList))
 	for _, serverScore := range response.ServerScoreList {
@@ -228,8 +247,8 @@ func CalculateWaitingRequestWeight(gamma float64, waitingQueueSize int, maxWaiti
 }
 
 // CalculatePodKVScore calculates KV cache scores for each pod based on metrics and weights.
-func CalculatePodKVScore(ctx context.Context, kvCacheHitNotRateWeight, xpuCacheUsageWeight, waitingRequestWeight float64,
-	hitRateMap map[string]float64, scoredPods []types.ScoredPod) {
+func CalculatePodKVScore(ctx context.Context, kvCacheHitNotRateWeight, xpuCacheUsageWeight,
+	waitingRequestWeight float64, hitRateMap map[string]float64, scoredPods []types.ScoredPod) {
 	alpha := kvCacheHitNotRateWeight
 	beta := xpuCacheUsageWeight
 	gamma := waitingRequestWeight
@@ -245,8 +264,6 @@ func CalculatePodKVScore(ctx context.Context, kvCacheHitNotRateWeight, xpuCacheU
 		if backendPod == nil {
 			continue
 		}
-
-		// Get KV cache hit rate, default to 0 if not found.
 		hitRate := hitRateMap[backendPod.Address]
 
 		metrics := pod.GetMetrics()
@@ -264,11 +281,8 @@ func CalculatePodKVScore(ctx context.Context, kvCacheHitNotRateWeight, xpuCacheU
 		scoredPod.Score = score
 
 		log.FromContext(ctx).V(logging.DEBUG).Info("Calculated pod score",
-			"podAddress", backendPod.Address,
-			"score", score,
-			"kvCacheHitRate", hitRate,
-			"kvCacheUsagePercent", kvCacheUsagePercent,
-			"waitingQueueSize", waitingQueueSize,
+			"podAddress", backendPod.Address, "score", score, "kvCacheHitRate", hitRate,
+			"kvCacheUsagePercent", kvCacheUsagePercent, "waitingQueueSize", waitingQueueSize,
 			"maxWaitingRequest", maxWaitingRequest)
 	}
 }

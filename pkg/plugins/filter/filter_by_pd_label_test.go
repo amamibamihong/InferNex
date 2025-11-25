@@ -18,12 +18,12 @@ import (
 	"strconv"
 	"testing"
 
-	"hermes-router/pkg/plugins/common"
-
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/backend"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/backend/metrics"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/plugins"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/scheduling/types"
+
+	"hermes-router/pkg/plugins/common"
 )
 
 // TestFilterByPDLabelFactory tests FilterByPDLabelFactory function.

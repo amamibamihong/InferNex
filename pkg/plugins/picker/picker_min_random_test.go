@@ -93,12 +93,13 @@ func TestTypedName(t *testing.T) {
 const (
 	testOriginalName = "original-name"
 	testNewName      = "new-name"
+	testSeed         = 123
 )
 
 func TestWithName(t *testing.T) {
 	original := &PickerMinRandom{
 		typedName: plugins.TypedName{Type: PickerMinRandomType, Name: testOriginalName},
-		rng:       rand.New(rand.NewSource(123)),
+		rng:       rand.New(rand.NewSource(testSeed)),
 	}
 
 	newPicker := original.WithName(testNewName)
@@ -133,7 +134,6 @@ func TestPickEmptyList(t *testing.T) {
 // TestPickSinglePod tests Pick with single pod.
 const (
 	testPickerName       = "test-picker"
-	testSeed             = 123
 	testScoreLow         = 0.5
 	testPodNameSingle    = "pod-single"
 	testPodAddress       = "127.0.0.1"
