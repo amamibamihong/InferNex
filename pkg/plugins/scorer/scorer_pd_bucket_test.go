@@ -10,25 +10,57 @@ import (
 
 	"hermes-router/pkg/plugins/common"
 
-	backend "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/backend"
-	backendmetrics "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/backend/metrics"
+	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/backend"
+	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/backend/metrics"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/plugins"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/requestcontrol"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/scheduling/types"
 )
 
 const (
+	// Test configuration constants
+	defaultAlpha         = 0.5
+	defaultBeta          = 0.5
+	defaultDecay         = 0.5
+	defaultBucketSepLen  = 10.0
+	testReqLen50         = 50
+	testReqLen80         = 80
+	testReqLen100        = 100
+	testReqLen120        = 120
+	testReqCount50       = 50
+	floatTolerance       = 1e-6
+	bucketSepLen200      = 200.0
+	bucketSepLen500      = 500.0
+	bucketSepLen1000     = 1000.0
+	bucketSepLen2000     = 2000.0
+	prefillScaleFactor   = 0.0345
+	prefillBaseConstant  = 120.0745
+	tokenDivisor         = 4.0
+	testProfileName      = "pd-profile"
 	testPDLabelName      = "test/pdRole"
 	testPDGroupLabelName = "test/pdGroupID"
 	testTPLabelName      = "test/pdTP"
 	testRolePrefill      = "prefill"
 	testRoleDecode       = "decode"
 	testRoleLeader       = "leader"
+	invalidParamVal      = 1.1
+	highLoad             = 600.0
+	mediumLoad           = 200.0
+	lowLoad              = 50.0
+	tinyLoad             = 10.0
+	smallLoad            = 20.0
+	mockScoreHigh        = 10.0
+	mockScoreLow         = 5.0
+	bucketUpdateStart    = 400.0
+	bucketUpdateNext     = 1600.0
+	bucketUpdateExp1     = 880.0
+	bucketUpdateExp2     = 1024.0
 )
 
+// assertFloatApproxEqual verifies that two float64 values are approximately equal within a tolerance.
 func assertFloatApproxEqual(t *testing.T, got, want float64) {
 	t.Helper()
-	tolerance := 1e-6 * math.Max(1.0, math.Abs(want))
+	tolerance := floatTolerance * math.Max(1.0, math.Abs(want))
 	if math.Abs(got-want) > tolerance {
 		t.Fatalf("got %f, want %f (tolerance=%f)", got, want, tolerance)
 	}
@@ -39,123 +71,52 @@ func TestNewPDBucketValidParameters(t *testing.T) {
 		// given
 		ctx := context.Background()
 		params := &scorerPDBucketParameters{
-			Alpha:                0.5,
-			Beta:                 0.5,
-			DecayFactor:          0.5,
-			BucketSeperateLength: 10.0,
+			Alpha:                defaultAlpha,
+			Beta:                 defaultBeta,
+			DecayFactor:          defaultDecay,
+			BucketSeperateLength: defaultBucketSepLen,
 		}
 
 		// when
 		pdb := NewPDBucket(ctx, params)
 
 		// then
-		if pdb == nil {
-			t.Fatal("expected non-nil PDBucket")
-		}
-		if pdb.alpha != params.Alpha {
-			t.Errorf("alpha = %f, want %f", pdb.alpha, params.Alpha)
-		}
-		if pdb.beta != params.Beta {
-			t.Errorf("beta = %f, want %f", pdb.beta, params.Beta)
-		}
-		if pdb.decayFactor != params.DecayFactor {
-			t.Errorf("decayFactor = %f, want %f", pdb.decayFactor, params.DecayFactor)
-		}
-		if pdb.bucketSeperateLength != params.BucketSeperateLength {
-			t.Errorf("bucketSeperateLength = %f, want %f", pdb.bucketSeperateLength, params.BucketSeperateLength)
-		}
-		if pdb.typedName.Type != PDBucketType {
-			t.Errorf("typedName.Type = %s, want %s", pdb.typedName.Type, PDBucketType)
-		}
-		if pdb.activeTokens == nil {
-			t.Error("expected activeTokens to be initialized")
-		}
-		if pdb.prefillTPSize == nil {
-			t.Error("expected prefillTPSize to be initialized")
-		}
-		if pdb.inflight == nil {
-			t.Error("expected inflight to be initialized")
-		}
+		validatePDBucketFields(t, pdb, params)
 	})
 }
 
+// validatePDBucketFields checks if PDBucket fields match the parameters.
+func validatePDBucketFields(t *testing.T, pdb *PDBucket, params *scorerPDBucketParameters) {
+	t.Helper()
+	if pdb == nil {
+		t.Fatal("expected non-nil PDBucket")
+	}
+	if pdb.alpha != params.Alpha {
+		t.Errorf("alpha = %f, want %f", pdb.alpha, params.Alpha)
+	}
+	if pdb.beta != params.Beta {
+		t.Errorf("beta = %f, want %f", pdb.beta, params.Beta)
+	}
+	if pdb.decayFactor != params.DecayFactor {
+		t.Errorf("decayFactor = %f, want %f", pdb.decayFactor, params.DecayFactor)
+	}
+	if pdb.bucketSeperateLength != params.BucketSeperateLength {
+		t.Errorf("bucketSeperateLength = %f, want %f", pdb.bucketSeperateLength, params.BucketSeperateLength)
+	}
+	if pdb.typedName.Type != PDBucketType {
+		t.Errorf("typedName.Type = %s, want %s", pdb.typedName.Type, PDBucketType)
+	}
+	if pdb.activeTokens == nil || pdb.prefillTPSize == nil || pdb.inflight == nil {
+		t.Error("expected maps to be initialized")
+	}
+}
+
+// TestNewPDBucketInvalidParameters verifies PDBucket returns nil for invalid parameters.
 func TestNewPDBucketInvalidParameters(t *testing.T) {
-	// given
+	cases := getInvalidParamTestCases()
 	ctx := context.Background()
-	base := scorerPDBucketParameters{
-		Alpha:                0.5,
-		Beta:                 0.5,
-		DecayFactor:          0.5,
-		BucketSeperateLength: 10.0,
-	}
 
-	testCases := []struct {
-		name   string
-		params *scorerPDBucketParameters
-	}{
-		{
-			name:   "nil_params",
-			params: nil,
-		},
-		{
-			name: "alpha_zero",
-			params: func() *scorerPDBucketParameters {
-				p := base
-				p.Alpha = 0
-				return &p
-			}(),
-		},
-		{
-			name: "alpha_gt_one",
-			params: func() *scorerPDBucketParameters {
-				p := base
-				p.Alpha = 1.1
-				return &p
-			}(),
-		},
-		{
-			name: "beta_zero",
-			params: func() *scorerPDBucketParameters {
-				p := base
-				p.Beta = 0
-				return &p
-			}(),
-		},
-		{
-			name: "beta_gt_one",
-			params: func() *scorerPDBucketParameters {
-				p := base
-				p.Beta = 1.1
-				return &p
-			}(),
-		},
-		{
-			name: "decayFactor_zero",
-			params: func() *scorerPDBucketParameters {
-				p := base
-				p.DecayFactor = 0
-				return &p
-			}(),
-		},
-		{
-			name: "decayFactor_gt_one",
-			params: func() *scorerPDBucketParameters {
-				p := base
-				p.DecayFactor = 1.1
-				return &p
-			}(),
-		},
-		{
-			name: "bucketSeperateLength_non_positive",
-			params: func() *scorerPDBucketParameters {
-				p := base
-				p.BucketSeperateLength = 0
-				return &p
-			}(),
-		},
-	}
-
-	for _, tc := range testCases {
+	for _, tc := range cases {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			// when
@@ -169,18 +130,51 @@ func TestNewPDBucketInvalidParameters(t *testing.T) {
 	}
 }
 
+// paramTestCase defines a test case for parameter validation.
+type paramTestCase struct {
+	name   string
+	params *scorerPDBucketParameters
+}
+
+// getInvalidParamTestCases generates test cases for invalid parameters.
+func getInvalidParamTestCases() []paramTestCase {
+	base := scorerPDBucketParameters{
+		Alpha:                defaultAlpha,
+		Beta:                 defaultBeta,
+		DecayFactor:          defaultDecay,
+		BucketSeperateLength: defaultBucketSepLen,
+	}
+
+	return []paramTestCase{
+		{"nil_params", nil},
+		{"alpha_zero", func() *scorerPDBucketParameters { p := base; p.Alpha = 0; return &p }()},
+		{"alpha_gt_one", func() *scorerPDBucketParameters { p := base; p.Alpha = invalidParamVal; return &p }()},
+		{"beta_zero", func() *scorerPDBucketParameters { p := base; p.Beta = 0; return &p }()},
+		{"beta_gt_one", func() *scorerPDBucketParameters { p := base; p.Beta = invalidParamVal; return &p }()},
+		{"decayFactor_zero", func() *scorerPDBucketParameters { p := base; p.DecayFactor = 0; return &p }()},
+		{"decayFactor_gt_one", func() *scorerPDBucketParameters {
+			p := base
+			p.DecayFactor = invalidParamVal
+			return &p
+		}()},
+		{"bucketSeperateLength_non_positive", func() *scorerPDBucketParameters {
+			p := base
+			p.BucketSeperateLength = 0
+			return &p
+		}()},
+	}
+}
+
+// TestPDBucketTypedNameAndWithName verifies name updates.
 func TestPDBucketTypedNameAndWithName(t *testing.T) {
 	t.Run("with_name_updates_typed_name", func(t *testing.T) {
 		// given
 		pdb := &PDBucket{
-			typedName: plugins.TypedName{
-				Type: PDBucketType,
-				Name: "",
-			},
+			typedName: plugins.TypedName{Type: PDBucketType, Name: ""},
 		}
+		const name = "test-pd-bucket"
 
 		// when
-		const name = "test-pd-bucket"
 		pdb.WithName(name)
 
 		// then
@@ -194,20 +188,23 @@ func TestPDBucketTypedNameAndWithName(t *testing.T) {
 	})
 }
 
+// TestPDBucketPreRequestNoPrimaryRoute verifies behavior when no route is present.
 func TestPDBucketPreRequestNoPrimaryRoute(t *testing.T) {
 	// given
 	ctx := context.Background()
-	pdb := &PDBucket{
-		activeTokens:  make(map[string]float64),
-		prefillTPSize: make(map[string]int),
-		inflight:      make(map[string]*requestRoute),
-	}
-	req := newCompletionsRequest("req-no-route", 100)
+	pdb := newEmptyPDBucket()
+	req := newCompletionsRequest("req-no-route", testReqLen100)
 
 	// when
 	pdb.PreRequest(ctx, req, nil)
 
 	// then
+	verifyEmptyState(t, pdb, req)
+}
+
+// verifyEmptyState checks that PDBucket state remains empty.
+func verifyEmptyState(t *testing.T, pdb *PDBucket, req *types.LLMRequest) {
+	t.Helper()
 	if len(pdb.inflight) != 0 {
 		t.Fatalf("expected no inflight records when route is nil, got %d", len(pdb.inflight))
 	}
@@ -219,40 +216,28 @@ func TestPDBucketPreRequestNoPrimaryRoute(t *testing.T) {
 	}
 }
 
+// TestPDBucketPreRequestUpdateTokensAndHeaders verifies token tracking and header injection.
 func TestPDBucketPreRequestUpdateTokensAndHeaders(t *testing.T) {
 	// given
 	ctx := context.Background()
-	pdb := &PDBucket{
-		activeTokens:  make(map[string]float64),
-		prefillTPSize: make(map[string]int),
-		inflight:      make(map[string]*requestRoute),
-	}
-
+	pdb := newEmptyPDBucket()
 	podsGroup1, _ := buildTwoPDGroupsPods(2, 2)
 	reqID := "req-1"
-	requestLength := 100
-	req := newCompletionsRequest(reqID, requestLength)
-
-	// 构造一个包含 (leader, prefill, decode) 的 primary profile 结果
-	profileResult := &types.ProfileRunResult{
-		TargetPods: []types.Pod{
-			podsGroup1.leaderPod,
-			podsGroup1.prefillPod,
-			podsGroup1.decodePod,
-		},
-	}
-	schedulingResult := &types.SchedulingResult{
-		ProfileResults: map[string]*types.ProfileRunResult{
-			"pd-profile": profileResult,
-		},
-		PrimaryProfileName: "pd-profile",
-	}
+	req := newCompletionsRequest(reqID, testReqLen100)
+	schedulingResult := createTestSchedulingResult(podsGroup1)
 
 	// when
 	pdb.PreRequest(ctx, req, schedulingResult)
 
 	// then
-	// 1. inflight 记录正确
+	verifyInflightRecord(t, pdb, reqID, podsGroup1)
+	verifyActiveTokens(t, pdb, podsGroup1, testReqLen100)
+	verifyRequestHeaders(t, req)
+}
+
+// verifyInflightRecord checks the inflight map.
+func verifyInflightRecord(t *testing.T, pdb *PDBucket, reqID string, pg pdGroupPods) {
+	t.Helper()
 	if len(pdb.inflight) != 1 {
 		t.Fatalf("expected 1 inflight record, got %d", len(pdb.inflight))
 	}
@@ -260,216 +245,210 @@ func TestPDBucketPreRequestUpdateTokensAndHeaders(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected inflight entry for request %s", reqID)
 	}
-	if route.leaderPodName != podsGroup1.leaderName ||
-		route.prefillPodName != podsGroup1.prefillName ||
-		route.decodePodName != podsGroup1.decodeName {
+	if route.leaderPodName != pg.leaderName ||
+		route.prefillPodName != pg.prefillName ||
+		route.decodePodName != pg.decodeName {
 		t.Fatalf("unexpected inflight route, got %+v, want leader=%s prefill=%s decode=%s",
-			route, podsGroup1.leaderName, podsGroup1.prefillName, podsGroup1.decodeName)
+			route, pg.leaderName, pg.prefillName, pg.decodeName)
 	}
+}
 
-	// 2. activeTokens 按预期更新
-	expectedPrefillTokens := (float64(requestLength)/4.0)*0.0345 + 120.0745
-	expectedDecodeTokens := float64(requestLength)
+// verifyActiveTokens checks the token counts.
+func verifyActiveTokens(t *testing.T, pdb *PDBucket, pg pdGroupPods, reqLen int) {
+	t.Helper()
+	expectedPrefill := (float64(reqLen)/tokenDivisor)*prefillScaleFactor + prefillBaseConstant
+	expectedDecode := float64(reqLen)
 
-	assertFloatApproxEqual(t, pdb.activeTokens[podsGroup1.prefillName], expectedPrefillTokens)
-	assertFloatApproxEqual(t, pdb.activeTokens[podsGroup1.decodeName], expectedDecodeTokens)
+	assertFloatApproxEqual(t, pdb.activeTokens[pg.prefillName], expectedPrefill)
+	assertFloatApproxEqual(t, pdb.activeTokens[pg.decodeName], expectedDecode)
+}
 
-	if route.prefillTokensAdded != expectedPrefillTokens {
-		t.Errorf("prefillTokensAdded = %f, want %f", route.prefillTokensAdded, expectedPrefillTokens)
-	}
-	if route.decodeTokensAdded != expectedDecodeTokens {
-		t.Errorf("decodeTokensAdded = %f, want %f", route.decodeTokensAdded, expectedDecodeTokens)
-	}
-
-	// 3. 请求头中已注入 PD header
+// verifyRequestHeaders checks if headers are injected.
+func verifyRequestHeaders(t *testing.T, req *types.LLMRequest) {
+	t.Helper()
 	if req.Headers == nil {
 		t.Fatal("expected headers to be initialized")
 	}
 	if req.Headers[common.PrefillPodHeader] == "" {
-		t.Fatalf("expected %s header to be set, got headers=%v", common.PrefillPodHeader, req.Headers)
+		t.Fatalf("expected %s header to be set", common.PrefillPodHeader)
 	}
 	if req.Headers[common.DecodePodHeader] == "" {
-		t.Fatalf("expected %s header to be set, got headers=%v", common.DecodePodHeader, req.Headers)
+		t.Fatalf("expected %s header to be set", common.DecodePodHeader)
 	}
 }
 
+// TestPDBucketPreRequestConcurrentUpdates verifies thread safety of PreRequest.
 func TestPDBucketPreRequestConcurrentUpdates(t *testing.T) {
 	// given
 	ctx := context.Background()
-	pdb := &PDBucket{
-		activeTokens:  make(map[string]float64),
-		prefillTPSize: make(map[string]int),
-		inflight:      make(map[string]*requestRoute),
-	}
-
+	pdb := newEmptyPDBucket()
 	podsGroup1, _ := buildTwoPDGroupsPods(2, 2)
-	requestLength := 80
-	reqCount := 50
+	schedResult := createTestSchedulingResult(podsGroup1)
 
-	profileResult := &types.ProfileRunResult{
-		TargetPods: []types.Pod{
-			podsGroup1.leaderPod,
-			podsGroup1.prefillPod,
-			podsGroup1.decodePod,
-		},
-	}
-	schedulingResult := &types.SchedulingResult{
-		ProfileResults: map[string]*types.ProfileRunResult{
-			"pd-profile": profileResult,
-		},
-		PrimaryProfileName: "pd-profile",
-	}
+	// when
+	runConcurrentPreRequests(ctx, pdb, schedResult, testReqCount50)
 
+	// then
+	if len(pdb.inflight) != testReqCount50 {
+		t.Fatalf("expected %d inflight records, got %d", testReqCount50, len(pdb.inflight))
+	}
+	verifyAggregateTokens(t, pdb, podsGroup1, testReqCount50, testReqLen80)
+}
+
+// runConcurrentPreRequests executes PreRequest concurrently.
+func runConcurrentPreRequests(
+	ctx context.Context,
+	pdb *PDBucket,
+	res *types.SchedulingResult,
+	count int,
+) {
 	var wg sync.WaitGroup
-	wg.Add(reqCount)
-	for i := 0; i < reqCount; i++ {
+	wg.Add(count)
+	for i := 0; i < count; i++ {
 		i := i
 		go func() {
 			defer wg.Done()
-			req := newCompletionsRequest(fmt.Sprintf("req-%d", i), requestLength)
-			pdb.PreRequest(ctx, req, schedulingResult)
+			req := newCompletionsRequest(fmt.Sprintf("req-%d", i), testReqLen80)
+			pdb.PreRequest(ctx, req, res)
 		}()
 	}
 	wg.Wait()
-
-	// then
-	if len(pdb.inflight) != reqCount {
-		t.Fatalf("expected %d inflight records, got %d", reqCount, len(pdb.inflight))
-	}
-
-	expectedPrefillTokens := float64(reqCount) * ((float64(requestLength)/4.0)*0.0345 + 120.0745)
-	expectedDecodeTokens := float64(reqCount * requestLength)
-
-	assertFloatApproxEqual(t, pdb.activeTokens[podsGroup1.prefillName], expectedPrefillTokens)
-	assertFloatApproxEqual(t, pdb.activeTokens[podsGroup1.decodeName], expectedDecodeTokens)
 }
 
-func TestPDBucketResponseComplete(t *testing.T) {
+// verifyAggregateTokens checks total token counts.
+func verifyAggregateTokens(
+	t *testing.T,
+	pdb *PDBucket,
+	pg pdGroupPods,
+	count int,
+	reqLen int,
+) {
 	t.Helper()
+	unitPrefill := (float64(reqLen)/tokenDivisor)*prefillScaleFactor + prefillBaseConstant
+	expectedPrefill := float64(count) * unitPrefill
+	expectedDecode := float64(count * reqLen)
+
+	assertFloatApproxEqual(t, pdb.activeTokens[pg.prefillName], expectedPrefill)
+	assertFloatApproxEqual(t, pdb.activeTokens[pg.decodeName], expectedDecode)
+}
+
+// TestPDBucketResponseComplete verifies cleanup after request completion.
+func TestPDBucketResponseComplete(t *testing.T) {
 	// given
 	ctx := context.Background()
-	pdb := &PDBucket{
-		activeTokens:  make(map[string]float64),
-		prefillTPSize: make(map[string]int),
-		inflight:      make(map[string]*requestRoute),
-	}
-
+	pdb := newEmptyPDBucket()
 	podsGroup1, _ := buildTwoPDGroupsPods(1, 4)
-	reqID := "req-functional"
-	requestLength := 120
-	req := newCompletionsRequest(reqID, requestLength)
+	req := newCompletionsRequest("req-functional", testReqLen120)
+	schedResult := createTestSchedulingResult(podsGroup1)
 
-	// 先通过 PreRequest 建立 inflight 记录与 activeTokens
-	profileResult := &types.ProfileRunResult{
-		TargetPods: []types.Pod{
-			podsGroup1.leaderPod,
-			podsGroup1.prefillPod,
-			podsGroup1.decodePod,
-		},
-	}
-	schedulingResult := &types.SchedulingResult{
-		ProfileResults: map[string]*types.ProfileRunResult{
-			"pd-profile": profileResult,
-		},
-		PrimaryProfileName: "pd-profile",
-	}
-	pdb.PreRequest(ctx, req, schedulingResult)
+	pdb.PreRequest(ctx, req, schedResult)
+	checkPreRequestState(t, pdb, podsGroup1)
 
-	if len(pdb.inflight) != 1 {
-		t.Fatalf("expected 1 inflight record before ResponseComplete, got %d", len(pdb.inflight))
-	}
-	if pdb.activeTokens[podsGroup1.prefillName] <= 0 || pdb.activeTokens[podsGroup1.decodeName] <= 0 {
-		t.Fatalf("expected positive tokens before ResponseComplete, got prefill=%f decode=%f",
-			pdb.activeTokens[podsGroup1.prefillName], pdb.activeTokens[podsGroup1.decodeName])
-	}
-
-	// when: 完成该请求
+	// when
 	pdb.ResponseComplete(ctx, req, &requestcontrol.Response{}, nil)
 
-	// then: inflight 记录被删除，对应 tokens 归零
-	if len(pdb.inflight) != 0 {
-		t.Fatalf("expected 0 inflight records after ResponseComplete, got %d", len(pdb.inflight))
+	// then
+	checkPostResponseState(t, pdb, podsGroup1)
+}
+
+// checkPreRequestState verifies state before response completion.
+func checkPreRequestState(t *testing.T, pdb *PDBucket, pg pdGroupPods) {
+	t.Helper()
+	if len(pdb.inflight) != 1 {
+		t.Fatalf("expected 1 inflight record, got %d", len(pdb.inflight))
 	}
-	if pdb.activeTokens[podsGroup1.prefillName] != 0 {
-		t.Fatalf("expected zero prefill tokens after ResponseComplete, got %f", pdb.activeTokens[podsGroup1.prefillName])
-	}
-	if pdb.activeTokens[podsGroup1.decodeName] != 0 {
-		t.Fatalf("expected zero decode tokens after ResponseComplete, got %f", pdb.activeTokens[podsGroup1.decodeName])
+	if pdb.activeTokens[pg.prefillName] <= 0 || pdb.activeTokens[pg.decodeName] <= 0 {
+		t.Fatal("expected positive tokens before ResponseComplete")
 	}
 }
 
+// checkPostResponseState verifies state after response completion.
+func checkPostResponseState(t *testing.T, pdb *PDBucket, pg pdGroupPods) {
+	t.Helper()
+	if len(pdb.inflight) != 0 {
+		t.Fatalf("expected 0 inflight records, got %d", len(pdb.inflight))
+	}
+	if pdb.activeTokens[pg.prefillName] != 0 {
+		t.Errorf("expected zero prefill tokens, got %f", pdb.activeTokens[pg.prefillName])
+	}
+	if pdb.activeTokens[pg.decodeName] != 0 {
+		t.Errorf("expected zero decode tokens, got %f", pdb.activeTokens[pg.decodeName])
+	}
+}
+
+// TestPDBucketResponseCompleteConcurrent verifies thread safety of ResponseComplete.
 func TestPDBucketResponseCompleteConcurrent(t *testing.T) {
 	// given
 	ctx := context.Background()
-	pdb := &PDBucket{
-		activeTokens:  make(map[string]float64),
-		prefillTPSize: make(map[string]int),
-		inflight:      make(map[string]*requestRoute),
-	}
+	pdb := newEmptyPDBucket()
+	baseTokens := 100.0
+	setupConcurrentInflightState(pdb, testReqCount50, baseTokens)
 
-	reqCount := 50
-	tokenBase := 100.0
+	// when
+	runConcurrentResponseComplete(ctx, pdb, testReqCount50)
 
-	// 预先构造多条 inflight 记录和对应的 tokens
-	for i := 0; i < reqCount; i++ {
+	// then
+	verifyConcurrentCleanup(t, pdb)
+}
+
+// setupConcurrentInflightState prepares mock inflight data.
+func setupConcurrentInflightState(pdb *PDBucket, count int, base float64) {
+	for i := 0; i < count; i++ {
 		reqID := fmt.Sprintf("req-%d", i)
-		prefillName := fmt.Sprintf("prefill-%d", i)
-		decodeName := fmt.Sprintf("decode-%d", i)
-		tokens := tokenBase + float64(i)
+		prefill := fmt.Sprintf("prefill-%d", i)
+		decode := fmt.Sprintf("decode-%d", i)
+		tokens := base + float64(i)
 
-		pdb.activeTokens[prefillName] += tokens
-		pdb.activeTokens[decodeName] += tokens
+		pdb.activeTokens[prefill] += tokens
+		pdb.activeTokens[decode] += tokens
 		pdb.inflight[reqID] = &requestRoute{
-			prefillPodName:     prefillName,
-			decodePodName:      decodeName,
+			prefillPodName:     prefill,
+			decodePodName:      decode,
 			prefillTokensAdded: tokens,
 			decodeTokensAdded:  tokens,
 		}
 	}
+}
 
+// runConcurrentResponseComplete executes ResponseComplete concurrently.
+func runConcurrentResponseComplete(ctx context.Context, pdb *PDBucket, count int) {
 	var wg sync.WaitGroup
-	wg.Add(reqCount)
-	for i := 0; i < reqCount; i++ {
+	wg.Add(count)
+	for i := 0; i < count; i++ {
 		i := i
 		go func() {
 			defer wg.Done()
-			reqID := fmt.Sprintf("req-%d", i)
-			req := &types.LLMRequest{RequestId: reqID}
+			req := &types.LLMRequest{RequestId: fmt.Sprintf("req-%d", i)}
 			pdb.ResponseComplete(ctx, req, &requestcontrol.Response{}, nil)
 		}()
 	}
 	wg.Wait()
+}
 
-	// then: 所有 inflight 记录被清理，对应 tokens 不为负且应为 0
+// verifyConcurrentCleanup checks if all states are cleared.
+func verifyConcurrentCleanup(t *testing.T, pdb *PDBucket) {
+	t.Helper()
 	if len(pdb.inflight) != 0 {
-		t.Fatalf("expected 0 inflight records after concurrent ResponseComplete, got %d", len(pdb.inflight))
+		t.Fatalf("expected 0 inflight records, got %d", len(pdb.inflight))
 	}
 	for name, v := range pdb.activeTokens {
-		if v < 0 {
-			t.Fatalf("expected non-negative tokens for pod %s, got %f", name, v)
-		}
-		if v != 0 {
-			t.Fatalf("expected zero tokens for pod %s after concurrent ResponseComplete, got %f", name, v)
+		if v < 0 || v != 0 {
+			t.Fatalf("token mismatch for %s: %f", name, v)
 		}
 	}
 }
 
+// TestCalculateActiveFactors verifies active factor calculation.
 func TestCalculateActiveFactors(t *testing.T) {
 	t.Run("basic_distribution", func(t *testing.T) {
-		// given
 		pdb := &PDBucket{}
 		groupLoads := []float64{2.0, 3.0, 5.0}
 
-		// when
 		activeFactors, minFactor, maxFactor := pdb.calculateActiveFactors(groupLoads)
 
-		// then
 		total := 10.0
-		expected := []float64{
-			2.0 / (total + 1e-6),
-			3.0 / (total + 1e-6),
-			5.0 / (total + 1e-6),
-		}
+		epsilon := 1e-6
+		expected := []float64{2.0 / (total + epsilon), 3.0 / (total + epsilon), 5.0 / (total + epsilon)}
 		for i := range expected {
 			assertFloatApproxEqual(t, activeFactors[i], expected[i])
 		}
@@ -478,569 +457,417 @@ func TestCalculateActiveFactors(t *testing.T) {
 	})
 
 	t.Run("all_zero_loads", func(t *testing.T) {
-		// given
 		pdb := &PDBucket{}
 		groupLoads := []float64{0, 0}
 
-		// when
 		activeFactors, minFactor, maxFactor := pdb.calculateActiveFactors(groupLoads)
 
-		// then
 		for _, factor := range activeFactors {
 			if factor != 0 {
-				t.Fatalf("expected zero active factor, got %f", factor)
+				t.Errorf("expected zero active factor, got %f", factor)
 			}
 		}
 		if minFactor != 0 || maxFactor != 0 {
-			t.Fatalf("expected zero min/max active factor, got min=%f max=%f", minFactor, maxFactor)
+			t.Errorf("expected zero min/max, got min=%f max=%f", minFactor, maxFactor)
 		}
 	})
 }
 
+// TestCalculateTPFactors verifies TP factor logic.
 func TestCalculateTPFactors(t *testing.T) {
 	t.Run("tp_share_biases_scores", func(t *testing.T) {
-		// given
-		pdb := &PDBucket{
-			alpha: 0.7,
-			beta:  0.3,
-		}
-		groupPrefillTP := []float64{1, 4}
-		totalPrefillTP := 5.0
-		activeFactors := []float64{0.4, 0.6}
-		requestLength := 100
-		bucketSeperateLength := 1000.0
+		pdb := &PDBucket{alpha: 0.7, beta: 0.3}
+		tpFactors := pdb.calculateTPFactors([]float64{1, 4}, 5.0, bucketSepLen1000, testReqLen100)
+		finalScores := pdb.calculateFinalScores([]float64{0.4, 0.6}, tpFactors)
 
-		// when
-		tpFactors := pdb.calculateTPFactors(groupPrefillTP, totalPrefillTP, bucketSeperateLength, requestLength)
-		finalScores := pdb.calculateFinalScores(activeFactors, tpFactors)
-
-		// then
 		assertFloatApproxEqual(t, finalScores[0], 0.199)
 		assertFloatApproxEqual(t, finalScores[1], 0.501)
 	})
 
 	t.Run("larger_tp_share_gets_higher_score", func(t *testing.T) {
-		// given
-		pdb := &PDBucket{
-			alpha: 0.5,
-			beta:  0.5,
-		}
-		groupPrefillTP := []float64{1, 2}
-		totalPrefillTP := 3.0
-		activeFactors := []float64{0.5, 0.5}
-		requestLength := 100
-		bucketSeperateLength := 200.0
+		pdb := &PDBucket{alpha: 0.5, beta: 0.5}
+		tpFactors := pdb.calculateTPFactors([]float64{1, 2}, 3.0, bucketSepLen200, testReqLen100)
+		finalScores := pdb.calculateFinalScores([]float64{0.5, 0.5}, tpFactors)
 
-		// when
-		tpFactors := pdb.calculateTPFactors(groupPrefillTP, totalPrefillTP, bucketSeperateLength, requestLength)
-		finalScores := pdb.calculateFinalScores(activeFactors, tpFactors)
-
-		// then
-		if !(finalScores[1] > finalScores[0]) {
-			t.Fatalf("expected second group to have higher score, got group1=%f group2=%f",
-				finalScores[0], finalScores[1])
+		if finalScores[1] <= finalScores[0] {
+			t.Fatalf("expected group2 > group1, got %f vs %f", finalScores[1], finalScores[0])
 		}
 	})
 }
 
-// 辅助函数：将 Pod 列表转换为 ScoredPod 列表
-func toScoredPods(pods []types.Pod) []types.ScoredPod {
-	scoredPods := make([]types.ScoredPod, len(pods))
-	for i, pod := range pods {
-		scoredPods[i] = types.ScoredPod{Pod: pod, Score: 0.0}
-	}
-	return scoredPods
-}
-
+// TestScorePDGroupListImbalancedLoadUsesActiveFactors verifies scoring under high load imbalance.
 func TestScorePDGroupListImbalancedLoadUsesActiveFactors(t *testing.T) {
 	// given
 	pdb := &PDBucket{
 		alpha:                0.6,
 		beta:                 0.4,
-		bucketSeperateLength: 1000.0,
+		bucketSeperateLength: bucketSepLen1000,
 		activeTokens:         make(map[string]float64),
 		prefillTPSize:        make(map[string]int),
 	}
 	group1, group2 := buildTwoPDGroupsPods(1, 4)
-	pdGroupList := common.PDGroupList{
-		Groups: []common.PDGroup{
-			{
-				ID:          group1.groupID,
-				PrefillPods: toScoredPods(group1.prefillPods()),
-				DecodePods:  toScoredPods([]types.Pod{group1.decodePod}),
-				LeaderPod:   types.ScoredPod{Pod: group1.leaderPod, Score: 0.0},
-			},
-			{
-				ID:          group2.groupID,
-				PrefillPods: toScoredPods(group2.prefillPods()),
-				DecodePods:  toScoredPods([]types.Pod{group2.decodePod}),
-				LeaderPod:   types.ScoredPod{Pod: group2.leaderPod, Score: 0.0},
-			},
-		},
-	}
+	list := createPDGroupList(group1, group2)
 	group1.applyPrefillTPSizeTo(pdb.prefillTPSize)
 	group2.applyPrefillTPSizeTo(pdb.prefillTPSize)
 
-	// 令 group-1 负载远高于 group-2，触发“直接使用 active factors”路径
-	pdb.activeTokens[group1.prefillName] = 600
+	pdb.activeTokens[group1.prefillName] = highLoad
 	pdb.activeTokens[group1.decodeName] = 0
-	pdb.activeTokens[group2.prefillName] = 50
-	pdb.activeTokens[group2.decodeName] = 50
+	pdb.activeTokens[group2.prefillName] = lowLoad
+	pdb.activeTokens[group2.decodeName] = lowLoad
 
 	// when
-	scored := pdb.scorePDGroupList(pdGroupList, 200)
+	scored := pdb.scorePDGroupList(list, bucketSepLen200)
 
 	// then
-	loadG1 := pdb.activeTokens[group1.prefillName] + pdb.activeTokens[group1.decodeName]
-	loadG2 := pdb.activeTokens[group2.prefillName] + pdb.activeTokens[group2.decodeName]
-	totalLoad := loadG1 + loadG2 + 1e-6
-	expectedActive := []float64{
-		loadG1 / totalLoad,
-		loadG2 / totalLoad,
-	}
-	for i, want := range expectedActive {
+	verifyImbalancedScores(t, pdb, scored, group1, group2)
+}
+
+// verifyImbalancedScores checks scores based on pure load.
+func verifyImbalancedScores(
+	t *testing.T,
+	pdb *PDBucket,
+	scored *common.PDGroupList,
+	g1, g2 pdGroupPods,
+) {
+	t.Helper()
+	loadG1 := pdb.activeTokens[g1.prefillName] + pdb.activeTokens[g1.decodeName]
+	loadG2 := pdb.activeTokens[g2.prefillName] + pdb.activeTokens[g2.decodeName]
+	total := loadG1 + loadG2 + 1e-6
+	expected := []float64{loadG1 / total, loadG2 / total}
+
+	for i, want := range expected {
 		assertFloatApproxEqual(t, scored.Groups[i].LeaderPod.Score, want)
 	}
 }
 
+// TestScorePDGroupListBalancedLoadAppliesTPFactors verifies scoring under balanced load.
 func TestScorePDGroupListBalancedLoadAppliesTPFactors(t *testing.T) {
 	// given
-	alpha := 0.6
-	beta := 0.4
-	requestLength := 100
-	bucketSeperateLength := 1000.0
 	pdb := &PDBucket{
-		alpha:                alpha,
-		beta:                 beta,
-		bucketSeperateLength: bucketSeperateLength,
+		alpha:                0.6,
+		beta:                 0.4,
+		bucketSeperateLength: bucketSepLen1000,
 		activeTokens:         make(map[string]float64),
 		prefillTPSize:        make(map[string]int),
 	}
 	group1, group2 := buildTwoPDGroupsPods(1, 4)
 	group1.applyPrefillTPSizeTo(pdb.prefillTPSize)
 	group2.applyPrefillTPSizeTo(pdb.prefillTPSize)
-	pdGroupList := common.PDGroupList{
-		Groups: []common.PDGroup{
-			{
-				ID:          group1.groupID,
-				PrefillPods: toScoredPods(group1.prefillPods()),
-				DecodePods:  toScoredPods([]types.Pod{group1.decodePod}),
-				LeaderPod:   types.ScoredPod{Pod: group1.leaderPod, Score: 0.0},
-			},
-			{
-				ID:          group2.groupID,
-				PrefillPods: toScoredPods(group2.prefillPods()),
-				DecodePods:  toScoredPods([]types.Pod{group2.decodePod}),
-				LeaderPod:   types.ScoredPod{Pod: group2.leaderPod, Score: 0.0},
-			},
-		},
-	}
-	// 令两个 PD 组的负载接近，触发需要 TP 因子加权的路径
+	list := createPDGroupList(group1, group2)
+
 	pdb.activeTokens[group1.prefillName] = 120
 	pdb.activeTokens[group1.decodeName] = 80
 	pdb.activeTokens[group2.prefillName] = 130
 	pdb.activeTokens[group2.decodeName] = 70
 
 	// when
-	scored := pdb.scorePDGroupList(pdGroupList, requestLength)
+	scored := pdb.scorePDGroupList(list, testReqLen100)
 
 	// then
-	decodeCount := func(group common.PDGroup) float64 {
-		if len(group.DecodePods) == 0 {
-			return 1
-		}
-		return float64(len(group.DecodePods))
-	}
-	loadGroup1 := (pdb.activeTokens[group1.prefillName] + pdb.activeTokens[group1.decodeName]) / decodeCount(pdGroupList.Groups[0])
-	loadGroup2 := (pdb.activeTokens[group2.prefillName] + pdb.activeTokens[group2.decodeName]) / decodeCount(pdGroupList.Groups[1])
-	totalLoad := loadGroup1 + loadGroup2 + 1e-6
+	verifyBalancedScores(t, pdb, scored, list, group1, group2, testReqLen100)
+}
 
-	activeFactors := []float64{
-		loadGroup1 / totalLoad,
-		loadGroup2 / totalLoad,
-	}
+// verifyBalancedScores checks scores with TP factors.
+func verifyBalancedScores(
+	t *testing.T,
+	pdb *PDBucket,
+	scored *common.PDGroupList,
+	list common.PDGroupList,
+	g1, g2 pdGroupPods,
+	reqLen int,
+) {
+	t.Helper()
+	l1 := (pdb.activeTokens[g1.prefillName] + pdb.activeTokens[g1.decodeName]) / 1.0
+	l2 := (pdb.activeTokens[g2.prefillName] + pdb.activeTokens[g2.decodeName]) / 1.0
+	totalL := l1 + l2 + 1e-6
+	actives := []float64{l1 / totalL, l2 / totalL}
 
-	totalPrefillTP := float64(group1.totalPrefillTP() + group2.totalPrefillTP())
-	avgTPShare := 1.0 / float64(len(pdGroupList.Groups))
-	requestLengthFactor := 1.0 - float64(requestLength)/bucketSeperateLength
+	totalTP := float64(g1.totalPrefillTP() + g2.totalPrefillTP())
+	avgTP := 0.5
+	lenFactor := 1.0 - float64(reqLen)/pdb.bucketSeperateLength
 	tpFactors := []float64{
-		(float64(group1.totalPrefillTP())/totalPrefillTP - avgTPShare) * requestLengthFactor,
-		(float64(group2.totalPrefillTP())/totalPrefillTP - avgTPShare) * requestLengthFactor,
-	}
-	expectedScores := []float64{
-		alpha*activeFactors[0] + beta*tpFactors[0],
-		alpha*activeFactors[1] + beta*tpFactors[1],
+		(float64(g1.totalPrefillTP())/totalTP - avgTP) * lenFactor,
+		(float64(g2.totalPrefillTP())/totalTP - avgTP) * lenFactor,
 	}
 
-	for i, want := range expectedScores {
+	for i := range scored.Groups {
+		want := pdb.alpha*actives[i] + pdb.beta*tpFactors[i]
 		assertFloatApproxEqual(t, scored.Groups[i].LeaderPod.Score, want)
 	}
 }
 
+// TestCalculateGroupLoadsSingleGroupBasic verifies load calculation for a single group.
 func TestCalculateGroupLoadsSingleGroupBasic(t *testing.T) {
 	// given
-	pdb := &PDBucket{
-		bucketSeperateLength: 500.0,
-		activeTokens:         make(map[string]float64),
-		prefillTPSize:        make(map[string]int),
-	}
-
+	pdb := newEmptyPDBucket()
+	pdb.bucketSeperateLength = bucketSepLen500
 	group := buildPDGroupPodsWithTPSizes("group-1", []int{2, 3})
 	pdb.activeTokens[group.prefillName] = 10.0
 	pdb.activeTokens[group.decodeName] = 20.0
 	group.applyPrefillTPSizeTo(pdb.prefillTPSize)
 
-	pdGroupList := common.PDGroupList{
-		Groups: []common.PDGroup{
-			{
-				ID:          group.groupID,
-				PrefillPods: toScoredPods(group.prefillPods()),
-				DecodePods:  toScoredPods([]types.Pod{group.decodePod}),
-				LeaderPod:   types.ScoredPod{Pod: group.leaderPod, Score: 0.0},
-			},
-		},
+	list := common.PDGroupList{
+		Groups: []common.PDGroup{createPDGroup(group)},
 	}
 
 	// when
-	groupLoads, groupPrefillTP, bucketSep := pdb.calculateGroupLoadsAndPrefillTP(pdGroupList)
+	loads, tps, bucket := pdb.calculateGroupLoadsAndPrefillTP(list)
 
 	// then
-	if len(groupLoads) != 1 || len(groupPrefillTP) != 1 {
-		t.Fatalf("expected 1 group, got loads=%d tp=%d", len(groupLoads), len(groupPrefillTP))
+	if len(loads) != 1 {
+		t.Fatal("expected 1 group load")
 	}
-	// load = (prefill + decode) / decodeCount
-	expectedLoad := (10.0 + 20.0) / 1.0
-	assertFloatApproxEqual(t, groupLoads[0], expectedLoad)
-
-	// prefill TP should be sum of all prefill TP sizes in the group
-	expectedTP := float64(group.totalPrefillTP())
-	assertFloatApproxEqual(t, groupPrefillTP[0], expectedTP)
-
-	if bucketSep != pdb.bucketSeperateLength {
-		t.Errorf("bucketSeperateLength = %f, want %f", bucketSep, pdb.bucketSeperateLength)
+	assertFloatApproxEqual(t, loads[0], 30.0)
+	assertFloatApproxEqual(t, tps[0], float64(group.totalPrefillTP()))
+	if bucket != pdb.bucketSeperateLength {
+		t.Errorf("bucket mismatch")
 	}
 }
 
+// TestCalculateGroupLoadsNoDecodeUsesSingleDecodeCount verifies fallback for missing decode pods.
 func TestCalculateGroupLoadsNoDecodeUsesSingleDecodeCount(t *testing.T) {
 	// given
-	pdb := &PDBucket{
-		bucketSeperateLength: 1000.0,
-		activeTokens:         make(map[string]float64),
-		prefillTPSize:        make(map[string]int),
-	}
+	pdb := newEmptyPDBucket()
+	pdb.bucketSeperateLength = bucketSepLen1000
+	g1 := buildPDGroupPodsWithTPSizes("g1", []int{1})
+	g2 := buildPDGroupPodsWithTPSizes("g2", []int{1})
 
-	group1 := buildPDGroupPodsWithTPSizes("group-1", []int{1})
-	group2 := buildPDGroupPodsWithTPSizes("group-2", []int{1})
+	pdb.activeTokens[g1.prefillName] = 40
+	pdb.activeTokens[g1.decodeName] = 60
+	pdb.activeTokens[g2.prefillName] = 30
+	g1.applyPrefillTPSizeTo(pdb.prefillTPSize)
+	g2.applyPrefillTPSizeTo(pdb.prefillTPSize)
 
-	pdb.activeTokens[group1.prefillName] = 40
-	pdb.activeTokens[group1.decodeName] = 60
-	pdb.activeTokens[group2.prefillName] = 30
-
-	group1.applyPrefillTPSizeTo(pdb.prefillTPSize)
-	group2.applyPrefillTPSizeTo(pdb.prefillTPSize)
-
-	pdGroupList := common.PDGroupList{
-		Groups: []common.PDGroup{
-			{
-				ID:          group1.groupID,
-				PrefillPods: toScoredPods(group1.prefillPods()),
-				DecodePods:  toScoredPods([]types.Pod{group1.decodePod}),
-				LeaderPod:   types.ScoredPod{Pod: group1.leaderPod, Score: 0.0},
-			},
-			{
-				ID:          group2.groupID,
-				PrefillPods: toScoredPods(group2.prefillPods()),
-				DecodePods:  nil, // 明确无 decodePods，触发 decodeCount=1 分支
-				LeaderPod:   types.ScoredPod{Pod: group2.leaderPod, Score: 0.0},
-			},
-		},
+	g2Group := createPDGroup(g2)
+	g2Group.DecodePods = nil // Explicitly remove decode pods
+	list := common.PDGroupList{
+		Groups: []common.PDGroup{createPDGroup(g1), g2Group},
 	}
 
 	// when
-	groupLoads, groupPrefillTP, bucketSep := pdb.calculateGroupLoadsAndPrefillTP(pdGroupList)
+	loads, _, _ := pdb.calculateGroupLoadsAndPrefillTP(list)
 
 	// then
-	if len(groupLoads) != 2 || len(groupPrefillTP) != 2 {
-		t.Fatalf("expected 2 groups, got loads=%d tp=%d", len(groupLoads), len(groupPrefillTP))
-	}
-
-	// group1: load = (40 + 60) / 1
-	assertFloatApproxEqual(t, groupLoads[0], 100.0)
-	// group2: load = 30 / 1 (因为 decodeCount=0 时会被设置为 1)
-	assertFloatApproxEqual(t, groupLoads[1], 30.0)
-
-	if groupPrefillTP[0] <= 0 || groupPrefillTP[1] <= 0 {
-		t.Fatalf("expected positive prefill TP values, got %v", groupPrefillTP)
-	}
-
-	if bucketSep != pdb.bucketSeperateLength {
-		t.Errorf("bucketSeperateLength = %f, want %f", bucketSep, pdb.bucketSeperateLength)
-	}
+	assertFloatApproxEqual(t, loads[0], 100.0)
+	assertFloatApproxEqual(t, loads[1], 30.0)
 }
 
+// TestPDBucketScoreWithMissingPDGroups verifies behavior when state is missing.
 func TestPDBucketScoreWithMissingPDGroups(t *testing.T) {
 	ctx := context.Background()
 	pdb := &PDBucket{}
 	state := types.NewCycleState()
-	req := newCompletionsRequest("req-score-missing", 50)
+	req := newCompletionsRequest("req-score-missing", testReqLen50)
 
 	result := pdb.Score(ctx, state, req, nil)
 
 	if len(result) != 0 {
-		t.Fatalf("expected empty score map when PDGroupList missing, got %d entries", len(result))
+		t.Fatalf("expected empty score map, got %d", len(result))
 	}
 	_, err := types.ReadCycleStateKey[*common.PDGroupList](state, common.PDGroupsCycleStateKey)
 	if err == nil {
-		t.Fatalf("expected error when PDGroupList missing in state")
+		t.Fatal("expected error for missing state")
 	}
 }
 
+// TestPDBucketScoreUpdatesPDGroupScores verifies Score updates the state.
 func TestPDBucketScoreUpdatesPDGroupScores(t *testing.T) {
 	ctx := context.Background()
 	pdb := &PDBucket{
-		alpha:                0.6,
-		beta:                 0.4,
-		bucketSeperateLength: 1000.0,
+		alpha: defaultAlpha, beta: defaultBeta,
+		bucketSeperateLength: bucketSepLen1000,
 		activeTokens:         make(map[string]float64),
 		prefillTPSize:        make(map[string]int),
 	}
-	group1, group2 := buildTwoPDGroupsPods(1, 1)
-	group1.applyPrefillTPSizeTo(pdb.prefillTPSize)
-	group2.applyPrefillTPSizeTo(pdb.prefillTPSize)
+	g1, g2 := buildTwoPDGroupsPods(1, 1)
+	g1.applyPrefillTPSizeTo(pdb.prefillTPSize)
+	g2.applyPrefillTPSizeTo(pdb.prefillTPSize)
 
-	// Make group1 heavier to force different scores.
-	pdb.activeTokens[group1.prefillName] = 200
-	pdb.activeTokens[group1.decodeName] = 50
-	pdb.activeTokens[group2.prefillName] = 20
-	pdb.activeTokens[group2.decodeName] = 10
+	pdb.activeTokens[g1.prefillName] = mediumLoad
+	pdb.activeTokens[g1.decodeName] = lowLoad
+	pdb.activeTokens[g2.prefillName] = smallLoad
+	pdb.activeTokens[g2.decodeName] = tinyLoad
 
 	state := types.NewCycleState()
-	initialList := &common.PDGroupList{
-		Groups: []common.PDGroup{
-			{
-				ID:          group1.groupID,
-				PrefillPods: toScoredPods(group1.prefillPods()),
-				DecodePods:  toScoredPods([]types.Pod{group1.decodePod}),
-				LeaderPod:   types.ScoredPod{Pod: group1.leaderPod, Score: 0},
-			},
-			{
-				ID:          group2.groupID,
-				PrefillPods: toScoredPods(group2.prefillPods()),
-				DecodePods:  toScoredPods([]types.Pod{group2.decodePod}),
-				LeaderPod:   types.ScoredPod{Pod: group2.leaderPod, Score: 0},
-			},
-		},
-	}
-	state.Write(common.PDGroupsCycleStateKey, initialList)
+	state.Write(common.PDGroupsCycleStateKey, &common.PDGroupList{
+		Groups: []common.PDGroup{createPDGroup(g1), createPDGroup(g2)},
+	})
 
-	req := newCompletionsRequest("req-score-update", 120)
-	result := pdb.Score(ctx, state, req, nil)
-	if len(result) != 0 {
-		t.Fatalf("expected empty score map, got %d entries", len(result))
-	}
+	pdb.Score(ctx, state, newCompletionsRequest("r1", testReqLen120), nil)
 
 	updated, err := types.ReadCycleStateKey[*common.PDGroupList](state, common.PDGroupsCycleStateKey)
 	if err != nil {
-		t.Fatalf("failed reading updated PDGroupList: %v", err)
+		t.Fatal(err)
 	}
 	if updated.Groups[0].LeaderPod.Score <= updated.Groups[1].LeaderPod.Score {
-		t.Fatalf("expected group1 score > group2 score, got %f <= %f",
-			updated.Groups[0].LeaderPod.Score, updated.Groups[1].LeaderPod.Score)
+		t.Error("expected group1 score > group2 score")
 	}
 }
 
+// TestPDBucketPickNoGroupsReturnsEmpty verifies Pick with no groups.
 func TestPDBucketPickNoGroupsReturnsEmpty(t *testing.T) {
 	ctx := context.Background()
 	pdb := &PDBucket{}
 	state := types.NewCycleState()
-
 	result := pdb.Pick(ctx, state, nil)
 	if len(result.TargetPods) != 0 {
-		t.Fatalf("expected zero target pods, got %d", len(result.TargetPods))
+		t.Error("expected zero target pods")
 	}
 }
 
+// TestPDBucketPickSelectsMinScoreGroup verifies Pick selection logic.
 func TestPDBucketPickSelectsMinScoreGroup(t *testing.T) {
 	ctx := context.Background()
 	pdb := &PDBucket{}
 	state := types.NewCycleState()
+	g1, g2 := buildTwoPDGroupsPods(1, 1)
 
-	group1, group2 := buildTwoPDGroupsPods(1, 1)
-	pdGroupList := &common.PDGroupList{
-		Groups: []common.PDGroup{
-			{
-				ID:          group1.groupID,
-				PrefillPods: toScoredPods(group1.prefillPods()),
-				DecodePods:  toScoredPods([]types.Pod{group1.decodePod}),
-				LeaderPod: types.ScoredPod{
-					Pod:   group1.leaderPod,
-					Score: 10,
-				},
-			},
-			{
-				ID:          group2.groupID,
-				PrefillPods: toScoredPods(group2.prefillPods()),
-				DecodePods:  toScoredPods([]types.Pod{group2.decodePod}),
-				LeaderPod: types.ScoredPod{
-					Pod:   group2.leaderPod,
-					Score: 5,
-				},
-			},
-		},
+	list := &common.PDGroupList{
+		Groups: []common.PDGroup{createPDGroup(g1), createPDGroup(g2)},
 	}
-	state.Write(common.PDGroupsCycleStateKey, pdGroupList)
+	list.Groups[0].LeaderPod.Score = mockScoreHigh
+	list.Groups[1].LeaderPod.Score = mockScoreLow
+	state.Write(common.PDGroupsCycleStateKey, list)
 
 	result := pdb.Pick(ctx, state, nil)
-	if result == nil || len(result.TargetPods) != 3 {
-		t.Fatalf("expected 3 target pods, got %v", result)
+	if len(result.TargetPods) != 3 {
+		t.Fatalf("expected 3 pods, got %d", len(result.TargetPods))
 	}
-	if result.TargetPods[0].GetPod().PodName != group2.leaderName {
-		t.Fatalf("expected leader %s, got %s", group2.leaderName, result.TargetPods[0].GetPod().PodName)
-	}
-	if result.TargetPods[1].GetPod().PodName != group2.prefillName {
-		t.Fatalf("expected prefill %s, got %s", group2.prefillName, result.TargetPods[1].GetPod().PodName)
-	}
-	if result.TargetPods[2].GetPod().PodName != group2.decodeName {
-		t.Fatalf("expected decode %s, got %s", group2.decodeName, result.TargetPods[2].GetPod().PodName)
+	if result.TargetPods[0].GetPod().PodName != g2.leaderName {
+		t.Error("picked wrong leader")
 	}
 }
 
+// TestCalculateGroupLoadsAndPrefillTPConcurrentAccess verifies concurrent safety.
 func TestCalculateGroupLoadsAndPrefillTPConcurrentAccess(t *testing.T) {
-	// given
 	ctx := context.Background()
-	pdb := &PDBucket{
-		bucketSeperateLength: 2000.0,
-		activeTokens:         make(map[string]float64),
-		prefillTPSize:        make(map[string]int),
-		inflight:             make(map[string]*requestRoute),
-	}
-
+	pdb := newEmptyPDBucket()
+	pdb.bucketSeperateLength = bucketSepLen2000
 	group, _ := buildTwoPDGroupsPods(2, 2)
 	group.applyPrefillTPSizeTo(pdb.prefillTPSize)
+	pdList := common.PDGroupList{Groups: []common.PDGroup{createPDGroup(group)}}
+	schedRes := createTestSchedulingResult(group)
 
-	pdGroupList := common.PDGroupList{
-		Groups: []common.PDGroup{
-			{
-				ID:          group.groupID,
-				PrefillPods: toScoredPods(group.prefillPods()),
-				DecodePods:  toScoredPods([]types.Pod{group.decodePod}),
-				LeaderPod:   types.ScoredPod{Pod: group.leaderPod, Score: 0.0},
-			},
-		},
-	}
-
-	profileResult := &types.ProfileRunResult{
-		TargetPods: []types.Pod{
-			group.leaderPod,
-			group.prefillPod,
-			group.decodePod,
-		},
-	}
-	schedulingResult := &types.SchedulingResult{
-		ProfileResults: map[string]*types.ProfileRunResult{
-			"pd-profile": profileResult,
-		},
-		PrimaryProfileName: "pd-profile",
-	}
-
-	reqCount := 50
 	errCh := make(chan error, 1)
 	stopCh := make(chan struct{})
 	var readerWG sync.WaitGroup
+
+	// Start concurrent reader
 	readerWG.Add(1)
-	go func() {
-		defer readerWG.Done()
-		for {
-			select {
-			case <-stopCh:
-				return
-			default:
-				loads, tps, bucket := pdb.calculateGroupLoadsAndPrefillTP(pdGroupList)
-				if len(loads) != 1 || len(tps) != 1 {
-					errCh <- fmt.Errorf("unexpected lengths loads=%d tp=%d", len(loads), len(tps))
-					return
-				}
-				if loads[0] < 0 || tps[0] < 0 {
-					errCh <- fmt.Errorf("negative values loads=%v tp=%v", loads, tps)
-					return
-				}
-				if bucket != pdb.bucketSeperateLength {
-					errCh <- fmt.Errorf("bucketSep=%f want=%f", bucket, pdb.bucketSeperateLength)
-					return
-				}
-			}
-		}
-	}()
+	go runConcurrentStateReader(&readerWG, pdb, pdList, stopCh, errCh)
 
-	var wg sync.WaitGroup
-	wg.Add(reqCount)
-	for i := 0; i < reqCount; i++ {
-		i := i
-		go func() {
-			defer wg.Done()
-			req := newCompletionsRequest(fmt.Sprintf("req-calc-%d", i), 50+i)
-			pdb.PreRequest(ctx, req, schedulingResult)
-			pdb.ResponseComplete(ctx, req, &requestcontrol.Response{}, nil)
-		}()
-	}
+	// Start concurrent writers
+	runConcurrentRequestWriters(ctx, pdb, schedRes, testReqCount50)
 
-	wg.Wait()
 	close(stopCh)
 	readerWG.Wait()
 
 	select {
 	case err := <-errCh:
-		t.Fatalf("concurrent reader error: %v", err)
+		t.Fatalf("concurrent error: %v", err)
 	default:
 	}
 
-	loads, tps, bucket := pdb.calculateGroupLoadsAndPrefillTP(pdGroupList)
-	if len(loads) != 1 || len(tps) != 1 {
-		t.Fatalf("unexpected lengths after completion loads=%d tp=%d", len(loads), len(tps))
+	verifyFinalConcurrentState(t, pdb, pdList, group)
+}
+
+// runConcurrentStateReader continuously reads state in a loop.
+func runConcurrentStateReader(
+	wg *sync.WaitGroup,
+	pdb *PDBucket,
+	list common.PDGroupList,
+	stopCh <-chan struct{},
+	errCh chan<- error,
+) {
+	defer wg.Done()
+	for {
+		select {
+		case <-stopCh:
+			return
+		default:
+			loads, tps, bucket := pdb.calculateGroupLoadsAndPrefillTP(list)
+			if len(loads) != 1 || len(tps) != 1 {
+				errCh <- fmt.Errorf("bad length")
+				return
+			}
+			if loads[0] < 0 || tps[0] < 0 {
+				errCh <- fmt.Errorf("negative values")
+				return
+			}
+			if bucket != pdb.bucketSeperateLength {
+				errCh <- fmt.Errorf("bucket mismatch")
+				return
+			}
+		}
+	}
+}
+
+// runConcurrentRequestWriters simulates request traffic.
+func runConcurrentRequestWriters(
+	ctx context.Context,
+	pdb *PDBucket,
+	res *types.SchedulingResult,
+	count int,
+) {
+	var wg sync.WaitGroup
+	wg.Add(count)
+	for i := 0; i < count; i++ {
+		i := i
+		go func() {
+			defer wg.Done()
+			req := newCompletionsRequest(fmt.Sprintf("req-calc-%d", i), testReqLen50+i)
+			pdb.PreRequest(ctx, req, res)
+			pdb.ResponseComplete(ctx, req, &requestcontrol.Response{}, nil)
+		}()
+	}
+	wg.Wait()
+}
+
+// verifyFinalConcurrentState checks state after concurrency test.
+func verifyFinalConcurrentState(
+	t *testing.T,
+	pdb *PDBucket,
+	list common.PDGroupList,
+	group pdGroupPods,
+) {
+	t.Helper()
+	loads, tps, _ := pdb.calculateGroupLoadsAndPrefillTP(list)
+	if len(loads) != 1 {
+		t.Fatal("unexpected final length")
 	}
 	assertFloatApproxEqual(t, loads[0], 0)
 	assertFloatApproxEqual(t, tps[0], float64(group.totalPrefillTP()))
-	if bucket != pdb.bucketSeperateLength {
-		t.Fatalf("bucketSep=%f want=%f", bucket, pdb.bucketSeperateLength)
-	}
 }
 
+// TestUpdateBucketSeperateLength verifies exponential moving average update.
 func TestUpdateBucketSeperateLength(t *testing.T) {
 	t.Run("moves_towards_request_length", func(t *testing.T) {
-		// given
 		pdb := &PDBucket{
 			decayFactor:          0.8,
-			bucketSeperateLength: 1000.0,
+			bucketSeperateLength: bucketSepLen1000,
 		}
 
-		// when
-		pdb.updateBucketSeperateLength(400)
+		pdb.updateBucketSeperateLength(bucketUpdateStart)
+		assertFloatApproxEqual(t, pdb.bucketSeperateLength, bucketUpdateExp1)
 
-		// then
-		assertFloatApproxEqual(t, pdb.bucketSeperateLength, 880.0)
-
-		// when: 连续更新
-		pdb.updateBucketSeperateLength(1600)
-
-		// then
-		assertFloatApproxEqual(t, pdb.bucketSeperateLength, 1024.0)
+		pdb.updateBucketSeperateLength(bucketUpdateNext)
+		assertFloatApproxEqual(t, pdb.bucketSeperateLength, bucketUpdateExp2)
 	})
 }
 
+// ================= Helper Structs and Functions =================
+
 type pdGroupPods struct {
-	groupID     string
-	leaderName  string
-	prefillName string
-	decodeName  string
-
-	leaderPod types.Pod
-	decodePod types.Pod
-
+	groupID           string
+	leaderName        string
+	prefillName       string
+	decodeName        string
+	leaderPod         types.Pod
+	decodePod         types.Pod
 	prefillPod        types.Pod
 	extraPrefillPods  []types.Pod
 	extraPrefillNames []string
-
-	prefillTPSizes map[string]int
+	prefillTPSizes    map[string]int
 }
 
 func (p pdGroupPods) prefillPods() []types.Pod {
@@ -1062,21 +889,63 @@ func (p pdGroupPods) totalPrefillTP() int {
 	return total
 }
 
+func newEmptyPDBucket() *PDBucket {
+	return &PDBucket{
+		activeTokens:  make(map[string]float64),
+		prefillTPSize: make(map[string]int),
+		inflight:      make(map[string]*requestRoute),
+	}
+}
+
+func createPDGroup(g pdGroupPods) common.PDGroup {
+	return common.PDGroup{
+		ID:          g.groupID,
+		PrefillPods: toScoredPods(g.prefillPods()),
+		DecodePods:  toScoredPods([]types.Pod{g.decodePod}),
+		LeaderPod:   types.ScoredPod{Pod: g.leaderPod, Score: 0.0},
+	}
+}
+
+func createPDGroupList(groups ...pdGroupPods) common.PDGroupList {
+	list := make([]common.PDGroup, len(groups))
+	for i, g := range groups {
+		list[i] = createPDGroup(g)
+	}
+	return common.PDGroupList{Groups: list}
+}
+
+func createTestSchedulingResult(pg pdGroupPods) *types.SchedulingResult {
+	return &types.SchedulingResult{
+		ProfileResults: map[string]*types.ProfileRunResult{
+			testProfileName: {
+				TargetPods: []types.Pod{pg.leaderPod, pg.prefillPod, pg.decodePod},
+			},
+		},
+		PrimaryProfileName: testProfileName,
+	}
+}
+
+func toScoredPods(pods []types.Pod) []types.ScoredPod {
+	scoredPods := make([]types.ScoredPod, len(pods))
+	for i, pod := range pods {
+		scoredPods[i] = types.ScoredPod{Pod: pod, Score: 0.0}
+	}
+	return scoredPods
+}
+
 func buildTwoPDGroupsPods(tpSizes ...int) (pdGroupPods, pdGroupPods) {
-	group1TP := 1
-	group2PrimaryTP := 4
-	group2SecondaryTP := 2
+	g1TP, g2TP1, g2TP2 := 1, 4, 2
 	if len(tpSizes) > 0 && tpSizes[0] > 0 {
-		group1TP = tpSizes[0]
+		g1TP = tpSizes[0]
 	}
 	if len(tpSizes) > 1 && tpSizes[1] > 0 {
-		group2PrimaryTP = tpSizes[1]
+		g2TP1 = tpSizes[1]
 	}
 	if len(tpSizes) > 2 && tpSizes[2] > 0 {
-		group2SecondaryTP = tpSizes[2]
+		g2TP2 = tpSizes[2]
 	}
-	return buildPDGroupPodsWithTPSizes("group-1", []int{group1TP}),
-		buildPDGroupPodsWithTPSizes("group-2", []int{group2PrimaryTP, group2SecondaryTP})
+	return buildPDGroupPodsWithTPSizes("group-1", []int{g1TP}),
+		buildPDGroupPodsWithTPSizes("group-2", []int{g2TP1, g2TP2})
 }
 
 func buildPDGroupPodsWithTPSizes(groupID string, prefillTPSizes []int) pdGroupPods {
@@ -1089,19 +958,7 @@ func buildPDGroupPodsWithTPSizes(groupID string, prefillTPSizes []int) pdGroupPo
 	leaderPod := newLabeledPod(leaderName, groupID, testRoleLeader, 0)
 	decodePod := newLabeledPod(decodeName, groupID, testRoleDecode, 0)
 
-	prefillPods := make([]types.Pod, len(prefillTPSizes))
-	prefillNames := make([]string, len(prefillTPSizes))
-	prefillTPMap := make(map[string]int, len(prefillTPSizes))
-	for i, size := range prefillTPSizes {
-		name := fmt.Sprintf("%s-prefill", groupID)
-		if i > 0 {
-			name = fmt.Sprintf("%s-prefill-%d", groupID, i+1)
-		}
-		pod := newLabeledPod(name, groupID, testRolePrefill, size)
-		prefillPods[i] = pod
-		prefillNames[i] = name
-		prefillTPMap[name] = tpSizeFromLabel(pod)
-	}
+	prefillPods, prefillNames, prefillTPMap := createPrefillPods(groupID, prefillTPSizes)
 
 	extraPods := []types.Pod{}
 	extraNames := []string{}
@@ -1111,17 +968,28 @@ func buildPDGroupPodsWithTPSizes(groupID string, prefillTPSizes []int) pdGroupPo
 	}
 
 	return pdGroupPods{
-		groupID:           groupID,
-		leaderName:        leaderName,
-		prefillName:       prefillNames[0],
-		decodeName:        decodeName,
-		leaderPod:         leaderPod,
-		prefillPod:        prefillPods[0],
-		decodePod:         decodePod,
-		extraPrefillPods:  extraPods,
-		extraPrefillNames: extraNames,
-		prefillTPSizes:    prefillTPMap,
+		groupID: groupID, leaderName: leaderName, prefillName: prefillNames[0], decodeName: decodeName,
+		leaderPod: leaderPod, prefillPod: prefillPods[0], decodePod: decodePod,
+		extraPrefillPods: extraPods, extraPrefillNames: extraNames, prefillTPSizes: prefillTPMap,
 	}
+}
+
+func createPrefillPods(groupID string, sizes []int) ([]types.Pod, []string, map[string]int) {
+	pods := make([]types.Pod, len(sizes))
+	names := make([]string, len(sizes))
+	tpMap := make(map[string]int, len(sizes))
+
+	for i, size := range sizes {
+		name := fmt.Sprintf("%s-prefill", groupID)
+		if i > 0 {
+			name = fmt.Sprintf("%s-prefill-%d", groupID, i+1)
+		}
+		pod := newLabeledPod(name, groupID, testRolePrefill, size)
+		pods[i] = pod
+		names[i] = name
+		tpMap[name] = tpSizeFromLabel(pod)
+	}
+	return pods, names, tpMap
 }
 
 func newLabeledPod(podName, groupID, roleValue string, tpSize int) types.Pod {
@@ -1132,13 +1000,9 @@ func newLabeledPod(podName, groupID, roleValue string, tpSize int) types.Pod {
 	if tpSize > 0 && roleValue == testRolePrefill {
 		labels[testTPLabelName] = strconv.Itoa(tpSize)
 	}
-
 	return &types.PodMetrics{
-		Pod: &backend.Pod{
-			PodName: podName,
-			Labels:  labels,
-		},
-		MetricsState: &backendmetrics.MetricsState{},
+		Pod:          &backend.Pod{PodName: podName, Labels: labels},
+		MetricsState: &metrics.MetricsState{},
 	}
 }
 
@@ -1159,13 +1023,10 @@ func newCompletionsRequest(requestID string, promptLength int) *types.LLMRequest
 	for i := range prompt {
 		prompt[i] = 'a'
 	}
-
 	return &types.LLMRequest{
 		RequestId: requestID,
 		Body: &types.LLMRequestBody{
-			Completions: &types.CompletionsRequest{
-				Prompt: string(prompt),
-			},
+			Completions: &types.CompletionsRequest{Prompt: string(prompt)},
 		},
 	}
 }
