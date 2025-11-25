@@ -355,7 +355,6 @@ func (pdb *PDBucket) calculateSingleGroupMetrics(group common.PDGroup) (float64,
 	return load / float64(decodeCount), tpSum
 }
 
-// active factor = groupLoad / (sum(groupLoads) + epsilon)
 func (pdb *PDBucket) calculateActiveFactors(groupLoads []float64) ([]float64, float64, float64) {
 	activeFactors := make([]float64, len(groupLoads))
 	if len(groupLoads) == 0 {
