@@ -61,6 +61,27 @@ const (
 	tpTwo   = 2
 	tpThree = 3
 	tpFour  = 4
+
+	// Test load values for active factor calculation
+	testLoadGroup1 = 2.0
+	testLoadGroup2 = 3.0
+	testLoadGroup3 = 5.0
+	testEpsilon    = 1e-6
+
+	// Expected pod counts
+	expectedPDPodCount = 3
+
+	// Array indices for buildTwoPDGroupsPods parameters
+	idxGroup1TP      = 0
+	idxGroup2PrefixA = 1
+	idxGroup2PrefixB = 2
+	minTPSizesOne    = 1
+	minTPSizesTwo    = 2
+	minTPSizesThree  = 3
+
+	// Constants for balanced score calculation
+	twoGroupsAvgTPShare = 0.5
+	normalizeDivisor    = 1.0
 )
 
 // assertFloatApproxEqual verifies that two float64 values are approximately equal within a tolerance.
@@ -448,13 +469,17 @@ func verifyConcurrentCleanup(t *testing.T, pdb *PDBucket) {
 func TestCalculateActiveFactors(t *testing.T) {
 	t.Run("basic_distribution", func(t *testing.T) {
 		pdb := &PDBucket{}
-		groupLoads := []float64{2.0, 3.0, 5.0}
+		groupLoads := []float64{testLoadGroup1, testLoadGroup2, testLoadGroup3}
 
 		activeFactors, minFactor, maxFactor := pdb.calculateActiveFactors(groupLoads)
 
-		total := 10.0
-		epsilon := 1e-6
-		expected := []float64{2.0 / (total + epsilon), 3.0 / (total + epsilon), 5.0 / (total + epsilon)}
+		total := testLoadGroup1 + testLoadGroup2 + testLoadGroup3
+		denominator := total + testEpsilon
+		expected := []float64{
+			testLoadGroup1 / denominator,
+			testLoadGroup2 / denominator,
+			testLoadGroup3 / denominator,
+		}
 		for i := range expected {
 			assertFloatApproxEqual(t, activeFactors[i], expected[i])
 		}
@@ -538,7 +563,7 @@ func verifyImbalancedScores(
 	t.Helper()
 	loadG1 := pdb.activeTokens[g1.prefillName] + pdb.activeTokens[g1.decodeName]
 	loadG2 := pdb.activeTokens[g2.prefillName] + pdb.activeTokens[g2.decodeName]
-	total := loadG1 + loadG2 + 1e-6
+	total := loadG1 + loadG2 + testEpsilon
 	expected := []float64{loadG1 / total, loadG2 / total}
 
 	for i, want := range expected {
@@ -570,7 +595,7 @@ func TestScorePDGroupListBalancedLoadAppliesTPFactors(t *testing.T) {
 	scored := pdb.scorePDGroupList(list, testReqLen100)
 
 	// then
-	verifyBalancedScores(t, pdb, scored, list, group1, group2, testReqLen100)
+	verifyBalancedScores(t, pdb, scored, group1, group2, testReqLen100)
 }
 
 // verifyBalancedScores checks scores with TP factors.
@@ -578,27 +603,53 @@ func verifyBalancedScores(
 	t *testing.T,
 	pdb *PDBucket,
 	scored *common.PDGroupList,
-	list common.PDGroupList,
 	g1, g2 pdGroupPods,
 	reqLen int,
 ) {
 	t.Helper()
-	l1 := (pdb.activeTokens[g1.prefillName] + pdb.activeTokens[g1.decodeName]) / 1.0
-	l2 := (pdb.activeTokens[g2.prefillName] + pdb.activeTokens[g2.decodeName]) / 1.0
-	totalL := l1 + l2 + 1e-6
-	actives := []float64{l1 / totalL, l2 / totalL}
+	actives := calculateExpectedActiveFactors(pdb, g1, g2)
+	tpFactors := calculateExpectedTPFactors(pdb, g1, g2, reqLen)
+	expectedScores := computeFinalScores(pdb, actives, tpFactors)
 
+	verifyScoresMatch(t, scored, expectedScores)
+}
+
+// calculateExpectedActiveFactors computes normalized load factors for two groups.
+func calculateExpectedActiveFactors(pdb *PDBucket, g1, g2 pdGroupPods) []float64 {
+	l1 := (pdb.activeTokens[g1.prefillName] + pdb.activeTokens[g1.decodeName]) / normalizeDivisor
+	l2 := (pdb.activeTokens[g2.prefillName] + pdb.activeTokens[g2.decodeName]) / normalizeDivisor
+	totalL := l1 + l2 + testEpsilon
+	return []float64{l1 / totalL, l2 / totalL}
+}
+
+// calculateExpectedTPFactors computes TP-based factors for two groups.
+func calculateExpectedTPFactors(pdb *PDBucket, g1, g2 pdGroupPods, reqLen int) []float64 {
 	totalTP := float64(g1.totalPrefillTP() + g2.totalPrefillTP())
-	avgTP := 0.5
-	lenFactor := 1.0 - float64(reqLen)/pdb.bucketSeperateLength
-	tpFactors := []float64{
-		(float64(g1.totalPrefillTP())/totalTP - avgTP) * lenFactor,
-		(float64(g2.totalPrefillTP())/totalTP - avgTP) * lenFactor,
-	}
+	lenFactor := normalizeDivisor - float64(reqLen)/pdb.bucketSeperateLength
 
+	tp1Share := float64(g1.totalPrefillTP())/totalTP - twoGroupsAvgTPShare
+	tp2Share := float64(g2.totalPrefillTP())/totalTP - twoGroupsAvgTPShare
+
+	return []float64{
+		tp1Share * lenFactor,
+		tp2Share * lenFactor,
+	}
+}
+
+// computeFinalScores combines active factors and TP factors with weights.
+func computeFinalScores(pdb *PDBucket, actives, tpFactors []float64) []float64 {
+	scores := make([]float64, len(actives))
+	for i := range actives {
+		scores[i] = pdb.alpha*actives[i] + pdb.beta*tpFactors[i]
+	}
+	return scores
+}
+
+// verifyScoresMatch checks if actual scores match expected scores.
+func verifyScoresMatch(t *testing.T, scored *common.PDGroupList, expected []float64) {
+	t.Helper()
 	for i := range scored.Groups {
-		want := pdb.alpha*actives[i] + pdb.beta*tpFactors[i]
-		assertFloatApproxEqual(t, scored.Groups[i].LeaderPod.Score, want)
+		assertFloatApproxEqual(t, scored.Groups[i].LeaderPod.Score, expected[i])
 	}
 }
 
@@ -736,8 +787,8 @@ func TestPDBucketPickSelectsMinScoreGroup(t *testing.T) {
 	state.Write(common.PDGroupsCycleStateKey, list)
 
 	result := pdb.Pick(ctx, state, nil)
-	if len(result.TargetPods) != 3 {
-		t.Fatalf("expected 3 pods, got %d", len(result.TargetPods))
+	if len(result.TargetPods) != expectedPDPodCount {
+		t.Fatalf("expected %d pods, got %d", expectedPDPodCount, len(result.TargetPods))
 	}
 	if result.TargetPods[0].GetPod().PodName != g2.leaderName {
 		t.Error("picked wrong leader")
@@ -861,8 +912,6 @@ func TestUpdateBucketSeperateLength(t *testing.T) {
 	})
 }
 
-// ================= Helper Structs and Functions =================
-
 type pdGroupPods struct {
 	groupID           string
 	leaderName        string
@@ -941,15 +990,18 @@ func toScoredPods(pods []types.Pod) []types.ScoredPod {
 
 func buildTwoPDGroupsPods(tpSizes ...int) (pdGroupPods, pdGroupPods) {
 	g1TP, g2TP1, g2TP2 := tpOne, tpFour, tpTwo
-	if len(tpSizes) > 0 && tpSizes[0] > 0 {
-		g1TP = tpSizes[0]
+
+	switch len(tpSizes) {
+	case minTPSizesThree:
+		g2TP2 = tpSizes[idxGroup2PrefixB]
+		fallthrough
+	case minTPSizesTwo:
+		g2TP1 = tpSizes[idxGroup2PrefixA]
+		fallthrough
+	case minTPSizesOne:
+		g1TP = tpSizes[idxGroup1TP]
 	}
-	if len(tpSizes) > 1 && tpSizes[1] > 0 {
-		g2TP1 = tpSizes[1]
-	}
-	if len(tpSizes) > 2 && tpSizes[2] > 0 {
-		g2TP2 = tpSizes[2]
-	}
+
 	return buildPDGroupPodsWithTPSizes("group-1", []int{g1TP}),
 		buildPDGroupPodsWithTPSizes("group-2", []int{g2TP1, g2TP2})
 }
@@ -965,9 +1017,8 @@ func buildPDGroupPodsWithTPSizes(groupID string, prefillTPSizes []int) pdGroupPo
 	decodePod := newLabeledPod(decodeName, groupID, testRoleDecode, 0)
 
 	prefillPods, prefillNames, prefillTPMap := createPrefillPods(groupID, prefillTPSizes)
-
-	extraPods := []types.Pod{}
-	extraNames := []string{}
+	var extraPods []types.Pod
+	var extraNames []string
 	if len(prefillPods) > 1 {
 		extraPods = append(extraPods, prefillPods[1:]...)
 		extraNames = append(extraNames, prefillNames[1:]...)
