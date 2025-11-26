@@ -31,42 +31,6 @@ const (
 	AggKVCacheAwareType = "scorer-aggregate-kv-cache-aware"
 )
 
-// Compile-time interface verification.
-var _ framework.Scorer = &AggKVCacheAware{}
-
-// AggKVCacheAwareFactory creates a KV cache aware scorer instance from configuration parameters.
-func AggKVCacheAwareFactory(name string, rawParameters json.RawMessage, handle plugins.Handle) (plugins.Plugin, error) {
-	params := common.KVCacheAwareParameters{
-		KVCacheNotHitRateWeight: common.DefaultKVCacheNotHitRateWeight,
-		XPUCacheUsageWeight:     common.DefaultXPUCacheUsageWeight,
-		WaitingRequestWeight:    common.DefaultWaitingRequestWeight,
-		KVCacheManagerTimeout:   common.DefaultKVCacheManagerTimeout,
-	}
-	if rawParameters != nil {
-		if err := json.Unmarshal(rawParameters, &params); err != nil {
-			return nil, fmt.Errorf("failed to parse the parameters of the '%s' scorer - %w", AggKVCacheAwareType, err)
-		}
-	}
-
-	return NewAggKVCacheAware(handle.Context(), params).WithName(name), nil
-}
-
-// NewAggKVCacheAware creates a KV cache aware scorer instance with the given parameters.
-func NewAggKVCacheAware(ctx context.Context, params common.KVCacheAwareParameters) *AggKVCacheAware {
-	kvCacheAware := common.NewKVCacheAware(
-		params.KVCacheManagerIP,
-		params.KVCacheManagerPort,
-		params.KVCacheManagerPath,
-		params.KVCacheManagerTimeout,
-	)
-
-	return &AggKVCacheAware{
-		typedName:    plugins.TypedName{Type: AggKVCacheAwareType},
-		params:       params,
-		kvCacheAware: kvCacheAware,
-	}
-}
-
 // AggKVCacheAware implements a scoring plugin based on KV cache hit rate and other factors.
 type AggKVCacheAware struct {
 	typedName    plugins.TypedName
@@ -117,4 +81,40 @@ func (s *AggKVCacheAware) Score(ctx context.Context, state *types.CycleState, re
 	}
 
 	return podScoreMap
+}
+
+// Compile-time interface verification.
+var _ framework.Scorer = &AggKVCacheAware{}
+
+// NewAggKVCacheAware creates a KV cache aware scorer instance with the given parameters.
+func NewAggKVCacheAware(ctx context.Context, params common.KVCacheAwareParameters) *AggKVCacheAware {
+	kvCacheAware := common.NewKVCacheAware(
+		params.KVCacheManagerIP,
+		params.KVCacheManagerPort,
+		params.KVCacheManagerPath,
+		params.KVCacheManagerTimeout,
+	)
+
+	return &AggKVCacheAware{
+		typedName:    plugins.TypedName{Type: AggKVCacheAwareType},
+		params:       params,
+		kvCacheAware: kvCacheAware,
+	}
+}
+
+// AggKVCacheAwareFactory creates a KV cache aware scorer instance from configuration parameters.
+func AggKVCacheAwareFactory(name string, rawParameters json.RawMessage, handle plugins.Handle) (plugins.Plugin, error) {
+	params := common.KVCacheAwareParameters{
+		KVCacheNotHitRateWeight: common.DefaultKVCacheNotHitRateWeight,
+		XPUCacheUsageWeight:     common.DefaultXPUCacheUsageWeight,
+		WaitingRequestWeight:    common.DefaultWaitingRequestWeight,
+		KVCacheManagerTimeout:   common.DefaultKVCacheManagerTimeout,
+	}
+	if rawParameters != nil {
+		if err := json.Unmarshal(rawParameters, &params); err != nil {
+			return nil, fmt.Errorf("failed to parse the parameters of the '%s' scorer - %w", AggKVCacheAwareType, err)
+		}
+	}
+
+	return NewAggKVCacheAware(handle.Context(), params).WithName(name), nil
 }
