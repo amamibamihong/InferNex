@@ -43,7 +43,6 @@ const (
 	testRolePrefill      = "prefill"
 	testRoleDecode       = "decode"
 	testRoleLeader       = "leader"
-	invalidParamVal      = 1.1
 	highLoad             = 600.0
 	mediumLoad           = 200.0
 	lowLoad              = 50.0
@@ -102,6 +101,44 @@ func TestNewPDBucketValidParameters(t *testing.T) {
 			Beta:                 defaultBeta,
 			DecayFactor:          defaultDecay,
 			BucketSeperateLength: defaultBucketSepLen,
+		}
+
+		// when
+		pdb := NewPDBucket(ctx, params)
+
+		// then
+		validatePDBucketFields(t, pdb, params)
+	})
+}
+
+func TestNewPDBucketValidParametersGreaterThanOne(t *testing.T) {
+	t.Run("parameters_greater_than_one_are_valid", func(t *testing.T) {
+		// given
+		ctx := context.Background()
+		params := &scorerPDBucketParameters{
+			Alpha:                2.5,
+			Beta:                 3.0,
+			DecayFactor:          1.5,
+			BucketSeperateLength: 100.0,
+		}
+
+		// when
+		pdb := NewPDBucket(ctx, params)
+
+		// then
+		validatePDBucketFields(t, pdb, params)
+	})
+}
+
+func TestNewPDBucketValidParametersVerySmall(t *testing.T) {
+	t.Run("very_small_positive_parameters_are_valid", func(t *testing.T) {
+		// given
+		ctx := context.Background()
+		params := &scorerPDBucketParameters{
+			Alpha:                0.001,
+			Beta:                 0.001,
+			DecayFactor:          0.001,
+			BucketSeperateLength: 0.001,
 		}
 
 		// when
@@ -175,15 +212,8 @@ func getInvalidParamTestCases() []paramTestCase {
 	return []paramTestCase{
 		{"nil_params", nil},
 		{"alpha_zero", func() *scorerPDBucketParameters { p := base; p.Alpha = 0; return &p }()},
-		{"alpha_gt_one", func() *scorerPDBucketParameters { p := base; p.Alpha = invalidParamVal; return &p }()},
 		{"beta_zero", func() *scorerPDBucketParameters { p := base; p.Beta = 0; return &p }()},
-		{"beta_gt_one", func() *scorerPDBucketParameters { p := base; p.Beta = invalidParamVal; return &p }()},
 		{"decayFactor_zero", func() *scorerPDBucketParameters { p := base; p.DecayFactor = 0; return &p }()},
-		{"decayFactor_gt_one", func() *scorerPDBucketParameters {
-			p := base
-			p.DecayFactor = invalidParamVal
-			return &p
-		}()},
 		{"bucketSeperateLength_non_positive", func() *scorerPDBucketParameters {
 			p := base
 			p.BucketSeperateLength = 0
