@@ -39,14 +39,14 @@ type AggKVCacheAware struct {
 }
 
 // TypedName returns the plugin's type and name identifier.
-func (s *AggKVCacheAware) TypedName() plugins.TypedName {
-	return s.typedName
+func (a *AggKVCacheAware) TypedName() plugins.TypedName {
+	return a.typedName
 }
 
 // WithName sets the plugin's name identifier.
-func (s *AggKVCacheAware) WithName(name string) *AggKVCacheAware {
-	s.typedName.Name = name
-	return s
+func (a *AggKVCacheAware) WithName(n string) *AggKVCacheAware {
+	a.typedName.Name = n
+	return a
 }
 
 // Score calculates scores for each pod based on KV cache hit rate, XPU cache usage, and waiting request queue size.
@@ -103,18 +103,19 @@ func NewAggKVCacheAware(ctx context.Context, params common.KVCacheAwareParameter
 }
 
 // AggKVCacheAwareFactory creates a KV cache aware scorer instance from configuration parameters.
-func AggKVCacheAwareFactory(name string, rawParameters json.RawMessage, handle plugins.Handle) (plugins.Plugin, error) {
+func AggKVCacheAwareFactory(n string, jsonParam json.RawMessage, h plugins.Handle) (plugins.Plugin, error) {
 	params := common.KVCacheAwareParameters{
 		KVCacheNotHitRateWeight: common.DefaultKVCacheNotHitRateWeight,
 		XPUCacheUsageWeight:     common.DefaultXPUCacheUsageWeight,
 		WaitingRequestWeight:    common.DefaultWaitingRequestWeight,
 		KVCacheManagerTimeout:   common.DefaultKVCacheManagerTimeout,
 	}
-	if rawParameters != nil {
-		if err := json.Unmarshal(rawParameters, &params); err != nil {
-			return nil, fmt.Errorf("failed to parse the parameters of the '%s' scorer - %w", AggKVCacheAwareType, err)
-		}
+	if len(jsonParam) == 0 {
+		return NewAggKVCacheAware(h.Context(), params).WithName(n), nil
+	}
+	if err := json.Unmarshal(jsonParam, &params); err != nil {
+		return nil, fmt.Errorf("failed to parse the parameters of the '%s' scorer - %w", AggKVCacheAwareType, err)
 	}
 
-	return NewAggKVCacheAware(handle.Context(), params).WithName(name), nil
+	return NewAggKVCacheAware(h.Context(), params).WithName(n), nil
 }
