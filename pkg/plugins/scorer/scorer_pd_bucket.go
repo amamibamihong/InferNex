@@ -80,8 +80,9 @@ var _ framework.Picker = &PDBucket{}
 var _ requestcontrol.PreRequest = &PDBucket{}
 var _ requestcontrol.ResponseComplete = &PDBucket{}
 
-// ScorerPDBucketFactory defines the factory function for the ScorerPDBucket
-func ScorerPDBucketFactory(name string, rawParameters json.RawMessage, handle plugins.Handle) (plugins.Plugin, error) {
+// ScorerPDBucketFactory defines the factory function for the ScorerPDBucket.
+// It parses parameters from raw JSON and initializes a new PDBucket plugin instance.
+func PDBucketFactory(name string, rawParameters json.RawMessage, handle plugins.Handle) (plugins.Plugin, error) {
 	parameters := scorerPDBucketParameters{}
 	if rawParameters != nil {
 		if err := json.Unmarshal(rawParameters, &parameters); err != nil {
@@ -92,10 +93,12 @@ func ScorerPDBucketFactory(name string, rawParameters json.RawMessage, handle pl
 	return NewPDBucket(handle.Context(), &parameters).WithName(name), nil
 }
 
+// TypedName returns the typed name of the plugin.
 func (pdb *PDBucket) TypedName() plugins.TypedName {
 	return pdb.typedName
 }
 
+// WithName sets the name of the plugin instance and returns the modified instance.
 func (pdb *PDBucket) WithName(name string) *PDBucket {
 	pdb.typedName.Name = name
 	return pdb

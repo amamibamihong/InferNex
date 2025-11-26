@@ -8,13 +8,13 @@ import (
 	"sync"
 	"testing"
 
-	"hermes-router/pkg/plugins/common"
-
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/backend"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/backend/metrics"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/plugins"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/requestcontrol"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/scheduling/types"
+
+	"hermes-router/pkg/plugins/common"
 )
 
 const (
@@ -55,6 +55,12 @@ const (
 	bucketUpdateNext     = 1600.0
 	bucketUpdateExp1     = 880.0
 	bucketUpdateExp2     = 1024.0
+
+	// TP size constants for test groups
+	tpOne   = 1
+	tpTwo   = 2
+	tpThree = 3
+	tpFour  = 4
 )
 
 // assertFloatApproxEqual verifies that two float64 values are approximately equal within a tolerance.
@@ -221,7 +227,7 @@ func TestPDBucketPreRequestUpdateTokensAndHeaders(t *testing.T) {
 	// given
 	ctx := context.Background()
 	pdb := newEmptyPDBucket()
-	podsGroup1, _ := buildTwoPDGroupsPods(2, 2)
+	podsGroup1, _ := buildTwoPDGroupsPods(tpTwo, tpTwo)
 	reqID := "req-1"
 	req := newCompletionsRequest(reqID, testReqLen100)
 	schedulingResult := createTestSchedulingResult(podsGroup1)
@@ -282,7 +288,7 @@ func TestPDBucketPreRequestConcurrentUpdates(t *testing.T) {
 	// given
 	ctx := context.Background()
 	pdb := newEmptyPDBucket()
-	podsGroup1, _ := buildTwoPDGroupsPods(2, 2)
+	podsGroup1, _ := buildTwoPDGroupsPods(tpTwo, tpTwo)
 	schedResult := createTestSchedulingResult(podsGroup1)
 
 	// when
@@ -337,7 +343,7 @@ func TestPDBucketResponseComplete(t *testing.T) {
 	// given
 	ctx := context.Background()
 	pdb := newEmptyPDBucket()
-	podsGroup1, _ := buildTwoPDGroupsPods(1, 4)
+	podsGroup1, _ := buildTwoPDGroupsPods(tpOne, tpFour)
 	req := newCompletionsRequest("req-functional", testReqLen120)
 	schedResult := createTestSchedulingResult(podsGroup1)
 
@@ -505,7 +511,7 @@ func TestScorePDGroupListImbalancedLoadUsesActiveFactors(t *testing.T) {
 		activeTokens:         make(map[string]float64),
 		prefillTPSize:        make(map[string]int),
 	}
-	group1, group2 := buildTwoPDGroupsPods(1, 4)
+	group1, group2 := buildTwoPDGroupsPods(tpOne, tpFour)
 	list := createPDGroupList(group1, group2)
 	group1.applyPrefillTPSizeTo(pdb.prefillTPSize)
 	group2.applyPrefillTPSizeTo(pdb.prefillTPSize)
@@ -550,7 +556,7 @@ func TestScorePDGroupListBalancedLoadAppliesTPFactors(t *testing.T) {
 		activeTokens:         make(map[string]float64),
 		prefillTPSize:        make(map[string]int),
 	}
-	group1, group2 := buildTwoPDGroupsPods(1, 4)
+	group1, group2 := buildTwoPDGroupsPods(tpOne, tpFour)
 	group1.applyPrefillTPSizeTo(pdb.prefillTPSize)
 	group2.applyPrefillTPSizeTo(pdb.prefillTPSize)
 	list := createPDGroupList(group1, group2)
@@ -601,7 +607,7 @@ func TestCalculateGroupLoadsSingleGroupBasic(t *testing.T) {
 	// given
 	pdb := newEmptyPDBucket()
 	pdb.bucketSeperateLength = bucketSepLen500
-	group := buildPDGroupPodsWithTPSizes("group-1", []int{2, 3})
+	group := buildPDGroupPodsWithTPSizes("group-1", []int{tpTwo, tpThree})
 	pdb.activeTokens[group.prefillName] = 10.0
 	pdb.activeTokens[group.decodeName] = 20.0
 	group.applyPrefillTPSizeTo(pdb.prefillTPSize)
@@ -629,8 +635,8 @@ func TestCalculateGroupLoadsNoDecodeUsesSingleDecodeCount(t *testing.T) {
 	// given
 	pdb := newEmptyPDBucket()
 	pdb.bucketSeperateLength = bucketSepLen1000
-	g1 := buildPDGroupPodsWithTPSizes("g1", []int{1})
-	g2 := buildPDGroupPodsWithTPSizes("g2", []int{1})
+	g1 := buildPDGroupPodsWithTPSizes("g1", []int{tpOne})
+	g2 := buildPDGroupPodsWithTPSizes("g2", []int{tpOne})
 
 	pdb.activeTokens[g1.prefillName] = 40
 	pdb.activeTokens[g1.decodeName] = 60
@@ -679,7 +685,7 @@ func TestPDBucketScoreUpdatesPDGroupScores(t *testing.T) {
 		activeTokens:         make(map[string]float64),
 		prefillTPSize:        make(map[string]int),
 	}
-	g1, g2 := buildTwoPDGroupsPods(1, 1)
+	g1, g2 := buildTwoPDGroupsPods(tpOne, tpOne)
 	g1.applyPrefillTPSizeTo(pdb.prefillTPSize)
 	g2.applyPrefillTPSizeTo(pdb.prefillTPSize)
 
@@ -720,7 +726,7 @@ func TestPDBucketPickSelectsMinScoreGroup(t *testing.T) {
 	ctx := context.Background()
 	pdb := &PDBucket{}
 	state := types.NewCycleState()
-	g1, g2 := buildTwoPDGroupsPods(1, 1)
+	g1, g2 := buildTwoPDGroupsPods(tpOne, tpOne)
 
 	list := &common.PDGroupList{
 		Groups: []common.PDGroup{createPDGroup(g1), createPDGroup(g2)},
@@ -743,7 +749,7 @@ func TestCalculateGroupLoadsAndPrefillTPConcurrentAccess(t *testing.T) {
 	ctx := context.Background()
 	pdb := newEmptyPDBucket()
 	pdb.bucketSeperateLength = bucketSepLen2000
-	group, _ := buildTwoPDGroupsPods(2, 2)
+	group, _ := buildTwoPDGroupsPods(tpTwo, tpTwo)
 	group.applyPrefillTPSizeTo(pdb.prefillTPSize)
 	pdList := common.PDGroupList{Groups: []common.PDGroup{createPDGroup(group)}}
 	schedRes := createTestSchedulingResult(group)
@@ -934,7 +940,7 @@ func toScoredPods(pods []types.Pod) []types.ScoredPod {
 }
 
 func buildTwoPDGroupsPods(tpSizes ...int) (pdGroupPods, pdGroupPods) {
-	g1TP, g2TP1, g2TP2 := 1, 4, 2
+	g1TP, g2TP1, g2TP2 := tpOne, tpFour, tpTwo
 	if len(tpSizes) > 0 && tpSizes[0] > 0 {
 		g1TP = tpSizes[0]
 	}
@@ -950,7 +956,7 @@ func buildTwoPDGroupsPods(tpSizes ...int) (pdGroupPods, pdGroupPods) {
 
 func buildPDGroupPodsWithTPSizes(groupID string, prefillTPSizes []int) pdGroupPods {
 	if len(prefillTPSizes) == 0 {
-		prefillTPSizes = []int{1}
+		prefillTPSizes = []int{tpOne}
 	}
 	leaderName := groupID + "-leader"
 	decodeName := groupID + "-decode"
