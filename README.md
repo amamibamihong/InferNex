@@ -71,7 +71,33 @@ epp-pd-kv-cache-aware.yaml: |
 ```
 
 ### PD架构下的bucket路由策略
-// TODO @lileqi
+```yaml
+  epp-pd-bucket.yaml: |
+    apiVersion: inference.networking.x-k8s.io/v1alpha1
+    kind: EndpointPickerConfig
+    plugins:
+    - type: filter-by-pd-label
+      parameters:
+        pdLabelName: openfuyao.com/pdRole
+        pdGroupLabelName: openfuyao.com/pdGroupID
+        prefillValue: prefill
+        decodeValue: decode
+        leaderValue: leader
+    - type: scorer-pd-bucket
+      parameters:
+        alpha: 0.5
+        beta: 0.5
+        decayFactor: 0.5
+        bucketSeperateLength: 200
+    - type: pd-header-handler
+    schedulingProfiles:
+    - name: default
+      plugins:
+      - pluginRef: filter-by-pd-label
+      - pluginRef: scorer-pd-bucket
+        weight: 1
+      - pluginRef: pd-header-handler
+```
 
 ## 本地构建
 
