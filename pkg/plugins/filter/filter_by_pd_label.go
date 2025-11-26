@@ -61,7 +61,10 @@ func FilterByPDLabelFactory(name string, rawParameters json.RawMessage, handle p
 // NewFilterByPDLabel creates a plugin instance based on parameters specified by users in EPP configuration files.
 func NewFilterByPDLabel(ctx context.Context, name string, rawParameters json.RawMessage) *FilterByPDLabel {
 	params := FilterByPDLabelParameters{}
-	_ = json.Unmarshal(rawParameters, &params)
+	err := json.Unmarshal(rawParameters, &params)
+	if err != nil {
+		return nil
+	}
 
 	return &FilterByPDLabel{
 		typedName:      plugins.TypedName{Type: FilterByPDLabelType, Name: name},

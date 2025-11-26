@@ -202,7 +202,10 @@ func TestCloneDeepCopy(t *testing.T) {
 	}
 
 	cloned := pdGroupList.Clone()
-	clonedList := cloned.(*PDGroupList)
+	clonedList, ok := cloned.(*PDGroupList)
+	if !ok {
+		t.Fatal("expected cloned result to be *PDGroupList")
+	}
 
 	pdGroupList.Groups[0].ID = testG2ID
 	pdGroupList.Groups[0].PrefillPods[0].Score = testModifiedScore

@@ -181,9 +181,7 @@ func (k *KVCacheAware) sendRequest(ctx context.Context, requestData map[string]i
 		return KVCacheManagerResponse{}, fmt.Errorf("failed to marshal request body: %w", err)
 	}
 	requestURL := fmt.Sprintf("http://%s:%d%s", k.managerIP, k.managerPort, k.managerPath)
-	client := &http.Client{
-		Timeout: k.timeout,
-	}
+	client := &http.Client{Timeout: k.timeout}
 	// Send POST request and get response.
 	response, err := client.Post(requestURL, "application/json", bytes.NewBuffer(requestBody))
 	if err != nil {
@@ -200,7 +198,10 @@ func (k *KVCacheAware) sendRequest(ctx context.Context, requestData map[string]i
 		return KVCacheManagerResponse{}, fmt.Errorf("failed to decode response body: %w", err)
 	}
 
-	serverScoreListJSON, _ := json.Marshal(responseBody.ServerScoreList)
+	serverScoreListJSON, err := json.Marshal(responseBody.ServerScoreList)
+	if err != nil {
+		return KVCacheManagerResponse{}, fmt.Errorf("failed to marshal server score list: %w", err)
+	}
 
 	log.FromContext(ctx).V(logging.DEBUG).Info("Successfully received response from KV cache manager",
 		"url", requestURL, "status", responseBody.Status,
