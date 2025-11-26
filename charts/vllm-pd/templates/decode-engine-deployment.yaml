@@ -26,7 +26,7 @@ spec:
         openfuyao.com/pdGroupID: {{ $.Values.app.disaggregated.groupID | quote }}
         openfuyao.com/tpSize: {{ $.Values.app.disaggregated.decode.tensorParallelism | quote }}
     spec:
-      nodeName: node
+      nodeName: master
       containers:
       - name: decode-engine
         image: {{ $.Values.image.disaggregated.repository }}:{{ $.Values.image.disaggregated.tag }}

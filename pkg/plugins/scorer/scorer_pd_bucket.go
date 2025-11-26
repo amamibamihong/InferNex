@@ -60,9 +60,6 @@ const (
 	// minParamValue is the lower bound for valid parameters (exclusive).
 	minParamValue = 0.0
 
-	// maxParamValue is the upper bound for valid parameters (inclusive).
-	maxParamValue = 1.0
-
 	// initialZeroTokens represents zero tokens.
 	initialZeroTokens = 0.0
 )
@@ -131,13 +128,13 @@ func validateParams(params *scorerPDBucketParameters) error {
 	if params == nil {
 		return fmt.Errorf("parameters are nil")
 	}
-	if params.Alpha <= minParamValue || params.Alpha > maxParamValue {
+	if params.Alpha <= minParamValue {
 		return fmt.Errorf("alpha must be between 0 and 1")
 	}
-	if params.Beta <= minParamValue || params.Beta > maxParamValue {
+	if params.Beta <= minParamValue {
 		return fmt.Errorf("beta must be between 0 and 1")
 	}
-	if params.DecayFactor <= minParamValue || params.DecayFactor > maxParamValue {
+	if params.DecayFactor <= minParamValue {
 		return fmt.Errorf("decayFactor must be between 0 and 1")
 	}
 	if params.BucketSeperateLength <= minParamValue {

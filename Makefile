@@ -11,7 +11,7 @@ GATEWAY_PROVIDER ?= istio
 MANIFESTS_DIR ?= ./manifests
 ISTIO_NAMESPACE ?= istio-system
 ISTIOCTL ?= istioctl
-NAMESPACE ?= router-dev
+NAMESPACE ?= dev-router
 
 ########################################
 # Model Configuration
@@ -77,7 +77,7 @@ create-namespace:
 .PHONY: image-build
 image-build:
 	@echo "[INFO] Building EPP image using $(CONTAINER_RUNTIME)"
-	$(CONTAINER_RUNTIME) build \
+	$(CONTAINER_RUNTIME) -n k8s.io build \
 	--platform=$(PLATFORMS) \
 	--build-arg TARGETOS=linux \
 	--build-arg TARGETARCH=arm64 \
@@ -90,7 +90,7 @@ image-build:
 .PHONY: image-build-proxy
 image-build-proxy:
 	@echo "[INFO] Building Proxy image using $(CONTAINER_RUNTIME)"
-	$(CONTAINER_RUNTIME) build \
+	$(CONTAINER_RUNTIME) -n k8s.io build \
 	--platform=$(PLATFORMS) \
 	--build-arg TARGETOS=linux \
 	--build-arg TARGETARCH=arm64 \
@@ -103,7 +103,7 @@ image-build-proxy:
 .PHONY: image-build-vllm-mooncake-ascend
 image-build-vllm-mooncake-ascend:
 	@echo "[INFO] Building vLLM Mooncake Ascend image using $(CONTAINER_RUNTIME)"
-	$(CONTAINER_RUNTIME) build \
+	$(CONTAINER_RUNTIME) -n k8s.io build \
 	--platform=$(PLATFORMS) \
 	--build-arg CANN_VERSION=8.2.RC1 \
 	--build-arg COMPILE_CUSTOM_KERNELS=1 \
@@ -247,32 +247,18 @@ debug:
 
 .PHONY: test-request
 test-request:
-	@echo "[INFO] Sending test request to proxy service"
-	@PROXY_SVC=$$(kubectl get svc -n $(NAMESPACE) -l proxy-service=true -o jsonpath='{.items[0].metadata.name}' 2>/dev/null); \
-	if [ -z "$$PROXY_SVC" ]; then \
-	  echo "[ERROR] No proxy service found with label proxy-service=true"; \
-	  exit 1; \
-	fi; \
-	PROXY_IP=$$(kubectl get svc -n $(NAMESPACE) $$PROXY_SVC -o jsonpath='{.spec.clusterIP}'); \
-	PROXY_PORT=$$(kubectl get svc -n $(NAMESPACE) $$PROXY_SVC -o jsonpath='{.spec.ports[?(@.name=="http-api")].port}'); \
-	echo "[INFO] Proxy service: $$PROXY_SVC ($$PROXY_IP:$$PROXY_PORT)"; \
+	@echo "[INFO] Sending test request to localhost:8001"
+	@echo "[INFO] Make sure 'make port-forward' is running in another terminal"; \
 	echo "[INFO] Creating test request..."; \
-	printf '%s\n' '{' \
-	  '  "model": "$(MODEL)",' \
-	  '  "messages": [' \
-	  '    {' \
-	  '      "role": "user",' \
-	  '      "content": "你是一位资深的云原生与人工智能基础设施工程师，同时具备扎实的软件工程背景和对开源社区生态的深刻理解。请以“从单体架构到分布式推理：现代 AI 工程化落地的技术演进与实践挑战”为题，撰写一篇兼具技术深度与可读性的综述性文章。文章需涵盖以下核心维度：历史演进：简要回顾从传统单体服务到微服务，再到当前面向大模型的推理服务架构的变迁逻辑，重点说明驱动架构变化的关键技术因素（如算力瓶颈、模型规模、延迟要求等）。关键技术组件：分析当前主流的大模型推理部署方案（如 vLLM、Triton Inference Server、TGI 等）在调度、显存管理、批处理（continuous batching）、并行策略（tensor/pipeline/model parallelism）等方面的实现差异与优化思路。工程化挑战：讨论在实际生产环境中部署分布式推理服务时常见的问题，例如 GPU/NPU 资源隔离、容器化支持（Docker/Podman）、设备权限管理（如 /dev/davinci*）、KV 缓存传输效率、跨节点通信开销，以及如何通过 Helm Charts 和 Kubernetes Operators 实现标准化交付。运维与可观测性：说明如何对推理服务进行监控（如 Prometheus 指标、日志结构化）、如何基于命名空间（如 monitoring-ns 标签）实现细粒度观测，以及如何通过端口转发（kubectl port-forward）进行调试而不影响生产流量。未来展望：结合你对开源社区（如 Arch Linux CN、openEuler）和开发者工具链（如 starship、fzf、autojump、tmux）的理解，探讨开发者体验（Developer Experience, DevEx）在 AI 基础设施演进中的作用，以及“代码即基础设施”（Code-as-Infrastructure）理念如何进一步降低 AI 工程门槛。文章应避免泛泛而谈，需结合真实场景（如 LLM 服务在低延迟高吞吐场景下的调度需求），适当引用开源项目的设计哲学，并体现对标准化、自动化、可复现性等工程原则的重视。语言风格应专业但不晦涩，适合具有中级以上系统工程经验的技术读者阅读。"' \
-	  '    }' \
-	  '  ],'  \
-	  '  "max_tokens": 1000,' \
-	  '  "temperature": 0.7' \
-	  '}' > /tmp/test_request.json; \
-	echo "[INFO] Sending POST request to http://$$PROXY_IP:$$PROXY_PORT/v1/chat/completions"; \
-	curl -X POST http://$$PROXY_IP:$$PROXY_PORT/v1/chat/completions \
+	echo '{"model":"$(MODEL)","messages":[{"role":"user","content":"请介绍一下 Kubernetes 的核心架构和主要组件，以及它如何实现容器编排。"}],"max_tokens":1000,"temperature":0.7}' > /tmp/test_request.json; \
+	echo "[INFO] Request body:"; \
+	cat /tmp/test_request.json | jq . 2>/dev/null || cat /tmp/test_request.json; \
+	echo ""; \
+	echo "[INFO] Sending POST request to http://localhost:8001/v1/chat/completions"; \
+	curl -X POST http://localhost:8001/v1/chat/completions \
 	  -H "Content-Type: application/json" \
 	  -d @/tmp/test_request.json \
-	  --max-time 30 \
+	  --max-time 60 \
 	  -v
 
 .PHONY: port-forward
@@ -286,3 +272,20 @@ port-forward:
 	ENDPOINT="http://localhost:8001"; \
 	echo "[INFO] Using service $$GATEWAY_SVC, endpoint $$ENDPOINT"; \
 	kubectl port-forward -n $(NAMESPACE) service/$$GATEWAY_SVC 8001:80
+
+.PHONY: evalscope
+evalscope:
+	evalscope perf \
+	--parallel 8 16 32 64 128 256 512 \
+	--number 8 16 32 64 128 256 512 \
+	--model Qwen3-8B \
+	--url http://127.0.0.1:8001/v1/chat/completions \
+	--api openai \
+	--dataset random \
+	--max-tokens 1024 \
+	--min-tokens 1024 \
+	--prefix-length 0 \
+	--min-prompt-length 4096 \
+	--max-prompt-length 4096 \
+	--tokenizer-path Qwen/Qwen3-8B \
+	--extra-args '{"ignore_eos": true}'

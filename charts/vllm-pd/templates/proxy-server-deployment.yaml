@@ -23,7 +23,7 @@ spec:
     spec:
       serviceAccountName: vllm-proxy-sa
       nodeSelector:
-        kubernetes.io/hostname: node
+        kubernetes.io/hostname: master
       containers:
       - name: proxy-server
         image: {{ $.Values.image.proxy.repository }}:{{ $.Values.image.proxy.tag }}

@@ -18,14 +18,14 @@ app:
       discovery: # discovery service for vllm pods
         interval: 10
     prefill:
-      replicaAmount: 1
+      replicaAmount: 4
       vllmBasePort: 8000
       connectorBasePort: 20001
       tensorParallelism: 1
       dataParallelism: 1
       batchRequest: true
     decode:
-      replicaAmount: 1
+      replicaAmount: 4
       vllmBasePort: 8000
       connectorBasePort: 20002
       tensorParallelism: 1

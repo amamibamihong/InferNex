@@ -121,28 +121,6 @@ func ExtractPrimaryPDRoute(ctx context.Context, schedulingResult *types.Scheduli
 	}
 }
 
-// getPortByRole 根据 Pod 的角色标签返回对应的端口号
-// prefill pod 使用 8100，decode pod 使用 8200，其他情况使用默认端口
-func getPortByRole(pod *backend.Pod, defaultPort string) string {
-	if pod == nil || pod.Labels == nil {
-		return defaultPort
-	}
-
-	role, exists := pod.Labels["openfuyao.com/pdRole"]
-	if !exists {
-		return defaultPort
-	}
-
-	switch role {
-	case "prefill":
-		return "8100"
-	case "decode":
-		return "8200"
-	default:
-		return defaultPort
-	}
-}
-
 // InjectPDHeadersFromRoute 根据 PDRoute 将 prefill / decode 地址写入请求头。
 func InjectPDHeadersFromRoute(ctx context.Context, request *types.LLMRequest, route *PDRoute) {
 	if route == nil || route.Prefill == nil || route.Decode == nil {
@@ -151,12 +129,8 @@ func InjectPDHeadersFromRoute(ctx context.Context, request *types.LLMRequest, ro
 
 	logger := log.FromContext(ctx).V(logging.DEBUG)
 
-	// 根据 Pod 的角色标签动态确定端口
-	prefillPort := getPortByRole(route.Prefill, route.Prefill.Port)
-	decodePort := getPortByRole(route.Decode, route.Decode.Port)
-
-	prefillHostPort := net.JoinHostPort(route.Prefill.Address, prefillPort)
-	decodeHostPort := net.JoinHostPort(route.Decode.Address, decodePort)
+	prefillHostPort := net.JoinHostPort(route.Prefill.Address, route.Prefill.Port)
+	decodeHostPort := net.JoinHostPort(route.Decode.Address, route.Decode.Port)
 
 	if request.Headers == nil {
 		request.Headers = make(map[string]string)

@@ -56,10 +56,10 @@ inferenceExtension:
           leaderValue: leader
       - type: scorer-pd-bucket
         parameters:
-          alpha: 0.5
-          beta: 0.5
-          decayFactor: 0.5
-          bucketSeperateLength: 10
+          alpha: 1.0
+          beta: 2.0
+          decayFactor: 0.99
+          bucketSeperateLength: 200
       - type: pd-header-handler
       schedulingProfiles:
       - name: default
@@ -94,7 +94,7 @@ inferenceExtension:
     - name: v
       value: 4
     - name: refresh-metrics-interval
-      value: "10s"
+      value: "1s"
   affinity:
     nodeAffinity:
       requiredDuringSchedulingIgnoredDuringExecution:
@@ -103,7 +103,7 @@ inferenceExtension:
           - key: kubernetes.io/hostname
             operator: In
             values:
-            - node
+            - master
   tolerations: []
   # Monitoring configuration for EPP
   monitoring:
