@@ -350,7 +350,9 @@ func TestSendRequestSuccess(t *testing.T) {
 			Status:  testResponseStatus,
 			Message: testResponseMessage,
 		}
-		json.NewEncoder(w).Encode(resp)
+		if err := json.NewEncoder(w).Encode(resp); err != nil {
+			t.Fatalf("failed to encode response: %v", err)
+		}
 	})
 
 	server := httptest.NewServer(mux)

@@ -84,7 +84,10 @@ func TestPDKVCacheAwareFactoryWithParams(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	scorer := plugin.(*PDKVCacheAware)
+	scorer, ok := plugin.(*PDKVCacheAware)
+	if !ok {
+		t.Fatal("expected *PDKVCacheAware type, but got different type")
+	}
 	if scorer.params.KVCacheNotHitRateWeight != testPDParamKVCacheWeight {
 		t.Errorf("expected kvCacheWeight %f, got %f", testPDParamKVCacheWeight, scorer.params.KVCacheNotHitRateWeight)
 	}
@@ -355,7 +358,9 @@ func setupPDMockKVCacheServer(t *testing.T) (*httptest.Server, string, int) {
 			ServerIP []string        `json:"server_ip"`
 			Body     json.RawMessage `json:"body"`
 		}
-		json.NewDecoder(r.Body).Decode(&req)
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Fatalf("failed to decode request: %v", err)
+		}
 		resp := common.KVCacheManagerResponse{
 			ServerScoreList: []map[string]float64{
 				{"10.0.0.1": 0.8},
@@ -369,7 +374,9 @@ func setupPDMockKVCacheServer(t *testing.T) (*httptest.Server, string, int) {
 			Status:  http.StatusOK,
 			Message: testPDOKMessage,
 		}
-		json.NewEncoder(w).Encode(resp)
+		if err := json.NewEncoder(w).Encode(resp); err != nil {
+			t.Fatalf("failed to encode response: %v", err)
+		}
 	})
 	server := httptest.NewServer(mux)
 	host, port := parsePDServerURL(t, server.URL)

@@ -200,7 +200,10 @@ func (k *KVCacheAware) sendRequest(ctx context.Context, requestData map[string]i
 		return KVCacheManagerResponse{}, fmt.Errorf("failed to decode response body: %w", err)
 	}
 
-	serverScoreListJSON, _ := json.Marshal(responseBody.ServerScoreList)
+	serverScoreListJSON, err := json.Marshal(responseBody.ServerScoreList)
+	if err != nil {
+		return KVCacheManagerResponse{}, fmt.Errorf("failed to marshal server score list: %w", err)
+	}
 
 	log.FromContext(ctx).V(logging.DEBUG).Info("Successfully received response from KV cache manager",
 		"url", requestURL, "status", responseBody.Status,

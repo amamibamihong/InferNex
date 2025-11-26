@@ -595,23 +595,32 @@ func TestScorePDGroupListBalancedLoadAppliesTPFactors(t *testing.T) {
 	scored := pdb.scorePDGroupList(list, testReqLen100)
 
 	// then
-	verifyBalancedScores(t, pdb, scored, group1, group2, testReqLen100)
+	verifyBalancedScores(t, balancedScoreContext{
+		pdb:    pdb,
+		scored: scored,
+		g1:     group1,
+		g2:     group2,
+		reqLen: testReqLen100,
+	})
+}
+
+// balancedScoreContext holds data for balanced score verification.
+type balancedScoreContext struct {
+	pdb    *PDBucket
+	scored *common.PDGroupList
+	g1     pdGroupPods
+	g2     pdGroupPods
+	reqLen int
 }
 
 // verifyBalancedScores checks scores with TP factors.
-func verifyBalancedScores(
-	t *testing.T,
-	pdb *PDBucket,
-	scored *common.PDGroupList,
-	g1, g2 pdGroupPods,
-	reqLen int,
-) {
+func verifyBalancedScores(t *testing.T, ctx balancedScoreContext) {
 	t.Helper()
-	actives := calculateExpectedActiveFactors(pdb, g1, g2)
-	tpFactors := calculateExpectedTPFactors(pdb, g1, g2, reqLen)
-	expectedScores := computeFinalScores(pdb, actives, tpFactors)
+	actives := calculateExpectedActiveFactors(ctx.pdb, ctx.g1, ctx.g2)
+	tpFactors := calculateExpectedTPFactors(ctx.pdb, ctx.g1, ctx.g2, ctx.reqLen)
+	expectedScores := computeFinalScores(ctx.pdb, actives, tpFactors)
 
-	verifyScoresMatch(t, scored, expectedScores)
+	verifyScoresMatch(t, ctx.scored, expectedScores)
 }
 
 // calculateExpectedActiveFactors computes normalized load factors for two groups.
