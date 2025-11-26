@@ -30,11 +30,10 @@ import (
 
 // TestNewKVCacheAware tests the NewKVCacheAware constructor.
 const (
-	testManagerIP         = "127.0.0.1"
-	testManagerPort       = 8080
-	testManagerPath       = "/kvcache"
-	testTimeout           = 5 * time.Second
-	expectedHitRatesCount = 2
+	testManagerIP   = "127.0.0.1"
+	testManagerPort = 8080
+	testManagerPath = "/kvcache"
+	testTimeout     = 5 * time.Second
 )
 
 func TestNewKVCacheAware(t *testing.T) {
@@ -521,7 +520,7 @@ func TestCalculateMaxWaitingRequestWithNilMetrics(t *testing.T) {
 
 // TestCalculateMaxWaitingRequestEmpty tests CalculateMaxWaitingRequest with empty list.
 func TestCalculateMaxWaitingRequestEmpty(t *testing.T) {
-	scoredPods := []types.ScoredPod{}
+	var scoredPods []types.ScoredPod
 
 	maxWaitingRequest := CalculateMaxWaitingRequest(scoredPods)
 
