@@ -363,13 +363,8 @@ func setupPDMockKVCacheServer(t *testing.T) (*httptest.Server, string, int) {
 		}
 		resp := common.KVCacheManagerResponse{
 			ServerScoreList: []map[string]float64{
-				{"10.0.0.1": 0.8},
-				{"10.0.0.2": 0.5},
-				{"10.0.0.3": 0.6},
-				{"10.0.0.4": 0.7},
-				{"10.0.0.5": 0.4},
-				{"10.0.0.6": 0.9},
-				{"10.0.0.7": 0.3},
+				{"10.0.0.1": 0.8}, {"10.0.0.2": 0.5}, {"10.0.0.3": 0.6},
+				{"10.0.0.4": 0.7}, {"10.0.0.5": 0.4}, {"10.0.0.6": 0.9}, {"10.0.0.7": 0.3},
 			},
 			Status:  http.StatusOK,
 			Message: testPDOKMessage,

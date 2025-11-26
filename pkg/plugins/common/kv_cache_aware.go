@@ -181,9 +181,7 @@ func (k *KVCacheAware) sendRequest(ctx context.Context, requestData map[string]i
 		return KVCacheManagerResponse{}, fmt.Errorf("failed to marshal request body: %w", err)
 	}
 	requestURL := fmt.Sprintf("http://%s:%d%s", k.managerIP, k.managerPort, k.managerPath)
-	client := &http.Client{
-		Timeout: k.timeout,
-	}
+	client := &http.Client{Timeout: k.timeout}
 	// Send POST request and get response.
 	response, err := client.Post(requestURL, "application/json", bytes.NewBuffer(requestBody))
 	if err != nil {

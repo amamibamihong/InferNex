@@ -98,7 +98,7 @@ const (
 func TestWithName(t *testing.T) {
 	original := &PickerMinRandom{
 		typedName: plugins.TypedName{Type: PickerMinRandomType, Name: testOriginalName},
-		rng:       rand.New(rand.NewSource(123)),
+		rng:       rand.New(rand.NewSource(testSeed)),
 	}
 
 	newPicker := original.WithName(testNewName)
