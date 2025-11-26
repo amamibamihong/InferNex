@@ -84,12 +84,9 @@ func TestPDKVCacheAwareFactoryWithParams(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	scorer, ok := plugin.(*PDKVCacheAware)
-	if !ok {
-		t.Fatal("expected *PDKVCacheAware type")
-	}
-	if scorer.params.KVCacheHitNotRateWeight != testPDParamKVCacheWeight {
-		t.Errorf("expected kvCacheWeight %f, got %f", testPDParamKVCacheWeight, scorer.params.KVCacheHitNotRateWeight)
+	scorer := plugin.(*PDKVCacheAware)
+	if scorer.params.KVCacheNotHitRateWeight != testPDParamKVCacheWeight {
+		t.Errorf("expected kvCacheWeight %f, got %f", testPDParamKVCacheWeight, scorer.params.KVCacheNotHitRateWeight)
 	}
 }
 
@@ -358,23 +355,21 @@ func setupPDMockKVCacheServer(t *testing.T) (*httptest.Server, string, int) {
 			ServerIP []string        `json:"server_ip"`
 			Body     json.RawMessage `json:"body"`
 		}
-		err := json.NewDecoder(r.Body).Decode(&req)
-		if err != nil {
-			t.Fatalf("failed to decode request: %v", err)
-		}
+		json.NewDecoder(r.Body).Decode(&req)
 		resp := common.KVCacheManagerResponse{
 			ServerScoreList: []map[string]float64{
-				{"10.0.0.1": 0.8}, {"10.0.0.2": 0.5},
-				{"10.0.0.3": 0.6}, {"10.0.0.4": 0.7},
-				{"10.0.0.5": 0.4}, {"10.0.0.6": 0.9}, {"10.0.0.7": 0.3},
+				{"10.0.0.1": 0.8},
+				{"10.0.0.2": 0.5},
+				{"10.0.0.3": 0.6},
+				{"10.0.0.4": 0.7},
+				{"10.0.0.5": 0.4},
+				{"10.0.0.6": 0.9},
+				{"10.0.0.7": 0.3},
 			},
 			Status:  http.StatusOK,
 			Message: testPDOKMessage,
 		}
-		err = json.NewEncoder(w).Encode(resp)
-		if err != nil {
-			t.Fatalf("failed to encode response: %v", err)
-		}
+		json.NewEncoder(w).Encode(resp)
 	})
 	server := httptest.NewServer(mux)
 	host, port := parsePDServerURL(t, server.URL)
@@ -399,7 +394,7 @@ func parsePDServerURL(t *testing.T, serverURL string) (string, int) {
 
 func createPDKVCacheAwareParams(host string, port int, path string) common.KVCacheAwareParameters {
 	return common.KVCacheAwareParameters{
-		KVCacheHitNotRateWeight:     pdKVCacheWeight,
+		KVCacheNotHitRateWeight:     pdKVCacheWeight,
 		XPUCacheUsageWeight:         pdXpuUsageWeight,
 		PrefillWaitingRequestWeight: pdPrefillWaitingWeight,
 		DecodeWaitingRequestWeight:  pdDecodeWaitingWeight,

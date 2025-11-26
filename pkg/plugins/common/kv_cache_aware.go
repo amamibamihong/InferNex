@@ -52,7 +52,7 @@ const (
 
 // KVCacheAwareParameters is the parameter struct for KV cache aware scorer.
 type KVCacheAwareParameters struct {
-	KVCacheHitNotRateWeight     float64 `json:"kvCacheHitNotRateWeight"`
+	KVCacheNotHitRateWeight     float64 `json:"kvCacheHitNotRateWeight"`
 	XPUCacheUsageWeight         float64 `json:"xpuCacheUsageWeight"`
 	WaitingRequestWeight        float64 `json:"waitingRequestWeight"`
 	PrefillWaitingRequestWeight float64 `json:"prefillWaitingRequestWeight"`
@@ -200,14 +200,12 @@ func (k *KVCacheAware) sendRequest(ctx context.Context, requestData map[string]i
 		return KVCacheManagerResponse{}, fmt.Errorf("failed to decode response body: %w", err)
 	}
 
-	serverScoreListJSON, err := json.Marshal(responseBody.ServerScoreList)
-	if err != nil {
-		return KVCacheManagerResponse{}, fmt.Errorf("failed to marshal server score list: %w", err)
-	}
+	serverScoreListJSON, _ := json.Marshal(responseBody.ServerScoreList)
 
 	log.FromContext(ctx).V(logging.DEBUG).Info("Successfully received response from KV cache manager",
-		"url", requestURL, "status", responseBody.Status, "message", responseBody.Message,
-		"serverCount", len(responseBody.ServerScoreList), "serverScoreList", string(serverScoreListJSON))
+		"url", requestURL, "status", responseBody.Status,
+		"message", responseBody.Message, "serverCount", len(responseBody.ServerScoreList),
+		"serverScoreList", string(serverScoreListJSON))
 
 	return responseBody, nil
 }
@@ -246,12 +244,19 @@ func CalculateWaitingRequestWeight(gamma float64, waitingQueueSize int, maxWaiti
 	return 0
 }
 
+// KVCacheScoreWeights contains weights for calculating KV cache scores.
+type KVCacheScoreWeights struct {
+	KVCacheNotHitRateWeight float64
+	XPUCacheUsageWeight     float64
+	WaitingRequestWeight    float64
+}
+
 // CalculatePodKVScore calculates KV cache scores for each pod based on metrics and weights.
-func CalculatePodKVScore(ctx context.Context, kvCacheHitNotRateWeight, xpuCacheUsageWeight,
-	waitingRequestWeight float64, hitRateMap map[string]float64, scoredPods []types.ScoredPod) {
-	alpha := kvCacheHitNotRateWeight
-	beta := xpuCacheUsageWeight
-	gamma := waitingRequestWeight
+func CalculatePodKVScore(ctx context.Context, weights KVCacheScoreWeights,
+	hitRateMap map[string]float64, scoredPods []types.ScoredPod) {
+	alpha := weights.KVCacheNotHitRateWeight
+	beta := weights.XPUCacheUsageWeight
+	gamma := weights.WaitingRequestWeight
 
 	// Calculate maximum waiting request count.
 	maxWaitingRequest := CalculateMaxWaitingRequest(scoredPods)
@@ -264,6 +269,7 @@ func CalculatePodKVScore(ctx context.Context, kvCacheHitNotRateWeight, xpuCacheU
 		if backendPod == nil {
 			continue
 		}
+
 		hitRate := hitRateMap[backendPod.Address]
 
 		metrics := pod.GetMetrics()

@@ -34,7 +34,7 @@ const (
 // PDKVCacheAwareFactory creates a PD KV cache aware scorer instance from configuration parameters.
 func PDKVCacheAwareFactory(name string, rawParameters json.RawMessage, handle plugins.Handle) (plugins.Plugin, error) {
 	params := common.KVCacheAwareParameters{
-		KVCacheHitNotRateWeight:     common.DefaultKVCacheNotHitRateWeight,
+		KVCacheNotHitRateWeight:     common.DefaultKVCacheNotHitRateWeight,
 		XPUCacheUsageWeight:         common.DefaultXPUCacheUsageWeight,
 		PrefillWaitingRequestWeight: common.DefaultPrefillWaitingRequestWeight,
 		DecodeWaitingRequestWeight:  common.DefaultDecodeWaitingRequestWeight,
@@ -138,8 +138,11 @@ func (s *PDKVCacheAware) calculatePodGroupScore(ctx context.Context, pdGroup *co
 	logger := log.FromContext(ctx)
 
 	// Calculate score for each prefill pod and record the one with the lowest score to podGroup.SelectedPrefillPod.
-	common.CalculatePodKVScore(ctx, s.params.KVCacheHitNotRateWeight, s.params.XPUCacheUsageWeight, s.params.PrefillWaitingRequestWeight,
-		hitRateMap, pdGroup.PrefillPods)
+	common.CalculatePodKVScore(ctx, common.KVCacheScoreWeights{
+		KVCacheNotHitRateWeight: s.params.KVCacheNotHitRateWeight,
+		XPUCacheUsageWeight:     s.params.XPUCacheUsageWeight,
+		WaitingRequestWeight:    s.params.PrefillWaitingRequestWeight,
+	}, hitRateMap, pdGroup.PrefillPods)
 
 	bestPrefill := pdGroup.PrefillPods[0]
 	for _, scoredPod := range pdGroup.PrefillPods {
