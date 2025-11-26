@@ -78,6 +78,10 @@ const (
 	minTPSizesOne    = 1
 	minTPSizesTwo    = 2
 	minTPSizesThree  = 3
+
+	// Constants for balanced score calculation
+	twoGroupsAvgTPShare = 0.5
+	normalizeDivisor    = 1.0
 )
 
 // assertFloatApproxEqual verifies that two float64 values are approximately equal within a tolerance.
@@ -603,22 +607,49 @@ func verifyBalancedScores(
 	reqLen int,
 ) {
 	t.Helper()
-	l1 := (pdb.activeTokens[g1.prefillName] + pdb.activeTokens[g1.decodeName]) / 1.0
-	l2 := (pdb.activeTokens[g2.prefillName] + pdb.activeTokens[g2.decodeName]) / 1.0
+	actives := calculateExpectedActiveFactors(pdb, g1, g2)
+	tpFactors := calculateExpectedTPFactors(pdb, g1, g2, reqLen)
+	expectedScores := computeFinalScores(pdb, actives, tpFactors)
+
+	verifyScoresMatch(t, scored, expectedScores)
+}
+
+// calculateExpectedActiveFactors computes normalized load factors for two groups.
+func calculateExpectedActiveFactors(pdb *PDBucket, g1, g2 pdGroupPods) []float64 {
+	l1 := (pdb.activeTokens[g1.prefillName] + pdb.activeTokens[g1.decodeName]) / normalizeDivisor
+	l2 := (pdb.activeTokens[g2.prefillName] + pdb.activeTokens[g2.decodeName]) / normalizeDivisor
 	totalL := l1 + l2 + testEpsilon
-	actives := []float64{l1 / totalL, l2 / totalL}
+	return []float64{l1 / totalL, l2 / totalL}
+}
 
+// calculateExpectedTPFactors computes TP-based factors for two groups.
+func calculateExpectedTPFactors(pdb *PDBucket, g1, g2 pdGroupPods, reqLen int) []float64 {
 	totalTP := float64(g1.totalPrefillTP() + g2.totalPrefillTP())
-	avgTP := 0.5
-	lenFactor := 1.0 - float64(reqLen)/pdb.bucketSeperateLength
-	tpFactors := []float64{
-		(float64(g1.totalPrefillTP())/totalTP - avgTP) * lenFactor,
-		(float64(g2.totalPrefillTP())/totalTP - avgTP) * lenFactor,
-	}
+	lenFactor := normalizeDivisor - float64(reqLen)/pdb.bucketSeperateLength
 
+	tp1Share := float64(g1.totalPrefillTP())/totalTP - twoGroupsAvgTPShare
+	tp2Share := float64(g2.totalPrefillTP())/totalTP - twoGroupsAvgTPShare
+
+	return []float64{
+		tp1Share * lenFactor,
+		tp2Share * lenFactor,
+	}
+}
+
+// computeFinalScores combines active factors and TP factors with weights.
+func computeFinalScores(pdb *PDBucket, actives, tpFactors []float64) []float64 {
+	scores := make([]float64, len(actives))
+	for i := range actives {
+		scores[i] = pdb.alpha*actives[i] + pdb.beta*tpFactors[i]
+	}
+	return scores
+}
+
+// verifyScoresMatch checks if actual scores match expected scores.
+func verifyScoresMatch(t *testing.T, scored *common.PDGroupList, expected []float64) {
+	t.Helper()
 	for i := range scored.Groups {
-		want := pdb.alpha*actives[i] + pdb.beta*tpFactors[i]
-		assertFloatApproxEqual(t, scored.Groups[i].LeaderPod.Score, want)
+		assertFloatApproxEqual(t, scored.Groups[i].LeaderPod.Score, expected[i])
 	}
 }
 
@@ -880,8 +911,6 @@ func TestUpdateBucketSeperateLength(t *testing.T) {
 		assertFloatApproxEqual(t, pdb.bucketSeperateLength, bucketUpdateExp2)
 	})
 }
-
-// ================= Helper Structs and Functions =================
 
 type pdGroupPods struct {
 	groupID           string
