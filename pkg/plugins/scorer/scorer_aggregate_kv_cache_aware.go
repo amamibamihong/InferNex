@@ -37,7 +37,7 @@ var _ framework.Scorer = &AggKVCacheAware{}
 // AggKVCacheAwareFactory creates a KV cache aware scorer instance from configuration parameters.
 func AggKVCacheAwareFactory(name string, rawParameters json.RawMessage, handle plugins.Handle) (plugins.Plugin, error) {
 	params := common.KVCacheAwareParameters{
-		KVCacheHitNotRateWeight: common.DefaultKVCacheNotHitRateWeight,
+		KVCacheNotHitRateWeight: common.DefaultKVCacheNotHitRateWeight,
 		XPUCacheUsageWeight:     common.DefaultXPUCacheUsageWeight,
 		WaitingRequestWeight:    common.DefaultWaitingRequestWeight,
 		KVCacheManagerTimeout:   common.DefaultKVCacheManagerTimeout,
@@ -106,12 +106,11 @@ func (s *AggKVCacheAware) Score(ctx context.Context, state *types.CycleState, re
 	}
 
 	// Calculate pod scores based on metrics and weights, outputting to scoredPods.
-	common.CalculatePodKVScore(ctx,
-		s.params.KVCacheHitNotRateWeight,
-		s.params.XPUCacheUsageWeight,
-		s.params.WaitingRequestWeight,
-		hitRateMap,
-		scoredPods)
+	common.CalculatePodKVScore(ctx, common.KVCacheScoreWeights{
+		KVCacheNotHitRateWeight: s.params.KVCacheNotHitRateWeight,
+		XPUCacheUsageWeight:     s.params.XPUCacheUsageWeight,
+		WaitingRequestWeight:    s.params.WaitingRequestWeight,
+	}, hitRateMap, scoredPods)
 
 	for _, scoredPod := range scoredPods {
 		podScoreMap[scoredPod.Pod] = scoredPod.Score

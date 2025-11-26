@@ -78,12 +78,10 @@ func TestAggKVCacheAwareFactoryWithParams(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	scorer, ok := plugin.(*AggKVCacheAware)
-	if !ok {
-		t.Fatal("expected *AggKVCacheAware type")
-	}
-	if scorer.params.KVCacheHitNotRateWeight != testParamKVCacheWeight {
-		t.Errorf("expected kvCacheWeight %f, got %f", testParamKVCacheWeight, scorer.params.KVCacheHitNotRateWeight)
+	scorer := plugin.(*AggKVCacheAware)
+	if scorer.params.KVCacheNotHitRateWeight != testParamKVCacheWeight {
+		t.Errorf("expected kvCacheWeight %f, got %f",
+			testParamKVCacheWeight, scorer.params.KVCacheNotHitRateWeight)
 	}
 }
 
@@ -122,7 +120,7 @@ func TestAggKVCacheAwareFactoryWithNilParams(t *testing.T) {
 
 func TestNewAggKVCacheAware(t *testing.T) {
 	params := common.KVCacheAwareParameters{
-		KVCacheHitNotRateWeight: kvCacheWeight,
+		KVCacheNotHitRateWeight: kvCacheWeight,
 		XPUCacheUsageWeight:     xpuUsageWeight,
 		WaitingRequestWeight:    waitingWeight,
 		KVCacheManagerIP:        testManagerHost,
@@ -136,8 +134,8 @@ func TestNewAggKVCacheAware(t *testing.T) {
 	if scorer.typedName.Type != AggKVCacheAwareType {
 		t.Errorf("expected type %s, got %s", AggKVCacheAwareType, scorer.typedName.Type)
 	}
-	if scorer.params.KVCacheHitNotRateWeight != kvCacheWeight {
-		t.Errorf("expected kvCacheWeight %f, got %f", kvCacheWeight, scorer.params.KVCacheHitNotRateWeight)
+	if scorer.params.KVCacheNotHitRateWeight != kvCacheWeight {
+		t.Errorf("expected kvCacheWeight %f, got %f", kvCacheWeight, scorer.params.KVCacheNotHitRateWeight)
 	}
 	if scorer.kvCacheAware == nil {
 		t.Error("expected non-nil kvCacheAware, got nil")
@@ -216,7 +214,7 @@ func TestScoreSuccess(t *testing.T) {
 	server, host, port := setupMockKVCacheServer(t, kvCacheEndpointPath)
 	defer server.Close()
 
-	scorer := createTestScorer(t, host, port, kvCacheEndpointPath)
+	scorer := createTestScorer(host, port, kvCacheEndpointPath)
 	pods := createTestPods()
 	request := createTestRequest()
 
@@ -243,7 +241,7 @@ func TestScoreKVManagerError(t *testing.T) {
 	defer errorServer.Close()
 
 	host, port := parseServerURL(t, errorServer.URL)
-	scorer := createTestScorer(t, host, port, testEmptyPath)
+	scorer := createTestScorer(host, port, testEmptyPath)
 	pod := createErrorPod()
 	request := createErrorRequest()
 
@@ -266,10 +264,7 @@ func setupMockKVCacheServer(t *testing.T, endpointPath string) (*httptest.Server
 			ServerIP []string        `json:"server_ip"`
 			Body     json.RawMessage `json:"body"`
 		}
-		err := json.NewDecoder(r.Body).Decode(&req)
-		if err != nil {
-			t.Fatalf("failed to decode request: %v", err)
-		}
+		json.NewDecoder(r.Body).Decode(&req)
 		resp := common.KVCacheManagerResponse{
 			ServerScoreList: []map[string]float64{
 				{primaryPodIP: primaryKVCacheHitRate},
@@ -278,10 +273,7 @@ func setupMockKVCacheServer(t *testing.T, endpointPath string) (*httptest.Server
 			Status:  http.StatusOK,
 			Message: okResponseMessage,
 		}
-		err = json.NewEncoder(w).Encode(resp)
-		if err != nil {
-			t.Fatalf("failed to encode response: %v", err)
-		}
+		json.NewEncoder(w).Encode(resp)
 	})
 	server := httptest.NewServer(mux)
 	host, port := parseServerURL(t, server.URL)
@@ -304,9 +296,9 @@ func parseServerURL(t *testing.T, serverURL string) (string, int) {
 	return host, port
 }
 
-func createTestScorer(t *testing.T, host string, port int, path string) *AggKVCacheAware {
+func createTestScorer(host string, port int, path string) *AggKVCacheAware {
 	return NewAggKVCacheAware(context.Background(), common.KVCacheAwareParameters{
-		KVCacheHitNotRateWeight: kvCacheWeight,
+		KVCacheNotHitRateWeight: kvCacheWeight,
 		XPUCacheUsageWeight:     xpuUsageWeight,
 		WaitingRequestWeight:    waitingWeight,
 		KVCacheManagerIP:        host,

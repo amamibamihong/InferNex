@@ -61,45 +61,44 @@ func TestCloneEmpty(t *testing.T) {
 
 // TestCloneSingleGroup tests Clone method with single PDGroup.
 const (
-	testGroup1ID                      = "group-1"
-	testGroup1PrefillPod1Name         = "prefill-1"
-	testGroup1PrefillPod1IP           = "10.0.0.1"
-	testGroup1PrefillPod1Score        = 0.5
-	testGroup1DecodePod1Name          = "decode-1"
-	testGroup1DecodePod1IP            = "10.0.1.1"
-	testGroup1DecodePod1Score         = 0.6
-	testGroup1LeaderPodName           = "leader-1"
-	testGroup1LeaderPodIP             = "10.0.2.1"
-	testGroup1LeaderPodScore          = 1.0
-	testGroup1SelectedPrefillPodName  = "selected-prefill-1"
-	testGroup1SelectedPrefillPodIP    = "10.0.3.1"
-	testGroup1SelectedPrefillPodScore = 0.7
-	testGroup1SelectedDecodePodName   = "selected-decode-1"
-	testGroup1SelectedDecodePodIP     = "10.0.4.1"
-	testGroup1SelectedDecodePodScore  = 0.8
+	testG1ID        = "group-1"
+	testG1P1Name    = "prefill-1"
+	testG1P1IP      = "10.0.0.1"
+	testG1P1Score   = 0.5
+	testG1D1Name    = "decode-1"
+	testG1D1IP      = "10.0.1.1"
+	testG1D1Score   = 0.6
+	testG1LName     = "leader-1"
+	testG1LIP       = "10.0.2.1"
+	testG1LScore    = 1.0
+	testG1SelPName  = "selected-prefill-1"
+	testG1SelPIP    = "10.0.3.1"
+	testG1SelPScore = 0.7
+	testG1SelDName  = "selected-decode-1"
+	testG1SelDIP    = "10.0.4.1"
+	testG1SelDScore = 0.8
 )
 
 func TestCloneSingleGroup(t *testing.T) {
 	pdGroupList := &PDGroupList{
 		Groups: []PDGroup{
 			{
-				ID: testGroup1ID,
+				ID: testG1ID,
 				PrefillPods: []types.ScoredPod{
-					newScoredPod(testGroup1PrefillPod1Name, testGroup1PrefillPod1IP, testGroup1PrefillPod1Score),
+					newScoredPod(testG1P1Name, testG1P1IP, testG1P1Score),
 				},
 				DecodePods: []types.ScoredPod{
-					newScoredPod(testGroup1DecodePod1Name, testGroup1DecodePod1IP, testGroup1DecodePod1Score),
+					newScoredPod(testG1D1Name, testG1D1IP, testG1D1Score),
 				},
-				LeaderPod: newScoredPod(testGroup1LeaderPodName, testGroup1LeaderPodIP, testGroup1LeaderPodScore),
-				SelectedPrefillPod: newScoredPod(testGroup1SelectedPrefillPodName,
-					testGroup1SelectedPrefillPodIP, testGroup1SelectedPrefillPodScore),
-				SelectedDecodePod: newScoredPod(testGroup1SelectedDecodePodName,
-					testGroup1SelectedDecodePodIP, testGroup1SelectedDecodePodScore),
+				LeaderPod:          newScoredPod(testG1LName, testG1LIP, testG1LScore),
+				SelectedPrefillPod: newScoredPod(testG1SelPName, testG1SelPIP, testG1SelPScore),
+				SelectedDecodePod:  newScoredPod(testG1SelDName, testG1SelDIP, testG1SelDScore),
 			},
 		},
 	}
 
 	cloned := pdGroupList.Clone()
+
 	clonedList, ok := cloned.(*PDGroupList)
 	if !ok {
 		t.Fatal("expected cloned result to be *PDGroupList")
@@ -112,70 +111,67 @@ func TestCloneSingleGroup(t *testing.T) {
 
 // TestCloneMultipleGroups tests Clone method with multiple PDGroups.
 const (
-	testGroup2ID                      = "group-2"
-	testGroup2PrefillPod1Name         = "prefill-2-1"
-	testGroup2PrefillPod1IP           = "10.0.0.2"
-	testGroup2PrefillPod1Score        = 0.3
-	testGroup2PrefillPod2Name         = "prefill-2-2"
-	testGroup2PrefillPod2IP           = "10.0.0.3"
-	testGroup2PrefillPod2Score        = 0.4
-	testGroup2DecodePod1Name          = "decode-2-1"
-	testGroup2DecodePod1IP            = "10.0.1.2"
-	testGroup2DecodePod1Score         = 0.5
-	testGroup2LeaderPodName           = "leader-2"
-	testGroup2LeaderPodIP             = "10.0.2.2"
-	testGroup2LeaderPodScore          = 1.5
-	testGroup2SelectedPrefillPodName  = "selected-prefill-2"
-	testGroup2SelectedPrefillPodIP    = "10.0.3.2"
-	testGroup2SelectedPrefillPodScore = 0.6
-	testGroup2SelectedDecodePodName   = "selected-decode-2"
-	testGroup2SelectedDecodePodIP     = "10.0.4.2"
-	testGroup2SelectedDecodePodScore  = 0.7
-	testExpectedGroupCount            = 2
+	testG2ID        = "group-2"
+	testG2P1Name    = "prefill-2-1"
+	testG2P1IP      = "10.0.0.2"
+	testG2P1Score   = 0.3
+	testG2P2Name    = "prefill-2-2"
+	testG2P2IP      = "10.0.0.3"
+	testG2P2Score   = 0.4
+	testG2D1Name    = "decode-2-1"
+	testG2D1IP      = "10.0.1.2"
+	testG2D1Score   = 0.5
+	testG2LName     = "leader-2"
+	testG2LIP       = "10.0.2.2"
+	testG2LScore    = 1.5
+	testG2SelPName  = "selected-prefill-2"
+	testG2SelPIP    = "10.0.3.2"
+	testG2SelPScore = 0.6
+	testG2SelDName  = "selected-decode-2"
+	testG2SelDIP    = "10.0.4.2"
+	testG2SelDScore = 0.7
+	testExpGrpCnt   = 2
 )
 
 func TestCloneMultipleGroups(t *testing.T) {
 	pdGroupList := &PDGroupList{
 		Groups: []PDGroup{
 			{
-				ID: testGroup1ID,
+				ID: testG1ID,
 				PrefillPods: []types.ScoredPod{
-					newScoredPod(testGroup1PrefillPod1Name, testGroup1PrefillPod1IP, testGroup1PrefillPod1Score),
+					newScoredPod(testG1P1Name, testG1P1IP, testG1P1Score),
 				},
 				DecodePods: []types.ScoredPod{
-					newScoredPod(testGroup1DecodePod1Name, testGroup1DecodePod1IP, testGroup1DecodePod1Score),
+					newScoredPod(testG1D1Name, testG1D1IP, testG1D1Score),
 				},
-				LeaderPod: newScoredPod(testGroup1LeaderPodName, testGroup1LeaderPodIP, testGroup1LeaderPodScore),
-				SelectedPrefillPod: newScoredPod(testGroup1SelectedPrefillPodName,
-					testGroup1SelectedPrefillPodIP, testGroup1SelectedPrefillPodScore),
-				SelectedDecodePod: newScoredPod(testGroup1SelectedDecodePodName,
-					testGroup1SelectedDecodePodIP, testGroup1SelectedDecodePodScore),
+				LeaderPod:          newScoredPod(testG1LName, testG1LIP, testG1LScore),
+				SelectedPrefillPod: newScoredPod(testG1SelPName, testG1SelPIP, testG1SelPScore),
+				SelectedDecodePod:  newScoredPod(testG1SelDName, testG1SelDIP, testG1SelDScore),
 			},
 			{
-				ID: testGroup2ID,
+				ID: testG2ID,
 				PrefillPods: []types.ScoredPod{
-					newScoredPod(testGroup2PrefillPod1Name, testGroup2PrefillPod1IP, testGroup2PrefillPod1Score),
-					newScoredPod(testGroup2PrefillPod2Name, testGroup2PrefillPod2IP, testGroup2PrefillPod2Score),
+					newScoredPod(testG2P1Name, testG2P1IP, testG2P1Score),
+					newScoredPod(testG2P2Name, testG2P2IP, testG2P2Score),
 				},
 				DecodePods: []types.ScoredPod{
-					newScoredPod(testGroup2DecodePod1Name, testGroup2DecodePod1IP, testGroup2DecodePod1Score),
+					newScoredPod(testG2D1Name, testG2D1IP, testG2D1Score),
 				},
-				LeaderPod: newScoredPod(testGroup2LeaderPodName, testGroup2LeaderPodIP, testGroup2LeaderPodScore),
-				SelectedPrefillPod: newScoredPod(testGroup2SelectedPrefillPodName,
-					testGroup2SelectedPrefillPodIP, testGroup2SelectedPrefillPodScore),
-				SelectedDecodePod: newScoredPod(testGroup2SelectedDecodePodName,
-					testGroup2SelectedDecodePodIP, testGroup2SelectedDecodePodScore),
+				LeaderPod:          newScoredPod(testG2LName, testG2LIP, testG2LScore),
+				SelectedPrefillPod: newScoredPod(testG2SelPName, testG2SelPIP, testG2SelPScore),
+				SelectedDecodePod:  newScoredPod(testG2SelDName, testG2SelDIP, testG2SelDScore),
 			},
 		},
 	}
 
 	cloned := pdGroupList.Clone()
+
 	clonedList, ok := cloned.(*PDGroupList)
 	if !ok {
 		t.Fatal("expected cloned result to be *PDGroupList")
 	}
-	if len(clonedList.Groups) != testExpectedGroupCount {
-		t.Fatalf("expected %d groups, got %d", testExpectedGroupCount, len(clonedList.Groups))
+	if len(clonedList.Groups) != testExpGrpCnt {
+		t.Fatalf("expected %d groups, got %d", testExpGrpCnt, len(clonedList.Groups))
 	}
 	for i := range pdGroupList.Groups {
 		verifyGroupClone(t, pdGroupList.Groups[i], clonedList.Groups[i])
@@ -191,36 +187,31 @@ func TestCloneDeepCopy(t *testing.T) {
 	pdGroupList := &PDGroupList{
 		Groups: []PDGroup{
 			{
-				ID: testGroup1ID,
+				ID: testG1ID,
 				PrefillPods: []types.ScoredPod{
-					newScoredPod(testGroup1PrefillPod1Name, testGroup1PrefillPod1IP, testGroup1PrefillPod1Score),
+					newScoredPod(testG1P1Name, testG1P1IP, testG1P1Score),
 				},
 				DecodePods: []types.ScoredPod{
-					newScoredPod(testGroup1DecodePod1Name, testGroup1DecodePod1IP, testGroup1DecodePod1Score),
+					newScoredPod(testG1D1Name, testG1D1IP, testG1D1Score),
 				},
-				LeaderPod: newScoredPod(testGroup1LeaderPodName, testGroup1LeaderPodIP, testGroup1LeaderPodScore),
-				SelectedPrefillPod: newScoredPod(testGroup1SelectedPrefillPodName,
-					testGroup1SelectedPrefillPodIP, testGroup1SelectedPrefillPodScore),
-				SelectedDecodePod: newScoredPod(testGroup1SelectedDecodePodName,
-					testGroup1SelectedDecodePodIP, testGroup1SelectedDecodePodScore),
+				LeaderPod:          newScoredPod(testG1LName, testG1LIP, testG1LScore),
+				SelectedPrefillPod: newScoredPod(testG1SelPName, testG1SelPIP, testG1SelPScore),
+				SelectedDecodePod:  newScoredPod(testG1SelDName, testG1SelDIP, testG1SelDScore),
 			},
 		},
 	}
 
 	cloned := pdGroupList.Clone()
-	clonedList, ok := cloned.(*PDGroupList)
-	if !ok {
-		t.Fatal("expected cloned result to be *PDGroupList")
-	}
+	clonedList := cloned.(*PDGroupList)
 
-	pdGroupList.Groups[0].ID = testGroup2ID
+	pdGroupList.Groups[0].ID = testG2ID
 	pdGroupList.Groups[0].PrefillPods[0].Score = testModifiedScore
 	pdGroupList.Groups[0].DecodePods[0].Score = testModifiedScore
 	pdGroupList.Groups[0].LeaderPod.Score = testModifiedScore
 	pdGroupList.Groups[0].SelectedPrefillPod.Score = testModifiedScore
 	pdGroupList.Groups[0].SelectedDecodePod.Score = testModifiedScore
 
-	if clonedList.Groups[0].ID == testGroup2ID {
+	if clonedList.Groups[0].ID == testG2ID {
 		t.Error("cloned group ID should not be affected by original modification")
 	}
 	if clonedList.Groups[0].PrefillPods[0].Score == testModifiedScore {
@@ -241,6 +232,7 @@ func TestCloneDeepCopy(t *testing.T) {
 }
 
 // Helper functions
+
 func newScoredPod(name, address string, score float64) types.ScoredPod {
 	return types.ScoredPod{
 		Pod: &types.PodMetrics{
