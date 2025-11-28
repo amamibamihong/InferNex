@@ -2,6 +2,103 @@
 
 提供AI推理场景下的路由方案，包含基础路由模块，用户配置以及基于kv-aware的带资源与负载感知的路由策略，支撑AI推理优化。
 
+## EPP配置示例
+
+EPP配置在`/charts/inferencepool/values.yaml`中指定，配置所在的层级为:
+```yaml
+inferenceExtension:
+  # ... other config
+  pluginsCustomConfig:
+    # epp config here
+```
+
+### 聚合架构下的kv cache aware路由策略
+```yaml
+epp-aggregate-kv-cache-aware.yaml: |
+  apiVersion: inference.networking.x-k8s.io/v1alpha1
+  kind: EndpointPickerConfig
+  plugins:
+  - type: scorer-aggregate-kv-cache-aware
+    parameters:
+      kvCacheHitNotRateWeight: 1.0
+      xpuCacheUsageWeight: 1.0
+      waitingRequestWeight: 1.0
+      kvCacheManagerIP: cache-indexer-service
+      kvCacheManagerPort: 8080
+      kvCacheManagerPath: /match_sort
+      kvCacheManagerTimeout: 5000000000
+  - type: picker-min-random
+  schedulingProfiles:
+  - name: default
+    plugins:
+    - pluginRef: scorer-aggregate-kv-cache-aware
+    - pluginRef: picker-min-random
+```
+### PD架构下的kv cache aware路由策略
+```yaml
+epp-pd-kv-cache-aware.yaml: |
+  apiVersion: inference.networking.x-k8s.io/v1alpha1
+  kind: EndpointPickerConfig
+  plugins:
+  - type: filter-by-pd-label
+    parameters:
+      pdLabelName: openfuyao.com/pdRole
+      pdGroupLabelName: openfuyao.com/pdGroupID
+      prefillValue: prefill
+      decodeValue: decode
+      leaderValue: leader
+  - type: scorer-pd-kv-cache-aware
+    parameters:
+      kvCacheHitNotRateWeight: 1.0
+      xpuCacheUsageWeight: 1.0
+      prefillWaitingRequestWeight: 1.0
+      decodeWaitingRequestWeight: 1.0
+      prefillPodScoreWeight: 1.0
+      decodePodScoreWeight: 1.0
+      kvCacheManagerIP: cache-indexer-service
+      kvCacheManagerPort: 8080
+      kvCacheManagerPath: /match_sort
+      kvCacheManagerTimeout: 5000000000
+  - type: picker-pd-kv-cache-aware
+  - type: pd-header-handler
+  schedulingProfiles:
+  - name: default
+    plugins:
+    - pluginRef: filter-by-pd-label
+    - pluginRef: scorer-pd-kv-cache-aware
+    - pluginRef: picker-pd-kv-cache-aware
+    - pluginRef: pd-header-handler
+```
+
+### PD架构下的bucket路由策略
+```yaml
+  epp-pd-bucket.yaml: |
+    apiVersion: inference.networking.x-k8s.io/v1alpha1
+    kind: EndpointPickerConfig
+    plugins:
+    - type: filter-by-pd-label
+      parameters:
+        pdLabelName: openfuyao.com/pdRole
+        pdGroupLabelName: openfuyao.com/pdGroupID
+        prefillValue: prefill
+        decodeValue: decode
+        leaderValue: leader
+    - type: scorer-pd-bucket
+      parameters:
+        alpha: 0.5
+        beta: 0.5
+        decayFactor: 0.5
+        bucketSeperateLength: 200
+    - type: pd-header-handler
+    schedulingProfiles:
+    - name: default
+      plugins:
+      - pluginRef: filter-by-pd-label
+      - pluginRef: scorer-pd-bucket
+        weight: 1
+      - pluginRef: pd-header-handler
+```
+
 ## 本地构建
 
 ### 镜像构建

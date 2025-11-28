@@ -1,0 +1,108 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vllm-qwen3-8b
+  namespace: router-dev
+  labels:
+    openfuyao.com/model: vllm-qwen3-8b
+    inference-backend: "true"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      openfuyao.com/model: vllm-qwen3-8b
+  template:
+    metadata:
+      labels:
+        openfuyao.com/model: vllm-qwen3-8b
+        inference-backend: "true"
+    spec:
+      containers:
+        - name: vllm-qwen3-8b
+          image: quay.io/ascend/vllm-ascend:latest
+          imagePullPolicy: IfNotPresent
+          command: ["vllm", "serve"]
+          args:
+            - "--model"
+            - "Qwen/Qwen3-8B"
+            - "--enable-prefix-caching"
+            - "--gpu-memory-utilization"
+            - "0.8"
+            - "--block-size"
+            - "128"
+            - "--max-num-seqs"
+            - "256"
+            - "--kv-events-config"
+            - "{\"enable_kv_cache_events\":true,\"publisher\":\"zmq\",\"topic\":\"kv-events\"}"
+            - "--log-level"
+            - "debug"
+            - "--enforce-eager"
+          env:
+            - name: VLLM_USE_V1
+              value: "1"
+            - name: PYTHONHASHSEED
+              value: "114514"
+            - name: HUGGING_FACE_HUB_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: hf-token
+                  key: HF_TOKEN
+            - name: PORT
+              value: "8000"
+            - name: ZMQ_PORT
+              value: "5557"
+          resources:
+            limits:
+              cpu: 24
+              memory: 64G
+              huawei.com/Ascend910: "1"
+            requests:
+              cpu: 24
+              memory: 64G
+              huawei.com/Ascend910: "1"
+          ports:
+            - name: http-api
+              containerPort: 8000
+            - name: zmq-pub
+              containerPort: 5557
+          volumeMounts:
+            - name: shm
+              mountPath: /dev/shm
+            - name: dcmi
+              mountPath: /usr/local/dcmi
+            - name: npusmi
+              mountPath: /usr/local/bin/npu-smi
+            - name: lib64
+              mountPath: /usr/local/Ascend/driver/lib64
+            - name: version
+              mountPath: /usr/local/Ascend/driver/version.info
+            - name: installinfo
+              mountPath: /etc/ascend_install.info
+            - name: rootcache
+              mountPath: /root/.cache
+      volumes:
+      - name: shm
+        emptyDir:
+          medium: Memory
+          sizeLimit: "24Gi"
+      - name: dcmi
+        hostPath:
+          path: /usr/local/dcmi
+      - name: npusmi
+        hostPath:
+          path: /usr/local/bin/npu-smi
+          type: File
+      - name: lib64
+        hostPath:
+          path: /usr/local/Ascend/driver/lib64
+      - name: version
+        hostPath:
+          path: /usr/local/Ascend/driver/version.info
+          type: File
+      - name: installinfo
+        hostPath:
+          path: /etc/ascend_install.info
+          type: File
+      - name: rootcache
+        hostPath:
+          path: /home/llm_cache
