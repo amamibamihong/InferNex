@@ -30,7 +30,7 @@ TARGETARCH := $(shell go env GOARCH)
 PLATFORMS := linux/arm64
 EPP_IMAGE := hermes-router/epp:dev
 PROXY_IMAGE := hermes-router/proxy:dev
-VLLM_MOONCAKE_ASCEND_IMAGE := vllm-mooncake-ascend:v0.11.0rc1-dev
+VLLM_MOONCAKE_ASCEND_IMAGE := vllm-mooncake-ascend:v0.10.0rc1-dev
 
 ########################################
 # Revisions / Tags
@@ -108,7 +108,7 @@ image-build-vllm-mooncake-ascend:
 	--build-arg CANN_VERSION=8.2.RC1 \
 	--build-arg COMPILE_CUSTOM_KERNELS=1 \
 	-t $(VLLM_MOONCAKE_ASCEND_IMAGE) \
-	-f Dockerfile.v5 \
+	-f Dockerfile.vllm-mooncake \
 	.
 
 .PHONY: install-inference-extension-crds
@@ -250,7 +250,7 @@ test-request:
 	@echo "[INFO] Sending test request to localhost:8001"
 	@echo "[INFO] Make sure 'make port-forward' is running in another terminal"; \
 	echo "[INFO] Creating test request..."; \
-	echo '{"model":"$(MODEL)","messages":[{"role":"user","content":"请介绍一下 Kubernetes 的核心架构和主要组件，以及它如何实现容器编排。"}],"max_tokens":1000,"temperature":0.7}' > /tmp/test_request.json; \
+	echo '{"model":"$(MODEL)","messages":[{"role":"user","content":"你好，介绍一下你的工作。"}],"max_tokens":1000,"temperature":0.7, "stream": true}' > /tmp/test_request.json; \
 	echo "[INFO] Request body:"; \
 	cat /tmp/test_request.json | jq . 2>/dev/null || cat /tmp/test_request.json; \
 	echo ""; \
@@ -275,17 +275,5 @@ port-forward:
 
 .PHONY: evalscope
 evalscope:
-	evalscope perf \
-	--parallel 8 16 32 64 128 256 512 \
-	--number 8 16 32 64 128 256 512 \
-	--model Qwen3-8B \
-	--url http://127.0.0.1:8001/v1/chat/completions \
-	--api openai \
-	--dataset random \
-	--max-tokens 1024 \
-	--min-tokens 1024 \
-	--prefix-length 0 \
-	--min-prompt-length 4096 \
-	--max-prompt-length 4096 \
-	--tokenizer-path Qwen/Qwen3-8B \
-	--extra-args '{"ignore_eos": true}'
+	source /usr/local/Ascend/ascend-toolkit/set_env.sh && \
+	/usr/bin/python3 -m python /root/lileqi/datasets/evalscope.py

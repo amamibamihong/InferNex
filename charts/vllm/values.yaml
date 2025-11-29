@@ -1,6 +1,6 @@
 image:
   repository: quay.io/ascend/vllm-ascend
-  tag: v0.11.0rc0
+  tag: v0.10.0rc1
   pullPolicy: IfNotPresent
 
 modelServer:
