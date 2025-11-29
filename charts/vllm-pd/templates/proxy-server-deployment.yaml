@@ -1,7 +1,7 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ .Values.modelServer.name | replace "/" "-" | lower }}-proxy
+  name: {{ .Release.Name }}-proxy
   namespace: {{ $.Release.Namespace }}
   labels:
     proxy-service: "true"
@@ -21,7 +21,7 @@ spec:
         openfuyao.com/pdRole: leader
         openfuyao.com/pdGroupID: {{ $.Values.app.disaggregated.groupID }}
     spec:
-      serviceAccountName: vllm-proxy-sa
+      serviceAccountName: {{ $.Release.Name }}-proxy-sa
       nodeSelector:
         kubernetes.io/hostname: master
       containers:

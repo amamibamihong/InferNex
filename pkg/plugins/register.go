@@ -18,4 +18,5 @@ func RegisterAllPlugins() {
 	plugins.Register(filter.FilterByPDLabelType, filter.FilterByPDLabelFactory)
 	plugins.Register(prerequest.PDHeaderHandlerType, prerequest.PDHeaderHandlerFactory)
 	plugins.Register(scorer.PDBucketType, scorer.PDBucketFactory)
+	plugins.Register(picker.RandomPDBucketType, picker.RandomPDBucketFactory)
 }

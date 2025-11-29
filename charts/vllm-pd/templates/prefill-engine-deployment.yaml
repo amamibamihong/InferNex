@@ -1,7 +1,7 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ .Values.modelServer.name | replace "/" "-" | lower }}-prefill
+  name: {{ .Release.Name }}-prefill
   namespace: {{ $.Release.Namespace }}
   labels:
     inference-backend: "true"
