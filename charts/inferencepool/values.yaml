@@ -7,88 +7,10 @@ inferenceExtension:
     pullPolicy: IfNotPresent
   extProcPort: 9002
   env: []
-  # pluginsConfigFile: "epp-pd-kv-cache-aware.yaml"
-  # pluginsCustomConfig:
-  #   epp-pd-kv-cache-aware.yaml: |
-  #     apiVersion: inference.networking.x-k8s.io/v1alpha1
-  #     kind: EndpointPickerConfig
-  #     plugins:
-  #     - type: filter-by-pd-label
-  #       parameters:
-  #         pdLabelName: openfuyao.com/pdRole
-  #         pdGroupLabelName: openfuyao.com/pdGroupID
-  #         prefillValue: prefill
-  #         decodeValue: decode
-  #         leaderValue: leader
-  #     - type: scorer-pd-kv-cache-aware
-  #       parameters:
-  #         kvCacheHitNotRateWeight: 1.0
-  #         xpuCacheUsageWeight: 1.0
-  #         prefillWaitingRequestWeight: 1.0
-  #         decodeWaitingRequestWeight: 1.0
-  #         prefillPodScoreWeight: 1.0
-  #         decodePodScoreWeight: 1.0
-  #         kvCacheManagerIP: cache-indexer-service
-  #         kvCacheManagerPort: 8080
-  #         kvCacheManagerPath: /match_sort
-  #         kvCacheManagerTimeout: 5000000000
-  #     - type: picker-pd-kv-cache-aware
-  #     - type: pd-header-handler
-  #     schedulingProfiles:
-  #     - name: default
-  #       plugins:
-  #       - pluginRef: filter-by-pd-label
-  #       - pluginRef: scorer-pd-kv-cache-aware
-  #       - pluginRef: picker-pd-kv-cache-aware
-  #       - pluginRef: pd-header-handler
-  pluginsConfigFile: "epp-pd-bucket.yaml"
-  pluginsCustomConfig:
-    epp-pd-bucket.yaml: |
-      apiVersion: inference.networking.x-k8s.io/v1alpha1
-      kind: EndpointPickerConfig
-      plugins:
-      - type: filter-by-pd-label
-        parameters:
-          pdLabelName: openfuyao.com/pdRole
-          pdGroupLabelName: openfuyao.com/pdGroupID
-          prefillValue: prefill
-          decodeValue: decode
-          leaderValue: leader
-      - type: scorer-pd-bucket
-        parameters:
-          alpha: 1.0
-          beta: 2.0
-          decayFactor: 0.99
-          bucketSeperateLength: 200
-      - type: pd-header-handler
-      schedulingProfiles:
-      - name: default
-        plugins:
-        - pluginRef: filter-by-pd-label
-        - pluginRef: scorer-pd-bucket
-          weight: 1
-        - pluginRef: pd-header-handler
   # Define additional container ports
   extraContainerPorts: []
   # Define additional service ports
   extraServicePorts: []
-  # This is the plugins configuration file.
-  # pluginsCustomConfig:
-  #   custom-plugins.yaml: |
-  #     apiVersion: inference.networking.x-k8s.io/v1alpha1
-  #     kind: EndpointPickerConfig
-  #     plugins:
-  #     - type: custom-scorer
-  #       parameters:
-  #         custom-threshold: 64
-  #     schedulingProfiles:
-  #     - name: default
-  #       plugins:
-  #       - pluginRef: custom-scorer
-
-  # Example environment variables:
-  # env:
-  #   ENABLE_EXPERIMENTAL_FEATURE: "true"
   flags:
     # Log verbosity
     - name: v
@@ -151,7 +73,6 @@ istio:
     # Provide a way to override the default calculated host
     host: ""
     # Optional: Enables customization of the traffic policy
-    trafficPolicy: {}
-    # connectionPool:
-    #   http:
-    #     maxRequestsPerConnection: 256000
+    trafficPolicy:
+      tls:
+        mode: DISABLE

@@ -7,15 +7,15 @@ metadata:
     inference-backend: "true"
     openfuyao.com/model: {{ .Values.modelServer.name | replace "/" "-" | lower }}
 spec:
-  replicas: {{ $.Values.app.disaggregated.decode.replicaAmount }}
+  replicas: {{ $.Values.modelServer.disaggregated.decode.replicaAmount }}
   selector:
     matchLabels:
       inference-backend: "true"
       openfuyao.com/model: {{ .Values.modelServer.name | replace "/" "-" | lower }}
       openfuyao.com/engine: vllm
       openfuyao.com/pdRole: decode
-      openfuyao.com/pdGroupID: {{ $.Values.app.disaggregated.groupID | quote }}
-      openfuyao.com/tpSize: {{ $.Values.app.disaggregated.decode.tensorParallelism | quote }}
+      openfuyao.com/pdGroupID: {{ $.Values.modelServer.disaggregated.groupID | quote }}
+      openfuyao.com/tpSize: {{ $.Values.modelServer.disaggregated.decode.tensorParallelism | quote }}
   template:
     metadata:
       labels:
@@ -23,8 +23,8 @@ spec:
         openfuyao.com/model: {{ .Values.modelServer.name | replace "/" "-" | lower }}
         openfuyao.com/engine: vllm
         openfuyao.com/pdRole: decode
-        openfuyao.com/pdGroupID: {{ $.Values.app.disaggregated.groupID | quote }}
-        openfuyao.com/tpSize: {{ $.Values.app.disaggregated.decode.tensorParallelism | quote }}
+        openfuyao.com/pdGroupID: {{ $.Values.modelServer.disaggregated.groupID | quote }}
+        openfuyao.com/tpSize: {{ $.Values.modelServer.disaggregated.decode.tensorParallelism | quote }}
     spec:
       nodeName: master
       containers:
@@ -39,8 +39,14 @@ spec:
           valueFrom:
             fieldRef:
               fieldPath: status.podIP
+        - name: GLOO_SOCKET_IFNAME
+          value: "eth0"
+        - name: TP_SOCKET_IFNAME
+          value: "eth0"
+        - name: HCCL_SOCKET_IFNAME
+          value: "eth0"
         - name: HF_HUB_OFFLINE
-          value: "{{ if $.Values.app.useOnlineHuggingFace }}1{{ else }}0{{ end }}"
+          value: "{{ if $.Values.modelServer.useOnlineHuggingFace }}1{{ else }}0{{ end }}"
         command: ["/bin/bash", "-c"]
         args:
         - |
@@ -53,24 +59,43 @@ spec:
 
           # 启动vllm服务
           MOONCAKE_CONFIG_PATH=/app/mooncake.json VLLM_USE_V1=1 python3 -m vllm.entrypoints.openai.api_server \
-            --model {{ $.Values.app.model }} \
+            --model {{ $.Values.modelServer.model }} \
             --no-enable-prefix-caching \
-            --port {{ $.Values.app.disaggregated.decode.vllmBasePort }} \
-            --tensor-parallel-size {{ $.Values.app.disaggregated.decode.tensorParallelism }} \
+            --port {{ $.Values.modelServer.disaggregated.decode.vllmBasePort }} \
+            --tensor-parallel-size {{ $.Values.modelServer.disaggregated.decode.tensorParallelism }} \
             --max-model-len 10000 \
             --max-num-batched-tokens 2000 \
-            --data-parallel-size {{ $.Values.app.disaggregated.decode.dataParallelism }} \
+            --data-parallel-size {{ $.Values.modelServer.disaggregated.decode.dataParallelism }} \
             --data-parallel-address localhost \
             --data-parallel-rpc-port 9100 \
             --gpu-memory-utilization 0.8 \
-            --kv-transfer-config '{"kv_connector":"{{ $.Values.app.disaggregated.kvConnector }}","kv_role":"kv_consumer","kv_buffer_device":"npu","kv_connector_module_path":"{{ $.Values.app.disaggregated.kvConnectorModulePath }}","kv_parallel_size": 1,"kv_port": "{{ $.Values.app.disaggregated.decode.connectorBasePort }}","engine_id": "'$POD_NAME'","kv_rank": 1,"kv_connector_extra_config":{"prefill":{"tp_size":{{ $.Values.app.disaggregated.prefill.tensorParallelism }},"dp_size":{{ $.Values.app.disaggregated.prefill.dataParallelism }}},"decode":{"tp_size":{{ $.Values.app.disaggregated.decode.tensorParallelism }},"dp_size":{{ $.Values.app.disaggregated.decode.dataParallelism }}}}}'
+            --kv-transfer-config '{
+              "kv_connector": "{{ $.Values.modelServer.disaggregated.kvConnector }}",
+              "kv_role": "kv_consumer",
+              "kv_buffer_device": "npu",
+              "kv_connector_module_path": "{{ $.Values.modelServer.disaggregated.kvConnectorModulePath }}",
+              "kv_parallel_size": 1,
+              "kv_port": "{{ $.Values.modelServer.disaggregated.decode.connectorBasePort }}",
+              "engine_id": "'$POD_NAME'",
+              "kv_rank": 1,
+              "kv_connector_extra_config": {
+                "prefill": {
+                  "tp_size": {{ $.Values.modelServer.disaggregated.prefill.tensorParallelism }},
+                  "dp_size": {{ $.Values.modelServer.disaggregated.prefill.dataParallelism }}
+                },
+                "decode": {
+                  "tp_size": {{ $.Values.modelServer.disaggregated.decode.tensorParallelism }},
+                  "dp_size": {{ $.Values.modelServer.disaggregated.decode.dataParallelism }}
+                }
+              }
+            }'
         resources:
           requests:
-            {{ $.Values.resources.disaggregated.decode.requests.deviceName }}: {{ mul $.Values.app.disaggregated.decode.tensorParallelism $.Values.app.disaggregated.decode.dataParallelism | quote }}
+            {{ $.Values.resources.disaggregated.decode.requests.deviceName }}: {{ mul $.Values.modelServer.disaggregated.decode.tensorParallelism $.Values.modelServer.disaggregated.decode.dataParallelism | quote }}
           limits:
-            {{ $.Values.resources.disaggregated.decode.limits.deviceName }}: {{ mul $.Values.app.disaggregated.decode.tensorParallelism $.Values.app.disaggregated.decode.dataParallelism | quote }}
+            {{ $.Values.resources.disaggregated.decode.limits.deviceName }}: {{ mul $.Values.modelServer.disaggregated.decode.tensorParallelism $.Values.modelServer.disaggregated.decode.dataParallelism | quote }}
         ports:
-        - containerPort: {{ $.Values.app.disaggregated.decode.vllmBasePort }}
+        - containerPort: {{ $.Values.modelServer.disaggregated.decode.vllmBasePort }}
           name: decode-port
         volumeMounts:
         - name: shm
@@ -116,7 +141,7 @@ spec:
           type: File
       - name: rootcache
         hostPath:
-          path: {{ $.Values.app.cachePath }}
+          path: {{ $.Values.modelServer.cachePath }}
       - name: hccntool
         hostPath:
           path: /usr/bin/hccn_tool

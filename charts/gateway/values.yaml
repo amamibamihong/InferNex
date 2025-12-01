@@ -1,22 +1,21 @@
 gateway:
-  name: inference-gateway
   className: istio
   listeners:
     - name: http
       port: 80
       protocol: HTTP
 
-httpRoute:
-  name: llm-route
-  parentRef:
-    group: gateway.networking.k8s.io
-    kind: Gateway
-    name: inference-gateway
-  backend:
-    group: inference.networking.k8s.io
-    kind: InferencePool
-    name: vllm-qwen-qwen3-8b
-  pathPrefix: /
-  requestTimeout: 300s
+httpRoutes:
+  - name: vllm-qwen-qwen3-8b
+    parentRef:
+      group: gateway.networking.k8s.io
+      kind: Gateway
+      name: inference-gateway
+    backend:
+      group: inference.networking.k8s.io
+      kind: InferencePool
+      name: vllm-qwen-qwen3-8b
+    pathPrefix: /
+    requestTimeout: 300s
 
 

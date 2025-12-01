@@ -12,14 +12,14 @@ spec:
       proxy-service: "true"
       openfuyao.com/model: {{ .Values.modelServer.name | replace "/" "-" | lower }}
       openfuyao.com/pdRole: leader
-      openfuyao.com/pdGroupID: {{ $.Values.app.disaggregated.groupID }}
+      openfuyao.com/pdGroupID: {{ $.Values.modelServer.disaggregated.groupID }}
   template:
     metadata:
       labels:
         proxy-service: "true"
         openfuyao.com/model: {{ .Values.modelServer.name | replace "/" "-" | lower }}
         openfuyao.com/pdRole: leader
-        openfuyao.com/pdGroupID: {{ $.Values.app.disaggregated.groupID }}
+        openfuyao.com/pdGroupID: {{ $.Values.modelServer.disaggregated.groupID }}
     spec:
       serviceAccountName: {{ $.Release.Name }}-proxy-sa
       nodeSelector:
@@ -32,15 +32,15 @@ spec:
           - |
             python3 k8s_proxy_server_example.py \
               --host 0.0.0.0 \
-              --prefiller-label "openfuyao.com/pdRole=prefill,openfuyao.com/pdGroupID={{ $.Values.app.disaggregated.groupID }}" \
-              --decoder-label "openfuyao.com/pdRole=decode,openfuyao.com/pdGroupID={{ $.Values.app.disaggregated.groupID }}" \
+              --prefiller-label "openfuyao.com/pdRole=prefill,openfuyao.com/pdGroupID={{ $.Values.modelServer.disaggregated.groupID }}" \
+              --decoder-label "openfuyao.com/pdRole=decode,openfuyao.com/pdGroupID={{ $.Values.modelServer.disaggregated.groupID }}" \
               --prefiller-container prefill-engine \
               --decoder-container decode-engine \
               --prefiller-port-name prefill-port \
               --decoder-port-name decode-port \
               --namespace {{ $.Release.Namespace }} \
-              --port {{ $.Values.app.disaggregated.proxyServer.basePort }}
-              --discovery-interval {{ $.Values.app.disaggregated.proxyServer.discovery.interval }}
+              --port {{ $.Values.modelServer.disaggregated.proxyServer.basePort }}
+              --discovery-interval {{ $.Values.modelServer.disaggregated.proxyServer.discovery.interval }}
         resources:
           limits:
             memory: "2Gi"
@@ -49,5 +49,5 @@ spec:
             memory: "2Gi"
             cpu: "250m"
         ports:
-        - containerPort: {{ $.Values.app.disaggregated.proxyServer.basePort }}
+        - containerPort: {{ $.Values.modelServer.disaggregated.proxyServer.basePort }}
           name: proxy-port

@@ -13,7 +13,7 @@ spec:
     # 1. export proxy server 8000 port
     - name: http-api
       protocol: TCP
-      port: {{ $.Values.app.disaggregated.proxyServer.basePort }}
+      port: {{ $.Values.modelServer.disaggregated.proxyServer.basePort }}
       targetPort: proxy-port
       
     # 2. export vllm prefill 5557 port for zmq message publishment

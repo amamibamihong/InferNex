@@ -1,7 +1,7 @@
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
 metadata:
-  name: {{ .Values.gateway.name | default "inference-gateway" }}
+  name: {{ .Release.Name }}
   namespace: {{ .Release.Namespace }}
 spec:
   gatewayClassName: {{ .Values.gateway.className | default "istio" }}
