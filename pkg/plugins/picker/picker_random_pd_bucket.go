@@ -82,8 +82,8 @@ func (p *RandomPDBucket) Pick(ctx context.Context, cycleState *types.CycleState,
 	p.ensureRNG()
 
 	selectedGroup := p.selectRandomGroup(pdGroupList)
-	if selectedGroup.LeaderPod.Pod == nil {
-		logger.V(logging.DEFAULT).Info("selected PDGroup has no valid LeaderPod", "groupID", selectedGroup.ID)
+	if !validPDGroup(selectedGroup) {
+		logger.V(logging.DEFAULT).Info("selected PDGroup is invalid", "groupID", selectedGroup.ID)
 		return &types.ProfileRunResult{}
 	}
 
@@ -99,7 +99,7 @@ func (p *RandomPDBucket) Pick(ctx context.Context, cycleState *types.CycleState,
 		return &types.ProfileRunResult{}
 	}
 
-	logger.V(logging.DEBUG).Info("RandomPDBucket selected",
+	logger.V(logging.DEFAULT).Info("RandomPDBucket selected",
 		"groupID", selectedGroup.ID,
 		"leader", selectedGroup.LeaderPod.GetPod().PodName,
 		"prefill", selectedPrefill.GetPod().PodName,
@@ -113,6 +113,36 @@ func (p *RandomPDBucket) Pick(ctx context.Context, cycleState *types.CycleState,
 			selectedDecode.Pod,
 		},
 	}
+}
+
+func validPDGroup(group *common.PDGroup) bool {
+	if group == nil {
+		return false
+	}
+	if group.LeaderPod.Pod == nil {
+		return false
+	}
+	if len(group.PrefillPods) == 0 || len(group.DecodePods) == 0 {
+		return false
+	}
+	prefillValid := false
+	for _, pod := range group.PrefillPods {
+		if pod.Pod != nil {
+			prefillValid = true
+			break
+		}
+	}
+	if !prefillValid {
+		return false
+	}
+	decodeValid := false
+	for _, pod := range group.DecodePods {
+		if pod.Pod != nil {
+			decodeValid = true
+			break
+		}
+	}
+	return decodeValid
 }
 
 func (p *RandomPDBucket) ensureRNG() {
