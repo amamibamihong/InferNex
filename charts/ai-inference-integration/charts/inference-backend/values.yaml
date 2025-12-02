@@ -62,5 +62,5 @@ image:
     pullPolicy: IfNotPresent
   disaggregated:
     repository: cr.openfuyao.cn/openfuyao/vllm-ascend
-    tag: "v0.10.0rc1-dev"
+    tag: "0.10.0-rc1.of.1"
     pullPolicy: IfNotPresent

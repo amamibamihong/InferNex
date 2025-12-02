@@ -7,7 +7,7 @@ appVersion: "latest"
 keywords: ["artificial-intelligence"]
 dependencies:
   - name: hermes-router
-    version: 0.0.0-latest
+    version: 0.15.0
     repository: oci://cr.openfuyao.cn/charts
   - name: inference-backend
     version: 0.0.0-latest
