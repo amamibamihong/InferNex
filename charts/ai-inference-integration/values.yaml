@@ -28,7 +28,7 @@ hermes-router:
   
   image:
     repository: cr.openfuyao.cn/openfuyao/hermes-router
-    tag: "latest"
+    tag: "v25.09"
     pullPolicy: IfNotPresent
 
 # inference backend current with vllm 0.10.0
@@ -95,7 +95,7 @@ inference-backend:
       pullPolicy: IfNotPresent
     disaggregated:
       repository: cr.openfuyao.cn/openfuyao/vllm-ascend
-      tag: "v0.10.0rc1-dev"
+      tag: "0.10.0-rc1.of.1"
       pullPolicy: IfNotPresent
 
 # cache indexer
