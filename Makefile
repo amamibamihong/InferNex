@@ -94,14 +94,14 @@ deploy-inferencepool:
 	  oci://registry.k8s.io/gateway-api-inference-extension/charts/inferencepool \
 	  --version $(IGW_CHART_VERSION) \
 	  --namespace $(NAMESPACE) --create-namespace \
-	  -f charts/inferencepool/values.yaml \
-	  -f charts/inferencepool/epp-random-pd-bucket.yaml \
+	  -f charts/hermes-router/values.yaml \
+	  -f charts/hermes-router/templates/epp-random-pd-bucket.yaml \
 	  --set provider.name=$(GATEWAY_PROVIDER)
 
 .PHONY: deploy-inference-gateway
 deploy-inference-gateway:
 	@echo "[INFO] Deploying Inference Gateway..."
-	helm upgrade --install inference-gateway charts/gateway \
+	helm upgrade --install inference-gateway examples/charts/gateway \
 	  -n $(NAMESPACE) --create-namespace \
 	  --set gateway.className=$(GATEWAY_PROVIDER)
 	@echo "[INFO] Displaying configured routes:"
@@ -119,7 +119,7 @@ deploy-all: deploy-infrastructure deploy-inferencepool deploy-inference-gateway
 deploy-vllm-aggregated:
 	@if [ -z "$$HF_TOKEN" ]; then echo "[ERROR] HF_TOKEN is not set"; exit 1; fi
 	@echo "[INFO] Deploying vLLM (Aggregated)..."
-	helm upgrade --install vllm charts/vllm \
+	helm upgrade --install vllm examples/charts/vllm \
 		-n ${NAMESPACE} --create-namespace \
 		--set hf.createSecret=true \
 		--set hf.secretName=hf-token \
@@ -131,7 +131,7 @@ deploy-vllm-aggregated:
 deploy-vllm-pd:
 	@if [ -z "$$HF_TOKEN" ]; then echo "[ERROR] HF_TOKEN is not set"; exit 1; fi
 	@echo "[INFO] Deploying vLLM (PD Disaggregated) - Release: $(RELEASE_NAME)..."
-	helm upgrade --install $(RELEASE_NAME) charts/vllm-pd \
+	helm upgrade --install $(RELEASE_NAME) examples/charts/vllm-pd \
 		-n ${NAMESPACE} --create-namespace \
 		--set modelServer.name=$(MODEL)
 
