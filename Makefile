@@ -89,14 +89,14 @@ deploy-infrastructure: check-tools create-namespace install-crds install-istio b
 
 .PHONY: deploy-inferencepool
 deploy-inferencepool:
+	@echo "[INFO] Updating Helm dependencies..."
+	helm dependency update charts/hermes-router
 	@echo "[INFO] Deploying InferencePool (vllm-$(MODEL_NAME))..."
 	helm upgrade --install vllm-$(MODEL_NAME) \
-	  oci://registry.k8s.io/gateway-api-inference-extension/charts/inferencepool \
-	  --version $(IGW_CHART_VERSION) \
+	  charts/hermes-router \
 	  --namespace $(NAMESPACE) --create-namespace \
-	  -f charts/hermes-router/values.yaml \
-	  -f charts/hermes-router/templates/epp-random-pd-bucket.yaml \
-	  --set provider.name=$(GATEWAY_PROVIDER)
+	  -f charts/hermes-router/profiles/epp-random-pd-bucket.yaml \
+	  --set inferencepool.provider.name=$(GATEWAY_PROVIDER)
 
 .PHONY: deploy-inference-gateway
 deploy-inference-gateway:
