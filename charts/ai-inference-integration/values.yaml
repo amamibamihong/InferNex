@@ -115,5 +115,5 @@ cache-indexer:
   
   image:
     repository: cr.openfuyao.cn/openfuyao/cache-indexer
-    tag: "latest"
+    tag: "v25.09"
     pullPolicy: IfNotPresent
