@@ -11,7 +11,7 @@ service:
   port: 8080
 
 image:
-  repository: cr.openfuyao.cn/openfuyao/cache_indexer
+  repository: cr.openfuyao.cn/openfuyao/cache-indexer
   tag: "v25.09"
   pullPolicy: IfNotPresent
 
