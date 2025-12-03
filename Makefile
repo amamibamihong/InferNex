@@ -93,15 +93,15 @@ deploy-inferencepool:
 	helm dependency update charts/hermes-router
 	@echo "[INFO] Deploying InferencePool (vllm-$(MODEL_NAME))..."
 	helm upgrade --install vllm-$(MODEL_NAME) \
-	  charts/hermes-router \
+	  examples/1_pd_bucket/charts/hermes-router \
 	  --namespace $(NAMESPACE) --create-namespace \
-	  -f charts/hermes-router/profiles/epp-random-pd-bucket.yaml \
+	  -f examples/1_pd_bucket/profiles/epp-random-pd-bucket.yaml \
 	  --set inferencepool.provider.name=$(GATEWAY_PROVIDER)
 
 .PHONY: deploy-inference-gateway
 deploy-inference-gateway:
 	@echo "[INFO] Deploying Inference Gateway..."
-	helm upgrade --install inference-gateway examples/charts/gateway \
+	helm upgrade --install inference-gateway examples/1_pd_bucket/charts/gateway \
 	  -n $(NAMESPACE) --create-namespace \
 	  --set gateway.className=$(GATEWAY_PROVIDER)
 	@echo "[INFO] Displaying configured routes:"
@@ -119,7 +119,7 @@ deploy-all: deploy-infrastructure deploy-inferencepool deploy-inference-gateway
 deploy-vllm-aggregated:
 	@if [ -z "$$HF_TOKEN" ]; then echo "[ERROR] HF_TOKEN is not set"; exit 1; fi
 	@echo "[INFO] Deploying vLLM (Aggregated)..."
-	helm upgrade --install vllm examples/charts/vllm \
+	helm upgrade --install vllm examples/1_pd_bucket/charts/vllm \
 		-n ${NAMESPACE} --create-namespace \
 		--set hf.createSecret=true \
 		--set hf.secretName=hf-token \
@@ -131,7 +131,7 @@ deploy-vllm-aggregated:
 deploy-vllm-pd:
 	@if [ -z "$$HF_TOKEN" ]; then echo "[ERROR] HF_TOKEN is not set"; exit 1; fi
 	@echo "[INFO] Deploying vLLM (PD Disaggregated) - Release: $(RELEASE_NAME)..."
-	helm upgrade --install $(RELEASE_NAME) examples/charts/vllm-pd \
+	helm upgrade --install $(RELEASE_NAME) examples/1_pd_bucket/charts/vllm-pd \
 		-n ${NAMESPACE} --create-namespace \
 		--set modelServer.name=$(MODEL)
 
@@ -172,3 +172,12 @@ clean:
 	-$(ISTIOCTL) uninstall -y --purge
 	-kubectl delete ns $(NAMESPACE)
 	-kubectl delete ns $(ISTIO_NAMESPACE)
+
+
+curl -X POST http://10.96.213.38:8099/rest/hermes-router/v1beta1/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "Qwen/Qwen3-8B",
+    "messages": [{"role": "user", "content": "请介绍openFuyao开源社区"}],
+    "stream": false
+  }'
