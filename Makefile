@@ -90,7 +90,7 @@ deploy-infrastructure: check-tools create-namespace install-crds install-istio b
 .PHONY: deploy-inferencepool
 deploy-inferencepool:
 	@echo "[INFO] Updating Helm dependencies..."
-	helm dependency update charts/hermes-router
+	helm dependency update examples/1_pd_bucket/charts/hermes-router
 	@echo "[INFO] Deploying InferencePool (vllm-$(MODEL_NAME))..."
 	helm upgrade --install vllm-$(MODEL_NAME) \
 	  examples/1_pd_bucket/charts/hermes-router \
