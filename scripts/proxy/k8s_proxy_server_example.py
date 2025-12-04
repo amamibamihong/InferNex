@@ -68,8 +68,8 @@ class VllmServiceDiscovery:
     """K8s service discovery class, responsible for periodically discovering and updating service endpoints"""
     
     def __init__(self, args):
-        self.prefiller_label = args.prefiller_label
-        self.decoder_label = args.decoder_label
+        self.prefiller_labels = args.prefiller_labels
+        self.decoder_labels = args.decoder_labels
         self.namespace = args.namespace
         self.discovery_interval = args.discovery_interval
         self.prefiller_container = args.prefiller_container
@@ -149,7 +149,7 @@ class VllmServiceDiscovery:
                 if hasattr(self, 'v1'):
                     pods = self.v1.list_namespaced_pod(
                         namespace=self.namespace,
-                        label_selector=self.prefiller_label
+                        label_selector=self.prefiller_labels  # Format: "label1=value1,label2=value2" (AND logic)
                     )
                     for pod in pods.items:
                         if pod.status.phase == 'Running':
@@ -166,7 +166,7 @@ class VllmServiceDiscovery:
                 if hasattr(self, 'v1'):
                     pods = self.v1.list_namespaced_pod(
                         namespace=self.namespace,
-                        label_selector=self.decoder_label
+                        label_selector=self.decoder_labels  # Format: "label1=value1,label2=value2" (AND logic)
                     )
                     for pod in pods.items:
                         if pod.status.phase == 'Running':
@@ -294,7 +294,7 @@ class ProxyState:
                 index = f"{h}:{p}"
                 self.decoders[index] = server
                 heapq.heappush(self.decoder_heap, (0, index, server))  # type: ignore
-            logger.debug("Added new instances to the priority queues, prefiller: %s, decoder: %s", 
+            logger.info("Added new instances to the priority queues, prefiller: %s, decoder: %s", 
                 new_prefiller_instances, new_decoder_instances)
 
             # set priority of old instances to infinity, or remove from the heap
@@ -303,17 +303,17 @@ class ProxyState:
                     index = f"{instance[0]}:{instance[1]}"
                     server = self.prefillers.pop(index)
                     server.active_tokens = MAX_INT
-                    logger.debug("Removed prefiller instance from the priority queues, prefiller: %s", instance)
+                    logger.info("Removed prefiller instance from the priority queues, prefiller: %s", instance)
             for instance, status in _decode_instances_map.items():
                 if status == 0:
                     index = f"{instance[0]}:{instance[1]}"
                     server = self.decoders.pop(index)
                     server.active_tokens = MAX_INT
-                    logger.debug("Removed decoder instance from the priority queues, decoder: %s", instance)
+                    logger.info("Removed decoder instance from the priority queues, decoder: %s", instance)
             
             self.prefill_instances_map = {k: v for k, v in _prefill_instances_map.items() if v != 0}
             self.decode_instances_map = {k: v for k, v in _decode_instances_map.items() if v != 0}
-            logger.info("Updated priority queues successfully")
+            logger.debug("Updated priority queues successfully")
 
     def refresh_instances(self):
         """Refresh service instances (get latest information from service discovery)"""
@@ -517,10 +517,10 @@ def parse_args():
                         type=int,
                         nargs="+",
                         default=None)
-    parser.add_argument("--prefiller-label", type=str, default="app=prefill",
-                        help="K8s label selector for prefiller pods")
-    parser.add_argument("--decoder-label", type=str, default="app=decode",
-                        help="K8s label selector for decoder pods")
+    parser.add_argument("--prefiller-labels", type=str, default="app=prefill",
+                        help="K8s label selector for prefiller pods (comma-separated, AND logic, e.g., 'label1=xxx,label2=xxx' means pod must have both labels)")
+    parser.add_argument("--decoder-labels", type=str, default="app=decode",
+                        help="K8s label selector for decoder pods (comma-separated, AND logic, e.g., 'label1=xxx,label2=xxx' means pod must have both labels)")
     parser.add_argument("--prefiller-container", type=str, default="prefill-engine",
                         help="Container name for prefiller pods")
     parser.add_argument("--decoder-container", type=str, default="decode-engine",
@@ -683,7 +683,7 @@ async def send_request_to_service(request: ServiceRequest):
     if "stream_options" in data:
         del data["stream_options"]
     headers = {
-        "Authorization": f"Bearer {os.environ.get('OPENAI_API_KEY')}",
+        "Authorization": f"Bearer {os.environ.get('OPENAI_API_KEY', 'EMPTY')}",
         "X-Request-Id": request.request_id
     }
     last_exc = None
@@ -755,7 +755,7 @@ async def forward_metrics_request(prefiller_idx: str,
 async def stream_service_response_with_retry(request: ServiceRequest):
     """Stream service response with retry logic"""
     headers = {
-        "Authorization": f"Bearer {os.environ.get('OPENAI_API_KEY')}",
+        "Authorization": f"Bearer {os.environ.get('OPENAI_API_KEY', 'EMPTY')}",
         "X-Request-Id": request.request_id
     }
     for attempt in range(1, request.max_retries + 1):
@@ -834,6 +834,8 @@ async def _handle_completions(api: str, request: Request):
         req_data = await request.json()
         req_body = await request.body()
         request_length = len(req_body)
+        is_stream = req_data.get("stream", False)
+        media_type = "application/json" if not is_stream else "text/event-stream"
         prefiller_score = proxy_state.calculate_prefill_scores(request_length)
         logger.debug(
             "Request length: %s, Prefiller score: %s", request_length, prefiller_score)
@@ -922,7 +924,7 @@ async def _handle_completions(api: str, request: Request):
         if decoder_idx is None:
             decoder_idx = proxy_state.select_decoder(decoder_score)
         decoder = proxy_state.decoders[decoder_idx]
-        logger.debug("Using %s %s", prefiller.url, decoder.url)
+        logger.info("Request %s: Using prefiller %s and decoder %s", request_id, prefiller.url, decoder.url)
         # Stream response from decoder
         released_kv = False
 
@@ -959,8 +961,14 @@ async def _handle_completions(api: str, request: Request):
             # After streaming done, release tokens
             proxy_state.release_decoder(decoder_idx, decoder_score)
 
+        headers = {}
+        if is_stream:
+            headers["Cache-Control"] = "no-cache"
+            headers["Connection"] = "keep-alive"
+            headers["X-Accel-Buffering"] = "no"
+
         return StreamingResponse(generate_stream(),
-                                 media_type="application/json")
+                                 media_type=media_type, headers=headers)
     except Exception as e:
         import traceback
         exc_info = sys.exc_info()

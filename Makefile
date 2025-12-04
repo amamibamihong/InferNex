@@ -1,152 +1,125 @@
 ########################################
-# Versions / Providers
+# 1. Variables & Configuration
 ########################################
+
+# Versions
 GATEWAY_API_VERSION ?= v1.2.1
-IGW_CHART_VERSION ?= v1.1.0
-GATEWAY_PROVIDER ?= istio
+IGW_CHART_VERSION   ?= v1.1.0
+# Istio version tag - pinned to a dev version that supports inference extension
+ISTIO_TAG           := $(shell curl -s https://storage.googleapis.com/istio-build/dev/1.28-dev)
 
-########################################
-# Paths / Namespaces / Tools
-########################################
-MANIFESTS_DIR ?= ./manifests
-ISTIO_NAMESPACE ?= istio-system
-ISTIOCTL ?= istioctl
-NAMESPACE ?= dev-router
+# Infrastructure
+NAMESPACE           ?= dev-router
+ISTIO_NAMESPACE     ?= istio-system
+GATEWAY_PROVIDER    ?= istio
 
-########################################
-# Model Configuration
-########################################
-# comment 怎么在这里定义了model名称啊，应该定义在values.yaml里
-MODEL ?= Qwen/Qwen3-8B
-MODEL_NAME := $(shell printf '%s' '$(MODEL)' | tr '/A-Z' '-a-z')
-
-########################################
-# Build / Runtime
-########################################
+# Tools
 CONTAINER_RUNTIME := $(shell command -v nerdctl >/dev/null 2>&1 && echo "nerdctl" && exit 0; command -v docker >/dev/null 2>&1 && echo "docker" && exit 0; command -v podman >/dev/null 2>&1 && echo "podman" && exit 0; echo "unknown")
+ISTIOCTL          ?= istioctl
+
+# Images
+PLATFORMS         ?= linux/arm64
+COMMIT            := $(shell git rev-parse HEAD)
+BUILD_REF         := $(shell git rev-parse --abbrev-ref HEAD)-$(shell date +%Y%m%d%H%M%S)
+EPP_IMAGE         := hermes-router/epp:dev
+
+# Model Defaults
+MODEL             ?= Qwen/Qwen3-8B
+MODEL_NAME        := $(shell printf '%s' '$(MODEL)' | tr '/A-Z' '-a-z')
+RELEASE_NAME      ?= vllm-pd
+
+# Export for sub-shells
 export CONTAINER_RUNTIME
-TARGETOS := linux
-TARGETARCH := $(shell go env GOARCH)
-PLATFORMS := linux/arm64
-EPP_IMAGE := hermes-router/epp:dev
-PROXY_IMAGE := hermes-router/proxy:dev
-VLLM_MOONCAKE_ASCEND_IMAGE := vllm-mooncake-ascend:v0.11.0rc1-dev
 
 ########################################
-# Revisions / Tags
+# 2. Infrastructure Deployment (Foundations)
 ########################################
-ISTIO_TAG := $(shell curl -s https://storage.googleapis.com/istio-build/dev/1.28-dev)
-COMMIT := $(shell git rev-parse HEAD)
-BUILD_REF := $(shell git rev-parse --abbrev-ref HEAD)-$(shell date +%Y%m%d%H%M%S)
 
-.PHONY: help
-help:
-	@echo "Targets:"
-	@echo "  install-gateway-api-crds      Install Gateway API CRDs (version=$(GATEWAY_API_VERSION))"
-	@echo "  install-inference-extension-crds  Install Inference Extension CRDs"
-	@echo "  istioctl                      Ensure istioctl is available in PATH"
-	@echo "  ensure-istio-namespace        Ensure namespace $(ISTIO_NAMESPACE) exists"
-	@echo "  istio-install                 Install Istio with Inference Extension enabled"
-	@echo "  deploy-vllm                   Create HF token secret and apply vLLM manifests"
-	@echo "  deploy-inferencepool          Install InferencePool chart (version=$(IGW_CHART_VERSION))"
-	@echo "  deploy-inference-gateway      Apply Inference Gateway (Istio) manifests"
-	@echo "  cleanup-inference             Cleanup inference demo resources"
-	@echo ""
-	@echo "Image Build & Push:"
-	@echo "  image-build                   Build EPP image"
-	@echo "  image-push                    Push EPP image to K8S (with localhost tag)"
-	@echo "  image-build-push              Build and push EPP image in one command"
-	@echo ""
-	@echo "Debug & Logs:"
-	@echo "  debug                         Show pods/services/deployments status"
-	@echo "  logs-pd                       Show last 50 lines of decode/prefill/proxy pod logs"
-	@echo "  logs-pd-follow               Follow logs of decode/prefill/proxy pods in real-time"
-	@echo "  test-request                 Send a test request to proxy service"
+.PHONY: check-tools
+check-tools:
+	@echo "[INFO] Checking required tools..."
+	@command -v kubectl >/dev/null 2>&1 || { echo "[ERROR] kubectl not found"; exit 1; }
+	@command -v helm >/dev/null 2>&1 || { echo "[ERROR] helm not found"; exit 1; }
+	@command -v $(ISTIOCTL) >/dev/null 2>&1 || { echo "[ERROR] istioctl not found"; exit 1; }
+	@echo "[OK] All tools found."
 
-# 创建k8s命名空间，需要判断命名空间是否存在
 .PHONY: create-namespace
 create-namespace:
-	@if kubectl get namespace $(NAMESPACE) >/dev/null 2>&1; then \
-	  echo "[OK] Namespace $(NAMESPACE) already exists"; \
-	else \
-	  echo "[INFO] Creating namespace $(NAMESPACE)"; \
+	@echo "[INFO] Ensuring namespace $(NAMESPACE) exists..."
+	@if ! kubectl get namespace $(NAMESPACE) >/dev/null 2>&1; then \
 	  kubectl create namespace $(NAMESPACE); \
+	  echo "[OK] Namespace $(NAMESPACE) created."; \
+	else \
+	  echo "[OK] Namespace $(NAMESPACE) already exists."; \
 	fi
 
-# 构建EPP镜像，这里需要判断本地有哪些容器构建工具，并使用对应的工具构建
-.PHONY: image-build
-image-build:
-	@echo "[INFO] Building EPP image using $(CONTAINER_RUNTIME)"
-	$(CONTAINER_RUNTIME) -n k8s.io build \
-	--platform=$(PLATFORMS) \
-	--build-arg TARGETOS=linux \
-	--build-arg TARGETARCH=arm64 \
-	--build-arg COMMIT=$(COMMIT) \
-	--build-arg BUILD_REF=$(BUILD_REF) \
-	-t $(EPP_IMAGE) \
-	-f Dockerfile.epp \
-	.
-
-.PHONY: image-build-proxy
-image-build-proxy:
-	@echo "[INFO] Building Proxy image using $(CONTAINER_RUNTIME)"
-	$(CONTAINER_RUNTIME) -n k8s.io build \
-	--platform=$(PLATFORMS) \
-	--build-arg TARGETOS=linux \
-	--build-arg TARGETARCH=arm64 \
-	--build-arg COMMIT=$(COMMIT) \
-	--build-arg BUILD_REF=$(BUILD_REF) \
-	-t $(PROXY_IMAGE) \
-	-f scripts/proxy/Dockerfile \
-	.
-
-.PHONY: image-build-vllm-mooncake-ascend
-image-build-vllm-mooncake-ascend:
-	@echo "[INFO] Building vLLM Mooncake Ascend image using $(CONTAINER_RUNTIME)"
-	$(CONTAINER_RUNTIME) -n k8s.io build \
-	--platform=$(PLATFORMS) \
-	--build-arg CANN_VERSION=8.2.RC1 \
-	--build-arg COMPILE_CUSTOM_KERNELS=1 \
-	-t $(VLLM_MOONCAKE_ASCEND_IMAGE) \
-	-f Dockerfile.v5 \
-	.
-
-.PHONY: install-inference-extension-crds
-install-inference-extension-crds:
-	@echo "[INFO] Installing Inference Extension CRDs"
+.PHONY: install-crds
+install-crds:
+	@echo "[INFO] Installing Gateway API CRDs ($(GATEWAY_API_VERSION))..."
+	kubectl apply --server-side -f https://github.com/kubernetes-sigs/gateway-api/releases/download/$(GATEWAY_API_VERSION)/standard-install.yaml
+	@echo "[INFO] Installing Inference Extension CRDs..."
 	kubectl apply -f https://github.com/kubernetes-sigs/gateway-api-inference-extension/releases/download/$(IGW_CHART_VERSION)/manifests.yaml
 
-.PHONY: install-gateway-api-crds
-install-gateway-api-crds:
-	@echo "[INFO] Installing Gateway API CRDs version=$(GATEWAY_API_VERSION)"
-	kubectl apply --server-side -f https://github.com/kubernetes-sigs/gateway-api/releases/download/$(GATEWAY_API_VERSION)/standard-install.yaml
-
-.PHONY: check-istioctl
-check-istioctl:
-	@echo "[INFO] Checking istioctl availability"
-	@if command -v $(ISTIOCTL) >/dev/null 2>&1; then \
-	  echo "[OK] istioctl found at $$(command -v $(ISTIOCTL))"; \
-	else \
-	  echo "[WARN] istioctl not found"; \
-	  exit 1; \
-	fi
-
-.PHONY: istio-install
-istio-install: check-istioctl
-	@echo "[INFO] Installing Istio control plane with Inference Extension"
-	echo "[DEBUG] Using TAG=$(ISTIO_TAG)"
+.PHONY: install-istio
+install-istio: check-tools
+	@echo "[INFO] Installing Istio with Inference Extension enabled (TAG=$(ISTIO_TAG))..."
 	$(ISTIOCTL) install -y --set tag=$(ISTIO_TAG) --set hub=gcr.io/istio-testing --set values.pilot.env.ENABLE_GATEWAY_API_INFERENCE_EXTENSION=true
-	@echo "[OK] Istio installed"
+	@echo "[OK] Istio installed."
 
-.PHONY: deploy-vllm
-deploy-vllm:
-	@if [ -z "$$HF_TOKEN" ]; then \
-	  echo "[ERROR] HF_TOKEN is not set"; \
-	  exit 1; \
-	fi
+.PHONY: build-epp
+build-epp:
+	@echo "[INFO] Building EPP image ($(EPP_IMAGE))..."
+	$(CONTAINER_RUNTIME) -n k8s.io build \
+		--platform=$(PLATFORMS) \
+		--build-arg TARGETOS=linux \
+		--build-arg TARGETARCH=arm64 \
+		--build-arg COMMIT=$(COMMIT) \
+		--build-arg BUILD_REF=$(BUILD_REF) \
+		-t $(EPP_IMAGE) \
+		-f Dockerfile.epp \
+		.
 
-	@echo "[INFO] Installing vLLM chart"
-	helm upgrade --install vllm charts/vllm \
+.PHONY: deploy-infrastructure
+deploy-infrastructure: check-tools create-namespace install-crds install-istio build-epp
+	@echo "[SUCCESS] Infrastructure deployed."
+
+########################################
+# 3. Application Deployment (Inference Stack)
+########################################
+
+.PHONY: deploy-inferencepool
+deploy-inferencepool:
+	@echo "[INFO] Updating Helm dependencies..."
+	helm dependency update examples/1_pd_bucket/charts/hermes-router
+	@echo "[INFO] Deploying InferencePool (vllm-$(MODEL_NAME))..."
+	helm upgrade --install vllm-$(MODEL_NAME) \
+	  examples/1_pd_bucket/charts/hermes-router \
+	  --namespace $(NAMESPACE) --create-namespace \
+	  -f examples/1_pd_bucket/profiles/epp-random-pd-bucket.yaml \
+	  --set inferencepool.provider.name=$(GATEWAY_PROVIDER)
+
+.PHONY: deploy-inference-gateway
+deploy-inference-gateway:
+	@echo "[INFO] Deploying Inference Gateway..."
+	helm upgrade --install inference-gateway examples/1_pd_bucket/charts/gateway \
+	  -n $(NAMESPACE) --create-namespace \
+	  --set gateway.className=$(GATEWAY_PROVIDER)
+	@echo "[INFO] Displaying configured routes:"
+	@kubectl get httproute -n $(NAMESPACE)
+
+.PHONY: deploy-all
+deploy-all: deploy-infrastructure deploy-inferencepool deploy-inference-gateway
+	@echo "[SUCCESS] Full environment deployed."
+
+########################################
+# 4. Debugging & Testing
+########################################
+
+.PHONY: deploy-vllm-aggregated
+deploy-vllm-aggregated:
+	@if [ -z "$$HF_TOKEN" ]; then echo "[ERROR] HF_TOKEN is not set"; exit 1; fi
+	@echo "[INFO] Deploying vLLM (Aggregated)..."
+	helm upgrade --install vllm examples/1_pd_bucket/charts/vllm \
 		-n ${NAMESPACE} --create-namespace \
 		--set hf.createSecret=true \
 		--set hf.secretName=hf-token \
@@ -156,136 +129,46 @@ deploy-vllm:
 
 .PHONY: deploy-vllm-pd
 deploy-vllm-pd:
-	@if [ -z "$$HF_TOKEN" ]; then \
-	  echo "[ERROR] HF_TOKEN is not set"; \
-	  exit 1; \
-	fi
-
-	@echo "[INFO] Installing vLLM PD chart"
-	helm upgrade --install vllm-pd charts/vllm-pd \
+	@if [ -z "$$HF_TOKEN" ]; then echo "[ERROR] HF_TOKEN is not set"; exit 1; fi
+	@echo "[INFO] Deploying vLLM (PD Disaggregated) - Release: $(RELEASE_NAME)..."
+	helm upgrade --install $(RELEASE_NAME) examples/1_pd_bucket/charts/vllm-pd \
 		-n ${NAMESPACE} --create-namespace \
-		--set modelServer.name=$(MODEL) \
-
-.PHONY: deploy-inferencepool
-deploy-inferencepool:
-	@echo "[INFO] Installing InferencePool chart version=$(IGW_CHART_VERSION) provider=$(GATEWAY_PROVIDER)"
-	helm upgrade --install vllm-$(MODEL_NAME) \
-	  oci://registry.k8s.io/gateway-api-inference-extension/charts/inferencepool \
-	  --version $(IGW_CHART_VERSION) \
-	  --namespace $(NAMESPACE) --create-namespace \
-	  -f charts/inferencepool/values.yaml \
-	  --set provider.name=$(GATEWAY_PROVIDER)
-
-.PHONY: deploy-inference-gateway
-deploy-inference-gateway:
-	@echo "[INFO] Installing/Upgrading Inference Gateway via Helm chart"
-	helm upgrade --install inference-gateway charts/gateway \
-	  -n $(NAMESPACE) --create-namespace \
-	  --set gateway.className=$(GATEWAY_PROVIDER) \
-	  --set httpRoute.backend.name=vllm-$(MODEL_NAME)
-	@echo "[INFO] Showing HTTPRoute details"
-	kubectl get httproute -n $(NAMESPACE) -o name | grep llm-route | xargs -r kubectl -n $(NAMESPACE) get -o yaml
-
-# 部署聚合架构的开发环境
-.PHONY: dev-env
-dev-env: istio-install deploy-vllm deploy-inferencepool deploy-inference-gateway
-	@echo "[INFO] Installing Istio control plane with Inference Extension"
-	@echo "[INFO] Istio installed"
-	@echo "[INFO] Deploying development environment"
-	@echo "[INFO] vLLM: $(MODEL)"
-	@echo "[INFO] InferencePool: $(IGW_CHART_VERSION)"
-	@echo "[INFO] Inference Gateway: $(GATEWAY_PROVIDER)"
-	@echo "[INFO] Deploying development environment"
-	@echo "[INFO] vLLM: $(MODEL)"
-	@echo "[INFO] InferencePool: $(IGW_CHART_VERSION)"
-	@echo "[INFO] Inference Gateway: $(GATEWAY_PROVIDER)"
-
-# 部署PD架构的开发环境 add by @qinwen
-.PHONY: dev-env-pd 
-dev-env-pd: istio-install deploy-vllm-pd deploy-inferencepool deploy-inference-gateway
-	@echo "[INFO] Installing Istio control plane with Inference Extension"
-	@echo "[INFO] Istio installed"
-	@echo "[INFO] Deploying development environment"
-	@echo "[INFO] vLLM: $(MODEL)"
-	@echo "[INFO] InferencePool: $(IGW_CHART_VERSION)"
-	@echo "[INFO] Inference Gateway: $(GATEWAY_PROVIDER)"
-	@echo "[INFO] Deploying development environment"
-	@echo "[INFO] vLLM: $(MODEL)"
-	@echo "[INFO] InferencePool: $(IGW_CHART_VERSION)"
-	@echo "[INFO] Inference Gateway: $(GATEWAY_PROVIDER)"
-
-.PHONY: cleanup
-cleanup:
-	@echo "[WARN] Cleaning up inference demo resources"
-	-helm uninstall -n $(NAMESPACE) inference-gateway
-	-helm uninstall -n $(NAMESPACE) vllm-$(MODEL_NAME) 
-	-helm uninstall -n $(NAMESPACE) vllm
-	-kubectl delete -n $(NAMESPACE) -f $(MANIFESTS_DIR)/base/inferenceobjective.yaml --ignore-not-found
-	-kubectl delete -n $(NAMESPACE) -f $(MANIFESTS_DIR)/base/vllm/proxy-deployment.yaml --ignore-not-found
-	-kubectl delete -n $(NAMESPACE) -f $(MANIFESTS_DIR)/base/vllm/proxy-service.yaml --ignore-not-found
-	-kubectl delete -n $(NAMESPACE) -f $(MANIFESTS_DIR)/base/vllm/proxy-rbac.yaml --ignore-not-found
-	-$(ISTIOCTL) uninstall -y --purge
-	-kubectl delete ns $(ISTIO_NAMESPACE)
-	-kubectl delete ns $(NAMESPACE)
-
-
-########################################
-# Debug
-########################################
-.PHONY: uninstall-proxy
-uninstall-proxy:
-	@echo "[INFO] Uninstalling Proxy chart"
-	helm uninstall -n $(NAMESPACE) vllm-pd
-
-.PHONY: debug
-debug:
-	@echo "[INFO] Debugging Proxy chart"
-	kubectl get pods -n $(NAMESPACE) -o wide
-	kubectl get services -n $(NAMESPACE) -o wide
-	kubectl get deployments -n $(NAMESPACE) -o wide
-	kubectl logs -n $(NAMESPACE) -l app=proxy-server
-
-.PHONY: test-request
-test-request:
-	@echo "[INFO] Sending test request to localhost:8001"
-	@echo "[INFO] Make sure 'make port-forward' is running in another terminal"; \
-	echo "[INFO] Creating test request..."; \
-	echo '{"model":"$(MODEL)","messages":[{"role":"user","content":"请介绍一下 Kubernetes 的核心架构和主要组件，以及它如何实现容器编排。"}],"max_tokens":1000,"temperature":0.7}' > /tmp/test_request.json; \
-	echo "[INFO] Request body:"; \
-	cat /tmp/test_request.json | jq . 2>/dev/null || cat /tmp/test_request.json; \
-	echo ""; \
-	echo "[INFO] Sending POST request to http://localhost:8001/v1/chat/completions"; \
-	curl -X POST http://localhost:8001/v1/chat/completions \
-	  -H "Content-Type: application/json" \
-	  -d @/tmp/test_request.json \
-	  --max-time 60 \
-	  -v
+		--set modelServer.name=$(MODEL)
 
 .PHONY: port-forward
 port-forward:
-	@echo "[INFO] Port forwarding to proxy service"
-	@GATEWAY_SVC=$$(kubectl get svc -n $(NAMESPACE) -o yaml | yq '.items[] | select(.metadata.name | test("inference-gateway")).metadata.name' | head -n1); \
+	@echo "[INFO] Setting up port-forward to Gateway..."
+	@GATEWAY_SVC=$$(kubectl get svc -n $(NAMESPACE) -o jsonpath='{.items[?(@.metadata.name=="inference-gateway-istio")].metadata.name}' 2>/dev/null); \
 	if [ -z "$$GATEWAY_SVC" ]; then \
-	  echo "[ERROR] No inference gateway service found in namespace $(NAMESPACE)"; \
-	  exit 1; \
+		GATEWAY_SVC=$$(kubectl get svc -n $(NAMESPACE) -l gateway.networking.k8s.io/gateway-name=inference-gateway -o jsonpath='{.items[0].metadata.name}'); \
 	fi; \
-	ENDPOINT="http://localhost:8001"; \
-	echo "[INFO] Using service $$GATEWAY_SVC, endpoint $$ENDPOINT"; \
+	if [ -z "$$GATEWAY_SVC" ]; then \
+		echo "[ERROR] Could not find Gateway service in namespace $(NAMESPACE)"; exit 1; \
+	fi; \
+	echo "[INFO] Forwarding service/$$GATEWAY_SVC 8001:80..."; \
 	kubectl port-forward -n $(NAMESPACE) service/$$GATEWAY_SVC 8001:80
 
-.PHONY: evalscope
-evalscope:
-	evalscope perf \
-	--parallel 8 16 32 64 128 256 512 \
-	--number 8 16 32 64 128 256 512 \
-	--model Qwen3-8B \
-	--url http://127.0.0.1:8001/v1/chat/completions \
-	--api openai \
-	--dataset random \
-	--max-tokens 1024 \
-	--min-tokens 1024 \
-	--prefix-length 0 \
-	--min-prompt-length 4096 \
-	--max-prompt-length 4096 \
-	--tokenizer-path Qwen/Qwen3-8B \
-	--extra-args '{"ignore_eos": true}'
+.PHONY: test-request
+test-request:
+	@echo "[INFO] Sending test request..."
+	@echo '{"model":"$(MODEL)","messages":[{"role":"user","content":"你好"}],"max_tokens":100,"temperature":0.7,"stream":true}' > /tmp/test.json
+	@curl -v -X POST http://localhost:8001/v1/chat/completions \
+	  -H "Content-Type: application/json" \
+	  -d @/tmp/test.json
+
+.PHONY: benchmark-evalscope
+benchmark-evalscope:
+	@echo "[INFO] Running Evalscope benchmark..."
+	source /usr/local/Ascend/ascend-toolkit/set_env.sh && \
+	/usr/bin/python3 -m python /root/lileqi/datasets/evalscope.py
+
+.PHONY: clean
+clean:
+	@echo "[WARN] Cleaning up all resources..."
+	-helm uninstall -n $(NAMESPACE) inference-gateway
+	-helm uninstall -n $(NAMESPACE) vllm-$(MODEL_NAME)
+	-helm uninstall -n $(NAMESPACE) vllm
+	-helm uninstall -n $(NAMESPACE) $(RELEASE_NAME)
+	-$(ISTIOCTL) uninstall -y --purge
+	-kubectl delete ns $(NAMESPACE)
+	-kubectl delete ns $(ISTIO_NAMESPACE)
