@@ -117,19 +117,13 @@ deploy-all: deploy-infrastructure deploy-inferencepool deploy-inference-gateway
 
 .PHONY: deploy-vllm-aggregated
 deploy-vllm-aggregated:
-	@if [ -z "$$HF_TOKEN" ]; then echo "[ERROR] HF_TOKEN is not set"; exit 1; fi
 	@echo "[INFO] Deploying vLLM (Aggregated)..."
 	helm upgrade --install vllm examples/1_pd_bucket/charts/vllm \
 		-n ${NAMESPACE} --create-namespace \
-		--set hf.createSecret=true \
-		--set hf.secretName=hf-token \
-		--set hf.secretKey=HF_TOKEN \
-		--set hf.token=$$HF_TOKEN \
 		--set modelServer.rootCachePath=/home/llm_cache
 
 .PHONY: deploy-vllm-pd
 deploy-vllm-pd:
-	@if [ -z "$$HF_TOKEN" ]; then echo "[ERROR] HF_TOKEN is not set"; exit 1; fi
 	@echo "[INFO] Deploying vLLM (PD Disaggregated) - Release: $(RELEASE_NAME)..."
 	helm upgrade --install $(RELEASE_NAME) examples/1_pd_bucket/charts/vllm-pd \
 		-n ${NAMESPACE} --create-namespace \
