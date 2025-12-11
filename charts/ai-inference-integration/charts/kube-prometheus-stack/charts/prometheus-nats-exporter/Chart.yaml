@@ -1,0 +1,6 @@
+apiVersion: v1
+name: prometheus-nats-exporter
+description: monitoring
+version: 0.17.3
+appVersion: 0.17.3
+keywords: ["monitoring"]
