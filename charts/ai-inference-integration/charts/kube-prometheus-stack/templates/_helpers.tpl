@@ -9,8 +9,10 @@
     {{- range $pod := $pods }}
       {{- if $operatorFound }}{{ continue }}{{ end }}
       {{- $labelVal := index $pod.metadata.labels "app.kubernetes.io/name" }}
-      {{- if and (contains $labelVal "prometheus-operator") (eq $pod.status.phase "Running") }}
-        {{- $operatorFound = true }}
+      {{- if $labelVal }}
+        {{- if contains $labelVal "prometheus-operator" }}
+          {{- $operatorFound = true }}
+        {{- end }}
       {{- end }}
     {{- end }}
   {{- end }}

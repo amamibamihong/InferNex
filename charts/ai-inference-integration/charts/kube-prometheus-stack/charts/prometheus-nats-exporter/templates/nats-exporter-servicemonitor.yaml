@@ -2,10 +2,10 @@
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
-  name: {{ template "kube-prometheus-stack.fullname" . }}-nats-exporter
+  name: {{ .Release.Name }}-nats-exporter
   namespace: {{ template "kube-prometheus-stack.namespace" . }}
   labels:
-    app: {{ template "kube-prometheus-stack.fullname" . }}-nats-exporter
+    app: {{ .Release.Name }}-nats-exporter
     release: {{ .Release.Name }}
 spec:
   selector:

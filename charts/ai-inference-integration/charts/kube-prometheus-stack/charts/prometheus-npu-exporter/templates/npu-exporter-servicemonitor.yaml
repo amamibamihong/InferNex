@@ -3,10 +3,10 @@
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
-  name: {{ template "kube-prometheus-stack.fullname" . }}-npu-exporter
+  name: {{ .Release.Name }}-npu-exporter
   namespace: {{ template "kube-prometheus-stack.namespace" . }}
   labels:
-    app: {{ template "kube-prometheus-stack.fullname" . }}-npu-exporter
+    app: {{ .Release.Name }}-npu-exporter
     release: {{ .Release.Name }}
 spec:
   selector:
