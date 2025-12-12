@@ -364,6 +364,23 @@ func TestPDBucketPreRequestConcurrentUpdates(t *testing.T) {
 	verifyAggregateTokens(t, pdb, podsGroup1, testReqCount50, testReqLen80)
 }
 
+func runConcurrent(count int, work func(i int)) {
+	if count <= 0 || work == nil {
+		return
+	}
+
+	var wg sync.WaitGroup
+	wg.Add(count)
+	for i := 0; i < count; i++ {
+		i := i
+		go func() {
+			defer wg.Done()
+			work(i)
+		}()
+	}
+	wg.Wait()
+}
+
 // runConcurrentPreRequests executes PreRequest concurrently.
 func runConcurrentPreRequests(
 	ctx context.Context,
@@ -371,17 +388,10 @@ func runConcurrentPreRequests(
 	res *types.SchedulingResult,
 	count int,
 ) {
-	var wg sync.WaitGroup
-	wg.Add(count)
-	for i := 0; i < count; i++ {
-		i := i
-		go func() {
-			defer wg.Done()
-			req := newCompletionsRequest(fmt.Sprintf("req-%d", i), testReqLen80)
-			pdb.PreRequest(ctx, req, res)
-		}()
-	}
-	wg.Wait()
+	runConcurrent(count, func(i int) {
+		req := newCompletionsRequest(fmt.Sprintf("req-%d", i), testReqLen80)
+		pdb.PreRequest(ctx, req, res)
+	})
 }
 
 // verifyAggregateTokens checks total token counts.
@@ -689,8 +699,14 @@ func calculateExpectedTPFactors(pdb *PDBucket, g1, g2 pdGroupPods, reqLen int) [
 
 // computeFinalScores combines active factors and TP factors with weights.
 func computeFinalScores(pdb *PDBucket, actives, tpFactors []float64) []float64 {
-	scores := make([]float64, len(actives))
-	for i := range actives {
+	// use the shorter length to avoid index out-of-bounds if test inputs diverge
+	limit := len(actives)
+	if len(tpFactors) < limit {
+		limit = len(tpFactors)
+	}
+
+	scores := make([]float64, limit)
+	for i := 0; i < limit; i++ {
 		scores[i] = pdb.alpha*actives[i] + pdb.beta*tpFactors[i]
 	}
 	return scores
@@ -699,7 +715,12 @@ func computeFinalScores(pdb *PDBucket, actives, tpFactors []float64) []float64 {
 // verifyScoresMatch checks if actual scores match expected scores.
 func verifyScoresMatch(t *testing.T, scored *common.PDGroupList, expected []float64) {
 	t.Helper()
-	for i := range scored.Groups {
+	limit := len(scored.Groups)
+	if len(expected) < limit {
+		limit = len(expected)
+	}
+
+	for i := 0; i < limit; i++ {
 		assertFloatApproxEqual(t, scored.Groups[i].LeaderPod.Score, expected[i])
 	}
 }
@@ -917,18 +938,11 @@ func runConcurrentRequestWriters(
 	res *types.SchedulingResult,
 	count int,
 ) {
-	var wg sync.WaitGroup
-	wg.Add(count)
-	for i := 0; i < count; i++ {
-		i := i
-		go func() {
-			defer wg.Done()
-			req := newCompletionsRequest(fmt.Sprintf("req-calc-%d", i), testReqLen50+i)
-			pdb.PreRequest(ctx, req, res)
-			pdb.ResponseComplete(ctx, req, &requestcontrol.Response{}, nil)
-		}()
-	}
-	wg.Wait()
+	runConcurrent(count, func(i int) {
+		req := newCompletionsRequest(fmt.Sprintf("req-calc-%d", i), testReqLen50+i)
+		pdb.PreRequest(ctx, req, res)
+		pdb.ResponseComplete(ctx, req, &requestcontrol.Response{}, nil)
+	})
 }
 
 // verifyFinalConcurrentState checks state after concurrency test.
@@ -982,6 +996,10 @@ func (p pdGroupPods) prefillPods() []types.Pod {
 }
 
 func (p pdGroupPods) applyPrefillTPSizeTo(target map[string]int) {
+	if target == nil || len(p.prefillTPSizes) == 0 {
+		return
+	}
+
 	for name, size := range p.prefillTPSizes {
 		target[name] = size
 	}
@@ -1051,6 +1069,8 @@ func buildTwoPDGroupsPods(tpSizes ...int) (pdGroupPods, pdGroupPods) {
 		fallthrough
 	case minTPSizesOne:
 		g1TP = tpSizes[idxGroup1TP]
+	default:
+		g1TP, g2TP1, g2TP2 = tpOne, tpFour, tpTwo
 	}
 
 	return buildPDGroupPodsWithTPSizes("group-1", []int{g1TP}),

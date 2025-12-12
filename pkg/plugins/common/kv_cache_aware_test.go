@@ -73,9 +73,7 @@ func TestGetKVCacheHitRateEmptyPods(t *testing.T) {
 const (
 	testEndpointPath    = "/kvcache"
 	testPod1Name        = "pod-1"
-	testPod1IP          = "10.0.0.1"
 	testPod2Name        = "pod-2"
-	testPod2IP          = "10.0.0.2"
 	testHitRate1        = 0.8
 	testHitRate2        = 0.5
 	testModelName       = "test-model"
@@ -87,6 +85,71 @@ const (
 	expectedHitRate     = 2
 	expectedServerIPs   = 2
 )
+
+var (
+	testPod1IP = testPodIP(1)
+	testPod2IP = testPodIP(2)
+)
+
+func testPodIP(lastOctet int) string {
+	return net.IPv4(192, 0, 2, byte(lastOctet)).String()
+}
+
+func newTestKVCacheAwareServer(
+	t *testing.T,
+	handler http.HandlerFunc,
+) (host string, port int, closeFn func()) {
+	t.Helper()
+	server := httptest.NewServer(handler)
+	host, port = parseServerURL(t, server.URL)
+	return host, port, server.Close
+}
+
+func newTestKVCacheAware() *KVCacheAware {
+	return NewKVCacheAware(testManagerIP, testManagerPort, testManagerPath, testTimeout)
+}
+
+func newTestPodMetrics(name, addr string) *types.PodMetrics {
+	return &types.PodMetrics{
+		Pod: &backend.Pod{
+			PodName: name,
+			Address: addr,
+		},
+	}
+}
+
+func newTestLLMRequest(body *types.LLMRequestBody) *types.LLMRequest {
+	return &types.LLMRequest{
+		RequestId:   testRequestID,
+		TargetModel: testModelName,
+		Body:        body,
+	}
+}
+
+func defaultKVScoreWeights() KVCacheScoreWeights {
+	return KVCacheScoreWeights{
+		KVCacheNotHitRateWeight: testKVCacheHitNotRateWeight,
+		XPUCacheUsageWeight:     testXPUCacheUsageWeight,
+		WaitingRequestWeight:    testWaitingRequestWeight,
+	}
+}
+
+func calcScoreForPod(t *testing.T, pod *types.PodMetrics, hitRateMap map[string]float64) float64 {
+	t.Helper()
+	scoredPods := []types.ScoredPod{
+		{Pod: pod, Score: 0.0},
+	}
+
+	CalculatePodKVScore(context.Background(), defaultKVScoreWeights(), hitRateMap, scoredPods)
+	return scoredPods[0].Score
+}
+
+func assertApproxScore(t *testing.T, got, expected float64) {
+	t.Helper()
+	if got < expected-testWeightTolerance || got > expected+testWeightTolerance {
+		t.Errorf("expected score %f, got %f", expected, got)
+	}
+}
 
 func setupMockKVCacheServer(t *testing.T) (*httptest.Server, *[]string) {
 	mux := http.NewServeMux()
@@ -232,22 +295,13 @@ func TestBuildRequestBodyNilBody(t *testing.T) {
 
 // TestBuildRequestBodyCompletions tests buildRequestBody with Completions request.
 func TestBuildRequestBodyCompletions(t *testing.T) {
-	kvCacheAware := NewKVCacheAware(testManagerIP, testManagerPort, testManagerPath, testTimeout)
-	pod := &types.PodMetrics{
-		Pod: &backend.Pod{
-			PodName: testPod1Name,
-			Address: testPod1IP,
+	kvCacheAware := newTestKVCacheAware()
+	pod := newTestPodMetrics(testPod1Name, testPod1IP)
+	request := newTestLLMRequest(&types.LLMRequestBody{
+		Completions: &types.CompletionsRequest{
+			Prompt: testPrompt,
 		},
-	}
-	request := &types.LLMRequest{
-		RequestId:   testRequestID,
-		TargetModel: testModelName,
-		Body: &types.LLMRequestBody{
-			Completions: &types.CompletionsRequest{
-				Prompt: testPrompt,
-			},
-		},
-	}
+	})
 
 	requestData, err := kvCacheAware.buildRequestBody([]types.Pod{pod}, request)
 
@@ -315,18 +369,9 @@ func TestBuildRequestBodyChatCompletions(t *testing.T) {
 
 // TestBuildRequestBodyUnsupportedType tests buildRequestBody with unsupported request type.
 func TestBuildRequestBodyUnsupportedType(t *testing.T) {
-	kvCacheAware := NewKVCacheAware(testManagerIP, testManagerPort, testManagerPath, testTimeout)
-	pod := &types.PodMetrics{
-		Pod: &backend.Pod{
-			PodName: testPod1Name,
-			Address: testPod1IP,
-		},
-	}
-	request := &types.LLMRequest{
-		RequestId:   testRequestID,
-		TargetModel: testModelName,
-		Body:        &types.LLMRequestBody{},
-	}
+	kvCacheAware := newTestKVCacheAware()
+	pod := newTestPodMetrics(testPod1Name, testPod1IP)
+	request := newTestLLMRequest(&types.LLMRequestBody{})
 
 	_, err := kvCacheAware.buildRequestBody([]types.Pod{pod}, request)
 
@@ -337,8 +382,7 @@ func TestBuildRequestBodyUnsupportedType(t *testing.T) {
 
 // TestSendRequestSuccess tests successful sendRequest call.
 func TestSendRequestSuccess(t *testing.T) {
-	mux := http.NewServeMux()
-	mux.HandleFunc(testEndpointPath, func(w http.ResponseWriter, r *http.Request) {
+	host, port, closeFn := newTestKVCacheAwareServer(t, func(w http.ResponseWriter, r *http.Request) {
 		resp := KVCacheManagerResponse{
 			ServerScoreList: []map[string]float64{{testPod1IP: testHitRate1}},
 			Status:          testResponseStatus,
@@ -352,22 +396,8 @@ func TestSendRequestSuccess(t *testing.T) {
 			t.Fatalf("failed to encode response: %v", err)
 		}
 	})
+	defer closeFn()
 
-	server := httptest.NewServer(mux)
-	defer server.Close()
-
-	serverURL, err := url.Parse(server.URL)
-	if err != nil {
-		t.Fatalf("failed to parse test server url: %v", err)
-	}
-	host, portStr, err := net.SplitHostPort(serverURL.Host)
-	if err != nil {
-		t.Fatalf("failed to split host/port: %v", err)
-	}
-	port, err := strconv.Atoi(portStr)
-	if err != nil {
-		t.Fatalf("failed to convert port: %v", err)
-	}
 	kvCacheAware := NewKVCacheAware(host, port, testEndpointPath, testTimeout)
 	requestData := map[string]interface{}{"server_ip": []string{testPod1IP},
 		"body": KVCacheManagerRequestBody{Model: testModelName, Messages: testPrompt},
@@ -390,26 +420,10 @@ const (
 )
 
 func TestSendRequestNonOKStatus(t *testing.T) {
-	mux := http.NewServeMux()
-	mux.HandleFunc(testEndpointPath, func(w http.ResponseWriter, r *http.Request) {
+	host, port, closeFn := newTestKVCacheAwareServer(t, func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(testErrorStatus)
 	})
-
-	server := httptest.NewServer(mux)
-	defer server.Close()
-
-	serverURL, err := url.Parse(server.URL)
-	if err != nil {
-		t.Fatalf("failed to parse test server url: %v", err)
-	}
-	host, portStr, err := net.SplitHostPort(serverURL.Host)
-	if err != nil {
-		t.Fatalf("failed to split host/port: %v", err)
-	}
-	port, err := strconv.Atoi(portStr)
-	if err != nil {
-		t.Fatalf("failed to convert port: %v", err)
-	}
+	defer closeFn()
 
 	kvCacheAware := NewKVCacheAware(host, port, testEndpointPath, testTimeout)
 	requestData := map[string]interface{}{
@@ -417,7 +431,7 @@ func TestSendRequestNonOKStatus(t *testing.T) {
 		"body":      map[string]interface{}{},
 	}
 
-	_, err = kvCacheAware.sendRequest(context.Background(), requestData)
+	_, err := kvCacheAware.sendRequest(context.Background(), requestData)
 	if err == nil {
 		t.Fatal("expected error for non-OK status, got nil")
 	}
@@ -580,56 +594,27 @@ func TestCalculatePodKVScore(t *testing.T) {
 			WaitingQueueSize:    testWaitingQueueSize,
 		},
 	}
-	scoredPods := []types.ScoredPod{
-		{Pod: pod1, Score: 0.0},
-	}
 	hitRateMap := map[string]float64{
 		testPod1IP: testHitRate,
 	}
 
-	CalculatePodKVScore(
-		context.Background(),
-		KVCacheScoreWeights{
-			KVCacheNotHitRateWeight: testKVCacheHitNotRateWeight,
-			XPUCacheUsageWeight:     testXPUCacheUsageWeight,
-			WaitingRequestWeight:    testWaitingRequestWeight,
-		},
-		hitRateMap,
-		scoredPods,
-	)
+	score := calcScoreForPod(t, pod1, hitRateMap)
 
 	expectedScore := testKVCacheHitNotRateWeight*(1.0-testHitRate) +
 		testXPUCacheUsageWeight*testKVCacheUsagePercent +
-		testWaitingRequestWeight*(float64(testWaitingQueueSize)/float64(testWaitingQueueSize))
+		testWaitingRequestWeight*1.0
 
-	if scoredPods[0].Score < expectedScore-testWeightTolerance ||
-		scoredPods[0].Score > expectedScore+testWeightTolerance {
-		t.Errorf("expected score %f, got %f", expectedScore, scoredPods[0].Score)
-	}
+	assertApproxScore(t, score, expectedScore)
 }
 
 // TestCalculatePodKVScoreNilPod tests CalculatePodKVScore with pod that has nil GetPod().
 func TestCalculatePodKVScoreNilPod(t *testing.T) {
 	pod := &types.PodMetrics{}
-	scoredPods := []types.ScoredPod{
-		{Pod: pod, Score: 0.0},
-	}
 	hitRateMap := map[string]float64{}
 
-	CalculatePodKVScore(
-		context.Background(),
-		KVCacheScoreWeights{
-			KVCacheNotHitRateWeight: testKVCacheHitNotRateWeight,
-			XPUCacheUsageWeight:     testXPUCacheUsageWeight,
-			WaitingRequestWeight:    testWaitingRequestWeight,
-		},
-		hitRateMap,
-		scoredPods,
-	)
+	score := calcScoreForPod(t, pod, hitRateMap)
 
-	if scoredPods[0].Score != 0.0 {
-		t.Errorf("expected score 0.0 for nil pod, got %f", scoredPods[0].Score)
-	}
+	assertApproxScore(t, score, 0.0)
 }
 
 // TestCalculatePodKVScoreNilMetrics tests CalculatePodKVScore with nil metrics.
@@ -640,27 +625,12 @@ func TestCalculatePodKVScoreNilMetrics(t *testing.T) {
 			Address: testPod1IP,
 		},
 	}
-	scoredPods := []types.ScoredPod{
-		{Pod: pod, Score: 0.0},
-	}
 	hitRateMap := map[string]float64{
 		testPod1IP: testHitRate,
 	}
 
-	CalculatePodKVScore(
-		context.Background(),
-		KVCacheScoreWeights{
-			KVCacheNotHitRateWeight: testKVCacheHitNotRateWeight,
-			XPUCacheUsageWeight:     testXPUCacheUsageWeight,
-			WaitingRequestWeight:    testWaitingRequestWeight,
-		},
-		hitRateMap,
-		scoredPods,
-	)
+	score := calcScoreForPod(t, pod, hitRateMap)
 
 	expectedScore := testKVCacheHitNotRateWeight * (1.0 - testHitRate)
-	if scoredPods[0].Score < expectedScore-testWeightTolerance ||
-		scoredPods[0].Score > expectedScore+testWeightTolerance {
-		t.Errorf("expected score %f, got %f", expectedScore, scoredPods[0].Score)
-	}
+	assertApproxScore(t, score, expectedScore)
 }

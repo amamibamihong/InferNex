@@ -29,6 +29,7 @@ import (
 )
 
 const (
+	// RandomPDBucketType 是随机 PD bucket 选择器的插件类型标识。
 	RandomPDBucketType = "picker-random-pd-bucket"
 )
 
@@ -40,8 +41,12 @@ type RandomPDBucket struct {
 
 var _ framework.Picker = &RandomPDBucket{}
 
-// RandomPDBucketFactory is a factory function that creates a plugin instance based on parameters specified by users in EPP configuration files.
-func RandomPDBucketFactory(name string, rawParameters json.RawMessage, handle plugins.Handle) (plugins.Plugin, error) {
+// RandomPDBucketFactory 创建基于用户 EPP 配置参数的插件实例。
+func RandomPDBucketFactory(
+	name string,
+	rawParameters json.RawMessage,
+	handle plugins.Handle,
+) (plugins.Plugin, error) {
 	return NewRandomPDBucket(name, handle.Context()), nil
 }
 
@@ -64,8 +69,12 @@ func (p *RandomPDBucket) WithName(name string) *RandomPDBucket {
 	return p
 }
 
-// Pick selects a random PDGroup, and then randomly selects a prefill pod and a decode pod from that group.
-func (p *RandomPDBucket) Pick(ctx context.Context, cycleState *types.CycleState, scoredPods []*types.ScoredPod) *types.ProfileRunResult {
+// Pick 随机选择一个 PDGroup，然后从该组中随机选择 prefill pod 和 decode pod。
+func (p *RandomPDBucket) Pick(
+	ctx context.Context,
+	cycleState *types.CycleState,
+	scoredPods []*types.ScoredPod,
+) *types.ProfileRunResult {
 	logger := log.FromContext(ctx).WithName("RandomPDBucket.Pick")
 
 	pdGroupList, err := types.ReadCycleStateKey[*common.PDGroupList](cycleState, common.PDGroupsCycleStateKey)

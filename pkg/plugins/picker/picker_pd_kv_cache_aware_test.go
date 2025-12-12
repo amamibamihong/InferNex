@@ -25,7 +25,7 @@ import (
 	"hermes-router/pkg/plugins/common"
 )
 
-// TestPickerPDKVCacheAwareFactory tests PickerPDKVCacheAwareFactory function.
+// TestPickerPDKVCacheAwareFactory tests PDKVCacheAwareFactory function.
 const (
 	testPDKVCacheAwareFactoryName = "test-factory-picker-pd-kv-cache-aware"
 )
@@ -34,7 +34,7 @@ func TestPickerPDKVCacheAwareFactory(t *testing.T) {
 	rawParams := json.RawMessage(`{}`)
 	handle := plugins.NewEppHandle(context.Background(), nil)
 
-	plugin, err := PickerPDKVCacheAwareFactory(testPDKVCacheAwareFactoryName, rawParams, handle)
+	plugin, err := PDKVCacheAwareFactory(testPDKVCacheAwareFactoryName, rawParams, handle)
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -42,28 +42,28 @@ func TestPickerPDKVCacheAwareFactory(t *testing.T) {
 	if plugin == nil {
 		t.Fatal("expected non-nil plugin, got nil")
 	}
-	picker, ok := plugin.(*PickerPDKVCacheAware)
+	picker, ok := plugin.(*PDKVCacheAware)
 	if !ok {
-		t.Fatal("expected *PickerPDKVCacheAware type")
+		t.Fatal("expected *PDKVCacheAware type")
 	}
 	if picker.typedName.Name != testPDKVCacheAwareFactoryName {
 		t.Errorf("expected name %s, got %s", testPDKVCacheAwareFactoryName, picker.typedName.Name)
 	}
 }
 
-// TestNewPickerPDKVCacheAware tests NewPickerPDKVCacheAware function.
+// TestNewPickerPDKVCacheAware tests NewPDKVCacheAware function.
 const (
 	testPDKVCacheAwareNewPickerName = "test-new-picker-pd-kv-cache-aware"
 )
 
 func TestNewPickerPDKVCacheAware(t *testing.T) {
-	picker := NewPickerPDKVCacheAware(testPDKVCacheAwareNewPickerName, context.Background())
+	picker := NewPDKVCacheAware(testPDKVCacheAwareNewPickerName, context.Background())
 
 	if picker.typedName.Name != testPDKVCacheAwareNewPickerName {
 		t.Errorf("expected name %s, got %s", testPDKVCacheAwareNewPickerName, picker.typedName.Name)
 	}
-	if picker.typedName.Type != PickerPDKVCacheAwareType {
-		t.Errorf("expected type %s, got %s", PickerPDKVCacheAwareType, picker.typedName.Type)
+	if picker.typedName.Type != PDKVCacheAwareType {
+		t.Errorf("expected type %s, got %s", PDKVCacheAwareType, picker.typedName.Type)
 	}
 }
 
@@ -73,14 +73,14 @@ const (
 )
 
 func TestPickerPDKVCacheAwareTypedName(t *testing.T) {
-	picker := &PickerPDKVCacheAware{
-		typedName: plugins.TypedName{Type: PickerPDKVCacheAwareType, Name: testPDKVCacheAwareTypedNameName},
+	picker := &PDKVCacheAware{
+		typedName: plugins.TypedName{Type: PDKVCacheAwareType, Name: testPDKVCacheAwareTypedNameName},
 	}
 
 	typedName := picker.TypedName()
 
-	if typedName.Type != PickerPDKVCacheAwareType {
-		t.Errorf("expected type %s, got %s", PickerPDKVCacheAwareType, typedName.Type)
+	if typedName.Type != PDKVCacheAwareType {
+		t.Errorf("expected type %s, got %s", PDKVCacheAwareType, typedName.Type)
 	}
 	if typedName.Name != testPDKVCacheAwareTypedNameName {
 		t.Errorf("expected name %s, got %s", testPDKVCacheAwareTypedNameName, typedName.Name)
@@ -94,8 +94,8 @@ const (
 )
 
 func TestPickerPDKVCacheAwareWithName(t *testing.T) {
-	original := &PickerPDKVCacheAware{
-		typedName: plugins.TypedName{Type: PickerPDKVCacheAwareType, Name: testPDKVCacheAwareOriginalName},
+	original := &PDKVCacheAware{
+		typedName: plugins.TypedName{Type: PDKVCacheAwareType, Name: testPDKVCacheAwareOriginalName},
 	}
 
 	newPicker := original.WithName(testPDKVCacheAwareNewName)
@@ -133,7 +133,7 @@ const (
 func TestPickMultipleGroups(t *testing.T) {
 	groups := createTestGroups()
 	state := createStateWithGroups(groups)
-	picker := NewPickerPDKVCacheAware(testPDKVCacheAwarePickerName, context.Background())
+	picker := NewPDKVCacheAware(testPDKVCacheAwarePickerName, context.Background())
 
 	result := picker.Pick(context.Background(), state, nil)
 
@@ -156,7 +156,7 @@ func TestPickEmptyGroupList(t *testing.T) {
 	state.Write(common.PDGroupsCycleStateKey, &common.PDGroupList{
 		Groups: []common.PDGroup{},
 	})
-	picker := NewPickerPDKVCacheAware(testPDKVCacheAwarePickerName, context.Background())
+	picker := NewPDKVCacheAware(testPDKVCacheAwarePickerName, context.Background())
 
 	result := picker.Pick(context.Background(), state, nil)
 
@@ -168,7 +168,7 @@ func TestPickEmptyGroupList(t *testing.T) {
 // TestPickMissingState tests Pick with missing state.
 func TestPickMissingState(t *testing.T) {
 	state := &types.CycleState{}
-	picker := NewPickerPDKVCacheAware(testPDKVCacheAwarePickerName, context.Background())
+	picker := NewPDKVCacheAware(testPDKVCacheAwarePickerName, context.Background())
 
 	result := picker.Pick(context.Background(), state, nil)
 
@@ -189,7 +189,7 @@ func TestPickSingleGroup(t *testing.T) {
 		createPDGroup(testGroup1ID, testSingleGroupLeaderScore, testSingleGroupPrefillScore, testSingleGroupDecodeScore),
 	}
 	state := createStateWithGroups(groups)
-	picker := NewPickerPDKVCacheAware(testPDKVCacheAwarePickerName, context.Background())
+	picker := NewPDKVCacheAware(testPDKVCacheAwarePickerName, context.Background())
 
 	result := picker.Pick(context.Background(), state, nil)
 

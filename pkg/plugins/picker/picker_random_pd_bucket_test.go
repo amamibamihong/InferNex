@@ -172,7 +172,6 @@ func TestPickInvalidGroups(t *testing.T) {
 }
 
 // Helper functions
-
 func createRandomTestGroups(numGroups, podsPerGroup int) []common.PDGroup {
 	groups := make([]common.PDGroup, numGroups)
 	for i := 0; i < numGroups; i++ {

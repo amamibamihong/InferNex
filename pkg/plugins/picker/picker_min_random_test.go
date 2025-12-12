@@ -33,7 +33,7 @@ func TestPickerMinRandomFactory(t *testing.T) {
 	rawParams := json.RawMessage(`{}`)
 	handle := plugins.NewEppHandle(context.Background(), nil)
 
-	plugin, err := PickerMinRandomFactory(testFactoryName, rawParams, handle)
+	plugin, err := MinRandomFactory(testFactoryName, rawParams, handle)
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -41,7 +41,7 @@ func TestPickerMinRandomFactory(t *testing.T) {
 	if plugin == nil {
 		t.Fatal("expected non-nil plugin, got nil")
 	}
-	picker, ok := plugin.(*PickerMinRandom)
+	picker, ok := plugin.(*MinRandom)
 	if !ok {
 		t.Fatal("expected *PickerMinRandom type")
 	}
@@ -56,7 +56,7 @@ const (
 )
 
 func TestNewPickerMinRandom(t *testing.T) {
-	picker := NewPickerMinRandom(testNewPickerName, context.Background())
+	picker := NewMinRandom(testNewPickerName, context.Background())
 
 	if picker.typedName.Name != testNewPickerName {
 		t.Errorf("expected name %s, got %s", testNewPickerName, picker.typedName.Name)
@@ -75,7 +75,7 @@ const (
 )
 
 func TestTypedName(t *testing.T) {
-	picker := &PickerMinRandom{
+	picker := &MinRandom{
 		typedName: plugins.TypedName{Type: PickerMinRandomType, Name: testTypedNameName},
 	}
 
@@ -96,7 +96,7 @@ const (
 )
 
 func TestWithName(t *testing.T) {
-	original := &PickerMinRandom{
+	original := &MinRandom{
 		typedName: plugins.TypedName{Type: PickerMinRandomType, Name: testOriginalName},
 		rng:       rand.New(rand.NewSource(testSeed)),
 	}
@@ -118,7 +118,7 @@ const (
 )
 
 func TestPickEmptyList(t *testing.T) {
-	picker := &PickerMinRandom{
+	picker := &MinRandom{
 		typedName: plugins.TypedName{Type: PickerMinRandomType, Name: testPickerName},
 		rng:       rand.New(rand.NewSource(testSeedEmpty)),
 	}
@@ -142,7 +142,7 @@ const (
 )
 
 func TestPickSinglePod(t *testing.T) {
-	picker := &PickerMinRandom{
+	picker := &MinRandom{
 		typedName: plugins.TypedName{Type: PickerMinRandomType, Name: testPickerName},
 		rng:       rand.New(rand.NewSource(testSeed)),
 	}
@@ -169,7 +169,7 @@ const (
 
 func TestPickRandomAmongLowestScore(t *testing.T) {
 	rng := rand.New(rand.NewSource(testSeed))
-	picker := &PickerMinRandom{
+	picker := &MinRandom{
 		typedName: plugins.TypedName{Type: PickerMinRandomType, Name: testPickerName},
 		rng:       rng,
 	}
@@ -205,7 +205,7 @@ const (
 )
 
 func TestPickWithNilRng(t *testing.T) {
-	picker := &PickerMinRandom{
+	picker := &MinRandom{
 		typedName: plugins.TypedName{Type: PickerMinRandomType, Name: testPickerName},
 		rng:       nil,
 	}
@@ -234,7 +234,7 @@ const (
 )
 
 func TestPickMultipleCandidates(t *testing.T) {
-	picker := &PickerMinRandom{
+	picker := &MinRandom{
 		typedName: plugins.TypedName{Type: PickerMinRandomType, Name: testPickerName},
 		rng:       rand.New(rand.NewSource(testSeed)),
 	}
@@ -260,7 +260,6 @@ func TestPickMultipleCandidates(t *testing.T) {
 }
 
 // Helper functions
-
 func newScoredPod(name string, score float64) *types.ScoredPod {
 	return &types.ScoredPod{
 		Pod: &types.PodMetrics{

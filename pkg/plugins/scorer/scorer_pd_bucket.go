@@ -77,7 +77,7 @@ var _ framework.Picker = &PDBucket{}
 var _ requestcontrol.PreRequest = &PDBucket{}
 var _ requestcontrol.ResponseComplete = &PDBucket{}
 
-// ScorerPDBucketFactory defines the factory function for the ScorerPDBucket.
+// PDBucketFactory defines the factory function for the PDBucket.
 // It parses parameters from raw JSON and initializes a new PDBucket plugin instance.
 func PDBucketFactory(name string, rawParameters json.RawMessage, handle plugins.Handle) (plugins.Plugin, error) {
 	parameters := scorerPDBucketParameters{}
@@ -182,7 +182,7 @@ func (pdb *PDBucket) PreRequest(
 ) {
 	logger := log.FromContext(ctx).WithName("PDBucket.PreRequest")
 
-	route := prerequest.ExtractPrimaryPDRoute(ctx, schedulingResult)
+	route := prerequest.ExtractPrimaryRoute(ctx, schedulingResult)
 	if route == nil {
 		logger.V(logging.DEFAULT).Info("no primary pd route found")
 		return
@@ -196,14 +196,14 @@ func (pdb *PDBucket) PreRequest(
 
 	pdb.updateInflightState(request, route, requestLength)
 
-	prerequest.InjectPDHeadersFromRoute(ctx, request, route)
+	prerequest.InjectHeadersFromRoute(ctx, request, route)
 	logger.V(logging.DEFAULT).Info("injected PD prefill/decode headers",
 		"prefill", route.Prefill, "decode", route.Decode)
 }
 
 func (pdb *PDBucket) updateInflightState(
 	request *types.LLMRequest,
-	route *prerequest.PDRoute,
+	route *prerequest.Route,
 	requestLength int,
 ) {
 	pdb.mutex.Lock()
@@ -314,6 +314,9 @@ func (pdb *PDBucket) calculateGroupLoadsAndPrefillTP(
 	bucketSeperateLength := pdb.bucketSeperateLength
 
 	for i := range pdGroupList.Groups {
+		if i >= len(groupLoads) || i >= len(groupPrefillTP) {
+			continue
+		}
 		group := pdGroupList.Groups[i]
 		load, tpSum := pdb.calculateSingleGroupMetrics(group)
 		groupLoads[i] = load

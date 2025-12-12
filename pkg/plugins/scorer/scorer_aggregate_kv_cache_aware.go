@@ -27,6 +27,7 @@ import (
 	"hermes-router/pkg/plugins/common"
 )
 
+// AggKVCacheAwareType 是聚合 KV cache aware scorer 的插件类型标识。
 const (
 	AggKVCacheAwareType = "scorer-aggregate-kv-cache-aware"
 )
@@ -50,7 +51,12 @@ func (a *AggKVCacheAware) WithName(n string) *AggKVCacheAware {
 }
 
 // Score calculates scores for each pod based on KV cache hit rate, XPU cache usage, and waiting request queue size.
-func (s *AggKVCacheAware) Score(ctx context.Context, state *types.CycleState, request *types.LLMRequest, pods []types.Pod) map[types.Pod]float64 {
+func (s *AggKVCacheAware) Score(
+	ctx context.Context,
+	state *types.CycleState,
+	request *types.LLMRequest,
+	pods []types.Pod,
+) map[types.Pod]float64 {
 	logger := log.FromContext(ctx)
 
 	podScoreMap := make(map[types.Pod]float64, len(pods))
