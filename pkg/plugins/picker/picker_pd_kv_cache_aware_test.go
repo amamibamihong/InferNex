@@ -143,13 +143,11 @@ func TestPickMultipleGroups(t *testing.T) {
 	if len(result.TargetPods) != testExpectedTargetPods {
 		t.Errorf("expected %d target pods, got %d", testExpectedTargetPods, len(result.TargetPods))
 	}
+	if testGroupIndex1 >= len(groups) {
+		t.Fatalf("group index %d out of range, groups len=%d", testGroupIndex1, len(groups))
+	}
 	verifySelectedGroup(t, result, groups[testGroupIndex1])
 }
-
-// TestPickEmptyGroupList tests Pick with empty group list.
-const (
-	testEmptyGroupsLength = 0
-)
 
 func TestPickEmptyGroupList(t *testing.T) {
 	state := &types.CycleState{}
@@ -200,8 +198,6 @@ func TestPickSingleGroup(t *testing.T) {
 		t.Errorf("expected %d target pods, got %d", testExpectedTargetPods, len(result.TargetPods))
 	}
 }
-
-// Helper functions
 
 const (
 	testGroup1Prefill0Name  = "group-1-prefill-0"

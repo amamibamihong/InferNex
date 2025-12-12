@@ -27,7 +27,7 @@ import (
 	"hermes-router/pkg/plugins/common"
 )
 
-// PDKVCacheAwareType 是 PD KV 缓存感知选择器的插件类型标识。
+// PDKVCacheAwareType 是PD KV缓存感知选择器的插件类型标识。
 const (
 	PDKVCacheAwareType = "picker-pd-kv-cache-aware"
 )
@@ -39,13 +39,14 @@ type PDKVCacheAware struct {
 
 var _ framework.Picker = &PDKVCacheAware{}
 
-// PDKVCacheAwareFactory creates a plugin instance based on parameters
-// specified by users in EPP configuration files.
-func PDKVCacheAwareFactory(name string, rawParameters json.RawMessage, handle plugins.Handle) (plugins.Plugin, error) {
+// PDKVCacheAwareFactory creates plugin based on parameters in EPP configuration files.
+func PDKVCacheAwareFactory(name string, rawParameters json.RawMessage,
+	handle plugins.Handle) (plugins.Plugin, error) {
 	return NewPDKVCacheAware(name, handle.Context()), nil
 }
 
-// NewPDKVCacheAware creates a plugin instance based on parameters specified by users in EPP configuration files.
+// NewPDKVCacheAware creates a plugin instance based on parameters
+// specified by users in EPP configuration files.
 func NewPDKVCacheAware(name string, ctx context.Context) *PDKVCacheAware {
 	return &PDKVCacheAware{
 		typedName: plugins.TypedName{Type: PDKVCacheAwareType, Name: name},

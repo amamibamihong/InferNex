@@ -339,7 +339,6 @@ func TestPDKVCacheAwareScoreDecodePodNilMetrics(t *testing.T) {
 	}
 }
 
-// Helper functions
 const (
 	testPDManagerPort = 8080
 )
@@ -537,7 +536,8 @@ func createPDPodsFromGroups(groups []common.PDGroup) []types.Pod {
 	return pods
 }
 
-func verifyPDScoreResults(t *testing.T, scores map[types.Pod]float64, state *types.CycleState, groups []common.PDGroup) {
+func verifyPDScoreResults(t *testing.T, scores map[types.Pod]float64,
+	state *types.CycleState, groups []common.PDGroup) {
 	if scores == nil {
 		t.Fatal("scores should not be nil")
 	}
@@ -568,7 +568,8 @@ func verifyPDScoreResults(t *testing.T, scores map[types.Pod]float64, state *typ
 	}
 }
 
-func newPDScoredPodWithMetrics(name, address string, kvCacheUsagePercent float64, waitingQueueSize int) types.ScoredPod {
+func newPDScoredPodWithMetrics(name, address string,
+	kvCacheUsagePercent float64, waitingQueueSize int) types.ScoredPod {
 	return types.ScoredPod{
 		Pod: &types.PodMetrics{
 			Pod: &backend.Pod{
