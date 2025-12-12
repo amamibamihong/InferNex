@@ -26,16 +26,16 @@ import (
 	"hermes-router/pkg/plugins/common"
 )
 
-// TestFilterByPDLabelFactory tests FilterByPDLabelFactory function.
+// TestByPDLabelFactory tests ByPDLabelFactory function.
 const (
 	testFactoryName = "test-factory-filter"
 )
 
-func TestFilterByPDLabelFactory(t *testing.T) {
+func TestByPDLabelFactory(t *testing.T) {
 	rawParams := json.RawMessage(`{}`)
 	handle := plugins.NewEppHandle(context.Background(), nil)
 
-	plugin, err := FilterByPDLabelFactory(testFactoryName, rawParams, handle)
+	plugin, err := ByPDLabelFactory(testFactoryName, rawParams, handle)
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -43,16 +43,16 @@ func TestFilterByPDLabelFactory(t *testing.T) {
 	if plugin == nil {
 		t.Fatal("expected non-nil plugin, got nil")
 	}
-	filter, ok := plugin.(*FilterByPDLabel)
+	filter, ok := plugin.(*ByPDLabel)
 	if !ok {
-		t.Fatal("expected *FilterByPDLabel type")
+		t.Fatal("expected *ByPDLabel type")
 	}
 	if filter.typedName.Name != testFactoryName {
 		t.Errorf("expected name %s, got %s", testFactoryName, filter.typedName.Name)
 	}
 }
 
-// TestNewFilterByPDLabel tests NewFilterByPDLabel function.
+// TestNewByPDLabel tests NewByPDLabel function.
 const (
 	testNewFilterName       = "test-new-filter"
 	testParamRoleLabelName  = "openfuyao.com/pdRole"
@@ -62,7 +62,7 @@ const (
 	testParamLeaderValue    = "leader"
 )
 
-func TestNewFilterByPDLabel(t *testing.T) {
+func TestNewByPDLabel(t *testing.T) {
 	rawParams := json.RawMessage(`{
 		"pdLabelName": "openfuyao.com/pdRole",
 		"pdGroupLabelName": "openfuyao.com/pdGroupID",
@@ -71,7 +71,7 @@ func TestNewFilterByPDLabel(t *testing.T) {
 		"leaderValue": "leader"
 	}`)
 
-	filter := NewFilterByPDLabel(context.Background(), testNewFilterName, rawParams)
+	filter := NewByPDLabel(context.Background(), testNewFilterName, rawParams)
 
 	if filter.typedName.Name != testNewFilterName {
 		t.Errorf("expected name %s, got %s", testNewFilterName, filter.typedName.Name)
@@ -93,11 +93,11 @@ func TestNewFilterByPDLabel(t *testing.T) {
 	}
 }
 
-// TestNewFilterByPDLabelEmptyParams tests NewFilterByPDLabel with empty parameters.
-func TestNewFilterByPDLabelEmptyParams(t *testing.T) {
+// TestNewByPDLabelEmptyParams tests NewByPDLabel with empty parameters.
+func TestNewByPDLabelEmptyParams(t *testing.T) {
 	rawParams := json.RawMessage(`{}`)
 
-	filter := NewFilterByPDLabel(context.Background(), testNewFilterName, rawParams)
+	filter := NewByPDLabel(context.Background(), testNewFilterName, rawParams)
 
 	if filter.typedName.Name != testNewFilterName {
 		t.Errorf("expected name %s, got %s", testNewFilterName, filter.typedName.Name)
@@ -113,14 +113,14 @@ const (
 )
 
 func TestTypedName(t *testing.T) {
-	filter := &FilterByPDLabel{
-		typedName: plugins.TypedName{Type: FilterByPDLabelType, Name: testTypedNameName},
+	filter := &ByPDLabel{
+		typedName: plugins.TypedName{Type: ByPDLabelType, Name: testTypedNameName},
 	}
 
 	typedName := filter.TypedName()
 
-	if typedName.Type != FilterByPDLabelType {
-		t.Errorf("expected type %s, got %s", FilterByPDLabelType, typedName.Type)
+	if typedName.Type != ByPDLabelType {
+		t.Errorf("expected type %s, got %s", ByPDLabelType, typedName.Type)
 	}
 	if typedName.Name != testTypedNameName {
 		t.Errorf("expected name %s, got %s", testTypedNameName, typedName.Name)
@@ -134,8 +134,8 @@ const (
 )
 
 func TestWithName(t *testing.T) {
-	original := &FilterByPDLabel{
-		typedName:      plugins.TypedName{Type: FilterByPDLabelType, Name: testOriginalName},
+	original := &ByPDLabel{
+		typedName:      plugins.TypedName{Type: ByPDLabelType, Name: testOriginalName},
 		roleLabelName:  testParamRoleLabelName,
 		groupLabelName: testParamGroupLabelName,
 		prefillValue:   testParamPrefillValue,
@@ -330,9 +330,9 @@ const (
 	testFilterName = "test-filter"
 )
 
-func createTestFilter() *FilterByPDLabel {
-	return &FilterByPDLabel{
-		typedName:      plugins.TypedName{Type: FilterByPDLabelType, Name: testFilterName},
+func createTestFilter() *ByPDLabel {
+	return &ByPDLabel{
+		typedName:      plugins.TypedName{Type: ByPDLabelType, Name: testFilterName},
 		roleLabelName:  testParamRoleLabelName,
 		groupLabelName: testParamGroupLabelName,
 		prefillValue:   testParamPrefillValue,

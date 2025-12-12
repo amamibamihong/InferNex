@@ -15,7 +15,7 @@ func RegisterAllPlugins() {
 	plugins.Register(scorer.AggKVCacheAwareType, scorer.AggKVCacheAwareFactory)
 	plugins.Register(scorer.PDKVCacheAwareType, scorer.PDKVCacheAwareFactory)
 	plugins.Register(picker.PDKVCacheAwareType, picker.PDKVCacheAwareFactory)
-	plugins.Register(filter.FilterByPDLabelType, filter.FilterByPDLabelFactory)
+	plugins.Register(filter.ByPDLabelType, filter.ByPDLabelFactory)
 	plugins.Register(prerequest.HeaderHandlerType, prerequest.HeaderHandlerFactory)
 	plugins.Register(scorer.PDBucketType, scorer.PDBucketFactory)
 	plugins.Register(picker.RandomPDBucketType, picker.RandomPDBucketFactory)

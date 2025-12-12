@@ -42,7 +42,7 @@ type PDGroupList struct {
 // Clone implements the plugins.StateData interface, creating a deep copy of PDGroupList.
 func (p *PDGroupList) Clone() plugins.StateData {
 	if p == nil {
-		return &PDGroupList{}
+		return &PDGroupList{Groups: []PDGroup{}}
 	}
 
 	cloned := make([]PDGroup, len(p.Groups))
