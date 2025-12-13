@@ -147,14 +147,7 @@ func TestPDKVCacheAwareTypedName(t *testing.T) {
 		typedName: plugins.TypedName{Type: PDKVCacheAwareType, Name: testPDKVCacheAwareTypedNameName},
 	}
 
-	typedName := scorer.TypedName()
-
-	if typedName.Type != PDKVCacheAwareType {
-		t.Errorf("expected type %s, got %s", PDKVCacheAwareType, typedName.Type)
-	}
-	if typedName.Name != testPDKVCacheAwareTypedNameName {
-		t.Errorf("expected name %s, got %s", testPDKVCacheAwareTypedNameName, typedName.Name)
-	}
+	assertTypedName(t, scorer.TypedName(), PDKVCacheAwareType, testPDKVCacheAwareTypedNameName)
 }
 
 // TestPDKVCacheAwareWithName tests WithName method.
@@ -170,11 +163,19 @@ func TestPDKVCacheAwareWithName(t *testing.T) {
 
 	newScorer := original.WithName(testPDKVCacheAwareNewName)
 
-	if newScorer.typedName.Name != testPDKVCacheAwareNewName {
-		t.Errorf("expected name %s, got %s", testPDKVCacheAwareNewName, newScorer.typedName.Name)
-	}
+	assertTypedName(t, newScorer.TypedName(), PDKVCacheAwareType, testPDKVCacheAwareNewName)
 	if original.typedName.Name != testPDKVCacheAwareNewName {
 		t.Error("expected original scorer to be modified")
+	}
+}
+
+func assertTypedName(t *testing.T, tn plugins.TypedName, wantType, wantName string) {
+	t.Helper()
+	if tn.Type != wantType {
+		t.Errorf("expected type %s, got %s", wantType, tn.Type)
+	}
+	if tn.Name != wantName {
+		t.Errorf("expected name %s, got %s", wantName, tn.Name)
 	}
 }
 
