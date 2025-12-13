@@ -125,7 +125,6 @@ func TestPDKVCacheAwareFactoryWithNilParams(t *testing.T) {
 }
 
 // TestNewPDKVCacheAware tests NewPDKVCacheAware function.
-
 func TestNewPDKVCacheAware(t *testing.T) {
 	params := createPDKVCacheAwareParams(testPDManagerHost, testPDManagerPort, pdKVCacheEndpointPath)
 	scorer := NewPDKVCacheAware(context.Background(), params)
@@ -148,14 +147,7 @@ func TestPDKVCacheAwareTypedName(t *testing.T) {
 		typedName: plugins.TypedName{Type: PDKVCacheAwareType, Name: testPDKVCacheAwareTypedNameName},
 	}
 
-	typedName := scorer.TypedName()
-
-	if typedName.Type != PDKVCacheAwareType {
-		t.Errorf("expected type %s, got %s", PDKVCacheAwareType, typedName.Type)
-	}
-	if typedName.Name != testPDKVCacheAwareTypedNameName {
-		t.Errorf("expected name %s, got %s", testPDKVCacheAwareTypedNameName, typedName.Name)
-	}
+	assertTypedName(t, scorer.TypedName(), PDKVCacheAwareType, testPDKVCacheAwareTypedNameName)
 }
 
 // TestPDKVCacheAwareWithName tests WithName method.
@@ -171,11 +163,19 @@ func TestPDKVCacheAwareWithName(t *testing.T) {
 
 	newScorer := original.WithName(testPDKVCacheAwareNewName)
 
-	if newScorer.typedName.Name != testPDKVCacheAwareNewName {
-		t.Errorf("expected name %s, got %s", testPDKVCacheAwareNewName, newScorer.typedName.Name)
-	}
+	assertTypedName(t, newScorer.TypedName(), PDKVCacheAwareType, testPDKVCacheAwareNewName)
 	if original.typedName.Name != testPDKVCacheAwareNewName {
 		t.Error("expected original scorer to be modified")
+	}
+}
+
+func assertTypedName(t *testing.T, tn plugins.TypedName, wantType, wantName string) {
+	t.Helper()
+	if tn.Type != wantType {
+		t.Errorf("expected type %s, got %s", wantType, tn.Type)
+	}
+	if tn.Name != wantName {
+		t.Errorf("expected name %s, got %s", wantName, tn.Name)
 	}
 }
 
@@ -214,7 +214,7 @@ func TestPDKVCacheAwareScoreSuccess(t *testing.T) {
 	server, host, port := setupPDMockKVCacheServer(t)
 	defer server.Close()
 
-	scorer := NewPDKVCacheAware(context.Background(), createPDKVCacheAwareParams(host, port, pdKVCacheEndpointPath))
+	scorer := newPDScorer(host, port, pdKVCacheEndpointPath)
 	groups := createPDTestGroups()
 	state := createPDStateWithGroups(groups)
 	request := createPDTestRequest()
@@ -227,7 +227,7 @@ func TestPDKVCacheAwareScoreSuccess(t *testing.T) {
 
 // TestPDKVCacheAwareScoreMissingState tests Score when state is missing.
 func TestPDKVCacheAwareScoreMissingState(t *testing.T) {
-	scorer := NewPDKVCacheAware(context.Background(), createPDKVCacheAwareParams(testPDManagerHost, testPDManagerPort, pdKVCacheEndpointPath))
+	scorer := newPDScorer(testPDManagerHost, testPDManagerPort, pdKVCacheEndpointPath)
 	request := createPDTestRequest()
 
 	scores := scorer.Score(context.Background(), &types.CycleState{}, request, []types.Pod{})
@@ -241,7 +241,7 @@ func TestPDKVCacheAwareScoreMissingState(t *testing.T) {
 func TestPDKVCacheAwareScoreEmptyGroupList(t *testing.T) {
 	state := &types.CycleState{}
 	state.Write(common.PDGroupsCycleStateKey, &common.PDGroupList{Groups: []common.PDGroup{}})
-	scorer := NewPDKVCacheAware(context.Background(), createPDKVCacheAwareParams(testPDManagerHost, testPDManagerPort, pdKVCacheEndpointPath))
+	scorer := newPDScorer(testPDManagerHost, testPDManagerPort, pdKVCacheEndpointPath)
 	request := createPDTestRequest()
 
 	scores := scorer.Score(context.Background(), state, request, []types.Pod{})
@@ -264,7 +264,7 @@ func TestPDKVCacheAwareScoreKVManagerError(t *testing.T) {
 	defer errorServer.Close()
 
 	host, port := parsePDServerURL(t, errorServer.URL)
-	scorer := NewPDKVCacheAware(context.Background(), createPDKVCacheAwareParams(host, port, testPDEmptyPath))
+	scorer := newPDScorer(host, port, testPDEmptyPath)
 	groups := createPDTestGroups()
 	state := createPDStateWithGroups(groups)
 	request := createPDTestRequest()
@@ -286,7 +286,7 @@ func TestPDKVCacheAwareScoreEmptyPrefillPods(t *testing.T) {
 	server, host, port := setupPDMockKVCacheServer(t)
 	defer server.Close()
 
-	scorer := NewPDKVCacheAware(context.Background(), createPDKVCacheAwareParams(host, port, pdKVCacheEndpointPath))
+	scorer := newPDScorer(host, port, pdKVCacheEndpointPath)
 	groups := []common.PDGroup{
 		{
 			ID:          testPDEmptyGroupID,
@@ -314,7 +314,7 @@ func TestPDKVCacheAwareScoreDecodePodNilMetrics(t *testing.T) {
 	server, host, port := setupPDMockKVCacheServer(t)
 	defer server.Close()
 
-	scorer := NewPDKVCacheAware(context.Background(), createPDKVCacheAwareParams(host, port, pdKVCacheEndpointPath))
+	scorer := newPDScorer(host, port, pdKVCacheEndpointPath)
 	decodePod := types.ScoredPod{
 		Pod: &types.PodMetrics{
 			Pod:          &backend.Pod{PodName: "decode-nil-metrics", Address: "10.0.1.1"},
@@ -340,8 +340,6 @@ func TestPDKVCacheAwareScoreDecodePodNilMetrics(t *testing.T) {
 		t.Errorf("expected %d scores, got %d", testPDExpectedEmptyScores, len(scores))
 	}
 }
-
-// Helper functions
 
 const (
 	testPDManagerHost = "localhost"
@@ -407,6 +405,10 @@ func createPDKVCacheAwareParams(host string, port int, path string) common.KVCac
 		KVCacheManagerPath:          path,
 		KVCacheManagerTimeout:       common.DefaultKVCacheManagerTimeout,
 	}
+}
+
+func newPDScorer(host string, port int, path string) *PDKVCacheAware {
+	return NewPDKVCacheAware(context.Background(), createPDKVCacheAwareParams(host, port, path))
 }
 
 func createPDTestGroups() []common.PDGroup {
@@ -517,7 +519,8 @@ func createPDPodsFromGroups(groups []common.PDGroup) []types.Pod {
 	return pods
 }
 
-func verifyPDScoreResults(t *testing.T, scores map[types.Pod]float64, state *types.CycleState, groups []common.PDGroup) {
+func verifyPDScoreResults(t *testing.T, scores map[types.Pod]float64,
+	state *types.CycleState, groups []common.PDGroup) {
 	if scores == nil {
 		t.Fatal("scores should not be nil")
 	}
@@ -548,7 +551,8 @@ func verifyPDScoreResults(t *testing.T, scores map[types.Pod]float64, state *typ
 	}
 }
 
-func newPDScoredPodWithMetrics(name, address string, kvCacheUsagePercent float64, waitingQueueSize int) types.ScoredPod {
+func newPDScoredPodWithMetrics(name, address string,
+	kvCacheUsagePercent float64, waitingQueueSize int) types.ScoredPod {
 	return types.ScoredPod{
 		Pod: &types.PodMetrics{
 			Pod: &backend.Pod{

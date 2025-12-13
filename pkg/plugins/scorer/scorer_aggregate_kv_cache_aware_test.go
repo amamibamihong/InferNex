@@ -120,7 +120,6 @@ func TestAggKVCacheAwareFactoryWithNilParams(t *testing.T) {
 }
 
 // TestNewAggKVCacheAware tests NewAggKVCacheAware function.
-
 func TestNewAggKVCacheAware(t *testing.T) {
 	params := common.KVCacheAwareParameters{
 		KVCacheNotHitRateWeight: kvCacheWeight,
@@ -256,7 +255,6 @@ func TestScoreKVManagerError(t *testing.T) {
 }
 
 // Helper functions
-
 func setupMockKVCacheServer(t *testing.T, endpointPath string) (*httptest.Server, string, int) {
 	mux := http.NewServeMux()
 	mux.HandleFunc(endpointPath, func(w http.ResponseWriter, r *http.Request) {
@@ -351,6 +349,18 @@ func createTestRequest() *types.LLMRequest {
 	}
 }
 
+func createErrorRequest() *types.LLMRequest {
+	return &types.LLMRequest{
+		RequestId:   errorRequestID,
+		TargetModel: testModelName,
+		Body: &types.LLMRequestBody{
+			Completions: &types.CompletionsRequest{
+				Prompt: testPrompt,
+			},
+		},
+	}
+}
+
 func createErrorPod() types.Pod {
 	return &types.PodMetrics{
 		Pod: &backend.Pod{
@@ -360,18 +370,6 @@ func createErrorPod() types.Pod {
 		MetricsState: &metrics.MetricsState{
 			WaitingQueueSize:    errorWaitingQueue,
 			KVCacheUsagePercent: primaryKVCacheUsage,
-		},
-	}
-}
-
-func createErrorRequest() *types.LLMRequest {
-	return &types.LLMRequest{
-		RequestId:   errorRequestID,
-		TargetModel: testModelName,
-		Body: &types.LLMRequestBody{
-			Completions: &types.CompletionsRequest{
-				Prompt: testPrompt,
-			},
 		},
 	}
 }

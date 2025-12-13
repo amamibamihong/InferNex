@@ -28,23 +28,24 @@ import (
 )
 
 const (
-	FilterByPDLabelType = "filter-by-pd-label"
+	// ByPDLabelType 是按 PD 标签过滤器的插件类型标识。
+	ByPDLabelType = "filter-by-pd-label"
 )
 
-// FilterByPDLabelParameters is the plugin parameters that need to be specified by users in EPP configuration files.
-type FilterByPDLabelParameters struct {
+// ByPDLabelParameters 是用户需要在 EPP 配置文件中指定的插件参数。
+type ByPDLabelParameters struct {
 	PDLabelName string `json:"pdLabelName"`
-	// PDGroupLabelName is the name of the PD group that the pod belongs to.
+	// PDGroupLabelName 是 pod 所属的 PD 组标签名称。
 	PDGroupLabelName string `json:"pdGroupLabelName"`
 	PrefillValue     string `json:"prefillValue"`
 	DecodeValue      string `json:"decodeValue"`
 	LeaderValue      string `json:"leaderValue"`
 }
 
-var _ framework.Filter = &FilterByPDLabel{}
+var _ framework.Filter = &ByPDLabel{}
 
-// FilterByPDLabel is the plugin struct that implements the framework.Filter interface.
-type FilterByPDLabel struct {
+// ByPDLabel 是实现 framework.Filter 接口的插件结构体。
+type ByPDLabel struct {
 	typedName      plugins.TypedName
 	roleLabelName  string
 	groupLabelName string
@@ -53,22 +54,32 @@ type FilterByPDLabel struct {
 	leaderValue    string
 }
 
-// FilterByPDLabelFactory is a factory function that creates a plugin instance based on parameters specified by users in EPP configuration files.
-func FilterByPDLabelFactory(name string, rawParameters json.RawMessage, handle plugins.Handle) (plugins.Plugin, error) {
-	return NewFilterByPDLabel(handle.Context(), name, rawParameters), nil
+// ByPDLabelFactory 创建基于用户 EPP 配置参数的插件实例。
+func ByPDLabelFactory(
+	name string,
+	rawParameters json.RawMessage,
+	handle plugins.Handle,
+) (plugins.Plugin, error) {
+	return NewByPDLabel(handle.Context(), name, rawParameters), nil
 }
 
-// NewFilterByPDLabel creates a plugin instance based on parameters specified by users in EPP configuration files.
-func NewFilterByPDLabel(ctx context.Context, name string, rawParameters json.RawMessage) *FilterByPDLabel {
-	params := FilterByPDLabelParameters{}
+// NewByPDLabel 创建基于用户 EPP 配置参数的插件实例。
+func NewByPDLabel(
+	ctx context.Context,
+	name string,
+	rawParameters json.RawMessage,
+) *ByPDLabel {
+	params := ByPDLabelParameters{}
 	if err := json.Unmarshal(rawParameters, &params); err != nil {
-		logger := log.FromContext(ctx).WithName("FilterByPDLabel.NewFilterByPDLabel")
-		logger.V(logging.DEFAULT).Error(err, "failed to unmarshal parameters of the '%s' filter", FilterByPDLabelType)
+		logger := log.FromContext(ctx).WithName("ByPDLabel.NewByPDLabel")
+		logger.V(logging.DEFAULT).Error(
+			err, "failed to unmarshal parameters of the '%s' filter", ByPDLabelType,
+		)
 		return nil
 	}
 
-	return &FilterByPDLabel{
-		typedName:      plugins.TypedName{Type: FilterByPDLabelType, Name: name},
+	return &ByPDLabel{
+		typedName:      plugins.TypedName{Type: ByPDLabelType, Name: name},
 		roleLabelName:  params.PDLabelName,
 		groupLabelName: params.PDGroupLabelName,
 		prefillValue:   params.PrefillValue,
@@ -77,15 +88,15 @@ func NewFilterByPDLabel(ctx context.Context, name string, rawParameters json.Raw
 	}
 }
 
-// TypedName returns the plugin's type name.
-func (f *FilterByPDLabel) TypedName() plugins.TypedName {
+// TypedName 返回插件的类型名称。
+func (f *ByPDLabel) TypedName() plugins.TypedName {
 	return f.typedName
 }
 
-// WithName sets the plugin's name.
-func (f *FilterByPDLabel) WithName(name string) *FilterByPDLabel {
-	return &FilterByPDLabel{
-		typedName:      plugins.TypedName{Type: FilterByPDLabelType, Name: name},
+// WithName 设置插件的名称。
+func (f *ByPDLabel) WithName(name string) *ByPDLabel {
+	return &ByPDLabel{
+		typedName:      plugins.TypedName{Type: ByPDLabelType, Name: name},
 		roleLabelName:  f.roleLabelName,
 		groupLabelName: f.groupLabelName,
 		prefillValue:   f.prefillValue,
@@ -94,17 +105,24 @@ func (f *FilterByPDLabel) WithName(name string) *FilterByPDLabel {
 	}
 }
 
-// Filter groups pods by PD group labels and saves them in state.
-func (f *FilterByPDLabel) Filter(ctx context.Context, state *types.CycleState, request *types.LLMRequest, pods []types.Pod) []types.Pod {
+// Filter 按 PD 组标签对 pods 进行分组并保存到 state 中。
+func (f *ByPDLabel) Filter(
+	ctx context.Context,
+	state *types.CycleState,
+	request *types.LLMRequest,
+	pods []types.Pod,
+) []types.Pod {
 	groupMap := f.groupPodsByPDLabels(ctx, pods)
 
-	// Delete PD group state if no groups found, to clean up residual data from multiple scheduling attempts of the same request.
+	// Delete PD group state if no groups found, to clean up residual data
+	// from multiple scheduling attempts of the same request.
 	if len(groupMap) == 0 {
 		state.Delete(common.PDGroupsCycleStateKey)
 		return pods
 	}
 
-	// Sort PD group names alphabetically to avoid inconsistent order when reading from state due to map's unordered nature.
+	// Sort PD group names alphabetically to avoid inconsistent order when
+	// reading from state due to map's unordered nature.
 	groupIDs := make([]string, 0, len(groupMap))
 	for id := range groupMap {
 		groupIDs = append(groupIDs, id)
@@ -127,8 +145,11 @@ func (f *FilterByPDLabel) Filter(ctx context.Context, state *types.CycleState, r
 	return pods
 }
 
-// groupPodsByPDLabels groups pods by PD labels and returns a map of group ID to PDGroup.
-func (f *FilterByPDLabel) groupPodsByPDLabels(ctx context.Context, pods []types.Pod) map[string]*common.PDGroup {
+// groupPodsByPDLabels 按 PD 标签对 pods 进行分组，返回组 ID 到 PDGroup 的映射。
+func (f *ByPDLabel) groupPodsByPDLabels(
+	ctx context.Context,
+	pods []types.Pod,
+) map[string]*common.PDGroup {
 	logger := log.FromContext(ctx)
 	groupMap := make(map[string]*common.PDGroup)
 
@@ -139,8 +160,12 @@ func (f *FilterByPDLabel) groupPodsByPDLabels(ctx context.Context, pods []types.
 		groupID, groupExists := backendPod.Labels[f.groupLabelName]
 
 		if !roleExists || !groupExists || groupID == "" {
-			logger.V(logging.DEFAULT).Info("pod missing pd grouping labels, skip",
-				"pod", backendPod.PodName, "roleExists", roleExists, "groupExists", groupExists)
+			logger.V(logging.DEFAULT).Info(
+				"pod missing pd grouping labels, skip",
+				"pod", backendPod.PodName,
+				"roleExists", roleExists,
+				"groupExists", groupExists,
+			)
 			continue
 		}
 
@@ -167,8 +192,11 @@ func (f *FilterByPDLabel) groupPodsByPDLabels(ctx context.Context, pods []types.
 				Score: 0.0,
 			}
 		default:
-			logger.V(logging.DEFAULT).Info("pod role does not match any pd role value, skip",
-				"pod", backendPod.PodName, "roleValue", roleValue)
+			logger.V(logging.DEFAULT).Info(
+				"pod role does not match any pd role value, skip",
+				"pod", backendPod.PodName,
+				"roleValue", roleValue,
+			)
 		}
 	}
 

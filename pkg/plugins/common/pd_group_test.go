@@ -17,6 +17,7 @@ import (
 
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/backend"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/backend/metrics"
+	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/plugins"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/scheduling/types"
 )
 
@@ -26,16 +27,8 @@ func TestCloneNil(t *testing.T) {
 
 	cloned := pdGroupList.Clone()
 
-	if cloned == nil {
-		t.Fatal("expected non-nil cloned result, got nil")
-	}
-	clonedList, ok := cloned.(*PDGroupList)
-	if !ok {
-		t.Fatal("expected cloned result to be *PDGroupList")
-	}
-	if len(clonedList.Groups) != 0 {
-		t.Fatalf("expected empty groups, got %d", len(clonedList.Groups))
-	}
+	clonedList := assertClonedPDGroupList(t, cloned)
+	assertGroupCount(t, clonedList, 0)
 }
 
 // TestCloneEmpty tests Clone method with empty PDGroupList.
@@ -50,13 +43,8 @@ func TestCloneEmpty(t *testing.T) {
 
 	cloned := pdGroupList.Clone()
 
-	clonedList, ok := cloned.(*PDGroupList)
-	if !ok {
-		t.Fatal("expected cloned result to be *PDGroupList")
-	}
-	if len(clonedList.Groups) != testEmptyGroupsLength {
-		t.Fatalf("expected %d groups, got %d", testEmptyGroupsLength, len(clonedList.Groups))
-	}
+	clonedList := assertClonedPDGroupList(t, cloned)
+	assertGroupCount(t, clonedList, testEmptyGroupsLength)
 }
 
 // TestCloneSingleGroup tests Clone method with single PDGroup.
@@ -80,32 +68,12 @@ const (
 )
 
 func TestCloneSingleGroup(t *testing.T) {
-	pdGroupList := &PDGroupList{
-		Groups: []PDGroup{
-			{
-				ID: testG1ID,
-				PrefillPods: []types.ScoredPod{
-					newScoredPod(testG1P1Name, testG1P1IP, testG1P1Score),
-				},
-				DecodePods: []types.ScoredPod{
-					newScoredPod(testG1D1Name, testG1D1IP, testG1D1Score),
-				},
-				LeaderPod:          newScoredPod(testG1LName, testG1LIP, testG1LScore),
-				SelectedPrefillPod: newScoredPod(testG1SelPName, testG1SelPIP, testG1SelPScore),
-				SelectedDecodePod:  newScoredPod(testG1SelDName, testG1SelDIP, testG1SelDScore),
-			},
-		},
-	}
+	pdGroupList := createSingleGroupList()
 
 	cloned := pdGroupList.Clone()
 
-	clonedList, ok := cloned.(*PDGroupList)
-	if !ok {
-		t.Fatal("expected cloned result to be *PDGroupList")
-	}
-	if len(clonedList.Groups) != 1 {
-		t.Fatalf("expected 1 group, got %d", len(clonedList.Groups))
-	}
+	clonedList := assertClonedPDGroupList(t, cloned)
+	assertGroupCount(t, clonedList, 1)
 	verifyGroupClone(t, pdGroupList.Groups[0], clonedList.Groups[0])
 }
 
@@ -134,45 +102,12 @@ const (
 )
 
 func TestCloneMultipleGroups(t *testing.T) {
-	pdGroupList := &PDGroupList{
-		Groups: []PDGroup{
-			{
-				ID: testG1ID,
-				PrefillPods: []types.ScoredPod{
-					newScoredPod(testG1P1Name, testG1P1IP, testG1P1Score),
-				},
-				DecodePods: []types.ScoredPod{
-					newScoredPod(testG1D1Name, testG1D1IP, testG1D1Score),
-				},
-				LeaderPod:          newScoredPod(testG1LName, testG1LIP, testG1LScore),
-				SelectedPrefillPod: newScoredPod(testG1SelPName, testG1SelPIP, testG1SelPScore),
-				SelectedDecodePod:  newScoredPod(testG1SelDName, testG1SelDIP, testG1SelDScore),
-			},
-			{
-				ID: testG2ID,
-				PrefillPods: []types.ScoredPod{
-					newScoredPod(testG2P1Name, testG2P1IP, testG2P1Score),
-					newScoredPod(testG2P2Name, testG2P2IP, testG2P2Score),
-				},
-				DecodePods: []types.ScoredPod{
-					newScoredPod(testG2D1Name, testG2D1IP, testG2D1Score),
-				},
-				LeaderPod:          newScoredPod(testG2LName, testG2LIP, testG2LScore),
-				SelectedPrefillPod: newScoredPod(testG2SelPName, testG2SelPIP, testG2SelPScore),
-				SelectedDecodePod:  newScoredPod(testG2SelDName, testG2SelDIP, testG2SelDScore),
-			},
-		},
-	}
+	pdGroupList := createMultipleGroupsList()
 
 	cloned := pdGroupList.Clone()
 
-	clonedList, ok := cloned.(*PDGroupList)
-	if !ok {
-		t.Fatal("expected cloned result to be *PDGroupList")
-	}
-	if len(clonedList.Groups) != testExpGrpCnt {
-		t.Fatalf("expected %d groups, got %d", testExpGrpCnt, len(clonedList.Groups))
-	}
+	clonedList := assertClonedPDGroupList(t, cloned)
+	assertGroupCount(t, clonedList, testExpGrpCnt)
 	for i := range pdGroupList.Groups {
 		verifyGroupClone(t, pdGroupList.Groups[i], clonedList.Groups[i])
 	}
@@ -184,58 +119,44 @@ const (
 )
 
 func TestCloneDeepCopy(t *testing.T) {
-	pdGroupList := &PDGroupList{
-		Groups: []PDGroup{
-			{
-				ID: testG1ID,
-				PrefillPods: []types.ScoredPod{
-					newScoredPod(testG1P1Name, testG1P1IP, testG1P1Score),
-				},
-				DecodePods: []types.ScoredPod{
-					newScoredPod(testG1D1Name, testG1D1IP, testG1D1Score),
-				},
-				LeaderPod:          newScoredPod(testG1LName, testG1LIP, testG1LScore),
-				SelectedPrefillPod: newScoredPod(testG1SelPName, testG1SelPIP, testG1SelPScore),
-				SelectedDecodePod:  newScoredPod(testG1SelDName, testG1SelDIP, testG1SelDScore),
-			},
-		},
-	}
+	pdGroupList := createSingleGroupList()
 
 	cloned := pdGroupList.Clone()
+	clonedList := assertClonedPDGroupList(t, cloned)
+
+	modifyGroup(t, pdGroupList, 0)
+	assertDeepCopyUnchanged(t, clonedList, 0)
+}
+
+// Helper functions
+// assertClonedPDGroupList 断言克隆结果是有效的 PDGroupList。
+func assertClonedPDGroupList(t *testing.T, cloned plugins.StateData) *PDGroupList {
+	t.Helper()
+	if cloned == nil {
+		t.Fatal("expected non-nil cloned result, got nil")
+	}
 	clonedList, ok := cloned.(*PDGroupList)
 	if !ok {
 		t.Fatal("expected cloned result to be *PDGroupList")
 	}
+	if clonedList == nil {
+		t.Fatal("clonedList should not be nil")
+	}
+	if clonedList.Groups == nil {
+		t.Fatal("clonedList.Groups should not be nil")
+	}
+	return clonedList
+}
 
-	pdGroupList.Groups[0].ID = testG2ID
-	pdGroupList.Groups[0].PrefillPods[0].Score = testModifiedScore
-	pdGroupList.Groups[0].DecodePods[0].Score = testModifiedScore
-	pdGroupList.Groups[0].LeaderPod.Score = testModifiedScore
-	pdGroupList.Groups[0].SelectedPrefillPod.Score = testModifiedScore
-	pdGroupList.Groups[0].SelectedDecodePod.Score = testModifiedScore
-
-	if clonedList.Groups[0].ID == testG2ID {
-		t.Error("cloned group ID should not be affected by original modification")
-	}
-	if clonedList.Groups[0].PrefillPods[0].Score == testModifiedScore {
-		t.Error("cloned prefill pod score should not be affected by original modification")
-	}
-	if clonedList.Groups[0].DecodePods[0].Score == testModifiedScore {
-		t.Error("cloned decode pod score should not be affected by original modification")
-	}
-	if clonedList.Groups[0].LeaderPod.Score == testModifiedScore {
-		t.Error("cloned leader pod score should not be affected by original modification")
-	}
-	if clonedList.Groups[0].SelectedPrefillPod.Score == testModifiedScore {
-		t.Error("cloned selected prefill pod score should not be affected by original modification")
-	}
-	if clonedList.Groups[0].SelectedDecodePod.Score == testModifiedScore {
-		t.Error("cloned selected decode pod score should not be affected by original modification")
+// assertGroupCount 断言组数量。
+func assertGroupCount(t *testing.T, clonedList *PDGroupList, expected int) {
+	t.Helper()
+	if len(clonedList.Groups) != expected {
+		t.Fatalf("expected %d groups, got %d", expected, len(clonedList.Groups))
 	}
 }
 
-// Helper functions
-
+// newScoredPod 创建带指定名称、地址和分数的 ScoredPod。
 func newScoredPod(name, address string, score float64) types.ScoredPod {
 	return types.ScoredPod{
 		Pod: &types.PodMetrics{
@@ -246,6 +167,123 @@ func newScoredPod(name, address string, score float64) types.ScoredPod {
 			MetricsState: &metrics.MetricsState{},
 		},
 		Score: score,
+	}
+}
+
+type selectedPods struct {
+	prefill types.ScoredPod
+	decode  types.ScoredPod
+}
+
+// createPDGroup 创建指定 ID 和 pod 信息的 PDGroup。
+func createPDGroup(
+	groupID string,
+	prefillPods []types.ScoredPod,
+	decodePods []types.ScoredPod,
+	leaderPod types.ScoredPod,
+	selected selectedPods,
+) PDGroup {
+	return PDGroup{
+		ID:                 groupID,
+		PrefillPods:        prefillPods,
+		DecodePods:         decodePods,
+		LeaderPod:          leaderPod,
+		SelectedPrefillPod: selected.prefill,
+		SelectedDecodePod:  selected.decode,
+	}
+}
+
+// createTestGroup1 创建测试用的第一个组。
+func createTestGroup1() PDGroup {
+	return createPDGroup(
+		testG1ID,
+		[]types.ScoredPod{newScoredPod(testG1P1Name, testG1P1IP, testG1P1Score)},
+		[]types.ScoredPod{newScoredPod(testG1D1Name, testG1D1IP, testG1D1Score)},
+		newScoredPod(testG1LName, testG1LIP, testG1LScore),
+		selectedPods{
+			prefill: newScoredPod(testG1SelPName, testG1SelPIP, testG1SelPScore),
+			decode:  newScoredPod(testG1SelDName, testG1SelDIP, testG1SelDScore),
+		},
+	)
+}
+
+// createTestGroup2 创建测试用的第二个组。
+func createTestGroup2() PDGroup {
+	return createPDGroup(
+		testG2ID,
+		[]types.ScoredPod{
+			newScoredPod(testG2P1Name, testG2P1IP, testG2P1Score),
+			newScoredPod(testG2P2Name, testG2P2IP, testG2P2Score),
+		},
+		[]types.ScoredPod{newScoredPod(testG2D1Name, testG2D1IP, testG2D1Score)},
+		newScoredPod(testG2LName, testG2LIP, testG2LScore),
+		selectedPods{
+			prefill: newScoredPod(testG2SelPName, testG2SelPIP, testG2SelPScore),
+			decode:  newScoredPod(testG2SelDName, testG2SelDIP, testG2SelDScore),
+		},
+	)
+}
+
+// createSingleGroupList 创建包含单个组的 PDGroupList。
+func createSingleGroupList() *PDGroupList {
+	return &PDGroupList{
+		Groups: []PDGroup{createTestGroup1()},
+	}
+}
+
+// createMultipleGroupsList 创建包含多个组的 PDGroupList。
+func createMultipleGroupsList() *PDGroupList {
+	return &PDGroupList{
+		Groups: []PDGroup{
+			createTestGroup1(),
+			createTestGroup2(),
+		},
+	}
+}
+
+// modifyGroup 修改指定索引的组以测试深拷贝。
+func modifyGroup(t *testing.T, pdGroupList *PDGroupList, index int) {
+	t.Helper()
+	if index >= len(pdGroupList.Groups) {
+		t.Fatalf("index %d out of range", index)
+	}
+	group := &pdGroupList.Groups[index]
+	group.ID = testG2ID
+	if len(group.PrefillPods) > 0 {
+		group.PrefillPods[0].Score = testModifiedScore
+	}
+	if len(group.DecodePods) > 0 {
+		group.DecodePods[0].Score = testModifiedScore
+	}
+	group.LeaderPod.Score = testModifiedScore
+	group.SelectedPrefillPod.Score = testModifiedScore
+	group.SelectedDecodePod.Score = testModifiedScore
+}
+
+// assertDeepCopyUnchanged 断言克隆的组未被原始修改影响。
+func assertDeepCopyUnchanged(t *testing.T, clonedList *PDGroupList, index int) {
+	t.Helper()
+	if index >= len(clonedList.Groups) {
+		t.Fatalf("index %d out of range", index)
+	}
+	group := clonedList.Groups[index]
+	if group.ID == testG2ID {
+		t.Error("cloned group ID should not be affected by original modification")
+	}
+	if len(group.PrefillPods) > 0 && group.PrefillPods[0].Score == testModifiedScore {
+		t.Error("cloned prefill pod score should not be affected by original modification")
+	}
+	if len(group.DecodePods) > 0 && group.DecodePods[0].Score == testModifiedScore {
+		t.Error("cloned decode pod score should not be affected by original modification")
+	}
+	if group.LeaderPod.Score == testModifiedScore {
+		t.Error("cloned leader pod score should not be affected by original modification")
+	}
+	if group.SelectedPrefillPod.Score == testModifiedScore {
+		t.Error("cloned selected prefill pod score should not be affected by original modification")
+	}
+	if group.SelectedDecodePod.Score == testModifiedScore {
+		t.Error("cloned selected decode pod score should not be affected by original modification")
 	}
 }
 

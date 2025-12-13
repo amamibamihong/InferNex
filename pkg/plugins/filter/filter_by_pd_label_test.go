@@ -26,16 +26,16 @@ import (
 	"hermes-router/pkg/plugins/common"
 )
 
-// TestFilterByPDLabelFactory tests FilterByPDLabelFactory function.
+// TestByPDLabelFactory tests ByPDLabelFactory function.
 const (
 	testFactoryName = "test-factory-filter"
 )
 
-func TestFilterByPDLabelFactory(t *testing.T) {
+func TestByPDLabelFactory(t *testing.T) {
 	rawParams := json.RawMessage(`{}`)
 	handle := plugins.NewEppHandle(context.Background(), nil)
 
-	plugin, err := FilterByPDLabelFactory(testFactoryName, rawParams, handle)
+	plugin, err := ByPDLabelFactory(testFactoryName, rawParams, handle)
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -43,16 +43,16 @@ func TestFilterByPDLabelFactory(t *testing.T) {
 	if plugin == nil {
 		t.Fatal("expected non-nil plugin, got nil")
 	}
-	filter, ok := plugin.(*FilterByPDLabel)
+	filter, ok := plugin.(*ByPDLabel)
 	if !ok {
-		t.Fatal("expected *FilterByPDLabel type")
+		t.Fatal("expected *ByPDLabel type")
 	}
 	if filter.typedName.Name != testFactoryName {
 		t.Errorf("expected name %s, got %s", testFactoryName, filter.typedName.Name)
 	}
 }
 
-// TestNewFilterByPDLabel tests NewFilterByPDLabel function.
+// TestNewByPDLabel tests NewByPDLabel function.
 const (
 	testNewFilterName       = "test-new-filter"
 	testParamRoleLabelName  = "openfuyao.com/pdRole"
@@ -62,7 +62,7 @@ const (
 	testParamLeaderValue    = "leader"
 )
 
-func TestNewFilterByPDLabel(t *testing.T) {
+func TestNewByPDLabel(t *testing.T) {
 	rawParams := json.RawMessage(`{
 		"pdLabelName": "openfuyao.com/pdRole",
 		"pdGroupLabelName": "openfuyao.com/pdGroupID",
@@ -71,7 +71,7 @@ func TestNewFilterByPDLabel(t *testing.T) {
 		"leaderValue": "leader"
 	}`)
 
-	filter := NewFilterByPDLabel(context.Background(), testNewFilterName, rawParams)
+	filter := NewByPDLabel(context.Background(), testNewFilterName, rawParams)
 
 	if filter.typedName.Name != testNewFilterName {
 		t.Errorf("expected name %s, got %s", testNewFilterName, filter.typedName.Name)
@@ -93,11 +93,11 @@ func TestNewFilterByPDLabel(t *testing.T) {
 	}
 }
 
-// TestNewFilterByPDLabelEmptyParams tests NewFilterByPDLabel with empty parameters.
-func TestNewFilterByPDLabelEmptyParams(t *testing.T) {
+// TestNewByPDLabelEmptyParams tests NewByPDLabel with empty parameters.
+func TestNewByPDLabelEmptyParams(t *testing.T) {
 	rawParams := json.RawMessage(`{}`)
 
-	filter := NewFilterByPDLabel(context.Background(), testNewFilterName, rawParams)
+	filter := NewByPDLabel(context.Background(), testNewFilterName, rawParams)
 
 	if filter.typedName.Name != testNewFilterName {
 		t.Errorf("expected name %s, got %s", testNewFilterName, filter.typedName.Name)
@@ -113,14 +113,14 @@ const (
 )
 
 func TestTypedName(t *testing.T) {
-	filter := &FilterByPDLabel{
-		typedName: plugins.TypedName{Type: FilterByPDLabelType, Name: testTypedNameName},
+	filter := &ByPDLabel{
+		typedName: plugins.TypedName{Type: ByPDLabelType, Name: testTypedNameName},
 	}
 
 	typedName := filter.TypedName()
 
-	if typedName.Type != FilterByPDLabelType {
-		t.Errorf("expected type %s, got %s", FilterByPDLabelType, typedName.Type)
+	if typedName.Type != ByPDLabelType {
+		t.Errorf("expected type %s, got %s", ByPDLabelType, typedName.Type)
 	}
 	if typedName.Name != testTypedNameName {
 		t.Errorf("expected name %s, got %s", testTypedNameName, typedName.Name)
@@ -134,8 +134,8 @@ const (
 )
 
 func TestWithName(t *testing.T) {
-	original := &FilterByPDLabel{
-		typedName:      plugins.TypedName{Type: FilterByPDLabelType, Name: testOriginalName},
+	original := &ByPDLabel{
+		typedName:      plugins.TypedName{Type: ByPDLabelType, Name: testOriginalName},
 		roleLabelName:  testParamRoleLabelName,
 		groupLabelName: testParamGroupLabelName,
 		prefillValue:   testParamPrefillValue,
@@ -164,18 +164,12 @@ const (
 
 func TestFilterEmptyPods(t *testing.T) {
 	filter := createTestFilter()
-	state := types.NewCycleState()
-	request := &types.LLMRequest{RequestId: testRequestID}
+	state, request := newTestStateAndRequest()
 
 	resultPods := filter.Filter(context.Background(), state, request, []types.Pod{})
 
-	if len(resultPods) != testEmptyPodsLength {
-		t.Errorf("expected %d pods, got %d", testEmptyPodsLength, len(resultPods))
-	}
-	_, err := types.ReadCycleStateKey[*common.PDGroupList](state, common.PDGroupsCycleStateKey)
-	if err == nil {
-		t.Error("expected state to be deleted when no pods")
-	}
+	assertPodCount(t, resultPods, testEmptyPodsLength)
+	assertStateDeleted(t, state)
 }
 
 // TestFilterGroupsPods tests Filter with multiple groups.
@@ -191,21 +185,13 @@ const (
 func TestFilterGroupsPods(t *testing.T) {
 	filter := createTestFilter()
 	pods := createPodsWithGroups(testGroup1ID, testGroup2ID, testGroup3ID)
-	state := types.NewCycleState()
-	request := &types.LLMRequest{RequestId: testRequestID}
+	state, request := newTestStateAndRequest()
 
 	resultPods := filter.Filter(context.Background(), state, request, pods)
 
-	if len(resultPods) != len(pods) {
-		t.Errorf("expected %d pods returned, got %d", len(pods), len(resultPods))
-	}
-	pdGroupList, err := types.ReadCycleStateKey[*common.PDGroupList](state, common.PDGroupsCycleStateKey)
-	if err != nil {
-		t.Fatalf("failed to read pd groups: %v", err)
-	}
-	if len(pdGroupList.Groups) != testExpectedGroups {
-		t.Errorf("expected %d groups, got %d", testExpectedGroups, len(pdGroupList.Groups))
-	}
+	assertPodCount(t, resultPods, len(pods))
+	pdGroupList := readPDGroupList(t, state)
+	assertGroupCount(t, pdGroupList, testExpectedGroups)
 	verifyGroupStructure(t, pdGroupList.Groups[0], testPrefillPodCount, testDecodePodCount)
 }
 
@@ -232,19 +218,15 @@ func TestFilterPodsMissingLabels(t *testing.T) {
 			testParamGroupLabelName: testEmptyString,
 		}),
 	}
-	state := types.NewCycleState()
-	state.Write(common.PDGroupsCycleStateKey, &common.PDGroupList{Groups: []common.PDGroup{{ID: testOldGroupID}}})
-	request := &types.LLMRequest{RequestId: testRequestID}
+	state, request := newTestStateAndRequest()
+	state.Write(common.PDGroupsCycleStateKey, &common.PDGroupList{
+		Groups: []common.PDGroup{{ID: testOldGroupID}},
+	})
 
 	resultPods := filter.Filter(context.Background(), state, request, pods)
 
-	if len(resultPods) != len(pods) {
-		t.Errorf("expected %d pods returned, got %d", len(pods), len(resultPods))
-	}
-	_, err := types.ReadCycleStateKey[*common.PDGroupList](state, common.PDGroupsCycleStateKey)
-	if err == nil {
-		t.Error("expected state key to be deleted when no valid groups")
-	}
+	assertPodCount(t, resultPods, len(pods))
+	assertStateDeleted(t, state)
 }
 
 // TestFilterPodsWithInvalidRole tests Filter with pods having invalid role values.
@@ -262,31 +244,16 @@ func TestFilterPodsWithInvalidRole(t *testing.T) {
 			testParamGroupLabelName: testGroup1ID,
 		}),
 	}
-	state := types.NewCycleState()
-	request := &types.LLMRequest{RequestId: testRequestID}
+	state, request := newTestStateAndRequest()
 
 	resultPods := filter.Filter(context.Background(), state, request, pods)
 
-	if len(resultPods) != len(pods) {
-		t.Errorf("expected %d pods returned, got %d", len(pods), len(resultPods))
-	}
-	pdGroupList, err := types.ReadCycleStateKey[*common.PDGroupList](state, common.PDGroupsCycleStateKey)
-	if err != nil {
-		t.Fatalf("failed to read pd groups: %v", err)
-	}
-	if len(pdGroupList.Groups) != testSingleGroup {
-		t.Errorf("expected %d group, got %d", testSingleGroup, len(pdGroupList.Groups))
-	}
+	assertPodCount(t, resultPods, len(pods))
+	pdGroupList := readPDGroupList(t, state)
+	assertGroupCount(t, pdGroupList, testSingleGroup)
 	group := pdGroupList.Groups[0]
-	if group.ID != testGroup1ID {
-		t.Errorf("expected group ID %s, got %s", testGroup1ID, group.ID)
-	}
-	if len(group.PrefillPods) != testEmptyPodCount {
-		t.Errorf("expected %d prefill pods, got %d", testEmptyPodCount, len(group.PrefillPods))
-	}
-	if len(group.DecodePods) != testEmptyPodCount {
-		t.Errorf("expected %d decode pods, got %d", testEmptyPodCount, len(group.DecodePods))
-	}
+	assertGroupID(t, group, testGroup1ID)
+	assertPodCountInGroup(t, group, testEmptyPodCount, testEmptyPodCount)
 	if group.LeaderPod.Pod != nil {
 		t.Error("expected leader pod to be nil")
 	}
@@ -316,21 +283,13 @@ func TestFilterPodsWithValidGroup(t *testing.T) {
 			testParamGroupLabelName: testGroup1ID,
 		}),
 	}
-	state := types.NewCycleState()
-	request := &types.LLMRequest{RequestId: testRequestID}
+	state, request := newTestStateAndRequest()
 
 	resultPods := filter.Filter(context.Background(), state, request, pods)
 
-	if len(resultPods) != len(pods) {
-		t.Errorf("expected %d pods returned, got %d", len(pods), len(resultPods))
-	}
-	pdGroupList, err := types.ReadCycleStateKey[*common.PDGroupList](state, common.PDGroupsCycleStateKey)
-	if err != nil {
-		t.Fatalf("failed to read pd groups: %v", err)
-	}
-	if len(pdGroupList.Groups) != testSingleGroup {
-		t.Errorf("expected %d group, got %d", testSingleGroup, len(pdGroupList.Groups))
-	}
+	assertPodCount(t, resultPods, len(pods))
+	pdGroupList := readPDGroupList(t, state)
+	assertGroupCount(t, pdGroupList, testSingleGroup)
 }
 
 // TestFilterSortsGroupIDs tests that Filter sorts group IDs alphabetically.
@@ -349,18 +308,12 @@ const (
 func TestFilterSortsGroupIDs(t *testing.T) {
 	filter := createTestFilter()
 	pods := createPodsWithGroups(testGroupCID, testGroupAID, testGroupBID)
-	state := types.NewCycleState()
-	request := &types.LLMRequest{RequestId: testRequestID}
+	state, request := newTestStateAndRequest()
 
 	filter.Filter(context.Background(), state, request, pods)
 
-	pdGroupList, err := types.ReadCycleStateKey[*common.PDGroupList](state, common.PDGroupsCycleStateKey)
-	if err != nil {
-		t.Fatalf("failed to read pd groups: %v", err)
-	}
-	if len(pdGroupList.Groups) != testExpectedGroups {
-		t.Fatalf("expected %d groups, got %d", testExpectedGroups, len(pdGroupList.Groups))
-	}
+	pdGroupList := readPDGroupList(t, state)
+	assertGroupCount(t, pdGroupList, testExpectedGroups)
 	if pdGroupList.Groups[testGroupIndex0].ID != testGroupAID {
 		t.Errorf("expected first group ID %s, got %s", testGroupAID, pdGroupList.Groups[testGroupIndex0].ID)
 	}
@@ -377,9 +330,9 @@ const (
 	testFilterName = "test-filter"
 )
 
-func createTestFilter() *FilterByPDLabel {
-	return &FilterByPDLabel{
-		typedName:      plugins.TypedName{Type: FilterByPDLabelType, Name: testFilterName},
+func createTestFilter() *ByPDLabel {
+	return &ByPDLabel{
+		typedName:      plugins.TypedName{Type: ByPDLabelType, Name: testFilterName},
 		roleLabelName:  testParamRoleLabelName,
 		groupLabelName: testParamGroupLabelName,
 		prefillValue:   testParamPrefillValue,
@@ -424,6 +377,73 @@ func createPodWithLabels(name string, labels map[string]string) types.Pod {
 			Labels:  labels,
 		},
 		MetricsState: &metrics.MetricsState{},
+	}
+}
+
+// newTestStateAndRequest 创建测试用的 state 和 request。
+func newTestStateAndRequest() (*types.CycleState, *types.LLMRequest) {
+	return types.NewCycleState(), &types.LLMRequest{RequestId: testRequestID}
+}
+
+// assertPodCount 断言 pods 数量。
+func assertPodCount(t *testing.T, pods []types.Pod, expected int) {
+	t.Helper()
+	if len(pods) != expected {
+		t.Errorf("expected %d pods, got %d", expected, len(pods))
+	}
+}
+
+// readPDGroupList 从 state 中读取 PDGroupList，失败时终止测试。
+func readPDGroupList(t *testing.T, state *types.CycleState) *common.PDGroupList {
+	t.Helper()
+	pdGroupList, err := types.ReadCycleStateKey[*common.PDGroupList](
+		state, common.PDGroupsCycleStateKey,
+	)
+	if err != nil {
+		t.Fatalf("failed to read pd groups: %v", err)
+	}
+	return pdGroupList
+}
+
+// assertGroupCount 断言 PDGroupList 中的组数量。
+func assertGroupCount(t *testing.T, pdGroupList *common.PDGroupList, expected int) {
+	t.Helper()
+	if len(pdGroupList.Groups) != expected {
+		t.Errorf("expected %d groups, got %d", expected, len(pdGroupList.Groups))
+	}
+}
+
+// assertStateDeleted 断言 state 中的 PDGroupList 已被删除。
+func assertStateDeleted(t *testing.T, state *types.CycleState) {
+	t.Helper()
+	_, err := types.ReadCycleStateKey[*common.PDGroupList](
+		state, common.PDGroupsCycleStateKey,
+	)
+	if err == nil {
+		t.Error("expected state key to be deleted")
+	}
+}
+
+// assertGroupID 断言组的 ID。
+func assertGroupID(t *testing.T, group common.PDGroup, expected string) {
+	t.Helper()
+	if group.ID != expected {
+		t.Errorf("expected group ID %s, got %s", expected, group.ID)
+	}
+}
+
+// assertPodCountInGroup 断言组中 prefill 和 decode pods 的数量。
+func assertPodCountInGroup(
+	t *testing.T,
+	group common.PDGroup,
+	expectedPrefill, expectedDecode int,
+) {
+	t.Helper()
+	if len(group.PrefillPods) != expectedPrefill {
+		t.Errorf("expected %d prefill pods, got %d", expectedPrefill, len(group.PrefillPods))
+	}
+	if len(group.DecodePods) != expectedDecode {
+		t.Errorf("expected %d decode pods, got %d", expectedDecode, len(group.DecodePods))
 	}
 }
 
