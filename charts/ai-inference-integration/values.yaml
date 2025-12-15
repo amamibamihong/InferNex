@@ -167,3 +167,21 @@ inference-backend:
       limits:
         cpu: "16"
         memory: "64Gi"
+
+# cache indexer
+cache-indexer:
+  app:
+    useOnlineHuggingFace: true
+    cachePath: /home/llm_cache
+    serviceDiscovery: 
+      labelSelector: "app=vllm"
+      refreshInterval: 10
+
+  service:
+    name: cache-indexer-service
+    port: 8080
+  
+  image:
+    repository: cr.openfuyao.cn/openfuyao/cache-indexer
+    tag: "v25.12"
+    pullPolicy: IfNotPresent

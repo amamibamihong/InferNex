@@ -42,3 +42,6 @@ dependencies:
   - name: inferencepool
     version: 0.1.0
     repository: "file://./charts/inferencepool"
+  - name: cache-indexer
+    version: 0.20.0
+    repository: "oci://cr.openfuyao.cn/charts/cache-indexer"
