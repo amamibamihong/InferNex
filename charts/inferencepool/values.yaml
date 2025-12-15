@@ -1,0 +1,50 @@
+global:
+  name: vllm-qwen-qwen3-8b
+  namespace: "ai-inference" 
+
+inferencepool:
+  inferenceExtension:
+    replicas: 1
+    image:
+      name: epp
+      hub: cr.openfuyao.cn/openfuyao/hermes-router
+      tag: v0.20.0
+      pullPolicy: IfNotPresent
+    extProcPort: 9002
+    pluginsConfigFile: "default-plugins.yaml"
+    flags:
+      v: 4
+      refresh-metrics-interval: "1s"
+    affinity: {}
+
+  inferencePool:
+    targetPorts:
+      - number: 8000
+    modelServerType: vllm # vllm, triton-tensorrt-llm
+    apiVersion: inference.networking.k8s.io/v1
+    modelServers: # REQUIRED
+      matchLabels:
+        openfuyao.com/model: qwen-qwen3-8b
+
+  provider:
+    name: istio
+    istio:
+      destinationRule:
+        host: ""
+        trafficPolicy:
+          tls:
+            mode: SIMPLE
+            insecureSkipVerify: true
+
+httpRoute:
+  parentRef:
+    group: "gateway.networking.k8s.io"
+    kind: "Gateway"
+    name: "inference-gateway"
+  backend:
+    group: "inference.networking.k8s.io"
+    kind: "InferencePool"
+    name: "vllm-qwen-qwen3-8b"
+  pathPrefix: "/"
+  requestTimeout: "300s"
+

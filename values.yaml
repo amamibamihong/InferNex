@@ -1,0 +1,169 @@
+istio-base: {}
+
+istio-istiod:
+  pilot:
+    env:
+      ENABLE_GATEWAY_API_INFERENCE_EXTENSION: "true"
+
+istio-gateway: {}
+
+gateway:
+  name: "inference-gateway"
+  className: "istio"
+  listeners:
+    - name: http
+      port: 80
+      protocol: HTTP
+
+global:
+  name: vllm-qwen-qwen3-8b
+  namespace: "ai-inference" 
+  image:
+    repository: vllm/vllm-ascend
+    pullPolicy: IfNotPresent
+    tag: "latest"
+  
+  env:
+    - name: VLLM_USE_V1
+      value: "1"
+
+  cachePath: "/home/llm_cache"
+
+inferencepool:
+  inferenceExtension:
+    replicas: 1
+    image:
+      name: epp
+      hub: cr.openfuyao.cn/openfuyao/hermes-router
+      tag: v0.20.0
+      pullPolicy: IfNotPresent
+    extProcPort: 9002
+    pluginsConfigFile: "epp-pd-bucket.yaml"
+    pluginsCustomConfig:
+      epp-pd-bucket.yaml: |
+        apiVersion: inference.networking.x-k8s.io/v1alpha1
+        kind: EndpointPickerConfig
+        plugins:
+        - type: filter-by-pd-label
+          parameters:
+            pdLabelName: openfuyao.com/pdRole
+            pdGroupLabelName: openfuyao.com/pdGroupID
+            prefillValue: prefill
+            decodeValue: decode
+            leaderValue: leader
+        - type: scorer-pd-bucket
+          parameters:
+            alpha: 1.0
+            beta: 2.0
+            decayFactor: 0.99
+            bucketSeperateLength: 200
+        - type: pd-header-handler
+        schedulingProfiles:
+        - name: default
+          plugins:
+          - pluginRef: filter-by-pd-label
+          - pluginRef: scorer-pd-bucket
+            weight: 1
+          - pluginRef: pd-header-handler
+    flags:
+      v: 4
+      refresh-metrics-interval: "1s"
+    affinity: {}
+
+  inferencePool:
+    targetPorts:
+      - number: 8000
+    modelServerType: vllm # vllm, triton-tensorrt-llm
+    apiVersion: inference.networking.k8s.io/v1
+    modelServers: # REQUIRED
+      matchLabels:
+        openfuyao.com/model: qwen-qwen3-8b
+
+  provider:
+    name: istio
+    istio:
+      destinationRule:
+        host: ""
+        trafficPolicy:
+          tls:
+            mode: SIMPLE
+            insecureSkipVerify: true
+
+httpRoute:
+  parentRef:
+    group: "gateway.networking.k8s.io"
+    kind: "Gateway"
+    name: "inference-gateway"
+  backend:
+    group: "inference.networking.k8s.io"
+    kind: "InferencePool"
+    name: "vllm-qwen-qwen3-8b"
+  pathPrefix: "/"
+  requestTimeout: "300s"
+
+inference-backend:
+  services:
+  - name: vllm-pd-2p1d
+    enabled: true
+    mode: pd
+    service:
+      type: ClusterIP
+      port: 8000
+    model:
+      name: "Qwen/Qwen3-8B"
+
+    openfuyao:
+      model: "Qwen/Qwen3-8B"
+      engine: vllm
+      pdGroupID: "qwen3-8b-pd-01"
+    
+    pd:
+      kvTransferConfig:
+        kv_connector: "MooncakeConnectorV1"
+        kv_connector_module_path: "vllm_ascend.distributed.mooncake_connector"
+        kv_buffer_device: "npu"
+        kv_parallel_size: 1
+      
+      prefill:
+        replicaAmount: 1
+        port: 8000
+        tensorParallelSize: 2
+        dataParallelSize: 1
+        maxModelLen: 10000
+        maxNumBatchedTokens: 2000
+        dataParallelAddress: "localhost"
+        dataParallelRpcPort: 9100
+        gpuMemoryUtilization: 0.8
+        blockSize: 128
+        batchRequest: true
+        schedulingPolicy: "priority"
+        kvEventsConfig:
+          enable_kv_cache_events: true
+          publisher: "zmq"
+          topic: "kv-events"
+        connectorBasePort: 20001
+      
+      decode:
+        replicaAmount: 1
+        port: 8000
+        tensorParallelSize: 1
+        dataParallelSize: 1
+        maxModelLen: 10000
+        maxNumBatchedTokens: 2000
+        dataParallelAddress: "localhost"
+        dataParallelRpcPort: 9100
+        gpuMemoryUtilization: 0.8
+        connectorBasePort: 20002
+      
+      proxyServer:
+        replicas: 1
+        port: 8000
+        discoveryInterval: 10
+
+    resources:
+      requests:
+        cpu: "8"
+        memory: "32Gi"
+      limits:
+        cpu: "16"
+        memory: "64Gi"

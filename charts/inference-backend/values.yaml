@@ -1,0 +1,79 @@
+global:
+  namespace: "ai-inference"
+  image:
+    repository: vllm/vllm-openai
+    pullPolicy: IfNotPresent
+    tag: "latest"
+  
+  env:
+    - name: VLLM_USE_V1
+      value: "1"
+
+  cachePath: "/home/llm_cache"
+
+services:
+  - name: vllm-pd-2p1d
+    enabled: true
+    mode: pd
+    service:
+      type: ClusterIP
+      port: 8000
+    model:
+      name: "Qwen/Qwen3-8B"
+
+    openfuyao:
+      model: "Qwen/Qwen3-8B"
+      engine: vllm
+      pdGroupID: "qwen3-8b-pd-01"
+    
+    pd:
+      kvTransferConfig:
+        kv_connector: "MooncakeConnectorV1"
+        kv_connector_module_path: "vllm_ascend.distributed.mooncake_connector"
+        kv_buffer_device: "npu"
+        kv_parallel_size: 1
+      
+      prefill:
+        replicaAmount: 1
+        port: 8000
+        tensorParallelSize: 2
+        dataParallelSize: 1
+        maxModelLen: 10000
+        maxNumBatchedTokens: 2000
+        dataParallelAddress: "localhost"
+        dataParallelRpcPort: 9100
+        gpuMemoryUtilization: 0.8
+        blockSize: 128
+        batchRequest: true
+        schedulingPolicy: "priority"
+        kvEventsConfig:
+          enable_kv_cache_events: true
+          publisher: "zmq"
+          topic: "kv-events"
+        connectorBasePort: 20001
+      
+      decode:
+        replicaAmount: 1
+        port: 8000
+        tensorParallelSize: 1
+        dataParallelSize: 1
+        maxModelLen: 10000
+        maxNumBatchedTokens: 2000
+        dataParallelAddress: "localhost"
+        dataParallelRpcPort: 9100
+        gpuMemoryUtilization: 0.8
+        connectorBasePort: 20002
+      
+      proxyServer:
+        replicas: 1
+        port: 8000
+        discoveryInterval: 10
+
+    resources:
+      requests:
+        cpu: "8"
+        memory: "32Gi"
+      limits:
+        cpu: "16"
+        memory: "64Gi"
+
