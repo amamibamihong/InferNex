@@ -1,119 +1,169 @@
-# smart router
-hermes-router:
+istio-base: {}
 
-  app:
-    strategy: "kv-aware"
+istio-istiod:
+  pilot:
+    env:
+      ENABLE_GATEWAY_API_INFERENCE_EXTENSION: "true"
 
-    # discovery service for inference backend services
-    discovery: 
-      interval: 10  
-      labelSelector:
-        app: vllm
+istio-gateway: {}
 
-    # metrics collector
-    collector:
-      type: "vllm"
-      interval: 5  
-      timeout: 10
-      metrics:
-        - vllm:gpu_cache_usage_perc # vllm gpu cache usage percentage
-        - vllm:num_requests_waiting # vllm number of requests waiting
+gateway:
+  name: "inference-gateway"
+  className: "istio"
+  listeners:
+    - name: http
+      port: 80
+      protocol: HTTP
 
-    # KV cache indexer manager
-    kvmanager:
-      url: "http://cache-indexer-service" # cache indexer service name
-      port: 8080 # cache indexer service port
-      matchPath: "/match_sort"
-      timeout: 10 
-  
+global:
+  name: vllm-qwen-qwen3-8b
+  namespace: "ai-inference" 
   image:
-    repository: cr.openfuyao.cn/openfuyao/hermes-router
-    tag: "v25.09"
+    repository: vllm/vllm-ascend
     pullPolicy: IfNotPresent
+    tag: "latest"
+  
+  env:
+    - name: VLLM_USE_V1
+      value: "1"
 
-# inference backend current with vllm 0.10.0
+  cachePath: "/home/llm_cache"
+
+inferencepool:
+  inferenceExtension:
+    replicas: 1
+    image:
+      name: epp
+      hub: cr.openfuyao.cn/openfuyao/hermes-router
+      tag: v0.20.0
+      pullPolicy: IfNotPresent
+    extProcPort: 9002
+    pluginsConfigFile: "epp-pd-bucket.yaml"
+    pluginsCustomConfig:
+      epp-pd-bucket.yaml: |
+        apiVersion: inference.networking.x-k8s.io/v1alpha1
+        kind: EndpointPickerConfig
+        plugins:
+        - type: filter-by-pd-label
+          parameters:
+            pdLabelName: openfuyao.com/pdRole
+            pdGroupLabelName: openfuyao.com/pdGroupID
+            prefillValue: prefill
+            decodeValue: decode
+            leaderValue: leader
+        - type: scorer-pd-bucket
+          parameters:
+            alpha: 1.0
+            beta: 2.0
+            decayFactor: 0.99
+            bucketSeperateLength: 200
+        - type: pd-header-handler
+        schedulingProfiles:
+        - name: default
+          plugins:
+          - pluginRef: filter-by-pd-label
+          - pluginRef: scorer-pd-bucket
+            weight: 1
+          - pluginRef: pd-header-handler
+    flags:
+      v: 4
+      refresh-metrics-interval: "1s"
+    affinity: {}
+
+  inferencePool:
+    targetPorts:
+      - number: 8000
+    modelServerType: vllm # vllm, triton-tensorrt-llm
+    apiVersion: inference.networking.k8s.io/v1
+    modelServers: # REQUIRED
+      matchLabels:
+        openfuyao.com/model: qwen-qwen3-8b
+
+  provider:
+    name: istio
+    istio:
+      destinationRule:
+        host: ""
+        trafficPolicy:
+          tls:
+            mode: SIMPLE
+            insecureSkipVerify: true
+
+httpRoute:
+  parentRef:
+    group: "gateway.networking.k8s.io"
+    kind: "Gateway"
+    name: "inference-gateway"
+  backend:
+    group: "inference.networking.k8s.io"
+    kind: "InferencePool"
+    name: "vllm-qwen-qwen3-8b"
+  pathPrefix: "/"
+  requestTimeout: "300s"
+
 inference-backend:
-  replicaCount: 1
+  services:
+  - name: vllm-pd-2p1d
+    enabled: true
+    mode: pd
+    service:
+      type: ClusterIP
+      port: 8000
+    model:
+      name: "Qwen/Qwen3-8B"
 
-  isPDAggregated: false
-
-  app:
-    model: "Qwen/Qwen3-8B"
-    useOnlineHuggingFace: true
-    cachePath: /home/llm_cache
-    aggregated:
-      replicaAmount: 1
-      vllmBasePort: 8000
-      tensorParallelism: 1
-      dataParallelism: 1
-    disaggregated:
-      kvConnector: "MooncakeConnectorV1"
-      kvConnectorModulePath: "vllm_ascend.distributed.mooncake_connector"
-      proxyServer:
-        basePort: 8000
-        discovery: # discovery service for vllm pods
-          interval: 10
+    openfuyao:
+      model: "Qwen/Qwen3-8B"
+      engine: vllm
+      pdGroupID: "qwen3-8b-pd-01"
+    
+    pd:
+      kvTransferConfig:
+        kv_connector: "MooncakeConnectorV1"
+        kv_connector_module_path: "vllm_ascend.distributed.mooncake_connector"
+        kv_buffer_device: "npu"
+        kv_parallel_size: 1
+      
       prefill:
         replicaAmount: 1
-        vllmBasePort: 8100
-        connectorBasePort: 20001
-        tensorParallelism: 1
-        dataParallelism: 1
+        port: 8000
+        tensorParallelSize: 2
+        dataParallelSize: 1
+        maxModelLen: 10000
+        maxNumBatchedTokens: 2000
+        dataParallelAddress: "localhost"
+        dataParallelRpcPort: 9100
+        gpuMemoryUtilization: 0.8
+        blockSize: 128
         batchRequest: true
+        schedulingPolicy: "priority"
+        kvEventsConfig:
+          enable_kv_cache_events: true
+          publisher: "zmq"
+          topic: "kv-events"
+        connectorBasePort: 20001
+      
       decode:
         replicaAmount: 1
-        vllmBasePort: 8200
+        port: 8000
+        tensorParallelSize: 1
+        dataParallelSize: 1
+        maxModelLen: 10000
+        maxNumBatchedTokens: 2000
+        dataParallelAddress: "localhost"
+        dataParallelRpcPort: 9100
+        gpuMemoryUtilization: 0.8
         connectorBasePort: 20002
-        tensorParallelism: 1
-        dataParallelism: 1
-        
-  service:
-    label: vllm
+      
+      proxyServer:
+        replicas: 1
+        port: 8000
+        discoveryInterval: 10
 
-  resources:
-    aggregated:
-      limits:
-        deviceName: "huawei.com/Ascend910"
+    resources:
       requests:
-        deviceName: "huawei.com/Ascend910"
-    disaggregated:
-      prefill:
-        limits:
-          deviceName: "huawei.com/Ascend910"
-        requests:
-          deviceName: "huawei.com/Ascend910"
-      decode:
-        limits:
-          deviceName: "huawei.com/Ascend910"
-        requests:
-          deviceName: "huawei.com/Ascend910"
-
-  image:
-    aggregated:
-      repository: cr.openfuyao.cn/openfuyao/ascend/vllm-ascend
-      tag: "v0.10.0rc1"
-      pullPolicy: IfNotPresent
-    disaggregated:
-      repository: cr.openfuyao.cn/openfuyao/vllm-ascend
-      tag: "0.10.0-rc1.of.1"
-      pullPolicy: IfNotPresent
-
-# cache indexer
-cache-indexer:
-
-  # discovery service for inference backend services
-  app:
-    useOnlineHuggingFace: true
-    cachePath: /home/llm_cache
-    serviceDiscovery: 
-      labelSelector: "app=vllm"
-      refreshInterval: 10
-
-  service:
-    name: cache-indexer-service
-    port: 8080
-  
-  image:
-    repository: cr.openfuyao.cn/openfuyao/cache-indexer
-    tag: "v25.09"
-    pullPolicy: IfNotPresent
+        cpu: "8"
+        memory: "32Gi"
+      limits:
+        cpu: "16"
+        memory: "64Gi"

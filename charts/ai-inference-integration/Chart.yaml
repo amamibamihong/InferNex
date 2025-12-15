@@ -1,15 +1,44 @@
 apiVersion: v2
-name: ai-inference-integration
-description: A Helm chart for openFuyao AI inference integration package based on vllm and mooncake. 
+name: llm-stack
+description: A Helm chart for LLM stack
+
+# A chart can be either an 'application' or a 'library' chart.
+#
+# Application charts are a collection of templates that can be packaged into versioned archives
+# to be deployed.
+#
+# Library charts provide useful utilities or functions for the chart developer. They're included as
+# a dependency of application charts to inject those utilities and functions into the rendering
+# pipeline. Library charts do not define any templates and therefore cannot be deployed.
 type: application
-version: 0.0.0-latest
-appVersion: "latest"
-keywords: ["artificial-intelligence"]
+
+# This is the chart version. This version number should be incremented each time you make changes
+# to the chart and its templates, including the app version.
+# Versions are expected to follow Semantic Versioning (https://semver.org/)
+version: 0.1.0
+
 dependencies:
-  - name: hermes-router
-    version: 0.15.0
-    repository: oci://cr.openfuyao.cn/charts
+  - name: gateway-api-crds
+    version: 1.4.1
+    repository: "file://./charts/gateway-api-crds"
+  - name: gateway-api-inference-extension-crds
+    version: 1.2.1
+    repository: "file://./charts/gateway-api-inference-extension-crds"
+  - name: base
+    alias: istio-base
+    version: 1.28.1
+    repository: "https://istio-release.storage.googleapis.com/charts"
+  - name: istiod
+    alias: istio-istiod
+    version: 1.28.1
+    repository: "https://istio-release.storage.googleapis.com/charts"
+  - name: gateway
+    alias: istio-gateway
+    version: 1.28.1
+    repository: "https://istio-release.storage.googleapis.com/charts"
   - name: inference-backend
-    version: 0.0.0-latest
-  - name: cache-indexer
-    version: 0.15.0
+    version: 0.1.0
+    repository: "file://./charts/inference-backend"
+  - name: inferencepool
+    version: 0.1.0
+    repository: "file://./charts/inferencepool"
