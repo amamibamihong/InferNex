@@ -372,19 +372,24 @@ func createErrorPod() types.Pod {
 	}
 }
 
+const (
+	testPodNum = 2
+)
+
 func verifyScores(t *testing.T, scores map[types.Pod]float64, pods []types.Pod) {
 	if len(scores) != len(pods) {
 		t.Errorf("expected %d scores, got %d", len(pods), len(scores))
 	}
-	if len(pods) >= 2 {
+	if len(pods) >= testPodNum {
 		pod1, pod2 := pods[0], pods[1]
+		maxWaitingRequest := max(primaryWaitingRequests, secondaryWaitingRequests)
 		expectedScores := map[types.Pod]float64{
 			pod1: kvCacheWeight*(unitScoreValue-primaryKVCacheHitRate) +
 				xpuUsageWeight*primaryKVCacheUsage +
-				waitingWeight*(float64(primaryWaitingRequests)/float64(secondaryWaitingRequests)),
+				waitingWeight*(float64(primaryWaitingRequests)/float64(maxWaitingRequest)),
 			pod2: kvCacheWeight*(unitScoreValue-secondaryKVCacheHitRate) +
 				xpuUsageWeight*secondaryKVCacheUsage +
-				waitingWeight*(float64(secondaryWaitingRequests)/float64(secondaryWaitingRequests)),
+				waitingWeight*(float64(secondaryWaitingRequests)/float64(maxWaitingRequest)),
 		}
 		for pod, want := range expectedScores {
 			got, ok := scores[pod]
