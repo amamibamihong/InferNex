@@ -110,6 +110,8 @@ func TestNewByPDLabelEmptyParams(t *testing.T) {
 // TestTypedName tests TypedName method.
 const (
 	testTypedNameName = "test-typed-name"
+	testOldName       = "old-name"
+	testNewName       = "new-name"
 )
 
 func TestTypedName(t *testing.T) {
@@ -123,19 +125,13 @@ func TestTypedName(t *testing.T) {
 		t.Errorf("expected type %s, got %s", ByPDLabelType, typedName.Type)
 	}
 	if typedName.Name != testTypedNameName {
-		t.Errorf("expected name %s, got %s", testTypedNameName, typedName.Name)
+		t.Errorf("wanted name %s, got %s", testTypedNameName, typedName.Name)
 	}
 }
 
-// TestWithName tests WithName method.
-const (
-	testOriginalName = "original-name"
-	testNewName      = "new-name"
-)
-
 func TestWithName(t *testing.T) {
 	original := &ByPDLabel{
-		typedName:      plugins.TypedName{Type: ByPDLabelType, Name: testOriginalName},
+		typedName:      plugins.TypedName{Type: ByPDLabelType, Name: testOldName},
 		roleLabelName:  testParamRoleLabelName,
 		groupLabelName: testParamGroupLabelName,
 		prefillValue:   testParamPrefillValue,
@@ -151,7 +147,7 @@ func TestWithName(t *testing.T) {
 	if newFilter.roleLabelName != testParamRoleLabelName {
 		t.Errorf("expected roleLabelName %s, got %s", testParamRoleLabelName, newFilter.roleLabelName)
 	}
-	if original.typedName.Name != testOriginalName {
+	if original.typedName.Name != testOldName {
 		t.Error("original filter should not be modified")
 	}
 }

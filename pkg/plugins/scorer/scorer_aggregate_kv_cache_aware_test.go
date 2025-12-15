@@ -147,6 +147,8 @@ func TestNewAggKVCacheAware(t *testing.T) {
 // TestTypedName tests TypedName method.
 const (
 	testTypedNameName = "test-typed-name"
+	testOriginalName  = "original-name"
+	testNewName       = "new-name"
 )
 
 func TestTypedName(t *testing.T) {
@@ -163,12 +165,6 @@ func TestTypedName(t *testing.T) {
 		t.Errorf("expected name %s, got %s", testTypedNameName, typedName.Name)
 	}
 }
-
-// TestWithName tests WithName method.
-const (
-	testOriginalName = "original-name"
-	testNewName      = "new-name"
-)
 
 func TestWithName(t *testing.T) {
 	original := &AggKVCacheAware{
@@ -242,7 +238,7 @@ func TestScoreKVManagerError(t *testing.T) {
 	}))
 	defer errorServer.Close()
 
-	host, port := parseServerURL(t, errorServer.URL)
+	host, port := changeServerURL(t, errorServer.URL)
 	scorer := createTestScorer(host, port, testEmptyPath)
 	pod := createErrorPod()
 	request := createErrorRequest()
@@ -261,14 +257,15 @@ func setupMockKVCacheServer(t *testing.T, endpointPath string) (*httptest.Server
 		if r.Method != testHTTPMethodPost {
 			t.Fatalf("expected %s method, got %s", testHTTPMethodPost, r.Method)
 		}
-		var req struct {
+		var requestBody struct {
 			ServerIP []string        `json:"server_ip"`
 			Body     json.RawMessage `json:"body"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			t.Fatalf("failed to decode request: %v", err)
+		decoder := json.NewDecoder(r.Body)
+		if err := decoder.Decode(&requestBody); err != nil {
+			t.Fatalf("decode request body failed: %v", err)
 		}
-		resp := common.KVCacheManagerResponse{
+		response := common.KVCacheManagerResponse{
 			ServerScoreList: []map[string]float64{
 				{primaryPodIP: primaryKVCacheHitRate},
 				{secondaryPodIP: secondaryKVCacheHitRate},
@@ -276,29 +273,30 @@ func setupMockKVCacheServer(t *testing.T, endpointPath string) (*httptest.Server
 			Status:  http.StatusOK,
 			Message: okResponseMessage,
 		}
-		if err := json.NewEncoder(w).Encode(resp); err != nil {
-			t.Fatalf("failed to encode response: %v", err)
+		if err := json.NewEncoder(w).Encode(response); err != nil {
+			t.Fatalf("encode response failed: %v", err)
 		}
 	})
 	server := httptest.NewServer(mux)
-	host, port := parseServerURL(t, server.URL)
+	host, port := changeServerURL(t, server.URL)
 	return server, host, port
 }
 
-func parseServerURL(t *testing.T, serverURL string) (string, int) {
-	url, err := url.Parse(serverURL)
+func changeServerURL(t *testing.T, serverURL string) (string, int) {
+	parsedURL, err := url.Parse(serverURL)
 	if err != nil {
-		t.Fatalf("failed to parse test server url: %v", err)
+		t.Fatalf("parse server URL failed: %v", err)
 	}
-	host, portStr, err := net.SplitHostPort(url.Host)
+	hostPort := parsedURL.Host
+	host, portStr, err := net.SplitHostPort(hostPort)
 	if err != nil {
-		t.Fatalf("failed to split host/port: %v", err)
+		t.Fatalf("split host and port failed: %v", err)
 	}
-	port, err := strconv.Atoi(portStr)
+	portNum, err := strconv.Atoi(portStr)
 	if err != nil {
-		t.Fatalf("failed to convert port: %v", err)
+		t.Fatalf("convert port to int failed: %v", err)
 	}
-	return host, port
+	return host, portNum
 }
 
 func createTestScorer(host string, port int, path string) *AggKVCacheAware {
@@ -374,27 +372,36 @@ func createErrorPod() types.Pod {
 	}
 }
 
+const (
+	testPodNum = 2
+)
+
 func verifyScores(t *testing.T, scores map[types.Pod]float64, pods []types.Pod) {
 	if len(scores) != len(pods) {
 		t.Errorf("expected %d scores, got %d", len(pods), len(scores))
 	}
-	pod1, pod2 := pods[0], pods[1]
-	expectedScores := map[types.Pod]float64{
-		pod1: kvCacheWeight*(unitScoreValue-primaryKVCacheHitRate) +
-			xpuUsageWeight*primaryKVCacheUsage +
-			waitingWeight*(float64(primaryWaitingRequests)/float64(secondaryWaitingRequests)),
-		pod2: kvCacheWeight*(unitScoreValue-secondaryKVCacheHitRate) +
-			xpuUsageWeight*secondaryKVCacheUsage +
-			waitingWeight*(float64(secondaryWaitingRequests)/float64(secondaryWaitingRequests)),
-	}
-	for pod, want := range expectedScores {
-		got, ok := scores[pod]
-		if !ok {
-			t.Errorf("missing score for pod %v", pod)
-			continue
+	if len(pods) >= testPodNum {
+		pod1, pod2 := pods[0], pods[1]
+		maxWaitingRequest := max(primaryWaitingRequests, secondaryWaitingRequests)
+		expectedScores := map[types.Pod]float64{
+			pod1: kvCacheWeight*(unitScoreValue-primaryKVCacheHitRate) +
+				xpuUsageWeight*primaryKVCacheUsage +
+				waitingWeight*(float64(primaryWaitingRequests)/float64(maxWaitingRequest)),
+			pod2: kvCacheWeight*(unitScoreValue-secondaryKVCacheHitRate) +
+				xpuUsageWeight*secondaryKVCacheUsage +
+				waitingWeight*(float64(secondaryWaitingRequests)/float64(maxWaitingRequest)),
 		}
-		if math.Abs(got-want) > scoreDelta {
-			t.Errorf("unexpected score for pod %v: want %.4f, got %.4f", pod, want, got)
+		for pod, want := range expectedScores {
+			got, ok := scores[pod]
+			if !ok {
+				t.Errorf("missing score for pod %v", pod)
+				continue
+			}
+			if math.Abs(got-want) > scoreDelta {
+				t.Errorf("unexpected score for pod %v: want %.4f, got %.4f", pod, want, got)
+			}
 		}
+	} else {
+		t.Fatalf("expected at least 2 pods, got %d", len(pods))
 	}
 }

@@ -263,7 +263,7 @@ func TestPDKVCacheAwareScoreKVManagerError(t *testing.T) {
 	}))
 	defer errorServer.Close()
 
-	host, port := parsePDServerURL(t, errorServer.URL)
+	host, port := convertPDServerURL(t, errorServer.URL)
 	scorer := newPDScorer(host, port, testPDEmptyPath)
 	groups := createPDTestGroups()
 	state := createPDStateWithGroups(groups)
@@ -372,24 +372,24 @@ func setupPDMockKVCacheServer(t *testing.T) (*httptest.Server, string, int) {
 		}
 	})
 	server := httptest.NewServer(mux)
-	host, port := parsePDServerURL(t, server.URL)
+	host, port := convertPDServerURL(t, server.URL)
 	return server, host, port
 }
 
-func parsePDServerURL(t *testing.T, serverURL string) (string, int) {
-	url, err := url.Parse(serverURL)
-	if err != nil {
-		t.Fatalf("failed to parse test server url: %v", err)
+func convertPDServerURL(t *testing.T, serverURL string) (string, int) {
+	parsedURL, parseErr := url.Parse(serverURL)
+	if parseErr != nil {
+		t.Fatalf("parse server URL error: %v", parseErr)
 	}
-	host, portStr, err := net.SplitHostPort(url.Host)
-	if err != nil {
-		t.Fatalf("failed to split host/port: %v", err)
+	hostname, portString, splitErr := net.SplitHostPort(parsedURL.Host)
+	if splitErr != nil {
+		t.Fatalf("split host port error: %v", splitErr)
 	}
-	port, err := strconv.Atoi(portStr)
-	if err != nil {
-		t.Fatalf("failed to convert port: %v", err)
+	portNumber, convertErr := strconv.Atoi(portString)
+	if convertErr != nil {
+		t.Fatalf("convert port to int error: %v", convertErr)
 	}
-	return host, port
+	return hostname, portNumber
 }
 
 func createPDKVCacheAwareParams(host string, port int, path string) common.KVCacheAwareParameters {

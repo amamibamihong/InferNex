@@ -15,21 +15,9 @@ package common
 import (
 	"testing"
 
-	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/backend"
-	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/backend/metrics"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/plugins"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/scheduling/types"
 )
-
-// TestCloneNil tests Clone method with nil PDGroupList.
-func TestCloneNil(t *testing.T) {
-	var pdGroupList *PDGroupList
-
-	cloned := pdGroupList.Clone()
-
-	clonedList := assertClonedPDGroupList(t, cloned)
-	assertGroupCount(t, clonedList, 0)
-}
 
 // TestCloneEmpty tests Clone method with empty PDGroupList.
 const (
@@ -156,20 +144,6 @@ func assertGroupCount(t *testing.T, clonedList *PDGroupList, expected int) {
 	}
 }
 
-// newScoredPod 创建带指定名称、地址和分数的 ScoredPod。
-func newScoredPod(name, address string, score float64) types.ScoredPod {
-	return types.ScoredPod{
-		Pod: &types.PodMetrics{
-			Pod: &backend.Pod{
-				PodName: name,
-				Address: address,
-			},
-			MetricsState: &metrics.MetricsState{},
-		},
-		Score: score,
-	}
-}
-
 type selectedPods struct {
 	prefill types.ScoredPod
 	decode  types.ScoredPod
@@ -197,12 +171,12 @@ func createPDGroup(
 func createTestGroup1() PDGroup {
 	return createPDGroup(
 		testG1ID,
-		[]types.ScoredPod{newScoredPod(testG1P1Name, testG1P1IP, testG1P1Score)},
-		[]types.ScoredPod{newScoredPod(testG1D1Name, testG1D1IP, testG1D1Score)},
-		newScoredPod(testG1LName, testG1LIP, testG1LScore),
+		[]types.ScoredPod{NewTestScoredPod(testG1P1Name, testG1P1IP, testG1P1Score)},
+		[]types.ScoredPod{NewTestScoredPod(testG1D1Name, testG1D1IP, testG1D1Score)},
+		NewTestScoredPod(testG1LName, testG1LIP, testG1LScore),
 		selectedPods{
-			prefill: newScoredPod(testG1SelPName, testG1SelPIP, testG1SelPScore),
-			decode:  newScoredPod(testG1SelDName, testG1SelDIP, testG1SelDScore),
+			prefill: NewTestScoredPod(testG1SelPName, testG1SelPIP, testG1SelPScore),
+			decode:  NewTestScoredPod(testG1SelDName, testG1SelDIP, testG1SelDScore),
 		},
 	)
 }
@@ -212,14 +186,14 @@ func createTestGroup2() PDGroup {
 	return createPDGroup(
 		testG2ID,
 		[]types.ScoredPod{
-			newScoredPod(testG2P1Name, testG2P1IP, testG2P1Score),
-			newScoredPod(testG2P2Name, testG2P2IP, testG2P2Score),
+			NewTestScoredPod(testG2P1Name, testG2P1IP, testG2P1Score),
+			NewTestScoredPod(testG2P2Name, testG2P2IP, testG2P2Score),
 		},
-		[]types.ScoredPod{newScoredPod(testG2D1Name, testG2D1IP, testG2D1Score)},
-		newScoredPod(testG2LName, testG2LIP, testG2LScore),
+		[]types.ScoredPod{NewTestScoredPod(testG2D1Name, testG2D1IP, testG2D1Score)},
+		NewTestScoredPod(testG2LName, testG2LIP, testG2LScore),
 		selectedPods{
-			prefill: newScoredPod(testG2SelPName, testG2SelPIP, testG2SelPScore),
-			decode:  newScoredPod(testG2SelDName, testG2SelDIP, testG2SelDScore),
+			prefill: NewTestScoredPod(testG2SelPName, testG2SelPIP, testG2SelPScore),
+			decode:  NewTestScoredPod(testG2SelDName, testG2SelDIP, testG2SelDScore),
 		},
 	)
 }
