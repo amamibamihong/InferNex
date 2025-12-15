@@ -87,7 +87,11 @@ spec:
           # 启动vllm服务
           MOONCAKE_CONFIG_PATH=/app/mooncake.json VLLM_USE_V1=1 python3 -m vllm.entrypoints.openai.api_server \
             --model {{ .model.name }} \
+            {{- if (.pd.decode.enablePrefixCaching | default false) }}
+            --enable-prefix-caching \
+            {{- else }}
             --no-enable-prefix-caching \
+            {{- end }}
             --port {{ .pd.decode.port | default 8000 }} \
             --tensor-parallel-size {{ .pd.decode.tensorParallelSize }} \
             --max-model-len {{ .pd.decode.maxModelLen | default 10000 }} \
