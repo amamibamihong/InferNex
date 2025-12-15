@@ -14,6 +14,8 @@
 package common
 
 import (
+	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/backend"
+	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/backend/metrics"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/plugins"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/scheduling/types"
 )
@@ -80,4 +82,18 @@ func (p *PDGroupList) Clone() plugins.StateData {
 		}
 	}
 	return &PDGroupList{Groups: cloned}
+}
+
+// NewTestScoredPod 创建测试用 ScoredPod，避免各测试重复构造。
+func NewTestScoredPod(name, address string, score float64) types.ScoredPod {
+	return types.ScoredPod{
+		Pod: &types.PodMetrics{
+			Pod: &backend.Pod{
+				PodName: name,
+				Address: address,
+			},
+			MetricsState: &metrics.MetricsState{},
+		},
+		Score: score,
+	}
 }

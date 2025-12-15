@@ -72,6 +72,8 @@ func TestNewPickerMinRandom(t *testing.T) {
 // TestTypedName tests TypedName method.
 const (
 	testTypedNameName = "test-typed-name"
+	beforeName        = "old-name"
+	newName           = "new-name"
 )
 
 func TestTypedName(t *testing.T) {
@@ -89,24 +91,18 @@ func TestTypedName(t *testing.T) {
 	}
 }
 
-// TestWithName tests WithName method.
-const (
-	testOriginalName = "original-name"
-	testNewName      = "new-name"
-)
-
 func TestWithName(t *testing.T) {
 	original := &MinRandom{
-		typedName: plugins.TypedName{Type: PickerMinRandomType, Name: testOriginalName},
+		typedName: plugins.TypedName{Type: PickerMinRandomType, Name: beforeName},
 		rng:       rand.New(rand.NewSource(testSeed)),
 	}
 
-	newPicker := original.WithName(testNewName)
+	newPicker := original.WithName(newName)
 
-	if newPicker.typedName.Name != testNewName {
-		t.Errorf("expected name %s, got %s", testNewName, newPicker.typedName.Name)
+	if newPicker.typedName.Name != newName {
+		t.Errorf("expected name %s, got %s", newName, newPicker.typedName.Name)
 	}
-	if original.typedName.Name != testNewName {
+	if original.typedName.Name != newName {
 		t.Error("expected original picker to be modified")
 	}
 }
