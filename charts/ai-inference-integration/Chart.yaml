@@ -43,5 +43,16 @@ dependencies:
     version: 0.1.0
     repository: "file://./charts/hermes-router"
   - name: cache-indexer
-    version: 0.20.0
-    repository: "oci://cr.openfuyao.cn/charts"
+    version: 0.15.0
+  - name: nats
+    version: 2.12.1
+    condition: hardware-monitor-diagnosis.enabled
+  - name: hardware-diagnosis
+    version: 0.0.0-latest
+    condition: hardware-monitor-diagnosis.enabled
+  - name: hardware-monitor
+    version: 0.0.0-latest
+    condition: hardware-monitor-diagnosis.enabled
+  - name: kube-prometheus-stack
+    version: 69.3.2
+    condition: kube-prometheus-stack.enabled
