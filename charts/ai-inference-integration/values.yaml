@@ -19,9 +19,9 @@ global:
   name: vllm-qwen-qwen3-8b
   namespace: "ai-inference" 
   image:
-    repository: vllm/vllm-ascend
+    repository: quay.io/ascend/vllm-ascend
     pullPolicy: IfNotPresent
-    tag: "latest"
+    tag: "v0.11.0rc3"
   
   env:
     - name: VLLM_USE_V1
@@ -29,7 +29,7 @@ global:
 
   cachePath: "/home/llm_cache"
 
-inferencepool:
+hermes-router:
   inferenceExtension:
     replicas: 1
     image:
@@ -89,17 +89,17 @@ inferencepool:
             mode: SIMPLE
             insecureSkipVerify: true
 
-httpRoute:
-  parentRef:
-    group: "gateway.networking.k8s.io"
-    kind: "Gateway"
-    name: "inference-gateway"
-  backend:
-    group: "inference.networking.k8s.io"
-    kind: "InferencePool"
-    name: "vllm-qwen-qwen3-8b"
-  pathPrefix: "/"
-  requestTimeout: "300s"
+  httpRoute:
+    parentRef:
+      group: "gateway.networking.k8s.io"
+      kind: "Gateway"
+      name: "inference-gateway"
+    backend:
+      group: "inference.networking.k8s.io"
+      kind: "InferencePool"
+      name: "vllm-qwen-qwen3-8b"
+    pathPrefix: "/"
+    requestTimeout: "300s"
 
 inference-backend:
   services:
@@ -183,5 +183,5 @@ cache-indexer:
   
   image:
     repository: cr.openfuyao.cn/openfuyao/cache-indexer
-    tag: "v25.12"
+    tag: "latest"
     pullPolicy: IfNotPresent

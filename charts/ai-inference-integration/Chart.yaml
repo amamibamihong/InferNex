@@ -39,9 +39,9 @@ dependencies:
   - name: inference-backend
     version: 0.1.0
     repository: "file://./charts/inference-backend"
-  - name: inferencepool
+  - name: hermes-router
     version: 0.1.0
-    repository: "file://./charts/inferencepool"
+    repository: "file://./charts/hermes-router"
   - name: cache-indexer
     version: 0.20.0
-    repository: "oci://cr.openfuyao.cn/charts/cache-indexer"
+    repository: "oci://cr.openfuyao.cn/charts"

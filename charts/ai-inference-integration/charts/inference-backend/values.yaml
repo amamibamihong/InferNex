@@ -1,9 +1,9 @@
 global:
   namespace: "ai-inference"
   image:
-    repository: vllm/vllm-openai
+    repository: quay.io/ascend/vllm-ascend
     pullPolicy: IfNotPresent
-    tag: "latest"
+    tag: "v0.11.0rc3"
   
   env:
     - name: VLLM_USE_V1

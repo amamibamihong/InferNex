@@ -6,12 +6,32 @@ inferencepool:
   inferenceExtension:
     replicas: 1
     image:
-      name: epp
-      hub: cr.openfuyao.cn/openfuyao/hermes-router
-      tag: v0.20.0
+      name: hermes-router
+      hub: cr.openfuyao.cn/openfuyao
+      tag: 0.20.0
       pullPolicy: IfNotPresent
     extProcPort: 9002
-    pluginsConfigFile: "default-plugins.yaml"
+    pluginsConfigFile: "epp-aggregate-kv-cache-aware.yaml"
+    pluginsCustomConfig:
+      epp-aggregate-kv-cache-aware.yaml: |
+        apiVersion: inference.networking.x-k8s.io/v1alpha1
+        kind: EndpointPickerConfig
+        plugins:
+        - type: scorer-aggregate-kv-cache-aware
+          parameters:
+            kvCacheHitNotRateWeight: 1.0
+            xpuCacheUsageWeight: 1.0
+            waitingRequestWeight: 1.0
+            kvCacheManagerIP: cache-indexer-service
+            kvCacheManagerPort: 8080
+            kvCacheManagerPath: /match_sort
+            kvCacheManagerTimeout: 5000000000
+        - type: picker-min-random
+        schedulingProfiles:
+        - name: default
+          plugins:
+          - pluginRef: scorer-aggregate-kv-cache-aware
+          - pluginRef: picker-min-random
     flags:
       v: 4
       refresh-metrics-interval: "1s"
