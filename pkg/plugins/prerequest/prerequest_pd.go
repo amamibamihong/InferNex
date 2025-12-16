@@ -78,13 +78,9 @@ type Route struct {
 
 // ExtractPrimaryRoute 根据 schedulingResult.PrimaryProfileName 解析出 primary profile 的
 // (leader, prefill, decode) 三元组。若数据不完整或存在 nil，则记录日志并返回 nil。
-func ExtractPrimaryRoute(
-	ctx context.Context,
-	schedulingResult *types.SchedulingResult,
+func ExtractPrimaryRoute(ctx context.Context, schedulingResult *types.SchedulingResult,
 ) *Route {
 	logger := log.FromContext(ctx)
-	logger.V(logging.DEBUG).Info("prerequest_pd: starting")
-
 	if schedulingResult == nil {
 		return nil
 	}
@@ -117,10 +113,6 @@ func ExtractPrimaryRoute(
 	prefill := primaryProfileResult.TargetPods[prefillIdx].GetPod()
 	decode := primaryProfileResult.TargetPods[decodeIdx].GetPod()
 	if prefill == nil || decode == nil {
-		logger.Error(
-			fmt.Errorf("GetPod() returned nil"),
-			"prefillIdx", prefillIdx, "decodeIdx", decodeIdx,
-		)
 		return nil
 	}
 
@@ -130,20 +122,7 @@ func ExtractPrimaryRoute(
 		leader = primaryProfileResult.TargetPods[0].GetPod()
 	}
 
-	logger.V(logging.DEBUG).Info(
-		"prerequest_pd: Extract primary pd route successfully",
-		"prefill", prefill.Address,
-		"decode", decode.Address,
-	)
-	if leader != nil {
-		logger.V(logging.DEBUG).Info("leader", "address", leader.Address)
-	}
-
-	return &Route{
-		Leader:  leader,
-		Prefill: prefill,
-		Decode:  decode,
-	}
+	return &Route{Leader: leader, Prefill: prefill, Decode: decode}
 }
 
 // InjectHeadersFromRoute 根据 Route 将 prefill / decode 地址写入请求头。

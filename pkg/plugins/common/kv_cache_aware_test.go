@@ -73,7 +73,9 @@ func TestGetKVCacheHitRateEmptyPods(t *testing.T) {
 const (
 	testEndpointPath    = "/kvcache"
 	testPod1Name        = "pod-1"
+	testPod1IP          = "10.0.0.1"
 	testPod2Name        = "pod-2"
+	testPod2IP          = "10.0.0.2"
 	testHitRate1        = 0.8
 	testHitRate2        = 0.5
 	testModelName       = "test-model"
@@ -86,22 +88,10 @@ const (
 	expectedServerIPs   = 2
 )
 
-var (
-	testPod1IP = testPodIP(1)
-	testPod2IP = testPodIP(2)
-)
-
-func testPodIP(lastOctet int) string {
-	return net.IPv4(192, 0, 2, byte(lastOctet)).String()
-}
-
-func newTestKVCacheAwareServer(
-	t *testing.T,
-	handler http.HandlerFunc,
-) (host string, port int, closeFn func()) {
+func newTestKVCacheAwareServer(t *testing.T, handler http.HandlerFunc) (string, int, func()) {
 	t.Helper()
 	server := httptest.NewServer(handler)
-	host, port = parseServerURL(t, server.URL)
+	host, port := parseServerURL(t, server.URL)
 	return host, port, server.Close
 }
 

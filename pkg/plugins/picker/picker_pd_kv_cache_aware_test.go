@@ -17,8 +17,6 @@ import (
 	"encoding/json"
 	"testing"
 
-	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/backend"
-	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/backend/metrics"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/plugins"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/scheduling/types"
 
@@ -143,10 +141,12 @@ func TestPickMultipleGroups(t *testing.T) {
 	if len(result.TargetPods) != testExpectedTargetPods {
 		t.Errorf("expected %d target pods, got %d", testExpectedTargetPods, len(result.TargetPods))
 	}
+	if testGroupIndex1 >= 0 && testGroupIndex1 < len(groups) {
+		verifySelectedGroup(t, result, groups[testGroupIndex1])
+	}
 	if testGroupIndex1 >= len(groups) {
 		t.Fatalf("group index %d out of range, groups len=%d", testGroupIndex1, len(groups))
 	}
-	verifySelectedGroup(t, result, groups[testGroupIndex1])
 }
 
 func TestPickEmptyGroupList(t *testing.T) {
@@ -200,57 +200,57 @@ func TestPickSingleGroup(t *testing.T) {
 }
 
 const (
-	testGroup1Prefill0Name  = "group-1-prefill-0"
-	testGroup1Prefill0IP    = "10.0.0.1"
-	testGroup1Prefill1Name  = "group-1-prefill-1"
-	testGroup1Prefill1IP    = "10.0.0.2"
-	testGroup1Decode0Name   = "group-1-decode-0"
-	testGroup1Decode0IP     = "10.0.1.1"
-	testGroup1Decode1Name   = "group-1-decode-1"
-	testGroup1Decode1IP     = "10.0.1.2"
-	testGroup1Decode2Name   = "group-1-decode-2"
-	testGroup1Decode2IP     = "10.0.1.3"
-	testGroup1LeaderName    = "group-1-leader"
-	testGroup1LeaderIP      = "10.0.2.1"
-	testGroup2Prefill0Name  = "group-2-prefill-0"
-	testGroup2Prefill0IP    = "10.0.0.3"
-	testGroup2Prefill1Name  = "group-2-prefill-1"
-	testGroup2Prefill1IP    = "10.0.0.4"
-	testGroup2Prefill2Name  = "group-2-prefill-2"
-	testGroup2Prefill2IP    = "10.0.0.5"
-	testGroup2Decode0Name   = "group-2-decode-0"
-	testGroup2Decode0IP     = "10.0.1.4"
-	testGroup2LeaderName    = "group-2-leader"
-	testGroup2LeaderIP      = "10.0.2.2"
-	testGroup3Prefill0Name  = "group-3-prefill-0"
-	testGroup3Prefill0IP    = "10.0.0.6"
-	testGroup3Prefill1Name  = "group-3-prefill-1"
-	testGroup3Prefill1IP    = "10.0.0.7"
-	testGroup3Prefill2Name  = "group-3-prefill-2"
-	testGroup3Prefill2IP    = "10.0.0.8"
-	testGroup3Decode0Name   = "group-3-decode-0"
-	testGroup3Decode0IP     = "10.0.1.5"
-	testGroup3Decode1Name   = "group-3-decode-1"
-	testGroup3Decode1IP     = "10.0.1.6"
-	testGroup3Decode2Name   = "group-3-decode-2"
-	testGroup3Decode2IP     = "10.0.1.7"
-	testGroup3LeaderName    = "group-3-leader"
-	testGroup3LeaderIP      = "10.0.2.3"
-	testGroup1Prefill0Score = 0.5
-	testGroup1Prefill1Score = 0.6
-	testGroup1Decode0Score  = 0.4
-	testGroup1Decode1Score  = 0.5
-	testGroup1Decode2Score  = 0.3
-	testGroup2Prefill0Score = 0.2
-	testGroup2Prefill1Score = 0.3
-	testGroup2Prefill2Score = 0.25
-	testGroup2Decode0Score  = 0.3
-	testGroup3Prefill0Score = 0.4
-	testGroup3Prefill1Score = 0.45
-	testGroup3Prefill2Score = 0.35
-	testGroup3Decode0Score  = 0.4
-	testGroup3Decode1Score  = 0.35
-	testGroup3Decode2Score  = 0.45
+	g1Pre0Name  = "group-1-prefill-0"
+	g1Pre0IP    = "10.0.0.1"
+	g1Pre1Name  = "group-1-prefill-1"
+	g1Pre1IP    = "10.0.0.2"
+	g1Dec0Name  = "group-1-decode-0"
+	g1Dec0IP    = "10.0.1.1"
+	g1Dec1Name  = "group-1-decode-1"
+	g1Dec1IP    = "10.0.1.2"
+	g1Dec2Name  = "group-1-decode-2"
+	g1Dec2IP    = "10.0.1.3"
+	g1LeadName  = "group-1-leader"
+	g1LeadIP    = "10.0.2.1"
+	g2Pre0Name  = "group-2-prefill-0"
+	g2Pre0IP    = "10.0.0.3"
+	g2Pre1Name  = "group-2-prefill-1"
+	g2Pre1IP    = "10.0.0.4"
+	g2Pre2Name  = "group-2-prefill-2"
+	g2Pre2IP    = "10.0.0.5"
+	g2Dec0Name  = "group-2-decode-0"
+	g2Dec0IP    = "10.0.1.4"
+	g2LeadName  = "group-2-leader"
+	g2LeadIP    = "10.0.2.2"
+	g3Pre0Name  = "group-3-prefill-0"
+	g3Pre0IP    = "10.0.0.6"
+	g3Pre1Name  = "group-3-prefill-1"
+	g3Pre1IP    = "10.0.0.7"
+	g3Pre2Name  = "group-3-prefill-2"
+	g3Pre2IP    = "10.0.0.8"
+	g3Dec0Name  = "group-3-decode-0"
+	g3Dec0IP    = "10.0.1.5"
+	g3Dec1Name  = "group-3-decode-1"
+	g3Dec1IP    = "10.0.1.6"
+	g3Dec2Name  = "group-3-decode-2"
+	g3Dec2IP    = "10.0.1.7"
+	g3LeadName  = "group-3-leader"
+	g3LeadIP    = "10.0.2.3"
+	g1Pre0Score = 0.5
+	g1Pre1Score = 0.6
+	g1Dec0Score = 0.4
+	g1Dec1Score = 0.5
+	g1Dec2Score = 0.3
+	g2Pre0Score = 0.2
+	g2Pre1Score = 0.3
+	g2Pre2Score = 0.25
+	g2Dec0Score = 0.3
+	g3Pre0Score = 0.4
+	g3Pre1Score = 0.45
+	g3Pre2Score = 0.35
+	g3Dec0Score = 0.4
+	g3Dec1Score = 0.35
+	g3Dec2Score = 0.45
 )
 
 func createTestGroups() []common.PDGroup {
@@ -258,72 +258,72 @@ func createTestGroups() []common.PDGroup {
 		{
 			ID: testGroup1ID,
 			PrefillPods: []types.ScoredPod{
-				newScoredPodValue(testGroup1Prefill0Name, testGroup1Prefill0IP, testGroup1Prefill0Score),
-				newScoredPodValue(testGroup1Prefill1Name, testGroup1Prefill1IP, testGroup1Prefill1Score),
+				common.NewTestScoredPod(g1Pre0Name, g1Pre0IP, g1Pre0Score),
+				common.NewTestScoredPod(g1Pre1Name, g1Pre1IP, g1Pre1Score),
 			},
 			DecodePods: []types.ScoredPod{
-				newScoredPodValue(testGroup1Decode0Name, testGroup1Decode0IP, testGroup1Decode0Score),
-				newScoredPodValue(testGroup1Decode1Name, testGroup1Decode1IP, testGroup1Decode1Score),
-				newScoredPodValue(testGroup1Decode2Name, testGroup1Decode2IP, testGroup1Decode2Score),
+				common.NewTestScoredPod(g1Dec0Name, g1Dec0IP, g1Dec0Score),
+				common.NewTestScoredPod(g1Dec1Name, g1Dec1IP, g1Dec1Score),
+				common.NewTestScoredPod(g1Dec2Name, g1Dec2IP, g1Dec2Score),
 			},
-			LeaderPod:          newScoredPodValue(testGroup1LeaderName, testGroup1LeaderIP, testGroup1LeaderScore),
-			SelectedPrefillPod: newScoredPodValue(testGroup1Prefill0Name, testGroup1Prefill0IP, testGroup1Prefill0Score),
-			SelectedDecodePod:  newScoredPodValue(testGroup1Decode2Name, testGroup1Decode2IP, testGroup1Decode2Score),
+			LeaderPod:          common.NewTestScoredPod(g1LeadName, g1LeadIP, testGroup1LeaderScore),
+			SelectedPrefillPod: common.NewTestScoredPod(g1Pre0Name, g1Pre0IP, g1Pre0Score),
+			SelectedDecodePod:  common.NewTestScoredPod(g1Dec2Name, g1Dec2IP, g1Dec2Score),
 		},
 		{
 			ID: testGroup2ID,
 			PrefillPods: []types.ScoredPod{
-				newScoredPodValue(testGroup2Prefill0Name, testGroup2Prefill0IP, testGroup2Prefill0Score),
-				newScoredPodValue(testGroup2Prefill1Name, testGroup2Prefill1IP, testGroup2Prefill1Score),
-				newScoredPodValue(testGroup2Prefill2Name, testGroup2Prefill2IP, testGroup2Prefill2Score),
+				common.NewTestScoredPod(g2Pre0Name, g2Pre0IP, g2Pre0Score),
+				common.NewTestScoredPod(g2Pre1Name, g2Pre1IP, g2Pre1Score),
+				common.NewTestScoredPod(g2Pre2Name, g2Pre2IP, g2Pre2Score),
 			},
 			DecodePods: []types.ScoredPod{
-				newScoredPodValue(testGroup2Decode0Name, testGroup2Decode0IP, testGroup2Decode0Score),
+				common.NewTestScoredPod(g2Dec0Name, g2Dec0IP, g2Dec0Score),
 			},
-			LeaderPod:          newScoredPodValue(testGroup2LeaderName, testGroup2LeaderIP, testGroup2LeaderScore),
-			SelectedPrefillPod: newScoredPodValue(testGroup2Prefill0Name, testGroup2Prefill0IP, testGroup2Prefill0Score),
-			SelectedDecodePod:  newScoredPodValue(testGroup2Decode0Name, testGroup2Decode0IP, testGroup2Decode0Score),
+			LeaderPod:          common.NewTestScoredPod(g2LeadName, g2LeadIP, testGroup2LeaderScore),
+			SelectedPrefillPod: common.NewTestScoredPod(g2Pre0Name, g2Pre0IP, g2Pre0Score),
+			SelectedDecodePod:  common.NewTestScoredPod(g2Dec0Name, g2Dec0IP, g2Dec0Score),
 		},
 		{
 			ID: testGroup3ID,
 			PrefillPods: []types.ScoredPod{
-				newScoredPodValue(testGroup3Prefill0Name, testGroup3Prefill0IP, testGroup3Prefill0Score),
-				newScoredPodValue(testGroup3Prefill1Name, testGroup3Prefill1IP, testGroup3Prefill1Score),
-				newScoredPodValue(testGroup3Prefill2Name, testGroup3Prefill2IP, testGroup3Prefill2Score),
+				common.NewTestScoredPod(g3Pre0Name, g3Pre0IP, g3Pre0Score),
+				common.NewTestScoredPod(g3Pre1Name, g3Pre1IP, g3Pre1Score),
+				common.NewTestScoredPod(g3Pre2Name, g3Pre2IP, g3Pre2Score),
 			},
 			DecodePods: []types.ScoredPod{
-				newScoredPodValue(testGroup3Decode0Name, testGroup3Decode0IP, testGroup3Decode0Score),
-				newScoredPodValue(testGroup3Decode1Name, testGroup3Decode1IP, testGroup3Decode1Score),
-				newScoredPodValue(testGroup3Decode2Name, testGroup3Decode2IP, testGroup3Decode2Score),
+				common.NewTestScoredPod(g3Dec0Name, g3Dec0IP, g3Dec0Score),
+				common.NewTestScoredPod(g3Dec1Name, g3Dec1IP, g3Dec1Score),
+				common.NewTestScoredPod(g3Dec2Name, g3Dec2IP, g3Dec2Score),
 			},
-			LeaderPod:          newScoredPodValue(testGroup3LeaderName, testGroup3LeaderIP, testGroup3LeaderScore),
-			SelectedPrefillPod: newScoredPodValue(testGroup3Prefill2Name, testGroup3Prefill2IP, testGroup3Prefill2Score),
-			SelectedDecodePod:  newScoredPodValue(testGroup3Decode1Name, testGroup3Decode1IP, testGroup3Decode1Score),
+			LeaderPod:          common.NewTestScoredPod(g3LeadName, g3LeadIP, testGroup3LeaderScore),
+			SelectedPrefillPod: common.NewTestScoredPod(g3Pre2Name, g3Pre2IP, g3Pre2Score),
+			SelectedDecodePod:  common.NewTestScoredPod(g3Dec1Name, g3Dec1IP, g3Dec1Score),
 		},
 	}
 }
 
 const (
-	testDefaultPrefillIP = "10.0.0.1"
-	testDefaultDecodeIP  = "10.0.1.1"
-	testDefaultLeaderIP  = "10.0.2.1"
-	testPrefillSuffix    = "-prefill-0"
-	testDecodeSuffix     = "-decode-0"
-	testLeaderSuffix     = "-leader"
+	defPreIP   = "10.0.0.1"
+	defDecIP   = "10.0.1.1"
+	defLeadIP  = "10.0.2.1"
+	preSuffix  = "-prefill-0"
+	decSuffix  = "-decode-0"
+	leadSuffix = "-leader"
 )
 
 func createPDGroup(groupID string, leaderScore, prefillScore, decodeScore float64) common.PDGroup {
 	return common.PDGroup{
 		ID: groupID,
 		PrefillPods: []types.ScoredPod{
-			newScoredPodValue(groupID+testPrefillSuffix, testDefaultPrefillIP, prefillScore),
+			common.NewTestScoredPod(groupID+preSuffix, defPreIP, prefillScore),
 		},
 		DecodePods: []types.ScoredPod{
-			newScoredPodValue(groupID+testDecodeSuffix, testDefaultDecodeIP, decodeScore),
+			common.NewTestScoredPod(groupID+decSuffix, defDecIP, decodeScore),
 		},
-		LeaderPod:          newScoredPodValue(groupID+testLeaderSuffix, testDefaultLeaderIP, leaderScore),
-		SelectedPrefillPod: newScoredPodValue(groupID+testPrefillSuffix, testDefaultPrefillIP, prefillScore),
-		SelectedDecodePod:  newScoredPodValue(groupID+testDecodeSuffix, testDefaultDecodeIP, decodeScore),
+		LeaderPod:          common.NewTestScoredPod(groupID+leadSuffix, defLeadIP, leaderScore),
+		SelectedPrefillPod: common.NewTestScoredPod(groupID+preSuffix, defPreIP, prefillScore),
+		SelectedDecodePod:  common.NewTestScoredPod(groupID+decSuffix, defDecIP, decodeScore),
 	}
 }
 
@@ -355,26 +355,13 @@ func verifySelectedGroup(t *testing.T, result *types.ProfileRunResult, expectedG
 	if leaderPod == nil || prefillPod == nil || decodePod == nil {
 		t.Fatal("expected all pods to have valid backend pod")
 	}
-	if leaderPod.Address != testGroup2LeaderIP {
-		t.Errorf("expected leader pod address %s, got %s", testGroup2LeaderIP, leaderPod.Address)
+	if leaderPod.Address != g2LeadIP {
+		t.Errorf("expected leader pod address %s, got %s", g2LeadIP, leaderPod.Address)
 	}
-	if prefillPod.Address != testGroup2Prefill0IP {
-		t.Errorf("expected prefill pod address %s, got %s", testGroup2Prefill0IP, prefillPod.Address)
+	if prefillPod.Address != g2Pre0IP {
+		t.Errorf("expected prefill pod address %s, got %s", g2Pre0IP, prefillPod.Address)
 	}
-	if decodePod.Address != testGroup2Decode0IP {
-		t.Errorf("expected decode pod address %s, got %s", testGroup2Decode0IP, decodePod.Address)
-	}
-}
-
-func newScoredPodValue(name, address string, score float64) types.ScoredPod {
-	return types.ScoredPod{
-		Pod: &types.PodMetrics{
-			Pod: &backend.Pod{
-				PodName: name,
-				Address: address,
-			},
-			MetricsState: &metrics.MetricsState{},
-		},
-		Score: score,
+	if decodePod.Address != g2Dec0IP {
+		t.Errorf("expected decode pod address %s, got %s", g2Dec0IP, decodePod.Address)
 	}
 }

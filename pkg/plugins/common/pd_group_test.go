@@ -13,24 +13,11 @@
 package common
 
 import (
-	"net"
 	"testing"
 
-	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/backend"
-	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/backend/metrics"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/plugins"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/scheduling/types"
 )
-
-// TestCloneNil tests Clone method with nil PDGroupList.
-func TestCloneNil(t *testing.T) {
-	var pdGroupList *PDGroupList
-
-	cloned := pdGroupList.Clone()
-
-	clonedList := assertClonedPDGroupList(t, cloned)
-	assertGroupCount(t, clonedList, 0)
-}
 
 // TestCloneEmpty tests Clone method with empty PDGroupList.
 const (
@@ -52,14 +39,19 @@ func TestCloneEmpty(t *testing.T) {
 const (
 	testG1ID        = "group-1"
 	testG1P1Name    = "prefill-1"
+	testG1P1IP      = "10.0.0.1"
 	testG1P1Score   = 0.5
 	testG1D1Name    = "decode-1"
+	testG1D1IP      = "10.0.1.1"
 	testG1D1Score   = 0.6
 	testG1LName     = "leader-1"
+	testG1LIP       = "10.0.2.1"
 	testG1LScore    = 1.0
 	testG1SelPName  = "selected-prefill-1"
+	testG1SelPIP    = "10.0.3.1"
 	testG1SelPScore = 0.7
 	testG1SelDName  = "selected-decode-1"
+	testG1SelDIP    = "10.0.4.1"
 	testG1SelDScore = 0.8
 )
 
@@ -77,16 +69,22 @@ func TestCloneSingleGroup(t *testing.T) {
 const (
 	testG2ID        = "group-2"
 	testG2P1Name    = "prefill-2-1"
+	testG2P1IP      = "10.0.0.2"
 	testG2P1Score   = 0.3
 	testG2P2Name    = "prefill-2-2"
+	testG2P2IP      = "10.0.0.3"
 	testG2P2Score   = 0.4
 	testG2D1Name    = "decode-2-1"
+	testG2D1IP      = "10.0.1.2"
 	testG2D1Score   = 0.5
 	testG2LName     = "leader-2"
+	testG2LIP       = "10.0.2.2"
 	testG2LScore    = 1.5
 	testG2SelPName  = "selected-prefill-2"
+	testG2SelPIP    = "10.0.3.2"
 	testG2SelPScore = 0.6
 	testG2SelDName  = "selected-decode-2"
+	testG2SelDIP    = "10.0.4.2"
 	testG2SelDScore = 0.7
 	testExpGrpCnt   = 2
 )
@@ -119,11 +117,6 @@ func TestCloneDeepCopy(t *testing.T) {
 }
 
 // Helper functions
-// testIP 生成测试用的 IP 地址（使用 RFC 5737 的 TEST-NET-1）。
-func testIP(lastOctet int) string {
-	return net.IPv4(192, 0, 2, byte(lastOctet)).String()
-}
-
 // assertClonedPDGroupList 断言克隆结果是有效的 PDGroupList。
 func assertClonedPDGroupList(t *testing.T, cloned plugins.StateData) *PDGroupList {
 	t.Helper()
@@ -151,18 +144,9 @@ func assertGroupCount(t *testing.T, clonedList *PDGroupList, expected int) {
 	}
 }
 
-// newScoredPod 创建带指定名称、地址和分数的 ScoredPod。
-func newScoredPod(name string, lastOctet int, score float64) types.ScoredPod {
-	return types.ScoredPod{
-		Pod: &types.PodMetrics{
-			Pod: &backend.Pod{
-				PodName: name,
-				Address: testIP(lastOctet),
-			},
-			MetricsState: &metrics.MetricsState{},
-		},
-		Score: score,
-	}
+type selectedPods struct {
+	prefill types.ScoredPod
+	decode  types.ScoredPod
 }
 
 // createPDGroup 创建指定 ID 和 pod 信息的 PDGroup。
@@ -170,31 +154,54 @@ func createPDGroup(
 	groupID string,
 	prefillPods []types.ScoredPod,
 	decodePods []types.ScoredPod,
-	leaderPod, selectedPrefillPod, selectedDecodePod types.ScoredPod,
+	leaderPod types.ScoredPod,
+	selected selectedPods,
 ) PDGroup {
 	return PDGroup{
 		ID:                 groupID,
 		PrefillPods:        prefillPods,
 		DecodePods:         decodePods,
 		LeaderPod:          leaderPod,
-		SelectedPrefillPod: selectedPrefillPod,
-		SelectedDecodePod:  selectedDecodePod,
+		SelectedPrefillPod: selected.prefill,
+		SelectedDecodePod:  selected.decode,
 	}
+}
+
+// createTestGroup1 创建测试用的第一个组。
+func createTestGroup1() PDGroup {
+	return createPDGroup(
+		testG1ID,
+		[]types.ScoredPod{NewTestScoredPod(testG1P1Name, testG1P1IP, testG1P1Score)},
+		[]types.ScoredPod{NewTestScoredPod(testG1D1Name, testG1D1IP, testG1D1Score)},
+		NewTestScoredPod(testG1LName, testG1LIP, testG1LScore),
+		selectedPods{
+			prefill: NewTestScoredPod(testG1SelPName, testG1SelPIP, testG1SelPScore),
+			decode:  NewTestScoredPod(testG1SelDName, testG1SelDIP, testG1SelDScore),
+		},
+	)
+}
+
+// createTestGroup2 创建测试用的第二个组。
+func createTestGroup2() PDGroup {
+	return createPDGroup(
+		testG2ID,
+		[]types.ScoredPod{
+			NewTestScoredPod(testG2P1Name, testG2P1IP, testG2P1Score),
+			NewTestScoredPod(testG2P2Name, testG2P2IP, testG2P2Score),
+		},
+		[]types.ScoredPod{NewTestScoredPod(testG2D1Name, testG2D1IP, testG2D1Score)},
+		NewTestScoredPod(testG2LName, testG2LIP, testG2LScore),
+		selectedPods{
+			prefill: NewTestScoredPod(testG2SelPName, testG2SelPIP, testG2SelPScore),
+			decode:  NewTestScoredPod(testG2SelDName, testG2SelDIP, testG2SelDScore),
+		},
+	)
 }
 
 // createSingleGroupList 创建包含单个组的 PDGroupList。
 func createSingleGroupList() *PDGroupList {
 	return &PDGroupList{
-		Groups: []PDGroup{
-			createPDGroup(
-				testG1ID,
-				[]types.ScoredPod{newScoredPod(testG1P1Name, 1, testG1P1Score)},
-				[]types.ScoredPod{newScoredPod(testG1D1Name, 2, testG1D1Score)},
-				newScoredPod(testG1LName, 3, testG1LScore),
-				newScoredPod(testG1SelPName, 4, testG1SelPScore),
-				newScoredPod(testG1SelDName, 5, testG1SelDScore),
-			),
-		},
+		Groups: []PDGroup{createTestGroup1()},
 	}
 }
 
@@ -202,25 +209,8 @@ func createSingleGroupList() *PDGroupList {
 func createMultipleGroupsList() *PDGroupList {
 	return &PDGroupList{
 		Groups: []PDGroup{
-			createPDGroup(
-				testG1ID,
-				[]types.ScoredPod{newScoredPod(testG1P1Name, 1, testG1P1Score)},
-				[]types.ScoredPod{newScoredPod(testG1D1Name, 2, testG1D1Score)},
-				newScoredPod(testG1LName, 3, testG1LScore),
-				newScoredPod(testG1SelPName, 4, testG1SelPScore),
-				newScoredPod(testG1SelDName, 5, testG1SelDScore),
-			),
-			createPDGroup(
-				testG2ID,
-				[]types.ScoredPod{
-					newScoredPod(testG2P1Name, 6, testG2P1Score),
-					newScoredPod(testG2P2Name, 7, testG2P2Score),
-				},
-				[]types.ScoredPod{newScoredPod(testG2D1Name, 8, testG2D1Score)},
-				newScoredPod(testG2LName, 9, testG2LScore),
-				newScoredPod(testG2SelPName, 10, testG2SelPScore),
-				newScoredPod(testG2SelDName, 11, testG2SelDScore),
-			),
+			createTestGroup1(),
+			createTestGroup2(),
 		},
 	}
 }

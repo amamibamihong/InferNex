@@ -147,6 +147,8 @@ func TestNewAggKVCacheAware(t *testing.T) {
 // TestTypedName tests TypedName method.
 const (
 	testTypedNameName = "test-typed-name"
+	testOriginalName  = "original-name"
+	testNewName       = "new-name"
 )
 
 func TestTypedName(t *testing.T) {
@@ -163,12 +165,6 @@ func TestTypedName(t *testing.T) {
 		t.Errorf("expected name %s, got %s", testTypedNameName, typedName.Name)
 	}
 }
-
-// TestWithName tests WithName method.
-const (
-	testOriginalName = "original-name"
-	testNewName      = "new-name"
-)
 
 func TestWithName(t *testing.T) {
 	original := &AggKVCacheAware{
@@ -194,10 +190,12 @@ const (
 	unitScoreValue           = 1.0
 	scoreDelta               = 1e-6
 	primaryPodName           = "pod-1"
+	primaryPodIP             = "10.0.0.1"
 	primaryKVCacheHitRate    = 0.8
 	primaryKVCacheUsage      = 0.1
 	primaryWaitingRequests   = 10
 	secondaryPodName         = "pod-2"
+	secondaryPodIP           = "10.0.0.2"
 	secondaryKVCacheHitRate  = 0.5
 	secondaryKVCacheUsage    = 0.2
 	secondaryWaitingRequests = 20
@@ -216,7 +214,7 @@ func TestScoreSuccess(t *testing.T) {
 
 	scorer := createTestScorer(host, port, kvCacheEndpointPath)
 	pods := createTestPods()
-	request := createTestRequest(primaryRequestID)
+	request := createTestRequest()
 
 	scores := scorer.Score(context.Background(), &types.CycleState{}, request, pods)
 
@@ -225,6 +223,7 @@ func TestScoreSuccess(t *testing.T) {
 
 // TestScoreKVManagerError tests Score when KV cache manager returns error.
 const (
+	errorPodIP             = "10.0.0.3"
 	errorPodName           = "pod-error"
 	errorRequestID         = "request-error"
 	errorWaitingQueue      = 5
@@ -239,10 +238,10 @@ func TestScoreKVManagerError(t *testing.T) {
 	}))
 	defer errorServer.Close()
 
-	host, port := parseServerURL(t, errorServer.URL)
+	host, port := changeServerURL(t, errorServer.URL)
 	scorer := createTestScorer(host, port, testEmptyPath)
 	pod := createErrorPod()
-	request := createTestRequest(errorRequestID)
+	request := createErrorRequest()
 
 	scores := scorer.Score(context.Background(), &types.CycleState{}, request, []types.Pod{pod})
 
@@ -258,52 +257,46 @@ func setupMockKVCacheServer(t *testing.T, endpointPath string) (*httptest.Server
 		if r.Method != testHTTPMethodPost {
 			t.Fatalf("expected %s method, got %s", testHTTPMethodPost, r.Method)
 		}
-		var req struct {
+		var requestBody struct {
 			ServerIP []string        `json:"server_ip"`
 			Body     json.RawMessage `json:"body"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			t.Fatalf("failed to decode request: %v", err)
+		decoder := json.NewDecoder(r.Body)
+		if err := decoder.Decode(&requestBody); err != nil {
+			t.Fatalf("decode request body failed: %v", err)
 		}
-		// 动态生成响应，基于请求中的IP地址
-		serverScoreList := make([]map[string]float64, 0, len(req.ServerIP))
-		hitRates := []float64{primaryKVCacheHitRate, secondaryKVCacheHitRate}
-		for i, ip := range req.ServerIP {
-			if i < len(hitRates) {
-				serverScoreList = append(serverScoreList, map[string]float64{ip: hitRates[i]})
-			} else {
-				// 如果IP数量超过预设的hit rate数量，使用默认值
-				serverScoreList = append(serverScoreList, map[string]float64{ip: 0.0})
-			}
+		response := common.KVCacheManagerResponse{
+			ServerScoreList: []map[string]float64{
+				{primaryPodIP: primaryKVCacheHitRate},
+				{secondaryPodIP: secondaryKVCacheHitRate},
+			},
+			Status:  http.StatusOK,
+			Message: okResponseMessage,
 		}
-		resp := common.KVCacheManagerResponse{
-			ServerScoreList: serverScoreList,
-			Status:          http.StatusOK,
-			Message:         okResponseMessage,
-		}
-		if err := json.NewEncoder(w).Encode(resp); err != nil {
-			t.Fatalf("failed to encode response: %v", err)
+		if err := json.NewEncoder(w).Encode(response); err != nil {
+			t.Fatalf("encode response failed: %v", err)
 		}
 	})
 	server := httptest.NewServer(mux)
-	host, port := parseServerURL(t, server.URL)
+	host, port := changeServerURL(t, server.URL)
 	return server, host, port
 }
 
-func parseServerURL(t *testing.T, serverURL string) (string, int) {
-	url, err := url.Parse(serverURL)
+func changeServerURL(t *testing.T, serverURL string) (string, int) {
+	parsedURL, err := url.Parse(serverURL)
 	if err != nil {
-		t.Fatalf("failed to parse test server url: %v", err)
+		t.Fatalf("parse server URL failed: %v", err)
 	}
-	host, portStr, err := net.SplitHostPort(url.Host)
+	hostPort := parsedURL.Host
+	host, portStr, err := net.SplitHostPort(hostPort)
 	if err != nil {
-		t.Fatalf("failed to split host/port: %v", err)
+		t.Fatalf("split host and port failed: %v", err)
 	}
-	port, err := strconv.Atoi(portStr)
+	portNum, err := strconv.Atoi(portStr)
 	if err != nil {
-		t.Fatalf("failed to convert port: %v", err)
+		t.Fatalf("convert port to int failed: %v", err)
 	}
-	return host, port
+	return host, portNum
 }
 
 func createTestScorer(host string, port int, path string) *AggKVCacheAware {
@@ -318,17 +311,11 @@ func createTestScorer(host string, port int, path string) *AggKVCacheAware {
 	})
 }
 
-// generateTestPodIP 生成测试用的IP地址，避免硬编码
-func generateTestPodIP(index int) string {
-	// 使用127.0.0.0/8范围内的地址，避免与真实网络冲突
-	return net.IPv4(127, 0, 0, byte(index+1)).String()
-}
-
 func createTestPods() []types.Pod {
 	pod1 := &types.PodMetrics{
 		Pod: &backend.Pod{
 			PodName: primaryPodName,
-			Address: generateTestPodIP(0),
+			Address: primaryPodIP,
 		},
 		MetricsState: &metrics.MetricsState{
 			WaitingQueueSize:    primaryWaitingRequests,
@@ -338,7 +325,7 @@ func createTestPods() []types.Pod {
 	pod2 := &types.PodMetrics{
 		Pod: &backend.Pod{
 			PodName: secondaryPodName,
-			Address: generateTestPodIP(1),
+			Address: secondaryPodIP,
 		},
 		MetricsState: &metrics.MetricsState{
 			WaitingQueueSize:    secondaryWaitingRequests,
@@ -348,13 +335,21 @@ func createTestPods() []types.Pod {
 	return []types.Pod{pod1, pod2}
 }
 
-// createTestRequest 创建测试请求，支持自定义requestID
-func createTestRequest(requestID string) *types.LLMRequest {
-	if requestID == "" {
-		requestID = primaryRequestID
-	}
+func createTestRequest() *types.LLMRequest {
 	return &types.LLMRequest{
-		RequestId:   requestID,
+		RequestId:   primaryRequestID,
+		TargetModel: testModelName,
+		Body: &types.LLMRequestBody{
+			Completions: &types.CompletionsRequest{
+				Prompt: testPrompt,
+			},
+		},
+	}
+}
+
+func createErrorRequest() *types.LLMRequest {
+	return &types.LLMRequest{
+		RequestId:   errorRequestID,
 		TargetModel: testModelName,
 		Body: &types.LLMRequestBody{
 			Completions: &types.CompletionsRequest{
@@ -368,7 +363,7 @@ func createErrorPod() types.Pod {
 	return &types.PodMetrics{
 		Pod: &backend.Pod{
 			PodName: errorPodName,
-			Address: generateTestPodIP(2),
+			Address: errorPodIP,
 		},
 		MetricsState: &metrics.MetricsState{
 			WaitingQueueSize:    errorWaitingQueue,
@@ -377,83 +372,36 @@ func createErrorPod() types.Pod {
 	}
 }
 
+const (
+	testPodNum = 2
+)
+
 func verifyScores(t *testing.T, scores map[types.Pod]float64, pods []types.Pod) {
 	if len(scores) != len(pods) {
 		t.Errorf("expected %d scores, got %d", len(pods), len(scores))
-		return
 	}
-	if len(pods) < 2 {
-		t.Fatalf("expected at least 2 pods for verification, got %d", len(pods))
-	}
-
-	// 计算所有pods的最大等待请求数
-	maxWaitingRequest := calculateMaxWaitingRequest(pods)
-
-	// 计算每个pod的期望分数并验证
-	for _, pod := range pods {
-		expectedScore := calculateExpectedScore(pod, maxWaitingRequest)
-		got, ok := scores[pod]
-		if !ok {
-			t.Errorf("missing score for pod %v", pod)
-			continue
+	if len(pods) >= testPodNum {
+		pod1, pod2 := pods[0], pods[1]
+		maxWaitingRequest := max(primaryWaitingRequests, secondaryWaitingRequests)
+		expectedScores := map[types.Pod]float64{
+			pod1: kvCacheWeight*(unitScoreValue-primaryKVCacheHitRate) +
+				xpuUsageWeight*primaryKVCacheUsage +
+				waitingWeight*(float64(primaryWaitingRequests)/float64(maxWaitingRequest)),
+			pod2: kvCacheWeight*(unitScoreValue-secondaryKVCacheHitRate) +
+				xpuUsageWeight*secondaryKVCacheUsage +
+				waitingWeight*(float64(secondaryWaitingRequests)/float64(maxWaitingRequest)),
 		}
-		if math.Abs(got-expectedScore) > scoreDelta {
-			t.Errorf("unexpected score for pod %v: want %.4f, got %.4f", pod, expectedScore, got)
+		for pod, want := range expectedScores {
+			got, ok := scores[pod]
+			if !ok {
+				t.Errorf("missing score for pod %v", pod)
+				continue
+			}
+			if math.Abs(got-want) > scoreDelta {
+				t.Errorf("unexpected score for pod %v: want %.4f, got %.4f", pod, want, got)
+			}
 		}
+	} else {
+		t.Fatalf("expected at least 2 pods, got %d", len(pods))
 	}
-}
-
-// podInfo 包含pod的关键信息
-type podInfo struct {
-	waitingRequests int
-	kvCacheUsage    float64
-	hitRate         float64
-}
-
-// getPodInfo 从pod中提取关键信息
-func getPodInfo(pod types.Pod) podInfo {
-	info := podInfo{}
-	metrics := pod.GetMetrics()
-	if metrics != nil {
-		info.waitingRequests = metrics.WaitingQueueSize
-		info.kvCacheUsage = metrics.KVCacheUsagePercent
-	}
-	backendPod := pod.GetPod()
-	if backendPod != nil {
-		// 根据IP地址确定hit rate（第一个pod使用primary，其他使用secondary）
-		if backendPod.Address == generateTestPodIP(0) {
-			info.hitRate = primaryKVCacheHitRate
-		} else {
-			info.hitRate = secondaryKVCacheHitRate
-		}
-	}
-	return info
-}
-
-// calculateMaxWaitingRequest 计算所有pods中的最大等待请求数
-func calculateMaxWaitingRequest(pods []types.Pod) int {
-	maxWaitingRequest := 0
-	for _, pod := range pods {
-		metrics := pod.GetMetrics()
-		if metrics != nil && metrics.WaitingQueueSize > maxWaitingRequest {
-			maxWaitingRequest = metrics.WaitingQueueSize
-		}
-	}
-	return maxWaitingRequest
-}
-
-// calculateExpectedScore 计算pod的期望分数
-func calculateExpectedScore(pod types.Pod, maxWaitingRequest int) float64 {
-	info := getPodInfo(pod)
-	return kvCacheWeight*(unitScoreValue-info.hitRate) +
-		xpuUsageWeight*info.kvCacheUsage +
-		waitingWeight*calculateWaitingRequestWeight(info.waitingRequests, maxWaitingRequest)
-}
-
-// calculateWaitingRequestWeight 计算waiting request weight，避免相同表达式问题
-func calculateWaitingRequestWeight(waitingQueueSize, maxWaitingRequest int) float64 {
-	if maxWaitingRequest > 0 {
-		return float64(waitingQueueSize) / float64(maxWaitingRequest)
-	}
-	return 0.0
 }

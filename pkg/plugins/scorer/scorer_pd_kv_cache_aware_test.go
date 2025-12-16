@@ -126,7 +126,7 @@ func TestPDKVCacheAwareFactoryWithNilParams(t *testing.T) {
 
 // TestNewPDKVCacheAware tests NewPDKVCacheAware function.
 func TestNewPDKVCacheAware(t *testing.T) {
-	params := createPDKVCacheAwareParams(testPDManagerHost(), testPDManagerPort, pdKVCacheEndpointPath)
+	params := createPDKVCacheAwareParams(testPDManagerHost, testPDManagerPort, pdKVCacheEndpointPath)
 	scorer := NewPDKVCacheAware(context.Background(), params)
 
 	if scorer.typedName.Type != PDKVCacheAwareType {
@@ -147,14 +147,7 @@ func TestPDKVCacheAwareTypedName(t *testing.T) {
 		typedName: plugins.TypedName{Type: PDKVCacheAwareType, Name: testPDKVCacheAwareTypedNameName},
 	}
 
-	typedName := scorer.TypedName()
-
-	if typedName.Type != PDKVCacheAwareType {
-		t.Errorf("expected type %s, got %s", PDKVCacheAwareType, typedName.Type)
-	}
-	if typedName.Name != testPDKVCacheAwareTypedNameName {
-		t.Errorf("expected name %s, got %s", testPDKVCacheAwareTypedNameName, typedName.Name)
-	}
+	assertTypedName(t, scorer.TypedName(), PDKVCacheAwareType, testPDKVCacheAwareTypedNameName)
 }
 
 // TestPDKVCacheAwareWithName tests WithName method.
@@ -170,11 +163,19 @@ func TestPDKVCacheAwareWithName(t *testing.T) {
 
 	newScorer := original.WithName(testPDKVCacheAwareNewName)
 
-	if newScorer.typedName.Name != testPDKVCacheAwareNewName {
-		t.Errorf("expected name %s, got %s", testPDKVCacheAwareNewName, newScorer.typedName.Name)
-	}
+	assertTypedName(t, newScorer.TypedName(), PDKVCacheAwareType, testPDKVCacheAwareNewName)
 	if original.typedName.Name != testPDKVCacheAwareNewName {
 		t.Error("expected original scorer to be modified")
+	}
+}
+
+func assertTypedName(t *testing.T, tn plugins.TypedName, wantType, wantName string) {
+	t.Helper()
+	if tn.Type != wantType {
+		t.Errorf("expected type %s, got %s", wantType, tn.Type)
+	}
+	if tn.Name != wantName {
+		t.Errorf("expected name %s, got %s", wantName, tn.Name)
 	}
 }
 
@@ -197,6 +198,7 @@ const (
 	testPDGroup2DecodeCount   = 1
 	testPDGroup3PrefillCount  = 3
 	testPDGroup3DecodeCount   = 3
+	testPDLeaderIP            = "10.0.2.1"
 	testPDRequestID           = "test-request"
 	testPDModelName           = "test-model"
 	testPDPrompt              = "test prompt"
@@ -225,7 +227,7 @@ func TestPDKVCacheAwareScoreSuccess(t *testing.T) {
 
 // TestPDKVCacheAwareScoreMissingState tests Score when state is missing.
 func TestPDKVCacheAwareScoreMissingState(t *testing.T) {
-	scorer := newPDScorer(testPDManagerHost(), testPDManagerPort, pdKVCacheEndpointPath)
+	scorer := newPDScorer(testPDManagerHost, testPDManagerPort, pdKVCacheEndpointPath)
 	request := createPDTestRequest()
 
 	scores := scorer.Score(context.Background(), &types.CycleState{}, request, []types.Pod{})
@@ -239,7 +241,7 @@ func TestPDKVCacheAwareScoreMissingState(t *testing.T) {
 func TestPDKVCacheAwareScoreEmptyGroupList(t *testing.T) {
 	state := &types.CycleState{}
 	state.Write(common.PDGroupsCycleStateKey, &common.PDGroupList{Groups: []common.PDGroup{}})
-	scorer := newPDScorer(testPDManagerHost(), testPDManagerPort, pdKVCacheEndpointPath)
+	scorer := newPDScorer(testPDManagerHost, testPDManagerPort, pdKVCacheEndpointPath)
 	request := createPDTestRequest()
 
 	scores := scorer.Score(context.Background(), state, request, []types.Pod{})
@@ -261,7 +263,7 @@ func TestPDKVCacheAwareScoreKVManagerError(t *testing.T) {
 	}))
 	defer errorServer.Close()
 
-	host, port := parsePDServerURL(t, errorServer.URL)
+	host, port := convertPDServerURL(t, errorServer.URL)
 	scorer := newPDScorer(host, port, testPDEmptyPath)
 	groups := createPDTestGroups()
 	state := createPDStateWithGroups(groups)
@@ -315,7 +317,7 @@ func TestPDKVCacheAwareScoreDecodePodNilMetrics(t *testing.T) {
 	scorer := newPDScorer(host, port, pdKVCacheEndpointPath)
 	decodePod := types.ScoredPod{
 		Pod: &types.PodMetrics{
-			Pod:          &backend.Pod{PodName: "decode-nil-metrics", Address: testPDDecodeIP(1)},
+			Pod:          &backend.Pod{PodName: "decode-nil-metrics", Address: "10.0.1.1"},
 			MetricsState: nil,
 		},
 		Score: testPDZeroValue,
@@ -340,12 +342,9 @@ func TestPDKVCacheAwareScoreDecodePodNilMetrics(t *testing.T) {
 }
 
 const (
+	testPDManagerHost = "localhost"
 	testPDManagerPort = 8080
 )
-
-func testPDManagerHost() string {
-	return net.IPv4(127, 0, 0, 1).String()
-}
 
 func setupPDMockKVCacheServer(t *testing.T) (*httptest.Server, string, int) {
 	mux := http.NewServeMux()
@@ -361,42 +360,36 @@ func setupPDMockKVCacheServer(t *testing.T) (*httptest.Server, string, int) {
 			t.Fatalf("failed to decode request: %v", err)
 		}
 		resp := common.KVCacheManagerResponse{
-			ServerScoreList: mockServerScoreList(),
-			Status:          http.StatusOK,
-			Message:         testPDOKMessage,
+			ServerScoreList: []map[string]float64{
+				{"10.0.0.1": 0.8}, {"10.0.0.2": 0.5}, {"10.0.0.3": 0.6},
+				{"10.0.0.4": 0.7}, {"10.0.0.5": 0.4}, {"10.0.0.6": 0.9}, {"10.0.0.7": 0.3},
+			},
+			Status:  http.StatusOK,
+			Message: testPDOKMessage,
 		}
 		if err := json.NewEncoder(w).Encode(resp); err != nil {
 			t.Fatalf("failed to encode response: %v", err)
 		}
 	})
 	server := httptest.NewServer(mux)
-	host, port := parsePDServerURL(t, server.URL)
+	host, port := convertPDServerURL(t, server.URL)
 	return server, host, port
 }
 
-func mockServerScoreList() []map[string]float64 {
-	scores := []float64{0.8, 0.5, 0.6, 0.7, 0.4, 0.9, 0.3}
-	list := make([]map[string]float64, len(scores))
-	for i, score := range scores {
-		list[i] = map[string]float64{testPDPrefillIP(i + 1): score}
+func convertPDServerURL(t *testing.T, serverURL string) (string, int) {
+	parsedURL, parseErr := url.Parse(serverURL)
+	if parseErr != nil {
+		t.Fatalf("parse server URL error: %v", parseErr)
 	}
-	return list
-}
-
-func parsePDServerURL(t *testing.T, serverURL string) (string, int) {
-	url, err := url.Parse(serverURL)
-	if err != nil {
-		t.Fatalf("failed to parse test server url: %v", err)
+	hostname, portString, splitErr := net.SplitHostPort(parsedURL.Host)
+	if splitErr != nil {
+		t.Fatalf("split host port error: %v", splitErr)
 	}
-	host, portStr, err := net.SplitHostPort(url.Host)
-	if err != nil {
-		t.Fatalf("failed to split host/port: %v", err)
+	portNumber, convertErr := strconv.Atoi(portString)
+	if convertErr != nil {
+		t.Fatalf("convert port to int error: %v", convertErr)
 	}
-	port, err := strconv.Atoi(portStr)
-	if err != nil {
-		t.Fatalf("failed to convert port: %v", err)
-	}
-	return host, port
+	return hostname, portNumber
 }
 
 func createPDKVCacheAwareParams(host string, port int, path string) common.KVCacheAwareParameters {
@@ -429,27 +422,17 @@ func createPDTestGroups() []common.PDGroup {
 }
 
 const (
+	testPDPrefillIPBase = "10.0.0."
+	testPDDecodeIPBase  = "10.0.1."
 	testPDPrefillSuffix = "-prefill-"
 	testPDDecodeSuffix  = "-decode-"
 	testPDLeaderSuffix  = "-leader"
 )
 
-func testPDPrefillIP(octet int) string {
-	return net.IPv4(192, 0, 2, byte(octet)).String()
-}
-
-func testPDDecodeIP(octet int) string {
-	return net.IPv4(198, 51, 100, byte(octet)).String()
-}
-
-func testPDLeaderIP() string {
-	return net.IPv4(203, 0, 113, 1).String()
-}
-
 func createPDGroupWithCounts(rng *rand.Rand, groupID string, prefillCount, decodeCount int) common.PDGroup {
 	prefillPods := make([]types.ScoredPod, prefillCount)
 	for i := 0; i < prefillCount; i++ {
-		ip := testPDPrefillIP(i + 1)
+		ip := testPDPrefillIPBase + strconv.Itoa(i+1)
 		prefillPods[i] = newPDScoredPodWithMetrics(
 			groupID+testPDPrefillSuffix+strconv.Itoa(i),
 			ip,
@@ -470,7 +453,7 @@ func createPDGroupWithCounts(rng *rand.Rand, groupID string, prefillCount, decod
 func createPDPrefillPods(groupID string, count int) []types.ScoredPod {
 	pods := make([]types.ScoredPod, count)
 	for i := 0; i < count; i++ {
-		ip := testPDPrefillIP(i + 1)
+		ip := testPDPrefillIPBase + strconv.Itoa(i+1)
 		pods[i] = newPDScoredPodWithMetrics(
 			groupID+testPDPrefillSuffix+strconv.Itoa(i),
 			ip,
@@ -484,7 +467,7 @@ func createPDPrefillPods(groupID string, count int) []types.ScoredPod {
 func createPDDecodePods(groupID string, count int) []types.ScoredPod {
 	pods := make([]types.ScoredPod, count)
 	for i := 0; i < count; i++ {
-		ip := testPDDecodeIP(i + 1)
+		ip := testPDDecodeIPBase + strconv.Itoa(i+1)
 		pods[i] = newPDScoredPodWithMetrics(
 			groupID+testPDDecodeSuffix+strconv.Itoa(i),
 			ip,
@@ -498,7 +481,7 @@ func createPDDecodePods(groupID string, count int) []types.ScoredPod {
 func createPDLeaderPod(groupID string) types.ScoredPod {
 	return newPDScoredPodWithMetrics(
 		groupID+testPDLeaderSuffix,
-		testPDLeaderIP(),
+		testPDLeaderIP,
 		testPDZeroValue,
 		testPDZeroInt,
 	)

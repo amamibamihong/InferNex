@@ -372,11 +372,10 @@ func runConcurrent(count int, work func(i int)) {
 	var wg sync.WaitGroup
 	wg.Add(count)
 	for i := 0; i < count; i++ {
-		i := i
-		go func() {
+		go func(idx int) {
 			defer wg.Done()
-			work(i)
-		}()
+			work(idx)
+		}(i)
 	}
 	wg.Wait()
 }
