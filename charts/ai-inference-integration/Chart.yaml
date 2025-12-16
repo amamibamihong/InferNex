@@ -43,7 +43,8 @@ dependencies:
     version: 0.1.0
     repository: "file://./charts/hermes-router"
   - name: cache-indexer
-    version: 0.15.0
+    version: 0.20.0
+    repository: "oci://cr.openfuyao.cn/charts"
   - name: nats
     version: 2.12.1
     condition: hardware-monitor-diagnosis.enabled
