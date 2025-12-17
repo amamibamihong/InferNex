@@ -2,9 +2,9 @@ inferencepool:
   inferenceExtension:
     replicas: 1
     image:
-      name: epp
-      hub: hermes-router
-      tag: dev
+      name: hermes-router
+      hub: cr.openfuyao.cn/openfuyao
+      tag: 0.20.0
       pullPolicy: IfNotPresent
     extProcPort: 9002
     env: []

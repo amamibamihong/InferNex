@@ -10,6 +10,8 @@ modelServer:
   gpuMemoryUtilization: 0.9
   blockSize: 128
   maxNumSeqs: 256
+  maxModelLen: 10000
+  maxNumBatchedTokens: 2000
   kvEventsConfig:
     enable_kv_cache_events: true
     publisher: zmq
