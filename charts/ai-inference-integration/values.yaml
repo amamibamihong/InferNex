@@ -5,9 +5,7 @@ istio-istiod:
     env:
       ENABLE_GATEWAY_API_INFERENCE_EXTENSION: "true"
 
-istio-gateway: {}
-
-gateway:
+inferenceGateway:
   name: "inference-gateway"
   className: "istio"
   annotations:
@@ -35,9 +33,9 @@ hermes-router:
   inferenceExtension:
     replicas: 1
     image:
-      name: epp
-      hub: cr.openfuyao.cn/openfuyao/hermes-router
-      tag: v0.20.0
+      name: hermes-router
+      hub: cr.openfuyao.cn/openfuyao
+      tag: latest
       pullPolicy: IfNotPresent
     extProcPort: 9002
     pluginsConfigFile: "epp-pd-bucket.yaml"
@@ -105,7 +103,7 @@ hermes-router:
 
 inference-backend:
   services:
-  - name: vllm-pd-2p1d
+  - name: vllm-pd-1p1d
     enabled: true
     mode: pd
     service:
@@ -129,7 +127,7 @@ inference-backend:
       prefill:
         replicaAmount: 1
         port: 8000
-        tensorParallelSize: 2
+        tensorParallelSize: 1
         dataParallelSize: 1
         maxModelLen: 10000
         maxNumBatchedTokens: 2000

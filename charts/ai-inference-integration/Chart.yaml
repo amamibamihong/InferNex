@@ -32,10 +32,6 @@ dependencies:
     alias: istio-istiod
     version: 1.28.1
     repository: "https://istio-release.storage.googleapis.com/charts"
-  - name: gateway
-    alias: istio-gateway
-    version: 1.28.1
-    repository: "https://istio-release.storage.googleapis.com/charts"
   - name: inference-backend
     version: 0.1.0
     repository: "file://./charts/inference-backend"

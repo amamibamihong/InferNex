@@ -74,32 +74,39 @@ spec:
         args:
         {{- if .aggregated.enablePrefixCaching | default true }}
         - --enable-prefix-caching
-        {{- end }}
-        {{- if .aggregated.port }}
-        - {{ printf "--port %s" .aggregated.port | quote }}
         {{- else }}
-        - {{ printf "--port %s" "8000" }}
+        - --no-enable-prefix-caching
         {{- end }}
+        
+        - --port
+        - {{ (.aggregated.port | default 8000) | quote }}
         {{- if .aggregated.tensorParallelSize }}
-        - {{ printf "--tensor-parallel-size %d" (int .aggregated.tensorParallelSize) }}
+        - --tensor-parallel-size
+        - {{ (int .aggregated.tensorParallelSize) | quote }}
         {{- end }}
         {{- if .aggregated.dataParallelSize }}
-        - {{ printf "--data-parallel-size %d" (int .aggregated.dataParallelSize) }}
+        - --data-parallel-size
+        - {{ (int .aggregated.dataParallelSize) | quote }}
         {{- end }}
         {{- if .aggregated.gpuMemoryUtilization }}
-        - {{ printf "--gpu-memory-utilization %g" .aggregated.gpuMemoryUtilization }}
+        - --gpu-memory-utilization
+        - {{ .aggregated.gpuMemoryUtilization | quote }}
         {{- end }}
         {{- if .aggregated.blockSize }}
-        - {{ printf "--block-size %d" (int .aggregated.blockSize) }}
+        - --block-size
+        - {{ (int .aggregated.blockSize) | quote }}
         {{- end }}
         {{- if .aggregated.maxNumSeqs }}
-        - {{ printf "--max-num-seqs %d" (int .aggregated.maxNumSeqs) }}
+        - --max-num-seqs
+        - {{ (int .aggregated.maxNumSeqs) | quote }}
         {{- end }}
         {{- if .aggregated.maxModelLen }}
-        - {{ printf "--max-model-len %d" (int .aggregated.maxModelLen) }}
+        - --max-model-len
+        - {{ (int .aggregated.maxModelLen) | quote }}
         {{- end }}
         {{- if .aggregated.maxNumBatchedTokens }}
-        - {{ printf "--max-num-batched-tokens %d" (int .aggregated.maxNumBatchedTokens) }}
+        - --max-num-batched-tokens
+        - {{ (int .aggregated.maxNumBatchedTokens) | quote }}
         {{- end }}
         {{- if .aggregated.kvEventsConfig }}
         - --kv-events-config
@@ -127,7 +134,8 @@ spec:
         {{- end }}
         {{- end }}
         resources:
-          {{- include "vllm.resources" (dict "service" . "Values" $.Values) | nindent 10 }}
+          {{- $baseResources := .resources | default $.Values.global.resources | default (dict "requests" dict "limits" dict) }}
+          {{- include "vllm.pd.resources" (dict "tensorParallelSize" (.aggregated.tensorParallelSize | default 1) "dataParallelSize" (.aggregated.dataParallelSize | default 1) "baseResources" $baseResources) | nindent 10 }}
         volumeMounts:
         {{- include "vllm.defaultVolumeMounts" (dict "service" . "Values" $.Values) | nindent 8 }}
         {{- if $.Values.global.volumeMounts }}
