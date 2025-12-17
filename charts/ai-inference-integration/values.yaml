@@ -10,6 +10,8 @@ istio-gateway: {}
 gateway:
   name: "inference-gateway"
   className: "istio"
+  annotations:
+    networking.istio.io/service-type: "NodePort"
   listeners:
     - name: http
       port: 80
