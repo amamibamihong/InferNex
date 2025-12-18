@@ -21,12 +21,20 @@ modelServer:
       tensorParallelism: 1
       dataParallelism: 1
       batchRequest: true
+      enablePrefixCaching: true
+      maxModelLen: 10000
+      maxNumBatchedTokens: 2000
+      gpuMemoryUtilization: 0.8
     decode:
       replicaAmount: 4
       vllmBasePort: 8000
       connectorBasePort: 20002
       tensorParallelism: 1
       dataParallelism: 1
+      enablePrefixCaching: false
+      maxModelLen: 10000
+      maxNumBatchedTokens: 2000
+      gpuMemoryUtilization: 0.8
       
 service:
   label: vllm
@@ -46,10 +54,10 @@ resources:
 
 image:
   disaggregated:
-    repository: vllm-mooncake
-    tag: v0.11.0
+    repository: quay.io/ascend/vllm-ascend
+    tag: "v0.11.0rc3"
     pullPolicy: IfNotPresent
   proxy:
-    repository: hermes-router/proxy
-    tag: dev
+    repository: quay.io/ascend/vllm-ascend
+    tag: "v0.11.0rc3"
     pullPolicy: IfNotPresent

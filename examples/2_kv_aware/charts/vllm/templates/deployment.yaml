@@ -27,9 +27,15 @@ spec:
           args:
             {{- if .Values.modelServer.enablePrefixCaching }}
             - "--enable-prefix-caching"
+            {{- else }}
+            - "--no-enable-prefix-caching"
             {{- end }}
             - "--gpu-memory-utilization"
             - {{ (.Values.modelServer.gpuMemoryUtilization | default 0.8) | quote }}
+            - "--max-model-len"
+            - {{ (.Values.modelServer.maxModelLen | default 10000) | quote }}
+            - "--max-num-batched-tokens"
+            - {{ (.Values.modelServer.maxNumBatchedTokens | default 2000) | quote }}
             - "--block-size"
             - {{ (.Values.modelServer.blockSize | default 128) | quote }}
             - "--max-num-seqs"

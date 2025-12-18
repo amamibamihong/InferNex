@@ -60,15 +60,19 @@ spec:
           # 启动vllm服务
           MOONCAKE_CONFIG_PATH=/app/mooncake.json VLLM_USE_V1=1 python3 -m vllm.entrypoints.openai.api_server \
             --model {{ $.Values.modelServer.model }} \
+            {{- if $.Values.modelServer.disaggregated.decode.enablePrefixCaching }}
+            --enable-prefix-caching \
+            {{- else }}
             --no-enable-prefix-caching \
+            {{- end }}
             --port {{ $.Values.modelServer.disaggregated.decode.vllmBasePort }} \
             --tensor-parallel-size {{ $.Values.modelServer.disaggregated.decode.tensorParallelism }} \
-            --max-model-len 10000 \
-            --max-num-batched-tokens 2000 \
+            --max-model-len {{ $.Values.modelServer.disaggregated.decode.maxModelLen | default 10000 }} \
+            --max-num-batched-tokens {{ $.Values.modelServer.disaggregated.decode.maxNumBatchedTokens | default 2000 }} \
             --data-parallel-size {{ $.Values.modelServer.disaggregated.decode.dataParallelism }} \
             --data-parallel-address localhost \
             --data-parallel-rpc-port 9100 \
-            --gpu-memory-utilization 0.8 \
+            --gpu-memory-utilization {{ $.Values.modelServer.disaggregated.decode.gpuMemoryUtilization | default 0.8 }} \
             --kv-transfer-config '{
               "kv_connector": "{{ $.Values.modelServer.disaggregated.kvConnector }}",
               "kv_role": "kv_consumer",
