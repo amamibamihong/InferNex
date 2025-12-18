@@ -27,7 +27,7 @@ dependencies:
   - name: base
     alias: istio-base
     version: 1.28.1
-    repository: "https://istio-release.storage.googleapis.com/charts"
+    repository: "file://./charts/base"
   - name: istiod
     alias: istio-istiod
     version: 1.28.1

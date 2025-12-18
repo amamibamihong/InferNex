@@ -1,5 +1,3 @@
-istio-base: {}
-
 istio-istiod:
   pilot:
     env:
@@ -30,64 +28,65 @@ global:
   cachePath: "/home/llm_cache"
 
 hermes-router:
-  inferenceExtension:
-    replicas: 1
-    image:
-      name: hermes-router
-      hub: cr.openfuyao.cn/openfuyao
-      tag: latest
-      pullPolicy: IfNotPresent
-    extProcPort: 9002
-    pluginsConfigFile: "epp-pd-bucket.yaml"
-    pluginsCustomConfig:
-      epp-pd-bucket.yaml: |
-        apiVersion: inference.networking.x-k8s.io/v1alpha1
-        kind: EndpointPickerConfig
-        plugins:
-        - type: filter-by-pd-label
-          parameters:
-            pdLabelName: openfuyao.com/pdRole
-            pdGroupLabelName: openfuyao.com/pdGroupID
-            prefillValue: prefill
-            decodeValue: decode
-            leaderValue: leader
-        - type: scorer-pd-bucket
-          parameters:
-            alpha: 1.0
-            beta: 2.0
-            decayFactor: 0.99
-            bucketSeperateLength: 200
-        - type: pd-header-handler
-        schedulingProfiles:
-        - name: default
-          plugins:
-          - pluginRef: filter-by-pd-label
-          - pluginRef: scorer-pd-bucket
-            weight: 1
-          - pluginRef: pd-header-handler
-    flags:
-      v: 4
-      refresh-metrics-interval: "1s"
-    affinity: {}
+  inferencepool:
+    inferenceExtension:
+      replicas: 1
+      image:
+        name: hermes-router
+        hub: cr.openfuyao.cn/openfuyao
+        tag: latest
+        pullPolicy: IfNotPresent
+      extProcPort: 9002
+      pluginsConfigFile: "epp-pd-bucket.yaml"
+      pluginsCustomConfig:
+          epp-pd-bucket.yaml: |
+            apiVersion: inference.networking.x-k8s.io/v1alpha1
+            kind: EndpointPickerConfig
+            plugins:
+            - type: filter-by-pd-label
+              parameters:
+                pdLabelName: openfuyao.com/pdRole
+                pdGroupLabelName: openfuyao.com/pdGroupID
+                prefillValue: prefill
+                decodeValue: decode
+                leaderValue: leader
+            - type: scorer-pd-bucket
+              parameters:
+                alpha: 0.5
+                beta: 0.5
+                decayFactor: 0.5
+                bucketSeperateLength: 200
+            - type: pd-header-handler
+            schedulingProfiles:
+            - name: default
+              plugins:
+              - pluginRef: filter-by-pd-label
+              - pluginRef: scorer-pd-bucket
+                weight: 1
+              - pluginRef: pd-header-handler
+      flags:
+        v: 4
+        refresh-metrics-interval: "1s"
+      affinity: {}
 
-  inferencePool:
-    targetPorts:
-      - number: 8000
-    modelServerType: vllm # vllm, triton-tensorrt-llm
-    apiVersion: inference.networking.k8s.io/v1
-    modelServers: # REQUIRED
-      matchLabels:
-        openfuyao.com/model: qwen-qwen3-8b
+    inferencePool:
+      targetPorts:
+        - number: 8000
+      modelServerType: vllm # vllm, triton-tensorrt-llm
+      apiVersion: inference.networking.k8s.io/v1
+      modelServers: # REQUIRED
+        matchLabels:
+          openfuyao.com/model: qwen-qwen3-8b
 
-  provider:
-    name: istio
-    istio:
-      destinationRule:
-        host: ""
-        trafficPolicy:
-          tls:
-            mode: SIMPLE
-            insecureSkipVerify: true
+    provider:
+      name: istio
+      istio:
+        destinationRule:
+          host: ""
+          trafficPolicy:
+            tls:
+              mode: SIMPLE
+              insecureSkipVerify: true
 
   httpRoute:
     parentRef:
