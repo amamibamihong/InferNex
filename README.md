@@ -6,7 +6,7 @@
 [![GIE](https://img.shields.io/badge/Gateway_API_Inference_Extension-v1.1.0-orange.svg)](https://github.com/kubernetes-sigs/gateway-api-inference-extension)
 
 ## Updates
-- [2025-12] [WIP] 基于 K8s GIE（Gateway API Inference Extension）重构，现支持与 Istio 等开源网关集成，新增适用于 PD 分离架构的分桶调度路由策略 pd-bucket、随机调度路由策略 pd-random-bucket, 以及适用于 PD 分离架构的多因素KV Cache感知路由策略 pd-kv-cache-aware，并支持使用者便捷地开发新的路由策略。
+- [2025-12] [WIP] 基于 K8s GIE（Gateway API Inference Extension）重构，现支持与 Istio 等开源网关集成，新增适用于 PD 分离架构的分桶调度路由策略 pd-bucket、随机调度路由策略 pd-random-bucket 以及多因素KV Cache感知路由策略 pd-kv-cache-aware。此外还支持使用者便捷地开发新的路由策略。
 - [2025-09] v25.09 首版本发布，基于 Gin 实现高性能路由策略，支持适用于 PD 聚合架构的多因素KV Cache感知路由策略 kv-cache-aware、轮询路由策略。
 
 ## About
@@ -23,13 +23,13 @@ hermes-router 是一个基于 K8s GIE 框架构建的智能路由 EPP（Endpoint
 
 #### 实现原理
 
-1. **服务发现**：hermes-router 通过 InferencePool 资源发现匹配的后端模型服务 Pod（通过 label selector）
-2. **请求拦截**：当请求到达 Gateway 时，Gateway 通过 HTTPRoute 将请求转发到 InferencePool
-3. **路由决策**：InferencePool 调用 hermes-router作为 EPP 进行路由决策：
-   - Filter 插件过滤符合条件的 Pod（如按 Prefill/Decode 角色过滤）
-   - Scorer 插件对每个 Pod 进行评分（考虑负载、KV Cache 命中率等）
-   - Picker 插件根据评分选择最优的 Pod
-4. **请求转发**：将请求转发到选中的后端 Pod，并在请求头中注入路由信息（如 Prefill/Decode Pod 地址）
+1. **服务发现**：hermes-router 通过 InferencePool 资源发现匹配的后端模型服务 Pod
+2. **模型匹配**：当请求到达 Gateway 时，Gateway 通过 HTTPRoute 将请求转发到 InferencePool
+3. **路由决策**：InferencePool 调用 hermes-router 作为 EPP 进行路由决策：
+   - Filter 插件：过滤符合条件的 Pod（如按 Prefill/Decode 角色过滤）
+   - Scorer 插件：对每个 Pod 进行评分（考虑负载、KV Cache 命中率等）
+   - Picker 插件：根据评分选择最优的 Pod 或 Pod组
+4. **请求转发**：Gateway 根据 hermes-router 的决策结果，将请求转发到选中的后端 Pod
 
 ## Examples
 
