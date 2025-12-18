@@ -65,13 +65,13 @@ hermes-router 是一个基于 K8s GIE 框架构建的智能路由 EPP（Endpoint
 3. **部署服务**：
    ```bash
    # 部署 Gateway
-   helm install gateway ./charts/gateway -n <namespace> --create-namespace
+   helm install inference-gateway ./charts/gateway -n <namespace> --create-namespace
    
    # 部署 vLLM PD 服务
    helm install vllm-pd ./charts/vllm-pd -n <namespace>
    
    # 部署 hermes-router
-   helm install hermes-router ./charts/hermes-router -n <namespace>
+   helm install vllm-qwen-qwen3-8b ./charts/hermes-router -n <namespace> -f ../profiles/epp-pd-bucket.yaml
    ```
 
 4. **验证部署**：
@@ -98,7 +98,7 @@ hermes-router 是一个基于 K8s GIE 框架构建的智能路由 EPP（Endpoint
    curl -X POST http://${GATEWAY_IP}/v1/completions \
      -H "Content-Type: application/json" \
      -d '{
-       "model": "qwen-qwen3-8b",
+       "model": "Qwen/Qwen3-8B",
        "prompt": "Hello, how are you?",
        "max_tokens": 100
      }'
@@ -155,13 +155,13 @@ PD Bucket 路由的关键配置位于 `charts/hermes-router/values.yaml` 中的 
 3. **部署服务**：
    ```bash
    # 部署 Gateway
-   helm install gateway ./charts/gateway -n <namespace> --create-namespace
+   helm install inference-gateway ./charts/gateway -n <namespace> --create-namespace
    
    # 部署 vLLM 服务
    helm install vllm-pd ./charts/vllm-pd -n <namespace>
    
    # 部署 hermes-router
-   helm install hermes-router ./charts/hermes-router -n <namespace>
+   helm install vllm-qwen-qwen3-8b ./charts/hermes-router -n <namespace> -f ../profiles/epp-pd-kv-cache-aware.yaml
    ```
 
 4. **验证和测试**：
