@@ -1,36 +1,35 @@
 # hermes-router
 
+[![Docs](https://img.shields.io/badge/docs-live-brightgreen)](https://gitcode.com/openFuyao/sig-ai-inference/blob/main/docs/zh/ai_inference_hermes_routing/user_guide/ai_inference_hermes_routing.md)
+[![License](https://img.shields.io/badge/License-Mulan_PSL_v2-blue.svg)](./LICENSE)
+[![Go Version](https://img.shields.io/badge/Go-1.24.5-blue.svg)](https://golang.org/)
+[![GIE](https://img.shields.io/badge/Gateway_API_Inference_Extension-v1.1.0-orange.svg)](https://github.com/kubernetes-sigs/gateway-api-inference-extension)
+
+## Updates
+- [2025-12] [WIP] 基于 K8s GIE（Gateway API Inference Extension）重构，现支持与 Istio 等开源网关集成，新增适用于 PD 分离架构的分桶调度路由策略 pd-bucket、随机调度路由策略 pd-random-bucket, 以及适用于 PD 分离架构的多因素KV Cache感知路由策略 pd-kv-cache-aware，并支持使用者便捷地开发新的路由策略。
+- [2025-09] v25.09 首版本发布，基于 Gin 实现高性能路由策略，支持适用于 PD 聚合架构的多因素KV Cache感知路由策略 kv-cache-aware、轮询路由策略。
+
 ## About
 
-hermes-router 是一个基于 Kubernetes Gateway API Inference Extension 构建的智能路由组件，专门用于优化大语言模型（LLM）推理服务的效率和性能。它通过感知全局 KV Cache 状态和实现 Prefill-Decode（PD）分离路由策略，能够智能地将推理请求路由到最合适的后端服务实例，从而显著提升系统的吞吐量和资源利用率。
+hermes-router 是一个基于 K8s GIE 框架构建的智能路由 EPP（Endpointer Picker）组件，支持 kv cache aware、bucket 等多种智能路由策略，通过将推理请求路由到最合适的后端服务实例，优化大语言模型（LLM）推理服务的效率和性能。
 
 ### 核心能力
 
-hermes-router 的核心能力包括：
+- 设计遵循 GIE 框架，天然支持 K8s 网关体系，支持集成 Istio 等多种开源网关，支持以可插拔组件形式加入已有网关的集群，增加AI推理路由能力。
+- 提供多种创新路由策略，支持 PD 聚合/分离多种推理后端架构。
+   - kv-cache-aware(PD aggregate/disaggregate)：支持自定义得分函数的多因素KV Cache感知路由策略，在多轮对话等存在重复请求的场景提升推理性能。
+   - bucket (PD disaggregate)：支持自定义参数的分桶调度策略，在长短请求、中高并发场景提升推理吞吐量。
+- 动态推理服务发现，支持在运行时新增/删除推理后端，从而灵活调整推理资源投入。
 
-1. **PD-aware 路由（Prefill-Decode 分离路由）**
-   - 支持将推理请求的 Prefill 阶段和 Decode 阶段路由到不同的专用 Pod
-   - 通过 PD Bucket 算法动态平衡 Prefill 和 Decode Pod 的负载
-   - 实现更细粒度的资源调度和更高的并发处理能力
-
-2. **KV Cache 感知路由**
-   - 实时感知全局 KV Cache 的命中情况
-   - 根据 KV Cache 命中率、XPU Cache 使用率和等待请求数量进行智能评分
-   - 优先将请求路由到具有更高 Cache 命中率的后端实例
-
-3. **灵活路由策略**
-   - 提供灵活的路由策略配置，可根据实际场景选择最优策略
-
-#### 工作流程
+#### 实现原理
 
 1. **服务发现**：hermes-router 通过 InferencePool 资源发现匹配的后端模型服务 Pod（通过 label selector）
 2. **请求拦截**：当请求到达 Gateway 时，Gateway 通过 HTTPRoute 将请求转发到 InferencePool
-3. **路由决策**：InferencePool 调用 hermes-router（作为 EPP）进行路由决策：
-   - Filter 插件过滤符合条件的 Pod（如按 PD 角色过滤）
+3. **路由决策**：InferencePool 调用 hermes-router作为 EPP 进行路由决策：
+   - Filter 插件过滤符合条件的 Pod（如按 Prefill/Decode 角色过滤）
    - Scorer 插件对每个 Pod 进行评分（考虑负载、KV Cache 命中率等）
    - Picker 插件根据评分选择最优的 Pod
 4. **请求转发**：将请求转发到选中的后端 Pod，并在请求头中注入路由信息（如 Prefill/Decode Pod 地址）
-5. **状态更新**：hermes-router 持续监控后端 Pod 的状态，动态调整路由策略
 
 ## Examples
 
