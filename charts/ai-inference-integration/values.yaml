@@ -17,9 +17,9 @@ global:
   name: vllm-qwen-qwen3-8b
   namespace: "ai-inference" 
   image:
-    repository: quay.io/ascend/vllm-ascend
+    repository: cr.openfuyao.cn/openfuyao/vllm-ascend
     pullPolicy: IfNotPresent
-    tag: "v0.11.0rc3"
+    tag: "latest"
   
   env:
     - name: VLLM_USE_V1
