@@ -38,7 +38,7 @@ func PDKVCacheAwareFactory(name string, rawParameters json.RawMessage, handle pl
 		XPUCacheUsageWeight:         common.DefaultXPUCacheUsageWeight,
 		PrefillWaitingRequestWeight: common.DefaultPrefillWaitingRequestWeight,
 		DecodeWaitingRequestWeight:  common.DefaultDecodeWaitingRequestWeight,
-		KVCacheManagerTimeout:       common.DefaultKVCacheManagerTimeout,
+		KVCacheManagerTimeout:       common.DurationInSeconds(common.DefaultKVCacheManagerTimeout),
 		PrefillPodScoreWeight:       common.DefaultPrefillPodScoreWeight,
 		DecodePodScoreWeight:        common.DefaultDecodePodScoreWeight,
 	}
@@ -58,7 +58,7 @@ func NewPDKVCacheAware(ctx context.Context, params common.KVCacheAwareParameters
 		params.KVCacheManagerIP,
 		params.KVCacheManagerPort,
 		params.KVCacheManagerPath,
-		params.KVCacheManagerTimeout,
+		params.KVCacheManagerTimeout.Duration(),
 	)
 
 	return &PDKVCacheAware{
@@ -116,7 +116,6 @@ func (s *PDKVCacheAware) Score(ctx context.Context, state *types.CycleState, req
 	hitRateMap, err := s.kvCacheAware.GetKVCacheHitRate(ctx, prefillPodList, request)
 	if err != nil {
 		logger.V(logging.DEFAULT).Error(err, "failed to get kv cache hit rate for prefill pods")
-		return podScoreMap
 	}
 
 	// Calculate score for each PodGroup based on metrics and scoring function.

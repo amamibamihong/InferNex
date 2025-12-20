@@ -128,7 +128,7 @@ func TestNewAggKVCacheAware(t *testing.T) {
 		KVCacheManagerIP:        testManagerHost,
 		KVCacheManagerPort:      testManagerPort,
 		KVCacheManagerPath:      kvCacheEndpointPath,
-		KVCacheManagerTimeout:   common.DefaultKVCacheManagerTimeout,
+		KVCacheManagerTimeout:   common.DurationInSeconds(common.DefaultKVCacheManagerTimeout),
 	}
 
 	scorer := NewAggKVCacheAware(context.Background(), params)
@@ -307,7 +307,7 @@ func createTestScorer(host string, port int, path string) *AggKVCacheAware {
 		KVCacheManagerIP:        host,
 		KVCacheManagerPort:      port,
 		KVCacheManagerPath:      path,
-		KVCacheManagerTimeout:   common.DefaultKVCacheManagerTimeout,
+		KVCacheManagerTimeout:   common.DurationInSeconds(common.DefaultKVCacheManagerTimeout),
 	})
 }
 

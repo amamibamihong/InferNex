@@ -9,7 +9,7 @@ IGW_CHART_VERSION   ?= v1.1.0
 ISTIO_TAG           := $(shell curl -s https://storage.googleapis.com/istio-build/dev/1.28-dev)
 
 # Infrastructure
-NAMESPACE           ?= dev-router
+NAMESPACE           ?= dev
 ISTIO_NAMESPACE     ?= istio-system
 GATEWAY_PROVIDER    ?= istio
 
@@ -22,6 +22,10 @@ PLATFORMS         ?= linux/arm64
 COMMIT            := $(shell git rev-parse HEAD)
 BUILD_REF         := $(shell git rev-parse --abbrev-ref HEAD)-$(shell date +%Y%m%d%H%M%S)
 EPP_IMAGE         := hermes-router/epp:dev
+# EPP image components for deployment (split from EPP_IMAGE)
+EPP_IMAGE_NAME    := hermes-router/epp
+EPP_IMAGE_TAG     := dev
+EPP_IMAGE_HUB     := docker.io
 
 # Model Defaults
 MODEL             ?= Qwen/Qwen3-8B
@@ -76,7 +80,7 @@ build-epp:
 		--build-arg COMMIT=$(COMMIT) \
 		--build-arg BUILD_REF=$(BUILD_REF) \
 		-t $(EPP_IMAGE) \
-		-f Dockerfile.epp \
+		-f ./build/Dockerfile \
 		.
 
 .PHONY: deploy-infrastructure
@@ -90,18 +94,22 @@ deploy-infrastructure: check-tools create-namespace install-crds install-istio b
 .PHONY: deploy-inferencepool
 deploy-inferencepool:
 	@echo "[INFO] Updating Helm dependencies..."
-	helm dependency update examples/1_pd_bucket/charts/hermes-router
-	@echo "[INFO] Deploying InferencePool (vllm-$(MODEL_NAME))..."
+	helm dependency update examples/2_kv_aware/charts/hermes-router
+	@echo "[INFO] Deploying InferencePool (vllm-$(MODEL_NAME)) with local EPP image ($(EPP_IMAGE))..."
 	helm upgrade --install vllm-$(MODEL_NAME) \
-	  examples/1_pd_bucket/charts/hermes-router \
+	  examples/2_kv_aware/charts/hermes-router \
 	  --namespace $(NAMESPACE) --create-namespace \
-	  -f examples/1_pd_bucket/profiles/epp-random-pd-bucket.yaml \
-	  --set inferencepool.provider.name=$(GATEWAY_PROVIDER)
+	  -f examples/profiles/epp-pd-kv-cache-aware.yaml \
+	  --set inferencepool.provider.name=$(GATEWAY_PROVIDER) \
+	  --set inferencepool.inferenceExtension.image.hub=$(EPP_IMAGE_HUB) \
+	  --set inferencepool.inferenceExtension.image.name=$(EPP_IMAGE_NAME) \
+	  --set inferencepool.inferenceExtension.image.tag=$(EPP_IMAGE_TAG) \
+	  --set inferencepool.inferenceExtension.image.pullPolicy=IfNotPresent
 
 .PHONY: deploy-inference-gateway
 deploy-inference-gateway:
 	@echo "[INFO] Deploying Inference Gateway..."
-	helm upgrade --install inference-gateway examples/1_pd_bucket/charts/gateway \
+	helm upgrade --install inference-gateway examples/2_kv_aware/charts/gateway \
 	  -n $(NAMESPACE) --create-namespace \
 	  --set gateway.className=$(GATEWAY_PROVIDER)
 	@echo "[INFO] Displaying configured routes:"
@@ -139,14 +147,14 @@ port-forward:
 	if [ -z "$$GATEWAY_SVC" ]; then \
 		echo "[ERROR] Could not find Gateway service in namespace $(NAMESPACE)"; exit 1; \
 	fi; \
-	echo "[INFO] Forwarding service/$$GATEWAY_SVC 8001:80..."; \
-	kubectl port-forward -n $(NAMESPACE) service/$$GATEWAY_SVC 8001:80
+	echo "[INFO] Forwarding service/$$GATEWAY_SVC 8000:80..."; \
+	kubectl port-forward -n $(NAMESPACE) service/$$GATEWAY_SVC 8000:80
 
 .PHONY: test-request
 test-request:
 	@echo "[INFO] Sending test request..."
 	@echo '{"model":"$(MODEL)","messages":[{"role":"user","content":"你好"}],"max_tokens":100,"temperature":0.7,"stream":true}' > /tmp/test.json
-	@curl -v -X POST http://localhost:8001/v1/chat/completions \
+	@curl -v -X POST http://localhost:8000/v1/chat/completions \
 	  -H "Content-Type: application/json" \
 	  -d @/tmp/test.json
 

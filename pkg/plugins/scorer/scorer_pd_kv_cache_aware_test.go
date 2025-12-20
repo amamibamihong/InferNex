@@ -403,7 +403,7 @@ func createPDKVCacheAwareParams(host string, port int, path string) common.KVCac
 		KVCacheManagerIP:            host,
 		KVCacheManagerPort:          port,
 		KVCacheManagerPath:          path,
-		KVCacheManagerTimeout:       common.DefaultKVCacheManagerTimeout,
+		KVCacheManagerTimeout:       common.DurationInSeconds(common.DefaultKVCacheManagerTimeout),
 	}
 }
 
