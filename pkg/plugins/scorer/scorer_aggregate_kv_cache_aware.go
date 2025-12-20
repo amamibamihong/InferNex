@@ -98,7 +98,7 @@ func NewAggKVCacheAware(ctx context.Context, params common.KVCacheAwareParameter
 		params.KVCacheManagerIP,
 		params.KVCacheManagerPort,
 		params.KVCacheManagerPath,
-		params.KVCacheManagerTimeout,
+		params.KVCacheManagerTimeout.Duration(),
 	)
 
 	return &AggKVCacheAware{
@@ -114,7 +114,7 @@ func AggKVCacheAwareFactory(n string, jsonParam json.RawMessage, h plugins.Handl
 		KVCacheNotHitRateWeight: common.DefaultKVCacheNotHitRateWeight,
 		XPUCacheUsageWeight:     common.DefaultXPUCacheUsageWeight,
 		WaitingRequestWeight:    common.DefaultWaitingRequestWeight,
-		KVCacheManagerTimeout:   common.DefaultKVCacheManagerTimeout,
+		KVCacheManagerTimeout:   common.DurationInSeconds(common.DefaultKVCacheManagerTimeout),
 	}
 	if len(jsonParam) == 0 {
 		return NewAggKVCacheAware(h.Context(), params).WithName(n), nil

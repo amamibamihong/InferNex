@@ -15,7 +15,7 @@ modelServer:
       discovery: # discovery service for vllm pods
         interval: 10
     prefill:
-      replicaAmount: 4
+      replicaAmount: 1
       vllmBasePort: 8000
       connectorBasePort: 20001
       tensorParallelism: 1
@@ -26,7 +26,7 @@ modelServer:
       maxNumBatchedTokens: 2000
       gpuMemoryUtilization: 0.8
     decode:
-      replicaAmount: 4
+      replicaAmount: 1
       vllmBasePort: 8000
       connectorBasePort: 20002
       tensorParallelism: 1

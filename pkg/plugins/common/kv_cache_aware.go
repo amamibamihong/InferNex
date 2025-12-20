@@ -50,6 +50,26 @@ const (
 	DefaultKVCacheManagerTimeout = 5 * time.Second
 )
 
+// DurationInSeconds unmarshals JSON numbers as seconds and converts them to time.Duration.
+// JSON value should be in seconds (e.g., 15 for 15 seconds).
+type DurationInSeconds time.Duration
+
+// UnmarshalJSON implements json.Unmarshaler interface.
+// It expects the JSON value to be a number representing seconds and converts it to time.Duration.
+func (d *DurationInSeconds) UnmarshalJSON(data []byte) error {
+	var seconds float64
+	if err := json.Unmarshal(data, &seconds); err != nil {
+		return err
+	}
+	*d = DurationInSeconds(time.Duration(seconds * float64(time.Second)))
+	return nil
+}
+
+// Duration returns the time.Duration value.
+func (d DurationInSeconds) Duration() time.Duration {
+	return time.Duration(d)
+}
+
 // KVCacheAwareParameters is the parameter struct for KV cache aware scorer.
 type KVCacheAwareParameters struct {
 	KVCacheNotHitRateWeight     float64 `json:"kvCacheHitNotRateWeight"`
@@ -64,8 +84,8 @@ type KVCacheAwareParameters struct {
 	KVCacheManagerPort int    `json:"kvCacheManagerPort"`
 	KVCacheManagerPath string `json:"kvCacheManagerPath"`
 
-	// KVCacheManagerTimeout is the timeout for KV cache manager requests.
-	KVCacheManagerTimeout time.Duration `json:"kvCacheManagerTimeout"`
+	// KVCacheManagerTimeout is the timeout for KV cache manager requests (in seconds).
+	KVCacheManagerTimeout DurationInSeconds `json:"kvCacheManagerTimeout"`
 }
 
 // KVCacheAware is a common struct for getting KV cache hit rates,
@@ -91,21 +111,22 @@ func NewKVCacheAware(managerIP string, managerPort int, managerPath string, time
 // the return map's key is the pod IP address and the value is the KV cache hit rate.
 func (k *KVCacheAware) GetKVCacheHitRate(ctx context.Context, pods []types.Pod, request *types.LLMRequest) (
 	map[string]float64, error) {
+	hitRateMap := make(map[string]float64)
 	if len(pods) == 0 {
-		return nil, fmt.Errorf("pods list is empty")
+		return hitRateMap, fmt.Errorf("pods list is empty")
 	}
 
 	requestData, err := k.buildRequestBody(pods, request)
 	if err != nil {
-		return nil, err
+		return hitRateMap, err
 	}
 
 	response, err := k.sendRequest(ctx, requestData)
 	if err != nil {
-		return nil, err
+		return hitRateMap, err
 	}
 
-	hitRateMap := k.parseResponse(response)
+	hitRateMap = k.parseResponse(response)
 	return hitRateMap, nil
 }
 
@@ -185,11 +206,10 @@ func (k *KVCacheAware) sendRequest(ctx context.Context, requestData map[string]i
 	// Send POST request and get response.
 	response, err := client.Post(requestURL, "application/json", bytes.NewBuffer(requestBody))
 	if err != nil {
-		return KVCacheManagerResponse{}, fmt.Errorf("failed to send request, error is: %w", err)
+		return KVCacheManagerResponse{}, fmt.Errorf("request failed: %w", err)
 	}
-
 	if response.StatusCode != http.StatusOK {
-		return KVCacheManagerResponse{}, fmt.Errorf("failed to send request, status is: %s", response.Status)
+		return KVCacheManagerResponse{}, fmt.Errorf("response status is not OK: %s", response.Status)
 	}
 	defer response.Body.Close()
 	// Deserialize response body to KVCacheManagerResponse type.

@@ -14,7 +14,7 @@ inferencepool:
             kvCacheManagerIP: cache-indexer-service
             kvCacheManagerPort: 8080
             kvCacheManagerPath: /match_sort
-            kvCacheManagerTimeout: 5000000000
+            kvCacheManagerTimeout: 10
         - type: picker-min-random
         schedulingProfiles:
         - name: default

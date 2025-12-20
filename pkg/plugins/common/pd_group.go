@@ -14,6 +14,8 @@
 package common
 
 import (
+	"fmt"
+
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/backend"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/backend/metrics"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/plugins"
@@ -36,9 +38,38 @@ type PDGroup struct {
 	SelectedDecodePod  types.ScoredPod
 }
 
+// Validate validates the PDGroup structure.
+// It checks that ID is not empty, PrefillPods is not empty, and DecodePods is not empty.
+func (g *PDGroup) Validate() error {
+	if g.ID == "" {
+		return fmt.Errorf("PDGroup ID cannot be empty")
+	}
+	if len(g.PrefillPods) == 0 {
+		return fmt.Errorf("PDGroup %s: PrefillPods cannot be empty", g.ID)
+	}
+	if len(g.DecodePods) == 0 {
+		return fmt.Errorf("PDGroup %s: DecodePods cannot be empty", g.ID)
+	}
+	return nil
+}
+
 // PDGroupList represents a list of multiple PD groups.
 type PDGroupList struct {
 	Groups []PDGroup
+}
+
+// Validate validates all PDGroups in the PDGroupList.
+// It checks each PDGroup by calling its Validate() method.
+func (p *PDGroupList) Validate() error {
+	if p == nil {
+		return fmt.Errorf("PDGroupList cannot be nil")
+	}
+	for i := range p.Groups {
+		if err := p.Groups[i].Validate(); err != nil {
+			return fmt.Errorf("PDGroupList validation failed at index %d: %w", i, err)
+		}
+	}
+	return nil
 }
 
 // Clone implements the plugins.StateData interface, creating a deep copy of PDGroupList.

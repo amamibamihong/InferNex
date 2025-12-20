@@ -31,6 +31,20 @@ spec:
       - name: prefill-engine
         image: {{ $.Values.image.disaggregated.repository }}:{{ $.Values.image.disaggregated.tag }}
         env:
+        - name: OMP_PROC_BIND
+          value: "false"
+        - name: OMP_NUM_THREADS
+          value: "10"
+        - name: HCCL_BUFFSIZE
+          value: "512"
+        - name: TASK_QUEUE_ENABLE
+          value: "1"
+        - name: HCCL_OP_EXPANSION_MODE
+          value: "AIV"
+        - name: VLLM_ASCEND_ENABLE_DENSE_OPTIMIZE
+          value: "1"
+        - name: VLLM_ASCEND_MODEL_EXECUTE_TIME_OBSERVE
+          value: "1"
         - name: POD_NAME
           valueFrom:
             fieldRef:
