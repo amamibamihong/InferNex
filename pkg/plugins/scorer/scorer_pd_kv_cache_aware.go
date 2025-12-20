@@ -100,6 +100,11 @@ func (s *PDKVCacheAware) Score(ctx context.Context, state *types.CycleState, req
 		return podScoreMap
 	}
 
+	if err := pdGroupList.Validate(); err != nil {
+		logger.V(logging.DEFAULT).Error(err, "failed to validate pd group list")
+		return podScoreMap
+	}
+
 	totalPrefillPods := 0
 	for _, group := range pdGroupList.Groups {
 		totalPrefillPods += len(group.PrefillPods)

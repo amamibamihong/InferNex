@@ -129,15 +129,27 @@ func (f *ByPDLabel) Filter(
 	}
 	sort.Strings(groupIDs)
 
+	logger := log.FromContext(ctx)
 	groups := make([]common.PDGroup, 0, len(groupMap))
 	for _, id := range groupIDs {
 		g := groupMap[id]
-		groups = append(groups, common.PDGroup{
+		pdGroup := common.PDGroup{
 			ID:          id,
 			PrefillPods: append([]types.ScoredPod(nil), g.PrefillPods...),
 			DecodePods:  append([]types.ScoredPod(nil), g.DecodePods...),
 			LeaderPod:   g.LeaderPod,
-		})
+		}
+		if err := pdGroup.Validate(); err != nil {
+			logger.V(logging.DEFAULT).Error(err, "invalid PDGroup, skipping", "groupID", id)
+			continue
+		}
+		groups = append(groups, pdGroup)
+	}
+
+	// Delete PD group state if no valid groups found after validation.
+	if len(groups) == 0 {
+		state.Delete(common.PDGroupsCycleStateKey)
+		return pods
 	}
 
 	state.Write(common.PDGroupsCycleStateKey, &common.PDGroupList{Groups: groups})
@@ -155,17 +167,10 @@ func (f *ByPDLabel) groupPodsByPDLabels(
 
 	for _, pod := range pods {
 		backendPod := pod.GetPod()
-
 		roleValue, roleExists := backendPod.Labels[f.roleLabelName]
 		groupID, groupExists := backendPod.Labels[f.groupLabelName]
-
 		if !roleExists || !groupExists || groupID == "" {
-			logger.V(logging.DEFAULT).Info(
-				"pod missing pd grouping labels, skip",
-				"pod", backendPod.PodName,
-				"roleExists", roleExists,
-				"groupExists", groupExists,
-			)
+			logger.V(logging.DEFAULT).Info("pod missing pd grouping labels, skip")
 			continue
 		}
 
@@ -178,24 +183,17 @@ func (f *ByPDLabel) groupPodsByPDLabels(
 		switch roleValue {
 		case f.prefillValue:
 			group.PrefillPods = append(group.PrefillPods, types.ScoredPod{
-				Pod:   pod,
-				Score: 0.0,
-			})
+				Pod: pod, Score: 0.0})
 		case f.decodeValue:
 			group.DecodePods = append(group.DecodePods, types.ScoredPod{
-				Pod:   pod,
-				Score: 0.0,
-			})
+				Pod: pod, Score: 0.0})
 		case f.leaderValue:
 			group.LeaderPod = types.ScoredPod{
-				Pod:   pod,
-				Score: 0.0,
-			}
+				Pod: pod, Score: 0.0}
 		default:
 			logger.V(logging.DEFAULT).Info(
 				"pod role does not match any pd role value, skip",
-				"pod", backendPod.PodName,
-				"roleValue", roleValue,
+				"pod", backendPod.PodName, "roleValue", roleValue,
 			)
 		}
 	}
