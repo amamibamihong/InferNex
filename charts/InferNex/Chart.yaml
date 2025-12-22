@@ -1,5 +1,5 @@
 apiVersion: v2
-name: ai-inference-integration
+name: InferNex
 description: A Helm chart for openFuyao AI inference integration package based on vllm and mooncake. 
 type: application
 version: 0.0.0-latest
