@@ -245,14 +245,9 @@ func TestFilterPodsWithInvalidRole(t *testing.T) {
 	resultPods := filter.Filter(context.Background(), state, request, pods)
 
 	assertPodCount(t, resultPods, len(pods))
-	pdGroupList := readPDGroupList(t, state)
-	assertGroupCount(t, pdGroupList, testSingleGroup)
-	group := pdGroupList.Groups[0]
-	assertGroupID(t, group, testGroup1ID)
-	assertPodCountInGroup(t, group, testEmptyPodCount, testEmptyPodCount)
-	if group.LeaderPod.Pod != nil {
-		t.Error("expected leader pod to be nil")
-	}
+	// Invalid role creates an invalid group (no PrefillPods and DecodePods),
+	// which will be filtered out by validation, resulting in state deletion.
+	assertStateDeleted(t, state)
 }
 
 // TestFilterPodsWithValidGroup tests Filter with pods that form a valid group.

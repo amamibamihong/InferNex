@@ -149,7 +149,7 @@ PD Bucket 路由的关键配置位于 `charts/hermes-router/values.yaml` 中的 
            kvCacheManagerIP: cache-indexer-service  # KV Cache 管理器服务地址
            kvCacheManagerPort: 8080
            kvCacheManagerPath: /match_sort
-           kvCacheManagerTimeout: 5000000000
+           kvCacheManagerTimeout: 10  # 超时时间（秒）
    ```
 
 3. **部署服务**：

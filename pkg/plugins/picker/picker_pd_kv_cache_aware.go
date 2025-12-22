@@ -17,6 +17,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math/rand"
+	"time"
 
 	"sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/plugins"
@@ -35,6 +37,7 @@ const (
 // PDKVCacheAware is the plugin struct that implements the framework.Picker interface.
 type PDKVCacheAware struct {
 	typedName plugins.TypedName
+	rng       *rand.Rand
 }
 
 var _ framework.Picker = &PDKVCacheAware{}
@@ -50,6 +53,7 @@ func PDKVCacheAwareFactory(name string, rawParameters json.RawMessage,
 func NewPDKVCacheAware(name string, ctx context.Context) *PDKVCacheAware {
 	return &PDKVCacheAware{
 		typedName: plugins.TypedName{Type: PDKVCacheAwareType, Name: name},
+		rng:       rand.New(rand.NewSource(time.Now().UnixNano())),
 	}
 }
 
@@ -84,12 +88,27 @@ func (p *PDKVCacheAware) Pick(
 		return nil
 	}
 
-	bestPDGroup := pdGroupList.Groups[0]
-	for _, pdGroup := range pdGroupList.Groups {
-		if pdGroup.LeaderPod.Score < bestPDGroup.LeaderPod.Score {
-			bestPDGroup = pdGroup
+	if p.rng == nil {
+		p.rng = rand.New(rand.NewSource(time.Now().UnixNano()))
+	}
+
+	minScore := pdGroupList.Groups[0].LeaderPod.Score
+	candidates := []*common.PDGroup{&pdGroupList.Groups[0]}
+
+	for i := range pdGroupList.Groups[1:] {
+		pdGroup := &pdGroupList.Groups[i+1]
+		switch {
+		case pdGroup.LeaderPod.Score < minScore:
+			minScore = pdGroup.LeaderPod.Score
+			candidates = []*common.PDGroup{pdGroup}
+		case pdGroup.LeaderPod.Score == minScore:
+			candidates = append(candidates, pdGroup)
+		default:
+			continue
 		}
 	}
+
+	bestPDGroup := candidates[p.rng.Intn(len(candidates))]
 
 	return &types.ProfileRunResult{
 		TargetPods: []types.Pod{
