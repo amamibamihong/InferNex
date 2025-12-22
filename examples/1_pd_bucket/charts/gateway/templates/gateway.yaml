@@ -3,6 +3,12 @@ kind: Gateway
 metadata:
   name: {{ .Release.Name }}
   namespace: {{ .Release.Namespace }}
+  {{- if .Values.gateway.annotations }}
+  annotations:
+  {{- range $key, $value := .Values.gateway.annotations }}
+      {{ $key }}: {{ $value | quote }}
+  {{- end }}
+  {{- end }}
 spec:
   gatewayClassName: {{ .Values.gateway.className | default "istio" }}
   listeners:
@@ -11,5 +17,3 @@ spec:
     port: {{ $l.port | default 80 }}
     protocol: {{ $l.protocol | default "HTTP" }}
 {{- end }}
-
-

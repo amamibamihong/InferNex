@@ -21,9 +21,9 @@ modelServer:
       tensorParallelism: 1
       dataParallelism: 1
       batchRequest: true
-      enablePrefixCaching: true
+      enablePrefixCaching: false
       maxModelLen: 10000
-      maxNumBatchedTokens: 2000
+      maxNumBatchedTokens: 40960
       gpuMemoryUtilization: 0.8
     decode:
       replicaAmount: 1
@@ -33,7 +33,7 @@ modelServer:
       dataParallelism: 1
       enablePrefixCaching: false
       maxModelLen: 10000
-      maxNumBatchedTokens: 2000
+      maxNumBatchedTokens: 40960
       gpuMemoryUtilization: 0.8
       
 service:
