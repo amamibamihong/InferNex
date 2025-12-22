@@ -1,17 +1,17 @@
 image:
   repository: quay.io/ascend/vllm-ascend
-  tag: v0.10.0rc1
+  tag: v0.11.0rc3
   pullPolicy: IfNotPresent
 
 modelServer:
   name: qwen-qwen3-8b
   model: Qwen/Qwen3-8B
   enablePrefixCaching: true
-  gpuMemoryUtilization: 0.9
+  gpuMemoryUtilization: 0.8
   blockSize: 128
   maxNumSeqs: 256
   maxModelLen: 10000
-  maxNumBatchedTokens: 2000
+  maxNumBatchedTokens: 40960
   kvEventsConfig:
     enable_kv_cache_events: true
     publisher: zmq

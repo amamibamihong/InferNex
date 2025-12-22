@@ -1,7 +1,7 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ .Values.modelServer.name | replace "/" "-" | lower }}
+  name: {{ .Release.Name }}
   namespace: {{ .Release.Namespace }}
   labels:
     inference-backend: "true"
@@ -46,6 +46,14 @@ spec:
             - {{ . | quote }}
             {{- end }}
           env:
+            - name: OMP_PROC_BIND
+              value: "false"
+            - name: OMP_NUM_THREADS
+              value: "10"
+            - name: TASK_QUEUE_ENABLE
+              value: "1"
+            - name: VLLM_ASCEND_ENABLE_DENSE_OPTIMIZE
+              value: "1"
             - name: VLLM_USE_V1
               value: "1"
             - name: PYTHONHASHSEED

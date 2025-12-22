@@ -1,0 +1,25 @@
+app:
+  serviceDiscovery: # discovery service for inference backend services
+    labelSelector: "inference-backend=true, openfuyao.com/engine=vllm"
+    portName: "zmq-pub"
+    refreshInterval: 10
+
+service:
+  name: cache-indexer-service
+  port: 8080
+
+global:
+  namespace: dev
+
+image:
+  repository: cr.openfuyao.cn/openfuyao/cache-indexer
+  tag: "latest"
+  pullPolicy: IfNotPresent
+
+resources:
+  limits:
+    cpu: 4
+    memory: 16Gi
+  requests:
+    cpu: 4
+    memory: 16Gi
