@@ -36,7 +36,7 @@ spec:
         args:
         - |
           python3 -m pip install kubernetes && \
-          cd /workspace/vllm-ascend/examples/disaggregated_prefill_v1/ && \
+          cd /vllm-workspace/vllm-ascend/examples/disaggregated_prefill_v1/ && \
           python3 k8s_proxy_server_example.py \
             --host 0.0.0.0 \
             --prefiller-label "openfuyao.com/pdRole=prefill{{ if .openfuyao.pdGroupID }},openfuyao.com/pdGroupID={{ .openfuyao.pdGroupID }}{{ end }}" \
