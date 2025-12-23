@@ -26,7 +26,7 @@ spec:
         kubernetes.io/hostname: master
       containers:
       - name: proxy-server
-        image: {{ $.Values.image.proxy.repository }}:{{ $.Values.image.proxy.tag }}
+        image: {{ $.Values.image.disaggregated.repository }}:{{ $.Values.image.disaggregated.tag }}
         command: ["/bin/bash", "-c"]
         args:
           - |

@@ -4,3 +4,8 @@ description: cache-indexer is a component that exhibits the actual KV Cache dist
 version: 0.0.0-latest
 appVersion: latest
 keywords: ["artificial-intelligence"]
+
+dependencies:
+  - name: cache-indexer
+    version: 0.20.0
+    repository: "oci://cr.openfuyao.cn/charts"
