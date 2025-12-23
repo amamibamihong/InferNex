@@ -76,4 +76,5 @@ inferencepool:
       # Optional: Enables customization of the traffic policy
       trafficPolicy:
         tls:
-          mode: DISABLE
+          mode: SIMPLE
+          insecureSkipVerify: true
