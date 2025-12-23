@@ -7,5 +7,5 @@ keywords: ["artificial-intelligence"]
 
 dependencies:
   - name: cache-indexer
-    version: 0.20.0
+    version: 0.0.0-latest
     repository: "oci://cr.openfuyao.cn/charts"
