@@ -64,6 +64,7 @@ spec:
         openfuyao.com/dpSize: {{ .openfuyao.dpSize | quote }}
         {{- end }}
         {{- end }}
+        inference-backend: "true"
     spec:
       {{- with .imagePullSecrets }}
       imagePullSecrets:
@@ -78,6 +79,7 @@ spec:
         - |
           # PHYSICAL_DEVICES stands for the physical devices assigned to the container
           export PHYSICAL_DEVICES=$(ls /dev/davinci* 2>/dev/null | grep -o '[0-9]\+' | sort -n | paste -sd',' -)
+          mkdir -p /app
 
           # 生成JSON配置文件
           JSON_CONTENT="{\"local_hostname\": \"$POD_IP\", \"device_name\": \"\",\"protocol\":\"ascend\"}"
@@ -113,11 +115,11 @@ spec:
               "kv_connector_extra_config": {
                 "prefill": {
                   "tp_size": {{ .pd.prefill.tensorParallelSize }},
-                  "dp_size": {{ .pd.prefill.dataParallelSize }},
+                  "dp_size": {{ .pd.prefill.dataParallelSize }}
                 },
                 "decode": {
                   "tp_size": {{ .pd.decode.tensorParallelSize }},
-                  "dp_size": {{ .pd.decode.dataParallelSize }},
+                  "dp_size": {{ .pd.decode.dataParallelSize }}
                 }
               }
             }'
@@ -158,7 +160,7 @@ spec:
           httpGet:
             path: /health
             port: prefill-port
-          initialDelaySeconds: 90
+          initialDelaySeconds: 300
           periodSeconds: 30
           timeoutSeconds: 10
           failureThreshold: 3
@@ -166,7 +168,7 @@ spec:
           httpGet:
             path: /health
             port: prefill-port
-          initialDelaySeconds: 60
+          initialDelaySeconds: 150
           periodSeconds: 10
           timeoutSeconds: 5
           failureThreshold: 3

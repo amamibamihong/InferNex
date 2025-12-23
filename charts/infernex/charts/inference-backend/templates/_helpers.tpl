@@ -180,7 +180,7 @@ Common volumeMounts shared by all vLLM deployments
 - name: installinfo
   mountPath: /etc/ascend_install.info
 - name: rootcache
-  mountPath: {{ (.Values.global.cachePath | default "/root/.cache") }}
+  mountPath: /root/.cache
 {{- end }}
 
 {{/*
@@ -211,6 +211,6 @@ Common volumes shared by all vLLM deployments
     type: File
 - name: rootcache
   hostPath:
-    path: {{ (.Values.global.cachePath | default "/root/.cache") }}
+    path: {{ (.Values.global.cachePath | default "/home/llm_cache") }}
 {{- end }}
 

@@ -2,7 +2,7 @@ global:
   namespace: "ai-inference"
   image:
     repository: cr.openfuyao.cn/openfuyao/vllm-ascend
-    pullPolicy: Always
+    pullPolicy: IfNotPresent
     tag: "0.11.0-rc3.of.1"
   
   env:
@@ -13,7 +13,7 @@ global:
 
 services:
   - name: vllm-pd-2p1d
-    enabled: true
+    enabled: false
     mode: pd
     service:
       type: ClusterIP
@@ -97,7 +97,7 @@ services:
         value: "1"
 
   - name: vllm-aggregated-tp2
-    enabled: false
+    enabled: true
     mode: aggregated
     model:
       name: "Qwen/Qwen3-8B"
