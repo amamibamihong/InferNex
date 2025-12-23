@@ -28,13 +28,13 @@ dependencies:
     version: 1.28.1
     repository: "https://istio-release.storage.googleapis.com/charts"
   - name: inference-backend
-    version: 0.1.0
+    version: 0.0.0-latest
     repository: "file://./charts/inference-backend"
   - name: hermes-router
-    version: 0.1.0
-    repository: "file://./charts/hermes-router"
+    version: latest
+    repository: "oci://cr.openfuyao.cn/charts"
   - name: cache-indexer
-    version: 0.20.0
+    version: latest
     repository: "oci://cr.openfuyao.cn/charts"
   - name: nats
     version: 2.12.1

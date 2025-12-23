@@ -21,9 +21,9 @@ global:
   name: vllm-qwen-qwen3-8b
   namespace: "ai-inference" 
   image:
-    repository: quay.io/ascend/vllm-ascend
-    pullPolicy: IfNotPresent
-    tag: "v0.11.0rc3"
+    repository: cr.openfuyao.cn/openfuyao/vllm-ascend
+    pullPolicy: Always
+    tag: "0.11.0-rc3.of.1"
   
   env:
     - name: VLLM_USE_V1
@@ -37,7 +37,7 @@ hermes-router:
     image:
       name: epp
       hub: cr.openfuyao.cn/openfuyao/hermes-router
-      tag: v0.20.0
+      tag: latest
       pullPolicy: IfNotPresent
     extProcPort: 9002
     pluginsConfigFile: "epp-pd-bucket.yaml"
@@ -129,16 +129,16 @@ inference-backend:
       prefill:
         replicaAmount: 1
         port: 8000
+        enablePrefixCaching: true
         tensorParallelSize: 2
         dataParallelSize: 1
         maxModelLen: 10000
-        maxNumBatchedTokens: 2000
+        maxNumBatchedTokens: 40960
         dataParallelAddress: "localhost"
         dataParallelRpcPort: 9100
         gpuMemoryUtilization: 0.8
         blockSize: 128
         batchRequest: true
-        schedulingPolicy: "priority"
         kvEventsConfig:
           enable_kv_cache_events: true
           publisher: "zmq"
@@ -148,10 +148,11 @@ inference-backend:
       decode:
         replicaAmount: 1
         port: 8000
+        enablePrefixCaching: false
         tensorParallelSize: 1
         dataParallelSize: 1
         maxModelLen: 10000
-        maxNumBatchedTokens: 2000
+        maxNumBatchedTokens: 40960
         dataParallelAddress: "localhost"
         dataParallelRpcPort: 9100
         gpuMemoryUtilization: 0.8
@@ -161,6 +162,7 @@ inference-backend:
         replicas: 1
         port: 8000
         discoveryInterval: 10
+        serviceAccountName: vllm-proxy-sa
 
     resources:
       requests:
@@ -169,6 +171,62 @@ inference-backend:
       limits:
         cpu: "16"
         memory: "64Gi"
+
+    env:
+      - name: OMP_PROC_BIND
+        value: "false"
+      - name: OMP_NUM_THREADS
+        value: "10"
+      - name: HCCL_BUFFSIZE
+        value: "512"
+      - name: TASK_QUEUE_ENABLE
+        value: "1"
+      - name: HCCL_OP_EXPANSION_MODE
+        value: "AIV"
+      - name: VLLM_ASCEND_ENABLE_DENSE_OPTIMIZE
+        value: "1"
+      - name: VLLM_ASCEND_MODEL_EXECUTE_TIME_OBSERVE
+        value: "1"
+
+  - name: vllm-aggregated-tp2
+    enabled: false
+    mode: aggregated
+    model:
+      name: "Qwen/Qwen3-8B"
+    service:
+      type: ClusterIP
+      port: 8000
+        
+    openfuyao:
+      model: "Qwen/Qwen3-8B"
+      engine: vllm
+      pdRole: aggregated
+
+    aggregated:
+      enablePrefixCaching: true
+      port: 8000
+      tensorParallelSize: 2
+      dataParallelSize: 1
+      gpuMemoryUtilization: 0.8
+      blockSize: 128
+      maxModelLen: 10000
+      maxNumBatchedTokens: 40960
+    
+    resources:
+      requests:
+        cpu: "8"
+        memory: "32Gi"
+      limits:
+        cpu: "16"
+        memory: "64Gi"
+
+    env:
+      - name: OMP_PROC_BIND
+        value: "false"
+      - name: OMP_NUM_THREADS
+        value: "10"
+      - name: HCCL_BUFFSIZE
+        value: "512"
 
 # cache indexer
 cache-indexer:

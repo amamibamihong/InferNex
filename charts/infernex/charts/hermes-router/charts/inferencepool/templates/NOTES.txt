@@ -1,1 +1,0 @@
-InferencePool {{ .Values.global.name | default .Release.Name }} deployed.

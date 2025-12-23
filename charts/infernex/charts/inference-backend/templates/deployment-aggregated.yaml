@@ -75,11 +75,7 @@ spec:
         {{- if .aggregated.enablePrefixCaching | default true }}
         - --enable-prefix-caching
         {{- end }}
-        {{- if .aggregated.port }}
-        - {{ printf "--port %s" .aggregated.port | quote }}
-        {{- else }}
-        - {{ printf "--port %s" "8000" }}
-        {{- end }}
+        - {{ printf "--port %d" (.aggregated.port | default 8000 | int) }}
         {{- if .aggregated.tensorParallelSize }}
         - {{ printf "--tensor-parallel-size %d" (int .aggregated.tensorParallelSize) }}
         {{- end }}
