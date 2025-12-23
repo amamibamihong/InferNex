@@ -12,39 +12,46 @@
 # See the Mulan PSL v2 for more details.
 #######################################################################
 
-# Build Stage: using Go 1.24.1 image
-FROM quay.io/projectquay/golang:1.25 AS builder
+FROM --platform=$BUILDPLATFORM quay.io/projectquay/golang:1.25 AS builder
 ARG TARGETOS
 ARG TARGETARCH
+ARG COMMIT_SHA=unknown
+ARG BUILD_REF=unknown
 
 WORKDIR /workspace
 
-# Copy the Go Modules manifests
-COPY go.mod go.mod
-COPY go.sum go.sum
+COPY go.mod go.sum ./
+RUN --mount=type=cache, target=/go/pkg/mod \
+    go mod download
 
 # Copy the go source
-COPY cmd/ cmd/
-COPY pkg/ pkg/
+COPY cmd/ ./cmd/
+COPY pkg/ ./pkg/
 
 ENV CGO_ENABLED=0
-ENV GOOS=${TARGETOS:-linux}
-ENV GOARCH=${TARGETARCH}
-ARG COMMIT_SHA=unknown
-ARG BUILD_REF
-RUN go build -a -o bin/epp -ldflags="-X sigs.k8s.io/gateway-api-inference-extension/version.CommitSHA=${COMMIT_SHA} -X sigs.k8s.io/gateway-api-inference-extension/version.BuildRef=${BUILD_REF}" cmd/epp/main.go
 
-# Use ubi9 as a minimal base image to package the manager binary
+RUN --mount=type=cache, target=/go/pkg/mod \
+    --mount=type=cache, target=/root/.cache/go-build \
+    GOOS=${TARGETOS:-linux} \
+    GOARCH=${TARGETARCH} \
+    go build \
+        -trimpath \
+        -buildvcs=false \
+        -o /workspace/bin/epp \
+        -ldflags="-s -w \
+        -X sigs.k8s.io/gateway-api-inference-extension/version.CommitSHA=${COMMIT_SHA} \
+        -X sigs.k8s.io/gateway-api-inference-extension/version.BuildRef=${BUILD_REF}" \
+        cmd/epp/main.go
+
+
 FROM registry.access.redhat.com/ubi9/ubi-minimal:latest
-WORKDIR /
+WORKDIR /app
 
 COPY --from=builder /workspace/bin/epp /app/epp
 
 USER 65532:65532
 
 # expose gRPC, health and metrics ports
-EXPOSE 9002
-EXPOSE 9003
-EXPOSE 9090
+EXPOSE 9002 9003 9090
 
 ENTRYPOINT ["/app/epp"]
