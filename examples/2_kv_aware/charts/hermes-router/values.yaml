@@ -4,7 +4,7 @@ inferencepool:
     image:
       name: hermes-router
       hub: cr.openfuyao.cn/openfuyao
-      tag: 0.20.0
+      tag: latest
       pullPolicy: IfNotPresent
     extProcPort: 9002
     env: []
