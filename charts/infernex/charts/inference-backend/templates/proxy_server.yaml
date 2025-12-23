@@ -1,0 +1,58 @@
+{{- if not .Values.isPDAggregated }}
+{{- range $i := until (int .Values.replicaCount) }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: proxy-server-deployment-{{ $i }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    app: proxy-server
+    proxy-service: "true"
+    instance-id: "{{ $i }}"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: proxy-server
+      proxy-service: "true"
+      instance-id: "{{ $i }}"
+  template:
+    metadata:
+      labels:
+        app: proxy-server
+        proxy-service: "true"
+        instance-id: "{{ $i }}"
+    spec:
+      serviceAccountName: vllm-proxy-sa
+      containers:
+      - name: proxy-server
+        image: {{ $.Values.image.disaggregated.repository }}:{{ $.Values.image.disaggregated.tag }}
+        command: ["/bin/bash", "-c"]
+        args:
+          - |
+            python3 -m pip install kubernetes && \
+            cd /workspace/vllm-ascend/examples/disaggregated_prefill_v1/ && \
+            python3   k8s_proxy_server_example.py \
+              --host 0.0.0.0 \
+              --prefiller-label "app=prefill,instance-id={{ $i }}" \
+              --decoder-label "app=decode,instance-id={{ $i }}" \
+              --prefiller-container prefill-engine \
+              --decoder-container decode-engine \
+              --prefiller-port-name prefill-port \
+              --decoder-port-name decode-port \
+              --namespace {{ $.Release.Namespace }} \
+              --port {{ $.Values.app.disaggregated.proxyServer.basePort }}
+              --discovery-interval {{ $.Values.app.disaggregated.proxyServer.discovery.interval }}
+        resources:
+          limits:
+            memory: "2Gi"
+            cpu: "250m"
+          requests:
+            memory: "2Gi"
+            cpu: "250m"
+        ports:
+        - containerPort: {{ $.Values.app.disaggregated.proxyServer.basePort }}
+          name: proxy-port
+{{- end }}
+{{- end }}

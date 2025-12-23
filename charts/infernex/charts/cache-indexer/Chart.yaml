@@ -1,0 +1,6 @@
+apiVersion: v2
+name: cache-indexer
+description: cache-indexer is a component that exhibits the actual KV Cache distribution of inference backend nodes in a cluster. It is based on KV event mechanism in vllm.
+version: 0.15.0
+appVersion: latest
+keywords: ["artificial-intelligence"]

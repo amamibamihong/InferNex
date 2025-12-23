@@ -1,0 +1,24 @@
+app:
+  useOnlineHuggingFace: true
+  cachePath: /home/llm_cache
+  serviceDiscovery: # discovery service for inference backend services
+    labelSelector: "app=vllm"
+    portName: "zmq-pub"
+    refreshInterval: 10
+
+service:
+  name: cache-indexer-service
+  port: 8080
+
+image:
+  repository: cr.openfuyao.cn/openfuyao/cache-indexer
+  tag: "v25.09"
+  pullPolicy: IfNotPresent
+
+resources:
+  limits:
+    cpu: 4
+    memory: 16Gi
+  requests:
+    cpu: 4
+    memory: 16Gi
