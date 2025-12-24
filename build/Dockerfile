@@ -30,8 +30,8 @@ COPY pkg/ ./pkg/
 
 ENV CGO_ENABLED=0
 
-RUN --mount=type=cache, target=/go/pkg/mod \
-    --mount=type=cache, target=/root/.cache/go-build \
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
     GOOS=${TARGETOS:-linux} \
     GOARCH=${TARGETARCH} \
     go build \
