@@ -2,17 +2,36 @@ apiVersion: v2
 name: infernex
 description: A Helm chart for openFuyao AI inference integration package based on vllm and mooncake. 
 type: application
-version: 0.0.0-latest
-appVersion: "latest"
-keywords: ["artificial-intelligence"]
+
+# This is the chart version. This version number should be incremented each time you make changes
+# to the chart and its templates, including the app version.
+# Versions are expected to follow Semantic Versioning (https://semver.org/)
+version: 0.1.0
+
 dependencies:
-  - name: hermes-router
-    version: 0.15.0
-    repository: oci://cr.openfuyao.cn/charts
+  - name: gateway-api-crds
+    version: 1.4.1
+    repository: "file://./charts/gateway-api-crds"
+  - name: gateway-api-inference-extension-crds
+    version: 1.2.1
+    repository: "file://./charts/gateway-api-inference-extension-crds"
+  - name: base
+    alias: istio-base
+    version: 1.28.1
+    repository: "file://./charts/base"
+  - name: istiod
+    alias: istio-istiod
+    version: 1.28.1
+    repository: "https://istio-release.storage.googleapis.com/charts"
   - name: inference-backend
     version: 0.0.0-latest
+    repository: "file://./charts/inference-backend"
+  - name: hermes-router
+    version: 0.0.0-latest
+    repository: "oci://cr.openfuyao.cn/charts"
   - name: cache-indexer
-    version: 0.15.0
+    version: 0.0.0-latest
+    repository: "oci://cr.openfuyao.cn/charts"
   - name: nats
     version: 2.12.1
     condition: hardware-monitor-diagnosis.enabled
