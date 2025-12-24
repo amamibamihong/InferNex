@@ -21,7 +21,7 @@ ARG BUILD_REF=unknown
 WORKDIR /workspace
 
 COPY go.mod go.sum ./
-RUN --mount=type=cache, target=/go/pkg/mod \
+RUN --mount=type=cache,target=/go/pkg/mod \
     go mod download
 
 # Copy the go source
