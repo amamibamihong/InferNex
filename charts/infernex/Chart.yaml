@@ -1,13 +1,11 @@
 apiVersion: v2
 name: infernex
-description: A Helm chart for openFuyao AI inference integration package based on vllm and mooncake. 
+description: A Helm chart for openFuyao AI inference integration package based on vllm and mooncake.
 type: application
-
 # This is the chart version. This version number should be incremented each time you make changes
 # to the chart and its templates, including the app version.
 # Versions are expected to follow Semantic Versioning (https://semver.org/)
-version: 0.1.0
-
+version: 0.21.0
 dependencies:
   - name: gateway-api-crds
     version: 1.4.1
@@ -27,20 +25,25 @@ dependencies:
     version: 0.0.0-latest
     repository: "file://./charts/inference-backend"
   - name: hermes-router
-    version: 0.0.0-latest
+    version: 0.21.0
     repository: "oci://cr.openfuyao.cn/charts"
+    appVersion: 0.21.0
   - name: cache-indexer
-    version: 0.0.0-latest
+    version: 0.21.0
     repository: "oci://cr.openfuyao.cn/charts"
+    appVersion: 0.21.0
   - name: nats
     version: 2.12.1
     condition: hardware-monitor-diagnosis.enabled
   - name: hardware-diagnosis
-    version: 0.0.0-latest
+    version: 0.21.0
     condition: hardware-monitor-diagnosis.enabled
+    appVersion: 0.21.0
   - name: hardware-monitor
-    version: 0.0.0-latest
+    version: 0.21.0
     condition: hardware-monitor-diagnosis.enabled
+    appVersion: 0.21.0
   - name: kube-prometheus-stack
     version: 69.3.2
     condition: kube-prometheus-stack.enabled
+appVersion: 0.21.0
