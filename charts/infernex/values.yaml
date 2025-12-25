@@ -238,7 +238,7 @@ cache-indexer:
 
 
 hardware-monitor-diagnosis:
-  enabled: false
+  enabled: true
 
 hardware-monitor:
   images:
