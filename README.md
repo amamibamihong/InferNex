@@ -12,9 +12,10 @@
 
 ## About
 
-hermes-router 是一个基于 K8s GIE 框架构建的智能路由 EPP（Endpointer Picker）组件，支持 kv cache aware、bucket 等多种路由策略，通过将推理请求路由到最合适的后端服务实例，优化大语言模型（LLM）推理服务的效率和性能。
+Hermes-router 是一个基于 K8s GIE 框架构建的智能路由 EPP（Endpointer Picker）组件，支持 kv cache aware、bucket 等多种路由策略，通过将推理请求路由到最合适的后端服务实例，优化大语言模型（LLM）推理服务的效率和性能。
 
 ## Updates
+
 - [2025-12] 基于 K8s GIE（Gateway API Inference Extension）重构，现支持与 Istio 等开源网关集成，新增3种适用于PD分离架构的路由策略：分桶调度策略 pd-bucket、随机调度策略 pd-random-bucket 以及多因素KVCache感知策略 pd-kv-cache-aware。新架构支持开发者快速创建新的路由策略。
 - [2025-09] v25.09 首版本发布，基于 Gin 实现高性能路由策略，退出2种适用于PD聚合架构的路由策略：多因素KVCache感知策略 kv-cache-aware、轮询路由策略。
 
@@ -30,30 +31,30 @@ hermes-router 是一个基于 K8s GIE 框架构建的智能路由 EPP（Endpoint
 
 Hermes-router处理推理请求分为以下步骤：
 
-1. **服务发现**：hermes-router 通过 InferencePool 资源发现匹配的后端模型服务 Pod
+1. **服务发现**：Hermes-router 通过 InferencePool 资源发现匹配的后端模型服务 Pod
 2. **模型匹配**：当请求到达 Gateway 时，Gateway 通过 HTTPRoute 将请求转发到 InferencePool
-3. **路由决策**：InferencePool 调用 hermes-router 作为 EPP 进行路由决策：
+3. **路由决策**：InferencePool 调用 Hermes-router 作为 EPP 进行路由决策：
    - Filter 插件：过滤符合条件的 Pod（如按 Prefill/Decode 角色过滤）
    - Scorer 插件：对每个 Pod 进行评分（考虑负载、KV Cache 命中率等）
    - Picker 插件：根据评分选择最优的 Pod 或 Pod组
-4. **请求转发**：Gateway 根据 hermes-router 的决策结果，将请求转发到选中的后端 Pod
+4. **请求转发**：Gateway 根据 Hermes-router 的决策结果，将请求转发到选中的后端 Pod
 
 ## Quick Start
 
-本项目提供了两个完整的示例，演示如何使用 hermes-router 实现不同的路由策略。
+本项目提供了两个完整的示例，演示如何使用 Hermes-router 实现不同的路由策略。
 
 ### 示例 1: PD Bucket 路由 (`1_pd_bucket`)
 
 #### 场景说明
 
-在 PD Bucket 路由模式下，hermes-router 会将推理请求的 Prefill 阶段和 Decode 阶段分别路由到专用的 Prefill Pod 和 Decode Pod，通过负载均衡算法（Bucket 算法）来平衡各 Pod 的负载。
+在 PD Bucket 路由模式下，Hermes-router 会将推理请求的 Prefill 阶段和 Decode 阶段分别路由到专用的 Prefill Pod 和 Decode Pod，通过负载均衡算法（Bucket 算法）来平衡各 Pod 的负载。
 
 #### 组件说明
 
 该示例包含以下 Helm Charts：
 
 - **gateway**: 部署 Kubernetes Gateway 资源，作为流量入口
-- **hermes-router**: 部署 hermes-router 和 InferencePool，配置 PD Bucket 路由策略
+- **hermes-router**: 部署 Hermes-router 和 InferencePool，配置 PD Bucket 路由策略
 - **vllm-pd**: 部署支持 PD 分离的 vLLM 服务（包含 Leader、Prefill、Decode Pod）
 
 #### 使用方法
@@ -65,7 +66,7 @@ Hermes-router处理推理请求分为以下步骤：
 
 2. **配置参数**（可选）：
    编辑 `charts/hermes-router/values.yaml` 文件，根据需要调整以下配置：
-   - `inferencepool.inferenceExtension.image`: hermes-router 镜像地址和版本
+   - `inferencepool.inferenceExtension.image`: Hermes-router 镜像地址和版本
    - `inferencepool.inferencePool.modelServers.matchLabels`: 后端服务的标签选择器
    - 路由策略参数（alpha、beta、decayFactor、bucketSeperateLength 等）
 
@@ -77,7 +78,7 @@ Hermes-router处理推理请求分为以下步骤：
    # 部署 vLLM PD 服务
    helm install vllm-pd ./charts/vllm-pd -n <namespace>
    
-   # 部署 hermes-router
+   # 部署 Hermes-router
    helm install vllm-qwen-qwen3-8b ./charts/hermes-router -n <namespace> -f ../profiles/epp-pd-bucket.yaml
    ```
 
@@ -89,7 +90,7 @@ Hermes-router处理推理请求分为以下步骤：
    # 检查 InferencePool 状态
    kubectl get inferencepool -n <namespace>
    
-   # 检查 hermes-router Pod 状态
+   # 检查 Hermes-router Pod 状态
    kubectl get pods -n <namespace> -l app=hermes-router
    
    # 检查 vLLM Pod 状态
@@ -122,18 +123,18 @@ PD Bucket 路由的关键配置位于 `charts/hermes-router/values.yaml` 中的 
 
 ### 示例 2: KV Cache 感知路由 (`2_kv_aware`)
 
-此示例演示了如何使用 hermes-router 实现基于 KV Cache 命中率的智能路由。
+此示例演示了如何使用 Hermes-router 实现基于 KV Cache 命中率的智能路由。
 
 #### 场景说明
 
-在 KV Cache 感知路由模式下，hermes-router 会实时查询 KV Cache 管理器，获取每个后端实例的 Cache 命中情况，优先将请求路由到 Cache 命中率更高的实例，从而减少重复计算，提升推理效率。
+在 KV Cache 感知路由模式下，Hermes-router 会实时查询 KV Cache 管理器，获取每个后端实例的 Cache 命中情况，优先将请求路由到 Cache 命中率更高的实例，从而减少重复计算，提升推理效率。
 
 #### 组件说明
 
 该示例包含以下 Helm Charts：
 
 - **gateway**: 部署 Kubernetes Gateway 资源
-- **hermes-router**: 部署 hermes-router 和 InferencePool，配置 KV Cache 感知路由策略
+- **hermes-router**: 部署 Hermes-router 和 InferencePool，配置 KV Cache 感知路由策略
 - **vllm-pd**: 部署支持 KV Cache 的 vLLM 服务
 - **vllm**: 部署标准的 vLLM 服务（可选）
 
@@ -167,7 +168,7 @@ PD Bucket 路由的关键配置位于 `charts/hermes-router/values.yaml` 中的 
    # 部署 vLLM 服务
    helm install vllm-pd ./charts/vllm-pd -n <namespace>
    
-   # 部署 hermes-router
+   # 部署 Hermes-router
    helm install vllm-qwen-qwen3-8b ./charts/hermes-router -n <namespace> -f ../profiles/epp-pd-kv-cache-aware.yaml
    ```
 
