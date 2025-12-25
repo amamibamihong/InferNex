@@ -212,7 +212,7 @@ cache-indexer:
     tag: "latest"
     pullPolicy: IfNotPresent
 hardware-monitor-diagnosis:
-  enabled: false
+  enabled: true
 hardware-monitor:
   images:
     core:
