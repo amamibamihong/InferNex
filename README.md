@@ -1,27 +1,34 @@
-# hermes-router
+<div align="center">
+  <h1 align="center">
+      Hermes-router
+  </h1>
 
-[![Docs](https://img.shields.io/badge/docs-live-brightgreen)](https://gitcode.com/openFuyao/sig-ai-inference/blob/main/docs/zh/ai_inference_hermes_routing/user_guide/ai_inference_hermes_routing.md)
-[![License](https://img.shields.io/badge/License-Mulan_PSL_v2-blue.svg)](./LICENSE)
-[![Go Version](https://img.shields.io/badge/Go-1.24.5-blue.svg)](https://golang.org/)
-[![GIE](https://img.shields.io/badge/Gateway_API_Inference_Extension-v1.1.0-orange.svg)](https://github.com/kubernetes-sigs/gateway-api-inference-extension)
-
-## Updates
-- [2025-12] [WIP] 基于 K8s GIE（Gateway API Inference Extension）重构，现支持与 Istio 等开源网关集成，新增适用于 PD 分离架构的分桶调度路由策略 pd-bucket、随机调度路由策略 pd-random-bucket 以及多因素KV Cache感知路由策略 pd-kv-cache-aware。此外还支持使用者便捷地开发新的路由策略。
-- [2025-09] v25.09 首版本发布，基于 Gin 实现高性能路由策略，支持适用于 PD 聚合架构的多因素KV Cache感知路由策略 kv-cache-aware、轮询路由策略。
+  [![Docs](https://img.shields.io/badge/docs-live-brightgreen)](https://gitcode.com/openFuyao/sig-ai-inference/blob/main/docs/zh/ai_inference_hermes_routing/user_guide/ai_inference_hermes_routing.md)
+   [![License](https://img.shields.io/badge/License-Mulan_PSL_v2-blue.svg)](./LICENSE)
+   [![Go Version](https://img.shields.io/badge/Go-1.24.5-blue.svg)](https://golang.org/)
+   [![GIE](https://img.shields.io/badge/Gateway_API_Inference_Extension-v1.1.0-orange.svg)](https://github.com/kubernetes-sigs/gateway-api-inference-extension)
+</div>
+<br/>
 
 ## About
 
-hermes-router 是一个基于 K8s GIE 框架构建的智能路由 EPP（Endpointer Picker）组件，支持 kv cache aware、bucket 等多种智能路由策略，通过将推理请求路由到最合适的后端服务实例，优化大语言模型（LLM）推理服务的效率和性能。
+hermes-router 是一个基于 K8s GIE 框架构建的智能路由 EPP（Endpointer Picker）组件，支持 kv cache aware、bucket 等多种路由策略，通过将推理请求路由到最合适的后端服务实例，优化大语言模型（LLM）推理服务的效率和性能。
 
-### 核心能力
+## Updates
+- [2025-12] 基于 K8s GIE（Gateway API Inference Extension）重构，现支持与 Istio 等开源网关集成，新增3种适用于PD分离架构的路由策略：分桶调度策略 pd-bucket、随机调度策略 pd-random-bucket 以及多因素KVCache感知策略 pd-kv-cache-aware。新架构支持开发者快速创建新的路由策略。
+- [2025-09] v25.09 首版本发布，基于 Gin 实现高性能路由策略，退出2种适用于PD聚合架构的路由策略：多因素KVCache感知策略 kv-cache-aware、轮询路由策略。
 
-- 设计遵循 GIE 框架，天然支持 K8s 网关体系，支持集成 Istio 等多种开源网关，支持以可插拔组件形式加入已有网关的集群，增加AI推理路由能力。
+## Overview
+
+- 设计遵循 K8s GIE 框架，天然支持 K8s 网关体系，可集成 Istio 等多种开源网关，支持以可插拔组件形式加入已有网关的集群，增加AI推理路由能力。
 - 提供多种创新路由策略，支持 PD 聚合/分离多种推理后端架构。
    - kv-cache-aware(PD aggregate/disaggregate)：支持自定义得分函数的多因素KV Cache感知路由策略，在多轮对话等存在重复请求的场景提升推理性能。
-   - bucket (PD disaggregate)：支持自定义参数的分桶调度策略，在长短请求、中高并发场景提升推理吞吐量。
+   - pd-bucket (PD disaggregate)：支持自定义参数的分桶调度策略，在长短请求、中高并发场景提升推理吞吐量。
 - 动态推理服务发现，支持在运行时新增/删除推理后端，从而灵活调整推理资源投入。
 
-#### 实现原理
+## Architecture
+
+Hermes-router处理推理请求分为以下步骤：
 
 1. **服务发现**：hermes-router 通过 InferencePool 资源发现匹配的后端模型服务 Pod
 2. **模型匹配**：当请求到达 Gateway 时，Gateway 通过 HTTPRoute 将请求转发到 InferencePool
@@ -31,7 +38,7 @@ hermes-router 是一个基于 K8s GIE 框架构建的智能路由 EPP（Endpoint
    - Picker 插件：根据评分选择最优的 Pod 或 Pod组
 4. **请求转发**：Gateway 根据 hermes-router 的决策结果，将请求转发到选中的后端 Pod
 
-## Examples
+## Quick Start
 
 本项目提供了两个完整的示例，演示如何使用 hermes-router 实现不同的路由策略。
 
@@ -146,7 +153,7 @@ PD Bucket 路由的关键配置位于 `charts/hermes-router/values.yaml` 中的 
        plugins:
        - type: scorer-aggregate-kv-cache-aware
          parameters:
-           kvCacheManagerIP: cache-indexer-service  # KV Cache 管理器服务地址
+           kvCacheManagerIP: cache-indexer-service  # 全局KV Cache管理服务地址
            kvCacheManagerPort: 8080
            kvCacheManagerPath: /match_sort
            kvCacheManagerTimeout: 10  # 超时时间（秒）
@@ -304,10 +311,10 @@ KV Cache 感知路由的关键配置：
   ```bash
   helm package <path/to/chart> -u \
       --version=0.0.0-latest \
-      --app-version=openFuyao-v25.09
+      --app-version=openFuyao-<version>
   ```
 
-  其中，`<path/to/chart>`为Chart文件夹路径
+  其中，`<path/to/chart>`为Chart文件夹路径，`<version>`为openFuyao版本号，如`v25.xx`
 
 - 推送Chart包到指定OCI仓库
 
