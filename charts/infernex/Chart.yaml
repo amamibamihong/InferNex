@@ -22,16 +22,16 @@ dependencies:
     version: 1.28.1
     repository: "https://istio-release.storage.googleapis.com/charts"
   - name: inference-backend
-    version: 0.0.0-latest
+    version: 0.21.0
     repository: "file://./charts/inference-backend"
   - name: hermes-router
-    version: 0.21.0
+    version: 0.20.1
     repository: "oci://cr.openfuyao.cn/charts"
-    appVersion: 0.21.0
+    appVersion: 0.20.1
   - name: cache-indexer
-    version: 0.21.0
+    version: 0.20.1
     repository: "oci://cr.openfuyao.cn/charts"
-    appVersion: 0.21.0
+    appVersion: 0.20.1
   - name: nats
     version: 2.12.1
     condition: hardware-monitor-diagnosis.enabled
