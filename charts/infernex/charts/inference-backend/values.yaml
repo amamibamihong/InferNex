@@ -46,11 +46,6 @@ services:
         gpuMemoryUtilization: 0.8
         blockSize: 128
         batchRequest: true
-        schedulingPolicy: "priority"
-        kvEventsConfig:
-          enable_kv_cache_events: true
-          publisher: "zmq"
-          topic: "kv-events"
         connectorBasePort: 20001
       
       decode:
