@@ -107,10 +107,8 @@ spec:
         - --max-num-batched-tokens
         - {{ (int .aggregated.maxNumBatchedTokens) | quote }}
         {{- end }}
-        {{- if .aggregated.kvEventsConfig }}
         - --kv-events-config
-        - {{ .aggregated.kvEventsConfig | toJson | quote }}
-        {{- end }}
+        - '{"enable_kv_cache_events": true, "publisher":"zmq", "topic":"kv-events"}'
         {{- if .aggregated.extraArgs }}
         {{- range .aggregated.extraArgs }}
         - {{ . | quote }}
