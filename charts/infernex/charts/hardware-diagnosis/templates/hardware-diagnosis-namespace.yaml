@@ -1,6 +1,4 @@
-{{- if not (include "eagle-eye.namespaceExists" .) }}
 apiVersion: v1
 kind: Namespace
 metadata:
   name: eagle-eye
-{{- end }}
