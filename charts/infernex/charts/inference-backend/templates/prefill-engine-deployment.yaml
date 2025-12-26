@@ -102,6 +102,7 @@ spec:
             --data-parallel-rpc-port {{ .pd.prefill.dataParallelRpcPort | default 9100 }} \
             --gpu-memory-utilization {{ .pd.prefill.gpuMemoryUtilization | default 0.8 }} \
             --block-size {{ .pd.prefill.blockSize | default 128 }} \
+            --kv-events-config '{"enable_kv_cache_events": true, "publisher":"zmq", "topic":"kv-events"}' \
             {{- if .pd.kvTransferConfig }}
             --kv-transfer-config '{
               "kv_connector": "{{ .pd.kvTransferConfig.kv_connector }}",
