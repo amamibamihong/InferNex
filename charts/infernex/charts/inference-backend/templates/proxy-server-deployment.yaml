@@ -9,17 +9,32 @@ metadata:
   labels:
     {{- include "vllm.instance.labels" (dict "service" . "Values" $.Values "Chart" $.Chart "Release" $.Release) | nindent 4 }}
     app.kubernetes.io/component: proxy-server
+    proxy-server: "true"
 spec:
   replicas: {{ .pd.proxyServer.replicas | default 1 }}
   selector:
     matchLabels:
       {{- include "vllm.instance.selectorLabels" (dict "service" . "Values" $.Values "Chart" $.Chart "Release" $.Release) | nindent 6 }}
       app.kubernetes.io/component: proxy-server
+      openfuyao.com/pdRole: leader
+      {{- if .openfuyao.pdGroupID }}
+      openfuyao.com/pdGroupID: {{ .openfuyao.pdGroupID }}
+      {{- end }}
+      {{- if .openfuyao.model }}
+      openfuyao.com/model: {{ .openfuyao.model | replace "/" "-" | lower }}
+      {{- end }}
   template:
     metadata:
       labels:
-        {{- include "vllm.instance.selectorLabels" (dict "service" . "Values" $.Values "Chart" $.Chart "Release" $.Release) | nindent 8 }}
+        {{- include "vllm.instance.labels" (dict "service" . "Values" $.Values "Chart" $.Chart "Release" $.Release) | nindent 8 }}
         app.kubernetes.io/component: proxy-server
+        openfuyao.com/pdRole: leader
+        {{- if .openfuyao.pdGroupID }}
+        openfuyao.com/pdGroupID: {{ .openfuyao.pdGroupID }}
+        {{- end }}
+        {{- if .openfuyao.model }}
+        openfuyao.com/model: {{ .openfuyao.model | replace "/" "-" | lower }}
+        {{- end }}
     spec:
       {{- if .pd.proxyServer.serviceAccountName }}
       serviceAccountName: {{ .pd.proxyServer.serviceAccountName }}
