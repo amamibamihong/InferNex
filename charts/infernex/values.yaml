@@ -124,7 +124,6 @@ inference-backend:
         dataParallelSize: 1
         maxModelLen: 10000
         maxNumBatchedTokens: 40960
-        dataParallelAddress: "localhost"
         dataParallelRpcPort: 9100
         gpuMemoryUtilization: 0.8
         blockSize: 128
@@ -139,7 +138,6 @@ inference-backend:
         dataParallelSize: 1
         maxModelLen: 10000
         maxNumBatchedTokens: 40960
-        dataParallelAddress: "localhost"
         dataParallelRpcPort: 9100
         gpuMemoryUtilization: 0.8
         connectorBasePort: 20002
