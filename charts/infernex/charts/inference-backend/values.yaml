@@ -41,7 +41,6 @@ services:
         dataParallelSize: 1
         maxModelLen: 10000
         maxNumBatchedTokens: 2000
-        dataParallelAddress: "localhost"
         dataParallelRpcPort: 9100
         gpuMemoryUtilization: 0.8
         blockSize: 128
@@ -56,7 +55,6 @@ services:
         dataParallelSize: 1
         maxModelLen: 10000
         maxNumBatchedTokens: 40960
-        dataParallelAddress: "localhost"
         dataParallelRpcPort: 9100
         gpuMemoryUtilization: 0.8
         connectorBasePort: 20002
@@ -94,6 +92,7 @@ services:
   - name: vllm-aggregated-tp2
     enabled: true
     mode: aggregated
+    replicas: 1
     model:
       name: "Qwen/Qwen3-8B"
     service:
