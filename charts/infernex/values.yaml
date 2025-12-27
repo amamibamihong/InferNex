@@ -175,6 +175,7 @@ inference-backend:
   - name: vllm-aggregated-tp2
     enabled: true
     mode: aggregated
+    replicas: 1
     model:
       name: "Qwen/Qwen3-8B"
     service:
