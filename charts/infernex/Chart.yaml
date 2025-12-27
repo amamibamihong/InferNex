@@ -1,12 +1,14 @@
 apiVersion: v2
 name: infernex
-description: A Helm chart for openFuyao AI inference integration package based on vllm and mooncake. 
+description: The end-to-end deployment package for openFuyao AI inference service framework.
 type: application
 
 # This is the chart version. This version number should be incremented each time you make changes
 # to the chart and its templates, including the app version.
 # Versions are expected to follow Semantic Versioning (https://semver.org/)
-version: 0.1.0
+version: 0.0.0-latest
+appVersion: latest
+keywords: ["artificial-intelligence"]
 
 dependencies:
   - name: gateway-api-crds
