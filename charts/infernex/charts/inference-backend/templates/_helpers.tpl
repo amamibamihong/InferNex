@@ -181,6 +181,10 @@ Common volumeMounts shared by all vLLM deployments
   mountPath: /etc/ascend_install.info
 - name: rootcache
   mountPath: /root/.cache
+- name: hccntool
+  mountPath: /usr/bin/hccn_tool
+- name: hccnconf
+  mountPath: /etc/hccn.conf
 {{- end }}
 
 {{/*
@@ -212,5 +216,11 @@ Common volumes shared by all vLLM deployments
 - name: rootcache
   hostPath:
     path: {{ (.Values.global.cachePath | default "/home/llm_cache") }}
+- name: hccntool
+  hostPath:
+    path: /usr/bin/hccn_tool
+- name: hccnconf
+  hostPath:
+    path: /etc/hccn.conf
 {{- end }}
 
