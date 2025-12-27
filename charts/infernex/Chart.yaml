@@ -1,6 +1,6 @@
 apiVersion: v2
 name: infernex
-description: A Helm chart for openFuyao AI inference integration package based on vllm and mooncake.
+description: The end-to-end deployment package for openFuyao AI inference service framework.
 type: application
 # This is the chart version. This version number should be incremented each time you make changes
 # to the chart and its templates, including the app version.
@@ -47,3 +47,4 @@ dependencies:
     version: 69.3.2
     condition: kube-prometheus-stack.enabled
 appVersion: 0.21.0
+keywords: ["artificial-intelligence"]
