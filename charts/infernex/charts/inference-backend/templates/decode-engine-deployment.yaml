@@ -86,7 +86,7 @@ spec:
           echo "$JSON_CONTENT" > /app/mooncake.json
 
           # 启动vllm服务
-          MOONCAKE_CONFIG_PATH=/app/mooncake.json VLLM_USE_V1=1 python3 -m vllm.entrypoints.openai.api_server \
+          MOONCAKE_CONFIG_PATH=/app/mooncake.json python3 -m vllm.entrypoints.openai.api_server \
             --model {{ .model.name }} \
             {{- if (.pd.decode.enablePrefixCaching | default false) }}
             --enable-prefix-caching \
