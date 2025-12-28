@@ -129,7 +129,7 @@ spec:
         ports:
         - name: prefill-port
           containerPort: {{ .pd.prefill.port | default 8100 }}
-        - name: kv-event-p
+        - name: zmq-pub
           containerPort: 5557
         env:
         {{- include "vllm.env" (dict "service" . "Values" $.Values) | nindent 8 }}
