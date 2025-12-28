@@ -124,8 +124,6 @@ spec:
         ports:
         - name: decode-port
           containerPort: {{ .pd.decode.port | default 8200 }}
-        - name: zmq-pub
-          containerPort: 5557
         env:
         {{- include "vllm.env" (dict "service" . "Values" $.Values) | nindent 8 }}
         {{- include "vllm.podEnv" . | nindent 8 }}
