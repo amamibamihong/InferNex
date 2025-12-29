@@ -29,7 +29,7 @@ hermes-router:
       image:
         name: hermes-router
         hub: cr.openfuyao.cn/openfuyao
-        tag: latest
+        tag: 0.20.1
         pullPolicy: IfNotPresent
       extProcPort: 9002
       pluginsConfigFile: "epp-aggregate-kv-cache-aware.yaml"
@@ -204,7 +204,7 @@ cache-indexer:
     port: 8080
   image:
     repository: cr.openfuyao.cn/openfuyao/cache-indexer
-    tag: "latest"
+    tag: "0.20.1"
     pullPolicy: IfNotPresent
 hardware-monitor-diagnosis:
   enabled: true
