@@ -11,7 +11,7 @@ metadata:
     app.kubernetes.io/component: proxy-server
     proxy-server: "true"
 spec:
-  replicas: {{ .pd.proxyServer.replicas | default 1 }}
+  replicas: 1
   selector:
     matchLabels:
       {{- include "vllm.instance.selectorLabels" (dict "service" . "Values" $.Values "Chart" $.Chart "Release" $.Release) | nindent 6 }}
