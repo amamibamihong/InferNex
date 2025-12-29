@@ -144,7 +144,6 @@ inference-backend:
         connectorBasePort: 20002
       
       proxyServer:
-        replicas: 1
         port: 8000
         discoveryInterval: 10
         serviceAccountName: vllm-proxy-sa
