@@ -72,7 +72,7 @@ spec:
         - serve
         - {{ .model.name }}
         args:
-        {{- if .aggregated.enablePrefixCaching | default true }}
+        {{- if .aggregated.enablePrefixCaching }}
         - --enable-prefix-caching
         {{- else }}
         - --no-enable-prefix-caching
