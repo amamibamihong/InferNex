@@ -88,7 +88,7 @@ spec:
           # 启动vllm服务
           MOONCAKE_CONFIG_PATH=/app/mooncake.json python3 -m vllm.entrypoints.openai.api_server \
             --model {{ .model.name }} \
-            {{- if (.pd.prefill.enablePrefixCaching | default true) }}
+            {{- if .pd.prefill.enablePrefixCaching }}
             --enable-prefix-caching \
             {{- else }}
             --no-enable-prefix-caching \
