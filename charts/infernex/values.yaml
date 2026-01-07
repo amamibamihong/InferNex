@@ -212,13 +212,13 @@ hardware-monitor:
   images:
     core:
       repository: cr.openfuyao.cn/openfuyao/eagle-eye-hardware-monitor
-      tag: "0.21.0"
+      tag: "0.21.1"
       pullPolicy: Always
 hardware-diagnosis:
   images:
     core:
       repository: cr.openfuyao.cn/openfuyao/eagle-eye-hardware-diagnosis
-      tag: "0.21.0"
+      tag: "0.21.1"
       pullPolicy: Always
 kube-prometheus-stack:
   enabled: false

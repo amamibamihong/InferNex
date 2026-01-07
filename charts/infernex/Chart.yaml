@@ -5,7 +5,7 @@ type: application
 # This is the chart version. This version number should be incremented each time you make changes
 # to the chart and its templates, including the app version.
 # Versions are expected to follow Semantic Versioning (https://semver.org/)
-version: 0.21.0
+version: 0.21.1
 dependencies:
   - name: gateway-api-crds
     version: 1.4.1
@@ -36,15 +36,15 @@ dependencies:
     version: 2.12.1
     condition: hardware-monitor-diagnosis.enabled
   - name: hardware-diagnosis
-    version: 0.21.0
+    version: 0.21.1
     condition: hardware-monitor-diagnosis.enabled
-    appVersion: 0.21.0
+    appVersion: 0.21.1
   - name: hardware-monitor
-    version: 0.21.0
+    version: 0.21.1
     condition: hardware-monitor-diagnosis.enabled
-    appVersion: 0.21.0
+    appVersion: 0.21.1
   - name: kube-prometheus-stack
     version: 69.3.2
     condition: kube-prometheus-stack.enabled
-appVersion: 0.21.0
+appVersion: 0.21.1
 keywords: ["artificial-intelligence"]
