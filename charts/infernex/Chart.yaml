@@ -36,13 +36,13 @@ dependencies:
     version: 2.12.1
     condition: hardware-monitor-diagnosis.enabled
   - name: hardware-diagnosis
-    version: 0.21.0
+    version: 0.21.1
     condition: hardware-monitor-diagnosis.enabled
-    appVersion: 0.21.0
+    appVersion: 0.21.1
   - name: hardware-monitor
-    version: 0.21.0
+    version: 0.21.1
     condition: hardware-monitor-diagnosis.enabled
-    appVersion: 0.21.0
+    appVersion: 0.21.1
   - name: kube-prometheus-stack
     version: 69.3.2
     condition: kube-prometheus-stack.enabled
