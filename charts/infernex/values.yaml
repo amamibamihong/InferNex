@@ -18,7 +18,7 @@ global:
   namespace: "ai-inference" 
   image:
     repository: cr.openfuyao.cn/openfuyao/vllm-ascend
-    pullPolicy: Always
+    pullPolicy: Never
     tag: "0.11.0-rc3.of.1"
   
   env:
@@ -240,14 +240,12 @@ hardware-monitor:
     core:
       repository: cr.openfuyao.cn/openfuyao/eagle-eye-hardware-monitor
       tag: "latest"
-      pullPolicy: Always
 
 hardware-diagnosis:
   images:
     core:
       repository: cr.openfuyao.cn/openfuyao/eagle-eye-hardware-diagnosis
       tag: "latest"
-      pullPolicy: Always
 
 kube-prometheus-stack:
   enabled: false

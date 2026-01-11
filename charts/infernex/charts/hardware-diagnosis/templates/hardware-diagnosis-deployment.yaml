@@ -16,6 +16,7 @@ spec:
       initContainers:
         - name: wait-for-nats
           image: busybox:1.36.1
+          imagePullPolicy: {{ .Values.global.image.pullPolicy }}
           command:
             - /bin/sh
             - -c
@@ -28,7 +29,7 @@ spec:
       containers:
         - name: hardware-diagnosis
           image: {{ .Values.images.core.repository }}:{{ .Values.images.core.tag }}
-          imagePullPolicy: {{ .Values.images.core.pullPolicy }}
+          imagePullPolicy: {{ .Values.global.image.pullPolicy }}
           env:
             - name: MODULE_NAME
               value: "hardware-diagnosis"

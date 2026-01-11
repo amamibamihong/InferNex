@@ -46,13 +46,11 @@ crds:
         repository: busybox
         tag: "latest"
         sha: ""
-        pullPolicy: IfNotPresent
       kubectl:
         registry: cr.openfuyao.cn/openfuyao
         repository: kubectl
         tag: ""  # defaults to the Kubernetes version
         sha: ""
-        pullPolicy: IfNotPresent
 
     env: {}
     ## Define resources requests and limits for single Pods.
@@ -327,6 +325,9 @@ additionalPrometheusRulesMap: {}
 
 ##
 global:
+  image:
+    pullPolicy:
+
   rbac:
     create: true
 
@@ -2647,7 +2648,6 @@ prometheusOperator:
         # if not set appVersion field from Chart.yaml is used
         tag: ""
         sha: ""
-        pullPolicy: IfNotPresent
 
       ## Define Log Format
       # Use logfmt (default) or json logging
@@ -2758,7 +2758,6 @@ prometheusOperator:
         repository: ingress-nginx/kube-webhook-certgen
         tag: v1.5.1  # latest tag: https://github.com/kubernetes/ingress-nginx/blob/main/images/kube-webhook-certgen/TAG
         sha: ""
-        pullPolicy: IfNotPresent
       resources: {}
       ## Provide a priority class name to the webhook patching job
       ##
@@ -3133,7 +3132,6 @@ prometheusOperator:
     # if not set appVersion field from Chart.yaml is used
     tag: ""
     sha: ""
-    pullPolicy: IfNotPresent
 
   ## Prometheus image to use for prometheuses managed by the operator
   ##

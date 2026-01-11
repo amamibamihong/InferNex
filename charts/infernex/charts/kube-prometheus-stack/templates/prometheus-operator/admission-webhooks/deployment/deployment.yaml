@@ -54,7 +54,7 @@ spec:
           {{- else }}
           image: "{{ $operatorRegistry }}/{{ .Values.prometheusOperator.admissionWebhooks.deployment.image.repository }}:{{ .Values.prometheusOperator.admissionWebhooks.deployment.image.tag | default .Chart.AppVersion }}"
           {{- end }}
-          imagePullPolicy: "{{ .Values.prometheusOperator.admissionWebhooks.deployment.image.pullPolicy }}"
+          imagePullPolicy: {{ .Values.global.image.pullPolicy }}
           args:
             {{- if .Values.prometheusOperator.admissionWebhooks.deployment.logFormat }}
             - --log-format={{ .Values.prometheusOperator.admissionWebhooks.deployment.logFormat }}
