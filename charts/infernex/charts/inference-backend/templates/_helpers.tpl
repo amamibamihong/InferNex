@@ -79,8 +79,8 @@ Get image repository
 {{- define "vllm.image.repository" -}}
 {{- if and .service.image .service.image.repository }}
 {{- .service.image.repository }}
-{{- else if and .Values.global.image .Values.global.image.repository }}
-{{- .Values.global.image.repository }}
+{{- else if and .Values.image .Values.image.repository }}
+{{- .Values.image.repository }}
 {{- else }}
 {{- "" }}
 {{- end }}
@@ -92,8 +92,8 @@ Get image tag
 {{- define "vllm.image.tag" -}}
 {{- if and .service.image .service.image.tag }}
 {{- .service.image.tag }}
-{{- else if and .Values.global.image .Values.global.image.tag }}
-{{- .Values.global.image.tag }}
+{{- else if and .Values.image .Values.image.tag }}
+{{- .Values.image.tag }}
 {{- else }}
 {{- .Chart.AppVersion }}
 {{- end }}
@@ -144,7 +144,7 @@ Calculate resources for PD mode (prefill or decode)
 Merge global and service-specific env
 */}}
 {{- define "vllm.env" -}}
-{{- $globalEnv := .Values.global.env | default list }}
+{{- $globalEnv := .Values.env | default list }}
 {{- $serviceEnv := .service.env | default list }}
 {{- concat $globalEnv $serviceEnv | toYaml }}
 {{- end }}
@@ -215,7 +215,7 @@ Common volumes shared by all vLLM deployments
     type: File
 - name: rootcache
   hostPath:
-    path: {{ (.Values.global.cachePath | default "/home/llm_cache") }}
+    path: {{ (.Values.cachePath | default "/home/llm_cache") }}
 - name: hccntool
   hostPath:
     path: /usr/bin/hccn_tool

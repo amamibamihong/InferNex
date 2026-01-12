@@ -14,28 +14,19 @@ inferenceGateway:
       protocol: HTTP
 
 global:
-  name: vllm-qwen-qwen3-8b
   namespace: "ai-inference" 
   image:
-    repository: cr.openfuyao.cn/openfuyao/vllm-ascend
-    pullPolicy: Always
-    tag: "0.11.0-rc3.of.1"
-  
-  env:
-    - name: VLLM_USE_V1
-      value: "1"
+    pullPolicy: IfNotPresent
 
-  cachePath: "/home/llm_cache"
-
-hermes-router:
+hermes-router: 
   inferencepool:
+    name: vllm-qwen-qwen3-8b
     inferenceExtension:
       replicas: 1
       image:
         name: hermes-router
         hub: cr.openfuyao.cn/openfuyao
         tag: latest
-        pullPolicy: IfNotPresent
       extProcPort: 9002
       pluginsConfigFile: "epp-aggregate-kv-cache-aware.yaml"
       pluginsCustomConfig:
@@ -90,11 +81,19 @@ hermes-router:
     backend:
       group: "inference.networking.k8s.io"
       kind: "InferencePool"
-      name: "vllm-qwen-qwen3-8b"
     pathPrefix: "/"
     requestTimeout: "300s"
 
 inference-backend:
+  image:
+    repository: cr.openfuyao.cn/openfuyao/vllm-ascend
+    tag: "0.11.0-rc3.of.1"
+
+  env:
+    - name: VLLM_USE_V1
+      value: "1"
+
+  cachePath: "/home/llm_cache"
   services:
   - name: vllm-pd-2p1d
     enabled: false
