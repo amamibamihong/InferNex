@@ -1,15 +1,16 @@
 global:
-  name: vllm-qwen-qwen3-8b
   namespace: "ai-inference" 
+  image:
+    pullPolicy: IfNotPresent
 
 inferencepool:
+  name: vllm-qwen-qwen3-8b
   inferenceExtension:
     replicas: 1
     image:
       name: hermes-router
       hub: cr.openfuyao.cn/openfuyao
       tag: latest
-      pullPolicy: IfNotPresent
     extProcPort: 9002
     pluginsConfigFile: "epp-aggregate-kv-cache-aware.yaml"
     pluginsCustomConfig:
@@ -64,7 +65,6 @@ httpRoute:
   backend:
     group: "inference.networking.k8s.io"
     kind: "InferencePool"
-    name: "vllm-qwen-qwen3-8b"
   pathPrefix: "/"
   requestTimeout: "300s"
 

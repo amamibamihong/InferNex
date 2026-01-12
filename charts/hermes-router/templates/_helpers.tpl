@@ -15,7 +15,7 @@ If release name contains chart name it will be used as a full name.
 {{- .Values.fullnameOverride | trunc 63 | trimSuffix "-" }}
 {{- else }}
 {{- $name := default .Chart.Name .Values.nameOverride }}
-{{- $releaseName := .Values.global.name | default .Release.Name }}
+{{- $releaseName := .Values.inferencepool.name | default .Release.Name }}
 {{- if contains $name $releaseName }}
 {{- $releaseName | trunc 63 | trimSuffix "-" }}
 {{- else }}
@@ -48,7 +48,7 @@ Selector labels
 */}}
 {{- define "gaie.selectorLabels" -}}
 app.kubernetes.io/name: {{ include "gaie.name" . }}
-app.kubernetes.io/instance: {{ .Values.global.name | default .Release.Name }}
+app.kubernetes.io/instance: {{ .Values.inferencepool.name | default .Release.Name }}
 {{- end }}
 
 {{/*
@@ -59,7 +59,7 @@ InferencePool is created by the inferencepool subchart, typically named as <rele
 {{- if .Values.inferencepool.inferencePool.name }}
 {{- .Values.inferencepool.inferencePool.name }}
 {{- else }}
-{{- $releaseName := .Values.global.name | default .Release.Name }}
+{{- $releaseName := .Values.inferencepool.name | default .Release.Name }}
 {{- printf "%s-inferencepool" $releaseName | trunc 63 | trimSuffix "-" }}
 {{- end }}
 {{- end }}
