@@ -12,7 +12,7 @@ app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 Inference extension name
 */}}
 {{- define "gateway-api-inference-extension.name" -}}
-{{- $base := .Values.global.name | default .Release.Name | default "default-pool" | lower | trim | trunc 40 -}}
+{{- $base := .Values.name | default .Release.Name | default "default-pool" | lower | trim | trunc 40 -}}
 {{ $base }}-epp
 {{- end -}}
 
@@ -20,7 +20,7 @@ Inference extension name
 Cluster RBAC unique name
 */}}
 {{- define "gateway-api-inference-extension.cluster-rbac-name" -}}
-{{- $base := .Values.global.name | default .Release.Name | default "default-pool" | lower | trim | trunc 40 }}
+{{- $base := .Values.name | default .Release.Name | default "default-pool" | lower | trim | trunc 40 }}
 {{- $ns := .Values.global.namespace | default .Release.Namespace | default "default" | lower | trim | trunc 40 }}
 {{- printf "%s-%s-epp" $base $ns | quote | trunc 84 }}
 {{- end -}}

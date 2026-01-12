@@ -2,7 +2,7 @@
 apiVersion: {{ .Values.inferencePool.apiVersion }}
 kind: InferencePool
 metadata:
-  name: {{ .Values.global.name | default .Release.Name }}
+  name: {{ .Values.name | default .Release.Name }}
   namespace: {{ .Values.global.namespace | default .Release.Namespace }}
   labels:
     {{- include "gateway-api-inference-extension.labels" . | nindent 4 }}
@@ -23,7 +23,7 @@ spec:
 apiVersion: "inference.networking.k8s.io/v1"
 kind: InferencePool
 metadata:
-  name: {{ .Values.global.name | default .Release.Name }}
+  name: {{ .Values.name | default .Release.Name }}
   namespace: {{ .Values.global.namespace | default .Release.Namespace }}
   labels:
     {{- include "gateway-api-inference-extension.labels" . | nindent 4 }}
