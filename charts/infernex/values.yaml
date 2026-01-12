@@ -228,7 +228,6 @@ cache-indexer:
   image:
     repository: cr.openfuyao.cn/openfuyao/cache-indexer
     tag: "latest"
-    pullPolicy: IfNotPresent
 
 
 hardware-monitor-diagnosis:
