@@ -27,7 +27,7 @@ spec:
           limits:
               memory: 1000Mi
               cpu: 1000m
-        imagePullPolicy: Always
+        imagePullPolicy: {{ .Values.global.image.pullPolicy }}
         command: [ "/bin/bash", "-c", "--"]
         # pair firstly
         args: [ "umask 027;npu-exporter -port=8082 -ip=0.0.0.0  -updateTime=5

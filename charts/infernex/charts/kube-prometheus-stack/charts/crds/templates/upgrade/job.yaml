@@ -43,7 +43,7 @@ spec:
           {{- else }}
           image: "{{ $busyboxRegistry }}/{{ .Values.upgradeJob.image.busybox.repository }}:{{ .Values.upgradeJob.image.busybox.tag }}"
           {{- end }}
-          imagePullPolicy: "{{ .Values.upgradeJob.image.busybox.pullPolicy }}"
+          imagePullPolicy: {{ .Values.global.image.pullPolicy }}
           workingDir: /tmp/
           command:
             - sh
@@ -82,7 +82,7 @@ spec:
           {{- else }}
           image: "{{ $kubectlRegistry }}/{{ .Values.upgradeJob.image.kubectl.repository }}:{{ .Values.upgradeJob.image.kubectl.tag | default $defaultKubernetesVersion }}"
           {{- end }}
-          imagePullPolicy: "{{ .Values.upgradeJob.image.kubectl.pullPolicy }}"
+          imagePullPolicy: {{ .Values.global.image.pullPolicy }}
           command:
             - kubectl
           args:

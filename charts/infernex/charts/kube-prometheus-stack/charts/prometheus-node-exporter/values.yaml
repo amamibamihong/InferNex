@@ -6,7 +6,6 @@ image:
   repository: prometheus/node-exporter
   # Overrides the image tag whose default is {{ printf "v%s" .Chart.AppVersion }}
   tag: ""
-  pullPolicy: IfNotPresent
   digest: ""
 
 imagePullSecrets: []
@@ -47,7 +46,6 @@ kubeRBACProxy:
     repository: brancz/kube-rbac-proxy
     tag: v0.18.2
     sha: ""
-    pullPolicy: IfNotPresent
 
   # List of additional cli arguments to configure kube-rbac-proxy
   # for example: --tls-cipher-suites, --log-file, etc.

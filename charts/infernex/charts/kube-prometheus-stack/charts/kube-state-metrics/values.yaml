@@ -6,7 +6,6 @@ image:
   # If unset use v + .Charts.appVersion
   tag: ""
   sha: ""
-  pullPolicy: IfNotPresent
 
 imagePullSecrets: []
 # - name: "image-pull-secret"
@@ -108,7 +107,6 @@ kubeRBACProxy:
     repository: brancz/kube-rbac-proxy
     tag: v0.18.2
     sha: ""
-    pullPolicy: IfNotPresent
 
   # List of additional cli arguments to configure kube-rbac-prxy
   # for example: --tls-cipher-suites, --log-file, etc.
