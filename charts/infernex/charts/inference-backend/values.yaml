@@ -85,8 +85,6 @@ services:
         value: "AIV"
       - name: VLLM_ASCEND_ENABLE_DENSE_OPTIMIZE
         value: "1"
-      - name: VLLM_ASCEND_MODEL_EXECUTE_TIME_OBSERVE
-        value: "1"
 
   - name: vllm-aggregated-tp2
     enabled: true
