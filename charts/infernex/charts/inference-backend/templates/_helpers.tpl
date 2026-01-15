@@ -144,7 +144,7 @@ Calculate resources for PD mode (prefill or decode)
 Merge global and service-specific env
 */}}
 {{- define "vllm.env" -}}
-{{- $globalEnv := .Values.env | default list }}
+{{- $globalEnv := .Values.global.env | default list }}
 {{- $serviceEnv := .service.env | default list }}
 {{- concat $globalEnv $serviceEnv | toYaml }}
 {{- end }}
@@ -215,7 +215,7 @@ Common volumes shared by all vLLM deployments
     type: File
 - name: rootcache
   hostPath:
-    path: {{ (.Values.cachePath | default "/home/llm_cache") }}
+    path: {{ (.Values.global.cachePath | default "/home/llm_cache") }}
 - name: hccntool
   hostPath:
     path: /usr/bin/hccn_tool

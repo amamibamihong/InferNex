@@ -3,6 +3,12 @@ global:
   image:
     pullPolicy: IfNotPresent
 
+  env:
+    - name: HF_HUB_OFFLINE
+      value: "0"
+
+  cachePath: "/home/llm_cache"
+
 image:
   repository: cr.openfuyao.cn/openfuyao/vllm-ascend
   tag: "0.11.0-rc3.of.1"
@@ -10,8 +16,6 @@ image:
 env:
   - name: VLLM_USE_V1
     value: "1"
-
-cachePath: "/home/llm_cache"
 
 services:
   - name: vllm-pd-2p1d
