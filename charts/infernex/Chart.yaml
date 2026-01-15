@@ -5,7 +5,7 @@ type: application
 # This is the chart version. This version number should be incremented each time you make changes
 # to the chart and its templates, including the app version.
 # Versions are expected to follow Semantic Versioning (https://semver.org/)
-version: 0.21.1
+version: 0.21.2
 dependencies:
   - name: gateway-api-crds
     version: 1.4.1
@@ -22,7 +22,7 @@ dependencies:
     version: 1.28.1
     repository: "https://istio-release.storage.googleapis.com/charts"
   - name: inference-backend
-    version: 0.21.0
+    version: 0.21.2
     repository: "file://./charts/inference-backend"
   - name: hermes-router
     version: 0.20.1
@@ -46,5 +46,5 @@ dependencies:
   - name: kube-prometheus-stack
     version: 69.3.2
     condition: kube-prometheus-stack.enabled
-appVersion: 0.21.1
+appVersion: 0.21.2
 keywords: ["artificial-intelligence"]
