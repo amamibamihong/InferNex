@@ -17,6 +17,11 @@ global:
   namespace: "ai-inference" 
   image:
     pullPolicy: IfNotPresent
+  env:
+    - name: HF_HUB_OFFLINE
+      value: "0"
+
+  cachePath: "/home/llm_cache"
 
 hermes-router: 
   inferencepool:
@@ -93,7 +98,6 @@ inference-backend:
     - name: VLLM_USE_V1
       value: "1"
 
-  cachePath: "/home/llm_cache"
   services:
   - name: vllm-pd-2p1d
     enabled: false
@@ -213,8 +217,6 @@ inference-backend:
 # cache indexer
 cache-indexer:
   app:
-    useOnlineHuggingFace: true
-    cachePath: /home/llm_cache
     serviceDiscovery: 
       labelSelector: "inference-backend=true,openfuyao.com/engine=vllm"
       refreshInterval: 10
