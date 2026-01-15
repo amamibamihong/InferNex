@@ -55,7 +55,7 @@
    ```bash
    helm pull oci://cr.openfuyao.cn/charts/infernex --version xxx
    ```
-   其中`xxx`需替换为具体项目安装包版本，如`0.20.0`。拉取后得到压缩包格式的安装包。
+   其中`xxx`需替换为具体项目安装包版本，如`0.20.0`。拉取得到的安装包为压缩包形式。
 
 2. 解压安装包。
    ```bash
@@ -65,9 +65,9 @@
 
 3. 安装部署。
 
-   以release名称`infernex`和命名空间`ai-inference`为例，在`infernex`同级目录下执行如下命令：
+   以release名称`infernex`为例，helm安装时由于集成开源网关istio，需要指定命名空间`istio-system`，其他组件的命名空间设定可在`values.yaml`中的`global.namespace`进行配置。在`infernex`同级目录下执行如下命令：
    ```bash
-   helm install -n ai-inference infernex ./infernex
+   helm install -n istio-system infernex ./infernex
    ```
 
 ### 源码部署：
@@ -80,11 +80,11 @@
 
 2. 安装部署。
 
-   以release名称`infernex`和命名空间`ai-inference`为例，在`InferNex`同级目录下执行如下命令：
+   以release名称`infernex`为例, helm安装时由于集成开源网关istio，需要指定命名空间`istio-system`，其他组件的命名空间设定可在`values.yaml`中的`global.namespace`进行配置。在`InferNex`同级目录下执行如下命令：
    ```bash
    cd InferNex/charts/infernex
    helm dependency build
-   helm install -n ai-inference infernex .
+   helm install -n istio-system infernex .
    ```
 
 ### 详细配置
