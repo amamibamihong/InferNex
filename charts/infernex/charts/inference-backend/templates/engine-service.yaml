@@ -23,8 +23,6 @@ spec:
     {{- include "vllm.instance.selectorLabels" (dict "service" . "Values" $.Values "Chart" $.Chart "Release" $.Release) | nindent 4 }}
     {{- if eq .mode "pd" }}
     app.kubernetes.io/component: proxy-server
-    {{- else }}
-    app.kubernetes.io/component: vllm
     {{- end }}
 {{- end }}
 {{- end }}
