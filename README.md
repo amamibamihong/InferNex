@@ -91,7 +91,7 @@ Hermes-router处理推理请求分为以下步骤：
    kubectl get inferencepool -n <namespace>
    
    # 检查 Hermes-router Pod 状态
-   kubectl get pods -n <namespace> -l app=hermes-router
+   kubectl get pods -n <namespace> -l inferencepool=<INFERENCEPOOL_NAME>-epp
    
    # 检查 vLLM Pod 状态
    kubectl get pods -n <namespace> -l openfuyao.com/pdRole
