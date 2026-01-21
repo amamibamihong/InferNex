@@ -135,8 +135,8 @@ PD Bucket 路由的关键配置位于 `charts/hermes-router/values.yaml` 中的 
 
 - **gateway**: 部署 Kubernetes Gateway 资源
 - **hermes-router**: 部署 Hermes-router 和 InferencePool，配置 KV Cache 感知路由策略
-- **vllm-pd**: 部署支持 KV Cache 的 vLLM 服务
-- **vllm**: 部署标准的 vLLM 服务（可选）
+- **vllm-pd**: 部署 PD 分离的 vLLM 服务
+- **vllm**: 部署标准的聚合 vLLM 服务（可选）
 
 #### 使用方法
 
@@ -166,10 +166,10 @@ PD Bucket 路由的关键配置位于 `charts/hermes-router/values.yaml` 中的 
    helm install inference-gateway ./charts/gateway -n <namespace> --create-namespace
    
    # 部署 vLLM 服务
-   helm install vllm-pd ./charts/vllm-pd -n <namespace>
+   helm install vllm ./charts/vllm -n <namespace>
    
    # 部署 Hermes-router
-   helm install vllm-qwen-qwen3-8b ./charts/hermes-router -n <namespace> -f ../profiles/epp-pd-kv-cache-aware.yaml
+   helm install vllm-qwen-qwen3-8b ./charts/hermes-router -n <namespace> -f ../profiles/epp-aggregate-kv-cache-aware.yaml
    ```
 
 4. **验证和测试**：
