@@ -1,0 +1,12 @@
+{{- if .Values.enabled }}
+{{- $namespace := .Values.namespace | default "istio-system" }}
+{{- $existingNamespace := lookup "v1" "Namespace" "" $namespace }}
+{{- if not $existingNamespace }}
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ $namespace }}
+  labels:
+    {{- include "istio.labels" . | nindent 4 }}
+{{- end }}
+{{- end }}

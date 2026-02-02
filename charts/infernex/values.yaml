@@ -1,17 +1,11 @@
-istio-istiod:
-  pilot:
-    env:
-      ENABLE_GATEWAY_API_INFERENCE_EXTENSION: "true"
-
 inferenceGateway:
-  name: "inference-gateway"
-  className: "istio"
-  annotations:
-    networking.istio.io/service-type: "NodePort"
+  enabled: true
+  name: "inference-gateway" # Gateway 资源名称
+  className: "istio" # 开源网关名称
   listeners:
-    - name: http
-      port: 80
-      protocol: HTTP
+    - name: http # 监听器名称
+      port: 80 # 请求监听端口
+      protocol: HTTP # 协议类型（HTTP/HTTPS 等）
 
 global:
   namespace: "ai-inference" 

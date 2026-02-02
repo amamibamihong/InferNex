@@ -1,0 +1,30 @@
+enabled: true
+name: "inference-gateway" # Gateway 资源名称
+className: "istio" # 开源网关名称
+listeners:
+  - name: http # 监听器名称
+    port: 80 # 请求监听端口
+    protocol: HTTP # 协议类型（HTTP/HTTPS 等）
+
+# Istio 网关配置（所有 istio 相关都在这里）
+# 当 enabled: true 且存在 istio 字段时，会安装 istio
+istio:
+  enabled: true  # 如果存在 istio 字段，默认启用
+  namespace: istio-system
+  serviceType: "NodePort"  # Gateway 数据平面的服务类型：NodePort 或 LoadBalancer
+  
+  base:
+    global:
+      istioNamespace: istio-system
+
+  # 传递给 istiod 子 chart
+  istiod:
+    global:
+      istioNamespace: istio-system
+    pilot:
+      env:
+        ENABLE_GATEWAY_API_INFERENCE_EXTENSION: "true"
+
+# 预留其他网关
+# envoy:
+#   enabled: false
