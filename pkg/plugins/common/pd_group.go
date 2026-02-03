@@ -39,7 +39,7 @@ type PDGroup struct {
 }
 
 // Validate validates the PDGroup structure.
-// It checks that ID is not empty, PrefillPods is not empty, and DecodePods is not empty.
+// It checks that ID is not empty, PrefillPods is not empty, DecodePods is not empty, and LeaderPod is set.
 func (g *PDGroup) Validate() error {
 	if g.ID == "" {
 		return fmt.Errorf("PDGroup ID cannot be empty")
@@ -49,6 +49,9 @@ func (g *PDGroup) Validate() error {
 	}
 	if len(g.DecodePods) == 0 {
 		return fmt.Errorf("PDGroup %s: DecodePods cannot be empty", g.ID)
+	}
+	if g.LeaderPod.Pod == nil {
+		return fmt.Errorf("PDGroup %s: LeaderPod cannot be empty", g.ID)
 	}
 	return nil
 }
