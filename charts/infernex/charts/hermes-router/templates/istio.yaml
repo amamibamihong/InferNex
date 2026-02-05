@@ -1,0 +1,66 @@
+{{- if and .Values.enabled (eq .Values.provider.name "istio") }}
+{{- /* Prefer .Values.provider.istio, fallback to legacy .Values.istio, then {} */ -}}
+{{- $provIstio := (index .Values "provider" "istio") | default (dict) -}}
+{{- $legacyIstio := .Values.istio | default (dict) -}}
+{{- $istio := coalesce $provIstio $legacyIstio (dict) -}}
+{{- $dr := (index $istio "destinationRule") | default (dict) -}}
+{{- $vs := (index $istio "virtualService") | default (dict) -}}
+{{- $serviceName := include "gateway-api-inference-extension.name" . -}}
+{{- $defaultHost := printf "%s.%s.svc.cluster.local" $serviceName .Release.Namespace -}}
+{{- $host := (index $istio "host") | default $defaultHost -}}
+
+# DestinationRule: 定义流量到达目标服务后的策略（TLS、连接池、负载均衡）
+apiVersion: networking.istio.io/v1
+kind: DestinationRule
+metadata:
+  name: {{ $serviceName }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "gateway-api-inference-extension.labels" . | nindent 4 }}
+spec:
+  host: {{ $host }}
+  trafficPolicy:
+    tls:
+      mode: SIMPLE
+      insecureSkipVerify: true
+    {{- with (index (index $dr "trafficPolicy") "connectionPool") }}
+    connectionPool:
+      {{- . | toYaml | nindent 6 }}
+    {{- end }}
+---
+# VirtualService: 定义路由规则、重试策略、超时等请求级别策略
+apiVersion: networking.istio.io/v1
+kind: VirtualService
+metadata:
+  name: {{ $serviceName }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "gateway-api-inference-extension.labels" . | nindent 4 }}
+spec:
+  hosts:
+    - {{ $host }}
+  http:
+    - name: {{ $serviceName }}
+      route:
+        - destination:
+            host: {{ $host }}
+      {{- $retries := (index $vs "retries") }}
+      {{- if $retries }}
+      retries:
+        {{- if (index $retries "attempts") }}
+        attempts: {{ (index $retries "attempts") }}
+        {{- end }}
+        {{- if (index $retries "perTryTimeout") }}
+        perTryTimeout: {{ (index $retries "perTryTimeout") }}
+        {{- end }}
+        {{- if (index $retries "retryOn") }}
+        retryOn: {{ (index $retries "retryOn") | quote }}
+        {{- end }}
+        {{- with (index $retries "retryRemoteLocalities") }}
+        retryRemoteLocalities: {{ . }}
+        {{- end }}
+      {{- end }}
+      {{- with (index $vs "timeout") }}
+      timeout: {{ . }}
+      {{- end }}
+{{- end }}
