@@ -11,6 +11,9 @@ appVersion: latest
 keywords: ["artificial-intelligence"]
 
 dependencies:
+  - name: crds
+    version: 0.0.0-latest
+    repository: "file://./charts/crds"
   - name: inference-gateway
     version: 0.0.0-latest
     repository: "file://./charts/inference-gateway"

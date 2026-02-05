@@ -1,11 +1,11 @@
 inferenceGateway:
   enabled: true
-  name: "inference-gateway" # Gateway 资源名称
-  className: "istio" # 开源网关名称
+  name: "inference-gateway"
+  className: "istio"
   listeners:
-    - name: http # 监听器名称
-      port: 80 # 请求监听端口
-      protocol: HTTP # 协议类型（HTTP/HTTPS 等）
+    - name: http
+      port: 80
+      protocol: HTTP
 
 global:
   namespace: "ai-inference" 
@@ -18,15 +18,15 @@ global:
   cachePath: "/home/llm_cache"
 
 hermes-router: 
-  enabled: true  # 是否启用
+  enabled: true
 
   image:
-    repository: "cr.openfuyao.cn/openfuyao/hermes-router" # 镜像仓库地址（EPP 和 hermes-router 共用）
-    tag: "latest" # 镜像版本
+    repository: "cr.openfuyao.cn/openfuyao/hermes-router"
+    tag: "latest"
 
   inferenceExtension:
-    replicas: 1 # EPP 副本数
-    pluginsConfigFile: "epp-aggregate-kv-cache-aware.yaml" # 插件配置文件
+    replicas: 1
+    pluginsConfigFile: "epp-aggregate-kv-cache-aware.yaml"
     pluginsCustomConfig:
       epp-aggregate-kv-cache-aware.yaml: |
         apiVersion: inference.networking.x-k8s.io/v1alpha1
@@ -48,18 +48,17 @@ hermes-router:
           - pluginRef: scorer-aggregate-kv-cache-aware
           - pluginRef: picker-min-random
 
-  inferencePool: # InferencePool 用于对接 GIE/Hermes-router，将流量导向推理后端
+  inferencePool:
     name: "vllm-qwen-qwen3-8b"
     targetPorts:
-      - number: 8000 # 推理服务端口（推理后端暴露的服务端口）
-    modelServerType: vllm # 推理后端类型（vllm, triton-tensorrt-llm）
-    # modelServers 配置（必需，用于选择推理后端 Pod）
+      - number: 8000
+    modelServerType: vllm
     modelServers:
       matchLabels:
         openfuyao.com/model: qwen-qwen3-8b
 
-  httpRoute: # 将 Hermes-router 的路由规则挂到指定的 Gateway 上
-    inferenceGatewayName: "inference-gateway" # GIE网关资源名称
+  httpRoute:
+    inferenceGatewayName: "inference-gateway"
 
 inference-backend:
   image:
