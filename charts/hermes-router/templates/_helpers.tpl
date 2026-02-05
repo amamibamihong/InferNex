@@ -1,7 +1,7 @@
 {{/*
 Expand the name of the chart.
 */}}
-{{- define "gaie.name" -}}
+{{- define "hermes-router.name" -}}
 {{- default .Chart.Name .Values.nameOverride | trunc 63 | trimSuffix "-" }}
 {{- end }}
 
@@ -10,16 +10,15 @@ Create a default fully qualified app name.
 We truncate at 63 chars because some Kubernetes name fields are limited to this (by the DNS naming spec).
 If release name contains chart name it will be used as a full name.
 */}}
-{{- define "gaie.fullname" -}}
+{{- define "hermes-router.fullname" -}}
 {{- if .Values.fullnameOverride }}
 {{- .Values.fullnameOverride | trunc 63 | trimSuffix "-" }}
 {{- else }}
 {{- $name := default .Chart.Name .Values.nameOverride }}
-{{- $releaseName := .Values.inferencepool.name | default .Release.Name }}
-{{- if contains $name $releaseName }}
-{{- $releaseName | trunc 63 | trimSuffix "-" }}
+{{- if contains $name .Release.Name }}
+{{- .Release.Name | trunc 63 | trimSuffix "-" }}
 {{- else }}
-{{- printf "%s-%s" $releaseName $name | trunc 63 | trimSuffix "-" }}
+{{- printf "%s-%s" .Release.Name $name | trunc 63 | trimSuffix "-" }}
 {{- end }}
 {{- end }}
 {{- end }}
@@ -27,16 +26,16 @@ If release name contains chart name it will be used as a full name.
 {{/*
 Create chart name and version as used by the chart label.
 */}}
-{{- define "gaie.chart" -}}
+{{- define "hermes-router.chart" -}}
 {{- printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" }}
 {{- end }}
 
 {{/*
 Common labels
 */}}
-{{- define "gaie.labels" -}}
-helm.sh/chart: {{ include "gaie.chart" . }}
-{{ include "gaie.selectorLabels" . }}
+{{- define "hermes-router.labels" -}}
+helm.sh/chart: {{ include "hermes-router.chart" . }}
+{{ include "hermes-router.selectorLabels" . }}
 {{- if .Chart.AppVersion }}
 app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 {{- end }}
@@ -46,20 +45,52 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{/*
 Selector labels
 */}}
-{{- define "gaie.selectorLabels" -}}
-app.kubernetes.io/name: {{ include "gaie.name" . }}
-app.kubernetes.io/instance: {{ .Values.inferencepool.name | default .Release.Name }}
+{{- define "hermes-router.selectorLabels" -}}
+app.kubernetes.io/name: {{ include "hermes-router.name" . }}
+app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 
 {{/*
-Generate InferencePool name
-InferencePool is created by the inferencepool subchart, typically named as <release-name>-inferencepool
+Create the name of the service account to use
 */}}
-{{- define "gaie.inferencePoolName" -}}
-{{- if .Values.inferencepool.inferencePool.name }}
-{{- .Values.inferencepool.inferencePool.name }}
+{{- define "hermes-router.serviceAccountName" -}}
+{{- if .Values.serviceAccount.create }}
+{{- default (include "hermes-router.fullname" .) .Values.serviceAccount.name }}
 {{- else }}
-{{- $releaseName := .Values.inferencepool.name | default .Release.Name }}
-{{- printf "%s-inferencepool" $releaseName | trunc 63 | trimSuffix "-" }}
+{{- default "default" .Values.serviceAccount.name }}
 {{- end }}
 {{- end }}
+
+{{/*
+Common labels for gateway-api-inference-extension
+*/}}
+{{- define "gateway-api-inference-extension.labels" -}}
+app.kubernetes.io/name: {{ include "gateway-api-inference-extension.name" . }}
+{{- if .Chart.AppVersion }}
+app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
+{{- end }}
+{{- end }}
+
+{{/*
+Inference extension name
+*/}}
+{{- define "gateway-api-inference-extension.name" -}}
+{{- $base := .Release.Name | default "default-pool" | lower | trim | trunc 40 -}}
+{{ $base }}-epp
+{{- end -}}
+
+{{/*
+Cluster RBAC unique name
+*/}}
+{{- define "gateway-api-inference-extension.cluster-rbac-name" -}}
+{{- $base := .Release.Name | default "default-pool" | lower | trim | trunc 40 }}
+{{- $ns := .Release.Namespace | default "default" | lower | trim | trunc 40 }}
+{{- printf "%s-%s-epp" $base $ns | quote | trunc 84 }}
+{{- end -}}
+
+{{/*
+Selector labels for gateway-api-inference-extension
+*/}}
+{{- define "gateway-api-inference-extension.selectorLabels" -}}
+inferencepool: {{ include "gateway-api-inference-extension.name" . }}
+{{- end -}}

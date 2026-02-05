@@ -1,9 +1,9 @@
-{{- if and .Values.inferenceExtension.monitoring.prometheus.enabled (ne (lower .Values.provider.name) "gke") }}
+{{- if and .Values.enabled .Values.inferenceExtension.monitoring.prometheus.enabled }}
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
   name: {{ include "gateway-api-inference-extension.name" . }}-monitor
-  namespace: {{ .Values.global.namespace | default .Release.Namespace }}
+  namespace: {{ .Release.Namespace }}
   labels:
     {{- include "gateway-api-inference-extension.labels" . | nindent 4 }}
     {{- with .Values.inferenceExtension.monitoring.prometheus.extraLabels }}
@@ -23,7 +23,7 @@ spec:
   jobLabel: {{ include "gateway-api-inference-extension.name" . }}
   namespaceSelector:
     matchNames:
-    - {{ .Values.global.namespace | default .Release.Namespace }}
+    - {{ .Release.Namespace }}
   selector:
     matchLabels:
       {{- include "gateway-api-inference-extension.labels" . | nindent 6 }}

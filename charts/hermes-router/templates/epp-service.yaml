@@ -1,8 +1,9 @@
+{{- if .Values.enabled }}
 apiVersion: v1
 kind: Service
 metadata:
   name: {{ include "gateway-api-inference-extension.name" . }}
-  namespace: {{ .Values.global.namespace | default .Release.Namespace }}
+  namespace: {{ .Release.Namespace }}
   labels:
     {{- include "gateway-api-inference-extension.labels" . | nindent 4 }}
 spec:
@@ -19,3 +20,4 @@ spec:
     {{- toYaml . | nindent 4 }}
     {{- end }}
   type: ClusterIP
+{{- end }}

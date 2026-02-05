@@ -1,11 +1,9 @@
 apiVersion: v2
 name: hermes-router
-description: Hermes-router is an intelligent routing EPP (Endpoint Picker) component built on the K8s GIE framework. It supports multiple routing strategies including kv cache aware and bucket to route inference requests to the most suitable backend service instances, optimizing LLM inference service efficiency and performance.
+description: A Helm chart for deploying Hermes Router with InferencePool and Endpoint Picker (EPP) for intelligent inference request routing
+
 type: application
+
 version: 0.0.0-latest
-appVersion: latest
-keywords: ["artificial-intelligence"]
-dependencies:
-  - name: inferencepool
-    version: "v1.2.1" 
-    repository: "file://./charts/inferencepool"
+
+appVersion: "latest"

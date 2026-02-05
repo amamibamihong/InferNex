@@ -1,70 +1,109 @@
+enabled: true  # 是否启用
+
 global:
-  namespace: "ai-inference" 
   image:
     pullPolicy: IfNotPresent
 
-inferencepool:
-  name: vllm-qwen-qwen3-8b
-  inferenceExtension:
-    replicas: 1
-    image:
-      name: hermes-router
-      hub: cr.openfuyao.cn/openfuyao
-      tag: latest
-    extProcPort: 9002
-    pluginsConfigFile: "epp-aggregate-kv-cache-aware.yaml"
-    pluginsCustomConfig:
-      epp-aggregate-kv-cache-aware.yaml: |
-        apiVersion: inference.networking.x-k8s.io/v1alpha1
-        kind: EndpointPickerConfig
+image:
+  repository: "cr.openfuyao.cn/openfuyao/hermes-router" # 镜像仓库地址（EPP 和 hermes-router 共用）
+  tag: "latest" # 镜像版本
+
+inferenceExtension:
+  replicas: 1 # EPP 副本数
+  extProcPort: 9002 # 外部处理端口
+  env: [] # 环境变量
+  pluginsConfigFile: "epp-aggregate-kv-cache-aware.yaml" # 插件配置文件
+  pluginsCustomConfig:
+    epp-aggregate-kv-cache-aware.yaml: |
+      apiVersion: inference.networking.x-k8s.io/v1alpha1
+      kind: EndpointPickerConfig
+      plugins:
+      - type: scorer-aggregate-kv-cache-aware
+        parameters:
+          kvCacheHitNotRateWeight: 1.0
+          xpuCacheUsageWeight: 1.0
+          waitingRequestWeight: 1.0
+          kvCacheManagerIP: cache-indexer-service
+          kvCacheManagerPort: 8080
+          kvCacheManagerPath: /match_sort
+          kvCacheManagerTimeout: 10
+      - type: picker-min-random
+      schedulingProfiles:
+      - name: default
         plugins:
-        - type: scorer-aggregate-kv-cache-aware
-          parameters:
-            kvCacheHitNotRateWeight: 1.0
-            xpuCacheUsageWeight: 1.0
-            waitingRequestWeight: 1.0
-            kvCacheManagerIP: cache-indexer-service
-            kvCacheManagerPort: 8080
-            kvCacheManagerPath: /match_sort
-            kvCacheManagerTimeout: 10
-        - type: picker-min-random
-        schedulingProfiles:
-        - name: default
-          plugins:
-          - pluginRef: scorer-aggregate-kv-cache-aware
-          - pluginRef: picker-min-random
-    flags:
-      v: 4
-      refresh-metrics-interval: "1s"
-    affinity: {}
+        - pluginRef: scorer-aggregate-kv-cache-aware
+        - pluginRef: picker-min-random
+  # 定义额外的容器端口
+  extraContainerPorts: []
+  # 定义额外的服务端口
+  extraServicePorts: []
+  # 命令行标志
+  flags:
+    v: 1 # 日志详细程度
+  # Pod 亲和性配置
+  affinity: {}
+  # Pod 容忍度配置
+  tolerations: []
+  # Sidecar 配置
+  sidecar:
+    enabled: false
+  # 监控配置
+  monitoring:
+    interval: "10s" # 监控采集间隔
+    # Prometheus ServiceMonitor 配置
+    prometheus:
+      enabled: false # 是否启用 Prometheus 监控
+      auth:
+        enabled: true # 是否启用认证
+        # Service account token secret 名称
+        secretName: inference-gateway-sa-metrics-reader-secret
+      # ServiceMonitor 的额外标签
+      extraLabels: {}
+  # 链路追踪配置
+  tracing:
+    enabled: false # 是否启用链路追踪
+    otelExporterEndpoint: "http://localhost:4317" # OpenTelemetry 导出端点
+    sampling:
+      sampler: "parentbased_traceidratio" # 采样器类型
+      samplerArg: "0.1" # 采样参数
 
-  inferencePool:
-    targetPorts:
-      - number: 8000
-    modelServerType: vllm # vllm, triton-tensorrt-llm
-    apiVersion: inference.networking.k8s.io/v1
-    modelServers: # REQUIRED
-      matchLabels:
-        openfuyao.com/model: qwen-qwen3-8b
+inferencePool: # InferencePool 用于对接 GIE/Hermes-router，将流量导向推理后端
+  name: "vllm-qwen-qwen3-8b"
+  targetPorts:
+    - number: 8000 # 推理服务端口（推理后端暴露的服务端口）
+  modelServerType: vllm # 推理后端类型（vllm, triton-tensorrt-llm）
+  # modelServers 配置（必需，用于选择推理后端 Pod）
+  modelServers:
+    matchLabels:
+      openfuyao.com/model: qwen-qwen3-8b
 
-  provider:
-    name: istio
-    istio:
-      destinationRule:
-        host: ""
-        trafficPolicy:
-          tls:
-            mode: SIMPLE
-            insecureSkipVerify: true
+provider:
+  name: "istio" # 网关提供商（istio, none）
+  # Istio 特定配置（仅当 name: "istio" 时生效）
+  istio:
+    # 可选：覆盖默认计算的主机名（默认为 <release-name>.<namespace>.svc.cluster.local）
+    # destinationRule 和 virtualService 共用此配置
+    host: ""
+    # DestinationRule 配置：定义流量到达目标服务后的策略
+    destinationRule:
+      # 流量策略配置
+      trafficPolicy:
+        # TLS 配置
+        tls:
+          mode: SIMPLE           # TLS 模式: DISABLE, SIMPLE, MUTUAL, ISTIO_MUTUAL
+          insecureSkipVerify: true  # 是否跳过证书验证
+        connectionPool: {}
 
-httpRoute:
-  parentRef:
-    group: "gateway.networking.k8s.io"
-    kind: "Gateway"
-    name: "inference-gateway"
-  backend:
-    group: "inference.networking.k8s.io"
-    kind: "InferencePool"
-  pathPrefix: "/"
-  requestTimeout: "300s"
+    # VirtualService 配置：定义路由规则、重试策略、超时等请求级别策略
+    virtualService:
+      # 重试策略配置
+      retries:
+        attempts: 3                    # 重试次数（不包括首次请求）
+        perTryTimeout: 5s             # 每次重试的超时时间
+        retryOn: "5xx,reset,connect-failure,refused-stream"  # 触发重试的条件
+        # retryRemoteLocalities: true  # 是否允许重试到其他地域的端点
+      # 请求超时配置（可选，覆盖整个请求的超时，包括所有重试）
+      timeout: 60s
 
+httpRoute: # 将 Hermes-router 的路由规则挂到指定的 Gateway 上
+  inferenceGatewayName: "inference-gateway" # GIE网关资源名称
