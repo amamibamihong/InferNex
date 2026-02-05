@@ -18,70 +18,48 @@ global:
   cachePath: "/home/llm_cache"
 
 hermes-router: 
-  inferencepool:
-    name: vllm-qwen-qwen3-8b
-    inferenceExtension:
-      replicas: 1
-      image:
-        name: hermes-router
-        hub: cr.openfuyao.cn/openfuyao
-        tag: latest
-      extProcPort: 9002
-      pluginsConfigFile: "epp-aggregate-kv-cache-aware.yaml"
-      pluginsCustomConfig:
-        epp-aggregate-kv-cache-aware.yaml: |
-          apiVersion: inference.networking.x-k8s.io/v1alpha1
-          kind: EndpointPickerConfig
+  enabled: true  # 是否启用
+
+  image:
+    repository: "cr.openfuyao.cn/openfuyao/hermes-router" # 镜像仓库地址（EPP 和 hermes-router 共用）
+    tag: "latest" # 镜像版本
+
+  inferenceExtension:
+    replicas: 1 # EPP 副本数
+    pluginsConfigFile: "epp-aggregate-kv-cache-aware.yaml" # 插件配置文件
+    pluginsCustomConfig:
+      epp-aggregate-kv-cache-aware.yaml: |
+        apiVersion: inference.networking.x-k8s.io/v1alpha1
+        kind: EndpointPickerConfig
+        plugins:
+        - type: scorer-aggregate-kv-cache-aware
+          parameters:
+            kvCacheHitNotRateWeight: 1.0
+            xpuCacheUsageWeight: 1.0
+            waitingRequestWeight: 1.0
+            kvCacheManagerIP: cache-indexer-service
+            kvCacheManagerPort: 8080
+            kvCacheManagerPath: /match_sort
+            kvCacheManagerTimeout: 10
+        - type: picker-min-random
+        schedulingProfiles:
+        - name: default
           plugins:
-          - type: scorer-aggregate-kv-cache-aware
-            parameters:
-              kvCacheHitNotRateWeight: 1.0
-              xpuCacheUsageWeight: 1.0
-              waitingRequestWeight: 1.0
-              kvCacheManagerIP: cache-indexer-service
-              kvCacheManagerPort: 8080
-              kvCacheManagerPath: /match_sort
-              kvCacheManagerTimeout: 10
-          - type: picker-min-random
-          schedulingProfiles:
-          - name: default
-            plugins:
-            - pluginRef: scorer-aggregate-kv-cache-aware
-            - pluginRef: picker-min-random
-      flags:
-        v: 4
-        refresh-metrics-interval: "1s"
-      affinity: {}
+          - pluginRef: scorer-aggregate-kv-cache-aware
+          - pluginRef: picker-min-random
 
-    inferencePool:
-      targetPorts:
-        - number: 8000
-      modelServerType: vllm # vllm, triton-tensorrt-llm
-      apiVersion: inference.networking.k8s.io/v1
-      modelServers: # REQUIRED
-        matchLabels:
-          openfuyao.com/model: qwen-qwen3-8b
+  inferencePool: # InferencePool 用于对接 GIE/Hermes-router，将流量导向推理后端
+    name: "vllm-qwen-qwen3-8b"
+    targetPorts:
+      - number: 8000 # 推理服务端口（推理后端暴露的服务端口）
+    modelServerType: vllm # 推理后端类型（vllm, triton-tensorrt-llm）
+    # modelServers 配置（必需，用于选择推理后端 Pod）
+    modelServers:
+      matchLabels:
+        openfuyao.com/model: qwen-qwen3-8b
 
-    provider:
-      name: istio
-      istio:
-        destinationRule:
-          host: ""
-          trafficPolicy:
-            tls:
-              mode: SIMPLE
-              insecureSkipVerify: true
-
-  httpRoute:
-    parentRef:
-      group: "gateway.networking.k8s.io"
-      kind: "Gateway"
-      name: "inference-gateway"
-    backend:
-      group: "inference.networking.k8s.io"
-      kind: "InferencePool"
-    pathPrefix: "/"
-    requestTimeout: "300s"
+  httpRoute: # 将 Hermes-router 的路由规则挂到指定的 Gateway 上
+    inferenceGatewayName: "inference-gateway" # GIE网关资源名称
 
 inference-backend:
   image:
