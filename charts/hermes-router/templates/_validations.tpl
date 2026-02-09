@@ -6,3 +6,12 @@ common validations
 {{- fail ".Values.inferencePool.modelServers.matchLabels is required" }}
 {{- end }}
 {{- end -}}
+
+{{/*
+validate inferencePool.name is required
+*/}}
+{{- define "gateway-api-inference-extension.validations.inferencepool.name" -}}
+{{- if not $.Values.inferencePool.name }}
+{{- fail ".Values.inferencePool.name is required" }}
+{{- end }}
+{{- end -}}
