@@ -1,6 +1,6 @@
 {{- if .Values.enabled }}
 {{ include "gateway-api-inference-extension.validations.inferencepool.name" $ }}
-{{- $inferencePoolName := .Values.inferencePool.name }}
+{{- $inferencePoolName := default (include "gateway-api-inference-extension.inferencepool.name" .) .Values.inferencePool.name }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
