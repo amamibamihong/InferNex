@@ -1,13 +1,7 @@
-istio-istiod:
-  pilot:
-    env:
-      ENABLE_GATEWAY_API_INFERENCE_EXTENSION: "true"
-
 inferenceGateway:
+  enabled: true
   name: "inference-gateway"
   className: "istio"
-  annotations:
-    networking.istio.io/service-type: "NodePort"
   listeners:
     - name: http
       port: 80
@@ -24,70 +18,43 @@ global:
   cachePath: "/home/llm_cache"
 
 hermes-router: 
-  inferencepool:
-    name: vllm-qwen-qwen3-8b
-    inferenceExtension:
-      replicas: 1
-      image:
-        name: hermes-router
-        hub: cr.openfuyao.cn/openfuyao
-        tag: latest
-      extProcPort: 9002
-      pluginsConfigFile: "epp-aggregate-kv-cache-aware.yaml"
-      pluginsCustomConfig:
-        epp-aggregate-kv-cache-aware.yaml: |
-          apiVersion: inference.networking.x-k8s.io/v1alpha1
-          kind: EndpointPickerConfig
+  enabled: true
+
+  image:
+    repository: "cr.openfuyao.cn/openfuyao/hermes-router"
+    tag: "latest"
+
+  inferenceExtension:
+    replicas: 1
+    pluginsConfigFile: "epp-aggregate-kv-cache-aware.yaml"
+    pluginsCustomConfig:
+      epp-aggregate-kv-cache-aware.yaml: |
+        apiVersion: inference.networking.x-k8s.io/v1alpha1
+        kind: EndpointPickerConfig
+        plugins:
+        - type: scorer-aggregate-kv-cache-aware
+          parameters:
+            kvCacheHitNotRateWeight: 1.0
+            xpuCacheUsageWeight: 1.0
+            waitingRequestWeight: 1.0
+            kvCacheManagerIP: cache-indexer-service
+            kvCacheManagerPort: 8080
+            kvCacheManagerPath: /match_sort
+            kvCacheManagerTimeout: 10
+        - type: picker-min-random
+        schedulingProfiles:
+        - name: default
           plugins:
-          - type: scorer-aggregate-kv-cache-aware
-            parameters:
-              kvCacheHitNotRateWeight: 1.0
-              xpuCacheUsageWeight: 1.0
-              waitingRequestWeight: 1.0
-              kvCacheManagerIP: cache-indexer-service
-              kvCacheManagerPort: 8080
-              kvCacheManagerPath: /match_sort
-              kvCacheManagerTimeout: 10
-          - type: picker-min-random
-          schedulingProfiles:
-          - name: default
-            plugins:
-            - pluginRef: scorer-aggregate-kv-cache-aware
-            - pluginRef: picker-min-random
-      flags:
-        v: 4
-        refresh-metrics-interval: "1s"
-      affinity: {}
+          - pluginRef: scorer-aggregate-kv-cache-aware
+          - pluginRef: picker-min-random
 
-    inferencePool:
-      targetPorts:
-        - number: 8000
-      modelServerType: vllm # vllm, triton-tensorrt-llm
-      apiVersion: inference.networking.k8s.io/v1
-      modelServers: # REQUIRED
-        matchLabels:
-          openfuyao.com/model: qwen-qwen3-8b
-
-    provider:
-      name: istio
-      istio:
-        destinationRule:
-          host: ""
-          trafficPolicy:
-            tls:
-              mode: SIMPLE
-              insecureSkipVerify: true
+  inferencePool:
+    targetPorts:
+      - number: 8000
+    modelServerType: vllm
 
   httpRoute:
-    parentRef:
-      group: "gateway.networking.k8s.io"
-      kind: "Gateway"
-      name: "inference-gateway"
-    backend:
-      group: "inference.networking.k8s.io"
-      kind: "InferencePool"
-    pathPrefix: "/"
-    requestTimeout: "300s"
+    inferenceGatewayName: "inference-gateway"
 
 inference-backend:
   image:

@@ -11,20 +11,12 @@ appVersion: latest
 keywords: ["artificial-intelligence"]
 
 dependencies:
-  - name: gateway-api-crds
-    version: 1.4.1
-    repository: "file://./charts/gateway-api-crds"
-  - name: gateway-api-inference-extension-crds
-    version: 1.2.1
-    repository: "file://./charts/gateway-api-inference-extension-crds"
-  - name: base
-    alias: istio-base
-    version: 1.28.1
-    repository: "file://./charts/base"
-  - name: istiod
-    alias: istio-istiod
-    version: 1.28.1
-    repository: "https://istio-release.storage.googleapis.com/charts"
+  - name: inference-gateway-crds
+    version: 0.0.0-latest
+    repository: "file://./charts/inference-gateway-crds"
+  - name: inference-gateway
+    version: 0.0.0-latest
+    repository: "file://./charts/inference-gateway"
   - name: inference-backend
     version: 0.0.0-latest
     repository: "file://./charts/inference-backend"
