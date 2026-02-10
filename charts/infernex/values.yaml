@@ -16,6 +16,7 @@ global:
       value: "0"
 
   cachePath: "/home/llm_cache"
+  modelName: "Qwen/Qwen3-8B"
 
 hermes-router: 
   enabled: true
