@@ -3,6 +3,7 @@ enabled: true  # 是否启用
 global:
   image:
     pullPolicy: IfNotPresent
+  modelName: "Qwen/Qwen3-8B"
 
 image:
   repository: "cr.openfuyao.cn/openfuyao/hermes-router" # 镜像仓库地址（EPP 和 hermes-router 共用）
@@ -68,14 +69,13 @@ inferenceExtension:
       samplerArg: "0.1" # 采样参数
 
 inferencePool: # InferencePool 用于对接 GIE/Hermes-router，将流量导向推理后端
-  name: "vllm-qwen-qwen3-8b"
+  # name: "vllm-qwen-qwen3-8b"
   targetPorts:
     - number: 8000 # 推理服务端口（推理后端暴露的服务端口）
   modelServerType: vllm # 推理后端类型（vllm, triton-tensorrt-llm）
-  # modelServers 配置（必需，用于选择推理后端 Pod）
-  modelServers:
-    matchLabels:
-      openfuyao.com/model: qwen-qwen3-8b
+  # modelServers:
+  #   matchLabels:
+  #     openfuyao.com/model: qwen-qwen3-8b
 
 provider:
   name: "istio" # 网关提供商（istio, none）
