@@ -49,13 +49,9 @@ hermes-router:
           - pluginRef: picker-min-random
 
   inferencePool:
-    name: "vllm-qwen-qwen3-8b"
     targetPorts:
       - number: 8000
     modelServerType: vllm
-    modelServers:
-      matchLabels:
-        openfuyao.com/model: qwen-qwen3-8b
 
   httpRoute:
     inferenceGatewayName: "inference-gateway"
