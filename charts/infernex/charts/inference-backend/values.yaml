@@ -26,7 +26,7 @@ images:
     repository: "redis"
     tag: "latest"
 
-inferenceDevice: "huawei.com/Ascend910" # 推理设备资源名称
+inferenceDevice: "huawei.com/Ascend910" # NPU operator 所使用的推理设备资源名称
 
 # 推理后端角色标识 Label（用于 deployment labels）
 inferenceRoleLabels:
