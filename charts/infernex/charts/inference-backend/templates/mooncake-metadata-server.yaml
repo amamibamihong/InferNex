@@ -17,6 +17,10 @@ spec:
       labels:
         app: redis
     spec:
+      {{- if $.Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- $.Values.global.imagePullSecrets | toYaml | nindent 8 }}
+      {{- end }}
       containers:
       - name: redis-server
         image: {{ include "vllm.redis.image" (dict "Values" $.Values) | quote }}

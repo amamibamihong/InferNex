@@ -32,9 +32,9 @@ spec:
         openfuyao.com/model: {{ include "vllm.modelName.label" (dict "Values" $.Values) }}
     spec:
       serviceAccountName: vllm-proxy-sa
-      {{- with .imagePullSecrets }}
+      {{- if $.Values.global.imagePullSecrets }}
       imagePullSecrets:
-        {{- toYaml . | nindent 8 }}
+        {{- $.Values.global.imagePullSecrets | toYaml | nindent 8 }}
       {{- end }}
       containers:
       - name: proxy-server

@@ -17,6 +17,10 @@ spec:
       labels:
         app: mooncake-master
     spec:
+      {{- if $.Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- $.Values.global.imagePullSecrets | toYaml | nindent 8 }}
+      {{- end }}
       containers:
       - name: mooncake-master
         image: {{ include "vllm.image" (dict "Values" $.Values) | quote }}

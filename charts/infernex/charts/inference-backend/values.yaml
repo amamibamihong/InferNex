@@ -1,6 +1,7 @@
 global:
   image:
     pullPolicy: IfNotPresent # 镜像拉取策略：在线常用 Always；离线常用 IfNotPresent
+  imagePullSecrets: [] # 私有镜像仓库的 Secret，例如: [{"name": "registry-secret"}]
 
   env:
     - name: HF_HUB_OFFLINE # HuggingFace Hub 离线开关（1=离线；0=在线）
@@ -21,7 +22,7 @@ images:
   proxyServer:
     repository: "cr.openfuyao.cn/infernex/proxy-server"
     tag: "0.21.2"
-  redis:
+  redis:  # mooncake store 依赖的 metadata server 镜像
     repository: "redis"
     tag: "latest"
 
