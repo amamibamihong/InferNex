@@ -30,13 +30,13 @@ dependencies:
     repository: "oci://cr.openfuyao.cn/charts"
   - name: nats
     version: 2.12.1
-    condition: hardware-monitor-diagnosis.enabled
+    condition: eagle-eye.enabled
   - name: hardware-diagnosis
     version: 0.0.0-latest
-    condition: hardware-monitor-diagnosis.enabled
+    condition: eagle-eye.enabled
   - name: hardware-monitor
     version: 0.0.0-latest
-    condition: hardware-monitor-diagnosis.enabled
+    condition: eagle-eye.enabled
   - name: kube-prometheus-stack
     version: 69.3.2
-    condition: kube-prometheus-stack.enabled
+    condition: eagle-eye.enabled

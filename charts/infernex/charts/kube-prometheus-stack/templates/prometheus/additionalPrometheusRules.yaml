@@ -1,5 +1,4 @@
 {{- if eq (include "prometheus.installed" .) "false" }}
-{{- if .Values.enabled }}
 {{- if or .Values.additionalPrometheusRules .Values.additionalPrometheusRulesMap}}
 apiVersion: v1
 kind: List
@@ -40,7 +39,6 @@ items:
     spec:
       groups:
 {{ toYaml .groups| indent 8 }}
-{{- end }}
 {{- end }}
 {{- end }}
 {{- end }}

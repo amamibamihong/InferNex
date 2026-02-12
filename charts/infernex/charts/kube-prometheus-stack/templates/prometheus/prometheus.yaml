@@ -1,5 +1,4 @@
 {{- if eq (include "prometheus.installed" .) "false" }}
-{{- if .Values.enabled }}
 {{- if .Values.prometheus.agentMode }}
 apiVersion: monitoring.coreos.com/v1alpha1
 kind: PrometheusAgent
@@ -484,6 +483,5 @@ spec:
 {{- end }}
 {{- with .Values.prometheus.prometheusSpec.additionalConfigString }}
   {{- tpl . $ | nindent 2 }}
-{{- end }}
 {{- end }}
 {{- end }}

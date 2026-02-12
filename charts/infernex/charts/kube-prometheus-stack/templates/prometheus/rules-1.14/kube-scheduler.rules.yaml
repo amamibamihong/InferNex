@@ -1,5 +1,4 @@
 {{- if eq (include "prometheus.installed" .) "false" }}
-{{- if .Values.enabled }}
 {{- /*
 Generated from 'kube-scheduler.rules' group from https://github.com/prometheus-operator/kube-prometheus.git
 Do not change in-place! In order to change this file first read following link:
@@ -134,6 +133,5 @@ spec:
         {{- end }}
       {{- end }}
       record: cluster_quantile:scheduler_binding_duration_seconds:histogram_quantile
-{{- end }}
 {{- end }}
 {{- end }}

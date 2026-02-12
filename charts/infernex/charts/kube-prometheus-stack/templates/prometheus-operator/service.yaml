@@ -1,5 +1,4 @@
 {{- if eq (include "prometheus.installed" .) "false" }}
-{{- if .Values.enabled }}
 apiVersion: v1
 kind: Service
 metadata:
@@ -59,5 +58,4 @@ spec:
     app: {{ template "kube-prometheus-stack.name" . }}-operator
     release: {{ $.Release.Name | quote }}
   type: "{{ .Values.prometheusOperator.service.type }}"
-{{- end }}
 {{- end }}

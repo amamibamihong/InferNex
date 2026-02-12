@@ -1,5 +1,4 @@
 {{- if eq (include "prometheus.installed" .) "false" }}
-{{- if .Values.enabled }}
 {{- /*
 Generated from 'k8s.rules.pod-owner' group from https://github.com/prometheus-operator/kube-prometheus.git
 Do not change in-place! In order to change this file first read following link:
@@ -106,6 +105,5 @@ spec:
         {{- end }}
       {{- end }}
       record: namespace_workload_pod:kube_pod_owner:relabel
-{{- end }}
-{{- end }}
+      {{- end }}
 {{- end }}
