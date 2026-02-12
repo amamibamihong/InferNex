@@ -1,5 +1,4 @@
 {{- if eq (include "prometheus.installed" .) "false" }}
-{{- if .Values.enabled }}
 {{- if and .Values.prometheusOperator.networkPolicy.enabled (eq .Values.prometheusOperator.networkPolicy.flavor "kubernetes") }}
 apiVersion: {{ template "kube-prometheus-stack.prometheus.networkPolicy.apiVersion" . }}
 kind: NetworkPolicy
@@ -28,6 +27,5 @@ spec:
       {{- if .Values.prometheusOperator.networkPolicy.matchLabels }}
       {{ toYaml .Values.prometheusOperator.networkPolicy.matchLabels | nindent 6 }}
       {{- end }}
-{{- end }}
 {{- end }}
 {{- end }}

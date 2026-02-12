@@ -1,5 +1,5 @@
 {{- if eq (include "prometheus.installed" .) "false" }}
-{{- if and .Values.enabled .Values.prometheus.prometheusSpec.additionalAlertManagerConfigs }}
+{{- if .Values.prometheus.prometheusSpec.additionalAlertManagerConfigs }}
 apiVersion: v1
 kind: Secret
 metadata:

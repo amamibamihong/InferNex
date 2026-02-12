@@ -11,20 +11,15 @@ annotations:
 apiVersion: v2
 appVersion: v0.80.0
 dependencies:
-- condition: enabled
-  name: crds
+- name: crds
   version: 0.0.0
-- condition: enabled
-  name: kube-state-metrics
+- name: kube-state-metrics
   version: 5.29.0
-- condition: enabled
-  name: prometheus-node-exporter
+- name: prometheus-node-exporter
   version: 4.43.1
-- condition: enabled
-  name: prometheus-nats-exporter
+- name: prometheus-nats-exporter
   version: 0.17.3
-- condition: enabled
-  name: prometheus-npu-exporter
+- name: prometheus-npu-exporter
   version: 7.1.RC1
 description: kube-prometheus-stack collects Kubernetes manifests, Grafana dashboards,
   and Prometheus rules combined with documentation and scripts to provide easy to

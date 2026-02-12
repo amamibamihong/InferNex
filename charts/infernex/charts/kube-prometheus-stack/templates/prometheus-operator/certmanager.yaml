@@ -1,5 +1,4 @@
 {{- if eq (include "prometheus.installed" .) "false" }}
-{{- if .Values.enabled }}
 {{- if .Values.prometheusOperator.admissionWebhooks.certManager.enabled -}}
 {{- if not .Values.prometheusOperator.admissionWebhooks.certManager.issuerRef -}}
 # Create a selfsigned Issuer, in order to create a root CA certificate for
@@ -55,5 +54,4 @@ spec:
   dnsNames:
     {{- include "kube-prometheus-stack.operator.admission-webhook.dnsNames" . | splitList "\n" | toYaml | nindent 4 }}
 {{- end -}}
-{{- end }}
 {{- end }}

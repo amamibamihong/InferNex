@@ -198,7 +198,7 @@ cache-indexer:
     tag: "latest"
 
 
-hardware-monitor-diagnosis:
+eagle-eye:
   enabled: true
 
 hardware-monitor:
@@ -212,6 +212,3 @@ hardware-diagnosis:
     core:
       repository: cr.openfuyao.cn/openfuyao/eagle-eye-hardware-diagnosis
       tag: "latest"
-
-kube-prometheus-stack:
-  enabled: false

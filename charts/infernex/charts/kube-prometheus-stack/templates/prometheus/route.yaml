@@ -1,5 +1,4 @@
 {{- if eq (include "prometheus.installed" .) "false" }}
-{{- if .Values.enabled -}}
   {{- $serviceName := printf "%s-%s" (include "kube-prometheus-stack.fullname" .) "prometheus" -}}
   {{- $servicePort := .Values.prometheus.ingress.servicePort | default .Values.prometheus.service.port -}}
   {{- range $name, $route := .Values.prometheus.route }}
@@ -54,5 +53,4 @@ spec:
     {{- end }}
   {{- end }}
   {{- end }}
-{{- end }}
 {{- end }}

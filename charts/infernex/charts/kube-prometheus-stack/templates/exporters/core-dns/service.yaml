@@ -1,5 +1,5 @@
 {{- if eq (include "prometheus.installed" .) "false" }}
-{{- if and .Values.enabled .Values.coreDns.enabled .Values.coreDns.service.enabled .Values.kubernetesServiceMonitors.enabled }}
+{{- if and .Values.coreDns.enabled .Values.coreDns.service.enabled .Values.kubernetesServiceMonitors.enabled }}
 apiVersion: v1
 kind: Service
 metadata:
