@@ -121,19 +121,25 @@ spec:
         {{- if .aggregated.volumeMounts }}
         {{- .aggregated.volumeMounts | toYaml | nindent 8 }}
         {{- end }}
+        startupProbe:
+          httpGet:
+            path: /v1/models
+            port: http-api
+          initialDelaySeconds: 30
+          periodSeconds: 30
+          timeoutSeconds: 5
+          failureThreshold: 60
         livenessProbe:
           httpGet:
             path: /health
             port: http-api
-          initialDelaySeconds: 60
-          periodSeconds: 30
+          periodSeconds: 10
           timeoutSeconds: 10
           failureThreshold: 3
         readinessProbe:
           httpGet:
-            path: /health
+            path: /v1/models
             port: http-api
-          initialDelaySeconds: 30
           periodSeconds: 10
           timeoutSeconds: 5
           failureThreshold: 3

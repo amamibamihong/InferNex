@@ -131,19 +131,25 @@ spec:
         {{- if .pd.prefill.volumeMounts }}
         {{- .pd.prefill.volumeMounts | toYaml | nindent 8 }}
         {{- end }}
+        startupProbe:
+          httpGet:
+            path: /v1/models
+            port: prefill-port
+          initialDelaySeconds: 30
+          periodSeconds: 30
+          timeoutSeconds: 5
+          failureThreshold: 60
         livenessProbe:
           httpGet:
             path: /health
             port: prefill-port
-          initialDelaySeconds: 300
-          periodSeconds: 30
+          periodSeconds: 10
           timeoutSeconds: 10
           failureThreshold: 3
         readinessProbe:
           httpGet:
-            path: /health
+            path: /v1/models
             port: prefill-port
-          initialDelaySeconds: 150
           periodSeconds: 10
           timeoutSeconds: 5
           failureThreshold: 3
