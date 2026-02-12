@@ -1,5 +1,4 @@
 {{- if eq (include "prometheus.installed" .) "false" }}
-{{- if .Values.enabled }}
 {{- if .Values.prometheusOperator.admissionWebhooks.deployment.podDisruptionBudget -}}
 apiVersion: {{ include "kube-prometheus-stack.pdb.apiVersion" . }}
 kind: PodDisruptionBudget
@@ -14,6 +13,5 @@ spec:
       app: {{ template "kube-prometheus-stack.name" . }}-operator-webhook
       release: {{ $.Release.Name | quote }}
 {{ toYaml .Values.prometheusOperator.admissionWebhooks.deployment.podDisruptionBudget | indent 2 }}
-{{- end }}
 {{- end }}
 {{- end }}

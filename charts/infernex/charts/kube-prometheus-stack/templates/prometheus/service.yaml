@@ -1,6 +1,5 @@
 {{- if eq (include "prometheus.installed" .) "false" }}
 {{- $kubeTargetVersion := default .Capabilities.KubeVersion.GitVersion .Values.kubeTargetVersionOverride }}
-{{- if .Values.enabled }}
 apiVersion: v1
 kind: Service
 metadata:
@@ -82,5 +81,4 @@ spec:
       timeoutSeconds: {{ .Values.prometheus.service.sessionAffinityConfig.clientIP.timeoutSeconds }}
 {{- end }}
   type: "{{ .Values.prometheus.service.type }}"
-{{- end }}
 {{- end }}

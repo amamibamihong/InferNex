@@ -1,5 +1,4 @@
 {{- if eq (include "prometheus.installed" .) "false" }}
-{{- if .Values.enabled }}
 {{- if and .Values.prometheusOperator.networkPolicy.enabled (eq .Values.prometheusOperator.networkPolicy.flavor "cilium") }}
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
@@ -39,6 +38,5 @@ spec:
         - method: "GET"
           path: "/metrics"
       {{- end }}
-{{- end }}
 {{- end }}
 {{- end }}

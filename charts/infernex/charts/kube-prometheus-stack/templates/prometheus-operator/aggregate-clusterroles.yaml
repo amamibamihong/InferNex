@@ -1,5 +1,4 @@
 {{- if eq (include "prometheus.installed" .) "false" }}
-{{- if .Values.enabled }}
 {{/* This file is based on https://github.com/prometheus-operator/prometheus-operator/blob/main/Documentation/rbac-crd.md */}}
 {{- if and .Values.global.rbac.create .Values.global.rbac.createAggregateClusterRoles }}
 kind: ClusterRole
@@ -28,6 +27,5 @@ rules:
 - apiGroups: ["monitoring.coreos.com"]
   resources: ["alertmanagers", "alertmanagerconfigs", "podmonitors",  "probes", "prometheuses", "prometheusagents", "prometheusrules", "scrapeconfigs", "servicemonitors"]
   verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
-{{- end }}
 {{- end }}
 {{- end }}

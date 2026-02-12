@@ -2,8 +2,6 @@
 # This is a YAML-formatted file.
 # Declare variables to be passed into your templates.
 
-enabled: true
-
 ## Provide a name in place of kube-prometheus-stack for `app:` labels
 ##
 nameOverride: ""

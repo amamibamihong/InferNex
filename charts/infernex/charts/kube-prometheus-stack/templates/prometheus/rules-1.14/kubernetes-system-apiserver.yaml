@@ -1,5 +1,4 @@
 {{- if eq (include "prometheus.installed" .) "false" }}
-{{- if .Values.enabled }}
 {{- /*
 Generated from 'kubernetes-system-apiserver' group from https://github.com/prometheus-operator/kube-prometheus.git
 Do not change in-place! In order to change this file first read following link:
@@ -201,7 +200,6 @@ spec:
           {{- toYaml . | nindent 8 }}
         {{- end }}
       {{- end }}
-{{- end }}
 {{- end }}
 {{- end }}
 {{- end }}

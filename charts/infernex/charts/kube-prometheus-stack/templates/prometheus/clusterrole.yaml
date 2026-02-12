@@ -1,5 +1,5 @@
 {{- if eq (include "prometheus.installed" .) "false" }}
-{{- if and .Values.enabled .Values.global.rbac.create }}
+{{- if .Values.global.rbac.create }}
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
