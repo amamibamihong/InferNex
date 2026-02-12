@@ -60,6 +60,7 @@ spec:
           # 启动vllm服务
           python3 -m vllm.entrypoints.openai.api_server \
             --model {{ .model.name }} \
+            --trust-remote-code \
             {{- if .aggregated.enablePrefixCaching }}
             --enable-prefix-caching \
             {{- else }}
@@ -92,6 +93,12 @@ spec:
                 }
               }
             }'
+            {{- end }}
+            {{- if .aggregated.extraArgs }}
+            {{- $extraArgs := .aggregated.extraArgs }}
+            {{- range $index, $arg := $extraArgs }}
+            {{ $arg }}{{- if ne (add $index 1) (len $extraArgs) }} \{{- end }}
+            {{- end }}
             {{- end }}
         ports:
         - name: aggregated-port

@@ -69,6 +69,7 @@ spec:
           # 启动vllm服务
           python3 -m vllm.entrypoints.openai.api_server \
             --model {{ .model.name }} \
+            --trust-remote-code \
             {{- if .pd.prefill.enablePrefixCaching }}
             --enable-prefix-caching \
             {{- else }}
@@ -102,6 +103,12 @@ spec:
                 }
               }
             }'
+            {{- end }}
+            {{- if .pd.prefill.extraArgs }}
+            {{- $extraArgs := .pd.prefill.extraArgs }}
+            {{- range $index, $arg := $extraArgs }}
+            {{ $arg }}{{- if ne (add $index 1) (len $extraArgs) }} \{{- end }}
+            {{- end }}
             {{- end }}
         ports:
         - name: prefill-port
