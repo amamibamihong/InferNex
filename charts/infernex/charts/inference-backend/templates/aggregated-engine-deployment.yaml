@@ -60,7 +60,7 @@ spec:
 
           # 启动vllm服务
           python3 -m vllm.entrypoints.openai.api_server \
-            --model {{ .model.name }} \
+            --model {{ $.Values.global.modelName }} \
             --trust-remote-code \
             {{- if .aggregated.enablePrefixCaching }}
             --enable-prefix-caching \

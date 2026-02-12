@@ -10,6 +10,7 @@ inferenceGateway:
 global:
   image:
     pullPolicy: IfNotPresent # 镜像拉取策略：在线常用 Always；离线常用 IfNotPresent
+  imagePullSecrets: [] # 私有镜像仓库的 Secret，例如: [{"name": "registry-secret"}]
 
   env:
     - name: HF_HUB_OFFLINE # HuggingFace Hub 离线开关（1=离线；0=在线）
@@ -63,127 +64,47 @@ hermes-router:
     inferenceGatewayName: "inference-gateway"
 
 inference-backend:
-  images: # 推理引擎镜像信息
-    inferenceEngine:
+  images: 
+    inferenceEngine: # 推理引擎镜像信息
       repository: "cr.openfuyao.cn/infernex/vllm-ascend"
       tag: "0.11.0-rc3.of.1"
     proxyServer: # pd分离部署模式下的二层路由
       repository: "cr.openfuyao.cn/infernex/proxy-server"
       tag: "0.21.2"
-    redis:
-      repository: "redis"
-      tag: "latest"
 
-  inferenceDevice: "huawei.com/Ascend910" # 推理设备资源名称
-
-  # 推理后端角色标识 Label（用于 deployment labels）
-  inferenceRoleLabels:
-    proxy: "leader" # 推理后端 Proxy Server 标识 Label
-    prefill: "prefill" # 推理后端 prefill 标识 Label
-    decode: "decode" # 推理后端 decode 标识 Label
-    aggregate: "aggregate" # 推理后端 aggregate 标识 Label
+  inferenceDevice: "huawei.com/Ascend910" # NPU operator 所使用的推理设备资源名称
 
   # 默认 volumeMounts（所有 vLLM deployment 共享）
   volumeMounts:
     ascend: # Ascend 设备相关的 volumeMounts
       enable: true # 是否启用 Ascend 相关的 volumeMounts
-      mounts:
-        - name: shm
-          mountPath: /dev/shm
-        - name: dcmi
-          mountPath: /usr/local/dcmi
-        - name: npusmi
-          mountPath: /usr/local/bin/npu-smi
-        - name: lib64
-          mountPath: /usr/local/Ascend/driver/lib64
-        - name: version
-          mountPath: /usr/local/Ascend/driver/version.info
-        - name: installinfo
-          mountPath: /etc/ascend_install.info
-        - name: hccntool
-          mountPath: /usr/bin/hccn_tool
-        - name: hccnconf
-          mountPath: /etc/hccn.conf
-    model: # 模型缓存相关的 volumeMounts
-      mounts:
-        - name: rootcache
-          mountPath: /root/.cache
 
   # 默认 volumes（所有 vLLM deployment 共享）
   volumes:
     ascend: # Ascend 设备相关的 volumes
       enable: true # 是否启用 Ascend 相关的 volumes
-      mounts:
-        - name: shm
-          emptyDir:
-            medium: Memory
-            sizeLimit: "24Gi"
-        - name: dcmi
-          hostPath:
-            path: /usr/local/dcmi
-        - name: npusmi
-          hostPath:
-            path: /usr/local/bin/npu-smi
-            type: File
-        - name: lib64
-          hostPath:
-            path: /usr/local/Ascend/driver/lib64
-        - name: version
-          hostPath:
-            path: /usr/local/Ascend/driver/version.info
-            type: File
-        - name: installinfo
-          hostPath:
-            path: /etc/ascend_install.info
-            type: File
-        - name: hccntool
-          hostPath:
-            path: /usr/bin/hccn_tool
-            type: File
-        - name: hccnconf
-          hostPath:
-            path: /etc/hccn.conf
-            type: File
-    model: # 模型缓存相关的 volumes
-      mounts:
-        - name: rootcache
-          hostPath:
-            path: /root/.cache
-
-  env: # 该推理后端服务的推理后端pod环境变量注入
-    - name: VLLM_USE_V1
-      value: "1"
-    # Ascend 卡通信接口名称
-    - name: GLOO_SOCKET_IFNAME # Gloo 通信接口名称
-      value: "eth0"
-    - name: TP_SOCKET_IFNAME # Tensor Parallel 通信接口名称
-      value: "eth0"
-    - name: HCCL_SOCKET_IFNAME # HCCL 通信接口名称
-      value: "eth0"
 
   services:
   - name: vllm-pd-2p1d-01 # 推理后端服务名称
-    enabled: true
-    mode: pd
+    enabled: true # 是否启用该推理后端服务
+    mode: pd # 推理后端模式：pd（分离部署）或 aggregated（聚合部署）
     service:
-      port: 8000
-    pdGroupID: "qwen3-8b-pd-01"
+      port: 8000 # 推理后端服务端口
+    pdGroupID: "qwen3-8b-pd-01" # 推理后端服务组ID
 
     kvTransferConfig: # KVCache p2p/Store 的connector
       kv_connector: "MooncakeConnectorV1"
       kv_connector_module_path: "vllm_ascend.distributed.mooncake_connector"
       kv_buffer_device: "npu" # KV缓存缓冲区设备类型
-      kv_parallel_size: 1 # KV并行大小
       mooncake: # mooncake store提供的内存挂载配置
-        configPath: "/app/mooncake.json"
-        use_store: true
+        use_store: true # 是否使用 mooncake store
         config: |
         local_hostname: "$POD_IP" # 本地主机名（使用环境变量 POD_IP）
         metadata_server_url: "redis://redis-service:6379" # mooncake 元数据服务器URL
         master_server_address: "mooncake-master-service:30089" # mooncake master节点地址
         device_name: "" # 设备名称
         protocol: "ascend" # 协议类型
-        global_segment_size: 42949672960 # 全局段大小（4GB 内存挂载）
+        global_segment_size: 42949672960 # 全局段大小（40GB 内存挂载）
         use_ascend_direct: true # 是否使用 Ascend 直接访问
     
     pd:      
@@ -196,13 +117,10 @@ inference-backend:
         maxNumBatchedTokens: 40960
         gpuMemoryUtilization: 0.8
         blockSize: 128
-        env: # 该推理后端服务的推理后端pod环境变量注入
-          - name: LOCAL_HOT_CACHE_SIZE
-            value: "4294967296"
-          - name: UB_SHARE_MEMORY
-            value: "true"
+        env: [] # prefill 节点特定的环境变量，例如: ["LOCAL_HOT_CACHE_SIZE=4294967296", "UB_SHARE_MEMORY=true"]
         volumeMounts: [] # prefill 节点特定的 volumeMounts
         volumes: [] # prefill 节点特定的 volumes
+        extraArgs: [] # prefill 节点额外的 vLLM 启动参数，例如: ["--dtype float16", "--max-num-seqs 256"]
       
       decode: # 提供 decode 节点 vllm 重要启动参数
         replicas: 1
@@ -212,57 +130,10 @@ inference-backend:
         maxModelLen: 10000
         maxNumBatchedTokens: 40960
         gpuMemoryUtilization: 0.8
-        env: # 该推理后端服务的推理后端pod环境变量注入
-          - name: UB_SHARE_MEMORY
-            value: "true"
+        env: [] # decode 节点特定的环境变量
         volumeMounts: [] # decode 节点特定的 volumeMounts
         volumes: [] # decode 节点特定的 volumes
-      
-      proxyServer:
-        discoveryInterval: 10
-        serviceAccountName: vllm-proxy-sa
-
-    resources:
-      requests:
-        cpu: "8"
-        memory: "32Gi"
-      limits:
-        cpu: "16"
-        memory: "64Gi"
-
-  - name: vllm-aggregated-tp2-01
-    enabled: false
-    mode: aggregated
-    model:
-      name: "Qwen/Qwen3-8B"
-    service:
-      port: 8000
-    kvTransferConfig: # KVCache Store 的connector
-      kv_connector: "MooncakeConnectorV1"
-      kv_connector_module_path: "vllm_ascend.distributed.mooncake_connector"
-
-    aggregated: # 提供聚合部署节点 vllm 重要启动参数
-      replicas: 1
-      enablePrefixCaching: true
-      tensorParallelSize: 2
-      dataParallelSize: 1
-      gpuMemoryUtilization: 0.8
-      blockSize: 128
-      maxModelLen: 10000
-      maxNumBatchedTokens: 40960
-      env:
-        - name: UB_SHARE_MEMORY
-          value: "true"
-      volumeMounts: [] # aggregated 节点特定的 volumeMounts
-      volumes: [] # aggregated 节点特定的 volumes
-
-    resources:
-      requests:
-        cpu: "8"
-        memory: "32Gi"
-      limits:
-        cpu: "16"
-        memory: "64Gi"
+        extraArgs: [] # decode 节点额外的 vLLM 启动参数，例如: ["--dtype float16", "--max-num-seqs 256"]
 
 # cache indexer
 cache-indexer:

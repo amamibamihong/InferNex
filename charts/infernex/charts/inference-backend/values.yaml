@@ -135,7 +135,7 @@ services:
         master_server_address: "mooncake-master-service:30089" # mooncake master节点地址
         device_name: "" # 设备名称
         protocol: "ascend" # 协议类型
-        global_segment_size: 42949672960 # 全局段大小（4GB 内存挂载）
+        global_segment_size: 42949672960 # 全局段大小（40GB 内存挂载）
         use_ascend_direct: true # 是否使用 Ascend 直接访问
     
     pd:      
@@ -187,8 +187,6 @@ services:
   - name: vllm-aggregated-tp2-01
     enabled: false
     mode: aggregated
-    model:
-      name: "Qwen/Qwen3-8B"
     service:
       port: 8000
     kvTransferConfig:
