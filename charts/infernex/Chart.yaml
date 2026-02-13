@@ -28,15 +28,7 @@ dependencies:
   - name: cache-indexer
     version: 0.0.0-latest
     repository: "oci://cr.openfuyao.cn/charts"
-  - name: nats
-    version: 2.12.1
-    condition: eagle-eye.enabled
-  - name: hardware-diagnosis
+  - name: eagle-eye
     version: 0.0.0-latest
-    condition: eagle-eye.enabled
-  - name: hardware-monitor
-    version: 0.0.0-latest
-    condition: eagle-eye.enabled
-  - name: kube-prometheus-stack
-    version: 69.3.2
+    repository: "oci://cr.openfuyao.cn/charts"
     condition: eagle-eye.enabled
