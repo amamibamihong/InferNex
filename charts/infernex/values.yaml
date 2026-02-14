@@ -92,10 +92,34 @@ inference-backend:
       port: 8000 # 推理后端服务端口
     pdGroupID: "qwen3-8b-pd-01" # 推理后端服务组ID
 
-    kvTransferConfig: # KVCache p2p/Store 的connector
-      kv_connector: "MooncakeConnectorV1"
-      kv_connector_module_path: "vllm_ascend.distributed.mooncake_connector"
-      kv_buffer_device: "npu" # KV缓存缓冲区设备类型
+    kvTransferConfig: # KV Cache transfer 配置
+      # 配置方式（两种方式，按优先级选择）：
+      # 方式1: 提供完整的 JSON 字符串（完全自定义，不自动填充任何字段）
+      # connectorConfigJson: |
+      #   {
+      #     "kv_connector": "MultiConnector",
+      #     "kv_role": "kv_producer",
+      #     "kv_connector_extra_config": {
+      #       "connectors": [...]
+      #     }
+      #   }
+      #
+      # 方式2: 提供 YAML 格式的配置对象（推荐，会被转换为 JSON，并自动添加节点特定字段）
+      # kv_role、kv_rank、engine_id、tp_size、dp_size 等节点特定字段会自动填充，无需手动配置
+      connectorConfig:
+        kv_connector: "MultiConnector"
+        kv_connector_extra_config:
+          connectors:
+            - kv_connector: "MooncakeConnectorV1"
+              kv_buffer_device: "npu" # KV缓存缓冲区设备类型
+              kv_parallel_size: 1 # KV并行大小
+              kv_connector_extra_config:
+                use_ascend_direct: true
+            - kv_connector: "AscendStoreConnector"
+              kv_buffer_device: "npu" # KV缓存缓冲区设备类型
+              kv_connector_extra_config:
+                lookup_rpc_port: "0"
+                backend: "mooncake"
       mooncake: # mooncake store提供的内存挂载配置
         use_store: true # 是否使用 mooncake store
         config: |

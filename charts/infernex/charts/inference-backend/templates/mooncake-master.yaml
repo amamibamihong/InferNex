@@ -30,7 +30,7 @@ spec:
         command: ["/bin/bash", "-c"]
         args:
         - |
-          mooncake_master --rpc-port 50001
+          mooncake_master --rpc-port 50001 --eviction_high_watermark_ratio 0.9 --eviction_ratio 0.1
 ---
 # Mooncake Master Service
 apiVersion: v1

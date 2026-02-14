@@ -60,14 +60,6 @@ Validate required configuration values
 {{/* kvTransferConfig is required for all services */}}
 {{- if not .kvTransferConfig }}
 {{- $errors = append $errors (printf "services[%s].kvTransferConfig is required" (.name | default "unknown")) }}
-{{- else }}
-{{/* Validate kvTransferConfig required fields */}}
-{{- if not .kvTransferConfig.kv_connector }}
-{{- $errors = append $errors (printf "services[%s].kvTransferConfig.kv_connector is required" (.name | default "unknown")) }}
-{{- end }}
-{{- if not .kvTransferConfig.kv_connector_module_path }}
-{{- $errors = append $errors (printf "services[%s].kvTransferConfig.kv_connector_module_path is required" (.name | default "unknown")) }}
-{{- end }}
 {{- end }}
 {{- end }}
 

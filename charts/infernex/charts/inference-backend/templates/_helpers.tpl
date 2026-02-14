@@ -325,3 +325,142 @@ Returns "true" if at least one enabled service has kvTransferConfig.mooncake.use
 {{- "true" }}
 {{- end }}
 {{- end }}
+
+{{/*
+Build kv-transfer-config JSON string
+Supports two modes:
+1. If connectorConfigJson is provided, use it directly (full JSON string, user has full control)
+2. If connectorConfig is provided, convert YAML to JSON and auto-fill node-specific fields
+
+Parameters:
+  - kvTransferConfig: the kvTransferConfig object from values
+  - service: the service object
+  - nodeType: "prefill", "decode", or "aggregated"
+*/}}
+{{- define "vllm.kvTransferConfig.json" -}}
+{{- $kvTransferConfig := .kvTransferConfig }}
+{{- $service := .service }}
+{{- $nodeType := .nodeType }}
+{{- /* Calculate kv_role based on nodeType */}}
+{{- $kvRole := "kv_producer" }}
+{{- if eq $nodeType "decode" }}
+{{- $kvRole = "kv_consumer" }}
+{{- else if eq $nodeType "aggregated" }}
+{{- $kvRole = "kv_both" }}
+{{- end }}
+{{- /* Calculate kv_rank based on nodeType */}}
+{{- $kvRank := 0 }}
+{{- if eq $nodeType "decode" }}
+{{- $kvRank = 1 }}
+{{- end }}
+
+{{- if $kvTransferConfig.connectorConfigJson }}
+{{- /* Mode 1: User provided full JSON string, use it directly */}}
+{{- $kvTransferConfig.connectorConfigJson }}
+{{- else if $kvTransferConfig.connectorConfig }}
+{{- /* Mode 2: User provided YAML config, convert to JSON and add node-specific fields */}}
+{{- $config := $kvTransferConfig.connectorConfig }}
+{{- /* Create a new dict to ensure we can modify it */}}
+{{- $finalConfig := dict }}
+{{- /* Copy existing config fields */}}
+{{- range $key, $value := $config }}
+{{- $finalConfig = set $finalConfig $key $value }}
+{{- end }}
+{{- /* Add node-specific fields if not already present */}}
+{{- if not $finalConfig.kv_role }}
+{{- $finalConfig = set $finalConfig "kv_role" $kvRole }}
+{{- end }}
+{{- if not $finalConfig.engine_id }}
+{{- $finalConfig = set $finalConfig "engine_id" "'$POD_NAME'" }}
+{{- end }}
+{{- /* Add kv_rank only for prefill and decode, not for aggregated */}}
+{{- if and (ne $nodeType "aggregated") (not $finalConfig.kv_rank) }}
+{{- $finalConfig = set $finalConfig "kv_rank" $kvRank }}
+{{- end }}
+{{- /* Process kv_connector_extra_config */}}
+{{- $extraConfig := $finalConfig.kv_connector_extra_config | default dict }}
+{{- /* Create a new dict to hold the processed extra config */}}
+{{- $processedExtraConfig := dict }}
+{{- /* Copy all existing fields from extraConfig */}}
+{{- range $key, $value := $extraConfig }}
+{{- if ne $key "connectors" }}
+{{- $processedExtraConfig = set $processedExtraConfig $key $value }}
+{{- end }}
+{{- end }}
+{{- /* Calculate prefill/decode sizes */}}
+{{- $prefillTpSize := 1 }}
+{{- $prefillDpSize := 1 }}
+{{- $decodeTpSize := 1 }}
+{{- $decodeDpSize := 1 }}
+{{- if eq $service.mode "pd" }}
+{{- $prefillTpSize = $service.pd.prefill.tensorParallelSize | default 1 | int }}
+{{- $prefillDpSize = $service.pd.prefill.dataParallelSize | default 1 | int }}
+{{- $decodeTpSize = $service.pd.decode.tensorParallelSize | default 1 | int }}
+{{- $decodeDpSize = $service.pd.decode.dataParallelSize | default 1 | int }}
+{{- else if eq $service.mode "aggregated" }}
+{{- $prefillTpSize = $service.aggregated.tensorParallelSize | default 1 | int }}
+{{- $prefillDpSize = $service.aggregated.dataParallelSize | default 1 | int }}
+{{- $decodeTpSize = $service.aggregated.tensorParallelSize | default 1 | int }}
+{{- $decodeDpSize = $service.aggregated.dataParallelSize | default 1 | int }}
+{{- end }}
+{{- $prefillConfig := dict "tp_size" $prefillTpSize "dp_size" $prefillDpSize }}
+{{- $decodeConfig := dict "tp_size" $decodeTpSize "dp_size" $decodeDpSize }}
+{{- /* Calculate base port based on nodeType */}}
+{{- $basePort := 20000 }}
+{{- if eq $nodeType "decode" }}
+{{- $basePort = 20001 }}
+{{- end }}
+{{- /* If kv_connector_extra_config has connectors (expect to be MultiConnector), add default kv_port and prefill/decode to each connector */}}
+{{- if $extraConfig.connectors }}
+{{- $connectors := list }}
+{{- range $connector := $extraConfig.connectors }}
+{{- $newConnector := dict }}
+{{- /* Copy all fields from connector */}}
+{{- range $ckey, $cvalue := $connector }}
+{{- $newConnector = set $newConnector $ckey $cvalue }}
+{{- end }}
+{{- /* Add default kv_port if not present (preserve user-configured ports) */}}
+{{- if not $newConnector.kv_port }}
+{{- $newConnector = set $newConnector "kv_port" (printf "%d" $basePort) }}
+{{- end }}
+{{- /* Process connector's kv_connector_extra_config */}}
+{{- $connectorExtraConfig := $newConnector.kv_connector_extra_config | default dict }}
+{{- /* Add prefill/decode sizes to connector's extra_config if not present */}}
+{{- if not $connectorExtraConfig.prefill }}
+{{- $connectorExtraConfig = set $connectorExtraConfig "prefill" $prefillConfig }}
+{{- end }}
+{{- if not $connectorExtraConfig.decode }}
+{{- $connectorExtraConfig = set $connectorExtraConfig "decode" $decodeConfig }}
+{{- end }}
+{{- $newConnector = set $newConnector "kv_connector_extra_config" $connectorExtraConfig }}
+{{- $connectors = append $connectors $newConnector }}
+{{- end }}
+{{- $processedExtraConfig = set $processedExtraConfig "connectors" $connectors }}
+{{- /* For MultiConnector, also add prefill/decode to top-level for compatibility */}}
+{{- if not $processedExtraConfig.prefill }}
+{{- $processedExtraConfig = set $processedExtraConfig "prefill" $prefillConfig }}
+{{- end }}
+{{- if not $processedExtraConfig.decode }}
+{{- $processedExtraConfig = set $processedExtraConfig "decode" $decodeConfig }}
+{{- end }}
+{{- /* For MultiConnector, add kv_port to top-level if not present (always use default port) */}}
+{{- if not $finalConfig.kv_port }}
+{{- $finalConfig = set $finalConfig "kv_port" (printf "%d" $basePort) }}
+{{- end }}
+{{- else }}
+{{- /* Single connector mode: add prefill/decode sizes to top-level extra_config if not present */}}
+{{- if not $processedExtraConfig.prefill }}
+{{- $processedExtraConfig = set $processedExtraConfig "prefill" $prefillConfig }}
+{{- end }}
+{{- if not $processedExtraConfig.decode }}
+{{- $processedExtraConfig = set $processedExtraConfig "decode" $decodeConfig }}
+{{- end }}
+{{- /* For single connector, add kv_port if not present in top-level config (use default port) */}}
+{{- if not $finalConfig.kv_port }}
+{{- $finalConfig = set $finalConfig "kv_port" (printf "%d" $basePort) }}
+{{- end }}
+{{- end }}
+{{- $finalConfig = set $finalConfig "kv_connector_extra_config" $processedExtraConfig }}
+{{- $finalConfig | toJson }}
+{{- end }}
+{{- end }}

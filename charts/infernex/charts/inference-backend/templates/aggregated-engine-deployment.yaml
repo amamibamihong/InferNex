@@ -75,26 +75,7 @@ spec:
             --gpu-memory-utilization {{ .aggregated.gpuMemoryUtilization | default 0.8 }} \
             --block-size {{ .aggregated.blockSize | default 128 }} \
             --kv-events-config '{"enable_kv_cache_events": true, "publisher":"zmq", "topic":"kv-events"}' \
-            {{- if .kvTransferConfig }}
-            --kv-transfer-config '{
-              "kv_connector": "{{ .kvTransferConfig.kv_connector }}",
-              "kv_buffer_device": "{{ .kvTransferConfig.kv_buffer_device | default "npu" }}",
-              "kv_connector_module_path": "{{ .kvTransferConfig.kv_connector_module_path }}",
-              "kv_parallel_size": {{ .kvTransferConfig.kv_parallel_size | default 1 }},
-              "engine_id": "'$POD_NAME'",
-              "kv_rank": 0,
-              "kv_connector_extra_config": {
-                "prefill": {
-                  "tp_size": {{ .aggregated.tensorParallelSize }},
-                  "dp_size": {{ .aggregated.dataParallelSize }}
-                },
-                "decode": {
-                  "tp_size": {{ .aggregated.tensorParallelSize }},
-                  "dp_size": {{ .aggregated.dataParallelSize }}
-                }
-              }
-            }'
-            {{- end }}
+            --kv-transfer-config '{{- include "vllm.kvTransferConfig.json" (dict "kvTransferConfig" .kvTransferConfig "service" . "nodeType" "aggregated") }}'
             {{- if .aggregated.extraArgs }}
             {{- $extraArgs := .aggregated.extraArgs }}
             {{- range $index, $arg := $extraArgs }}
