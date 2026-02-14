@@ -17,8 +17,8 @@ global:
 
 images:
   inferenceEngine:
-    repository: "cr.openfuyao.cn/infernex/vllm-ascend"
-    tag: "0.11.0-rc3.of.1"
+    repository: "quay.io/ascend/vllm-ascend"
+    tag: "v0.13.0"
   proxyServer:
     repository: "cr.openfuyao.cn/infernex/proxy-server"
     tag: "0.21.2"

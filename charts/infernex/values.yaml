@@ -66,8 +66,8 @@ hermes-router:
 inference-backend:
   images: 
     inferenceEngine: # 推理引擎镜像信息
-      repository: "cr.openfuyao.cn/infernex/vllm-ascend"
-      tag: "0.11.0-rc3.of.1"
+      repository: "quay.io/ascend/vllm-ascend"
+      tag: "v0.13.0"
     proxyServer: # pd分离部署模式下的二层路由
       repository: "cr.openfuyao.cn/infernex/proxy-server"
       tag: "0.21.2"
