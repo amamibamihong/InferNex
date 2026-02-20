@@ -131,7 +131,7 @@ Calculate resources for PD mode (prefill or decode)
 {{- $dataParallelSize := .dataParallelSize | default 1 | int }}
 {{- $cardCount := mul $tensorParallelSize $dataParallelSize }}
 {{- $baseResources := .baseResources | default (dict "requests" dict "limits" dict) }}
-{{- $cardResourceName := "huawei.com/Ascend910" }}
+{{- $cardResourceName := "huawei.com/Ascend910B4" }}
 {{- $requests := $baseResources.requests | default dict }}
 {{- $limits := $baseResources.limits | default dict }}
 {{- $requests = set $requests $cardResourceName (toString $cardCount) }}
