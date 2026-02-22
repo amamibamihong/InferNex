@@ -1,0 +1,34 @@
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ Performance Test Summary Report                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+Basic Information:
+┌───────────────────────┬──────────────────────────────────────────────────────┐
+│ Model                 │ Qwen3-8B                                             │
+│ Test Dataset          │ random                                               │
+│ API Type              │ openai                                               │
+│ Total Generated       │ 1,044,480.0 tokens                                   │
+│ Total Test Time       │ 2549.98 seconds                                      │
+│ Avg Output Rate       │ 409.60 tokens/sec                                    │
+│ Output Path           │ /root/mzf/InferNex/bench/aggregate/outputs/values.q… │
+└───────────────────────┴──────────────────────────────────────────────────────┘
+
+
+                                    Detailed Performance Metrics                                    
+┏━━━━━━┳━━━━━━┳━━━━━━┳━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━━┳━━━━━━━━┳━━━━━━━━━┳━━━━━━━━┓
+┃      ┃      ┃      ┃     Avg ┃     P99 ┃     Avg ┃     P99 ┃     Avg ┃    P99 ┃    Gen. ┃ Success┃
+┃Conc. ┃ Rate ┃  RPS ┃ Lat.(s) ┃ Lat.(s) ┃ TTFT(s) ┃ TTFT(s) ┃ TPOT(s) ┃ TPOT(… ┃  toks/s ┃    Rate┃
+┡━━━━━━╇━━━━━━╇━━━━━━╇━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━━╇━━━━━━━━╇━━━━━━━━━╇━━━━━━━━┩
+│    1 │  INF │ 0.05 │  20.803 │  23.230 │   0.744 │   3.163 │   0.020 │  0.020 │   49.22 │  100.0%│
+│   10 │  INF │ 0.28 │  35.282 │  35.532 │   3.888 │   4.820 │   0.031 │  0.034 │  290.12 │  100.0%│
+│   50 │  INF │ 0.50 │  96.038 │ 129.352 │  36.726 │  72.959 │   0.058 │  0.101 │  515.48 │  100.0%│
+│  100 │  INF │ 0.51 │ 183.799 │ 238.844 │ 124.208 │ 179.298 │   0.058 │  0.101 │  519.09 │  100.0%│
+└──────┴──────┴──────┴─────────┴─────────┴─────────┴─────────┴─────────┴────────┴─────────┴────────┘
+
+
+               Best Performance Configuration               
+ Highest RPS         Concurrency 100 (0.51 req/sec)         
+ Lowest Latency      Concurrency 1 (20.803 seconds)         
+
+Performance Recommendations:
+• The system seems not to have reached its performance bottleneck, try higher concurrency

@@ -1,0 +1,2784 @@
+2026-02-23 17:21:45 - evalscope - INFO: Starting benchmark with args: 
+2026-02-23 17:21:45 - evalscope - INFO: {
+    "model": "Qwen/Qwen3-8B",
+    "model_id": "Qwen3-8B",
+    "attn_implementation": null,
+    "api": "openai",
+    "tokenizer_path": "Qwen/Qwen3-8B",
+    "port": 8877,
+    "url": "http://10.96.120.57:8000/v1/chat/completions",
+    "headers": {},
+    "connect_timeout": null,
+    "read_timeout": null,
+    "total_timeout": 21600,
+    "api_key": null,
+    "no_test_connection": false,
+    "number": 20,
+    "parallel": 1,
+    "rate": -1,
+    "sleep_interval": 5,
+    "sla_auto_tune": false,
+    "sla_variable": "parallel",
+    "sla_params": null,
+    "sla_num_runs": 3,
+    "sla_upper_bound": 65536,
+    "sla_lower_bound": 1,
+    "db_commit_interval": 1000,
+    "queue_size_multiplier": 5,
+    "in_flight_task_multiplier": 2,
+    "log_every_n_query": 10,
+    "debug": false,
+    "visualizer": null,
+    "wandb_api_key": null,
+    "swanlab_api_key": null,
+    "name": null,
+    "outputs_dir": "/root/mzf/InferNex/bench/aggregate/outputs/values.qwen3-8b-origin-0.11.0-of/Qwen3-8B",
+    "no_timestamp": true,
+    "max_prompt_length": 5120,
+    "min_prompt_length": 5120,
+    "prefix_length": 0,
+    "prompt": null,
+    "query_template": null,
+    "apply_chat_template": true,
+    "image_width": 224,
+    "image_height": 224,
+    "image_format": "RGB",
+    "image_num": 1,
+    "image_patch_size": 28,
+    "dataset": "random",
+    "dataset_path": null,
+    "frequency_penalty": null,
+    "repetition_penalty": null,
+    "logprobs": null,
+    "max_tokens": 1024,
+    "min_tokens": 1024,
+    "n_choices": null,
+    "seed": null,
+    "stop": null,
+    "stop_token_ids": null,
+    "stream": true,
+    "temperature": 0.0,
+    "top_p": null,
+    "top_k": null,
+    "extra_args": {
+        "ignore_eos": true
+    }
+}
+2026-02-23 17:21:58 - evalscope - INFO: Using 151643 allowed tokens out of 151643 total tokens
+2026-02-23 17:21:58 - evalscope - INFO: Sampling input lengths from [5118, 5119)
+2026-02-23 17:21:59 - evalscope - INFO: Save the data base to: /root/mzf/InferNex/bench/aggregate/outputs/values.qwen3-8b-origin-0.11.0-of/Qwen3-8B/parallel_1_number_20/benchmark_data.db
+2026-02-23 17:23:03 - evalscope - INFO: Processing  15%| 3/20 [Elapsed: 01:03 < Remaining: 05:56, 20.99s/it]
+2026-02-23 17:24:04 - evalscope - INFO: Processing  30%| 6/20 [Elapsed: 02:04 < Remaining: 04:47, 20.53s/it]
+2026-02-23 17:25:06 - evalscope - INFO: Processing  45%| 9/20 [Elapsed: 03:06 < Remaining: 03:44, 20.42s/it]
+2026-02-23 17:25:26 - evalscope - INFO: {
+  "Time taken for tests (s)": 206.3725,
+  "Number of concurrency": 1,
+  "Request rate (req/s)": -1,
+  "Total requests": 10,
+  "Succeed requests": 10,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 49.619,
+  "Total token throughput (tok/s)": 298.0048,
+  "Request throughput (req/s)": 0.0485,
+  "Average latency (s)": 20.6367,
+  "Average time to first token (s)": 0.8873,
+  "Average time per output token (s)": 0.0193,
+  "Average inter-token latency (s)": 0.0193,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:26:06 - evalscope - INFO: Processing  60%| 12/20 [Elapsed: 04:06 < Remaining: 02:42, 20.31s/it]
+2026-02-23 17:27:08 - evalscope - INFO: Processing  75%| 15/20 [Elapsed: 05:08 < Remaining: 01:41, 20.39s/it]
+2026-02-23 17:28:09 - evalscope - INFO: Processing  90%| 18/20 [Elapsed: 06:09 < Remaining: 00:40, 20.34s/it]
+2026-02-23 17:28:49 - evalscope - INFO: {
+  "Time taken for tests (s)": 409.7505,
+  "Number of concurrency": 1,
+  "Request rate (req/s)": -1,
+  "Total requests": 20,
+  "Succeed requests": 20,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 49.9816,
+  "Total token throughput (tok/s)": 300.1827,
+  "Request throughput (req/s)": 0.0488,
+  "Average latency (s)": 20.487,
+  "Average time to first token (s)": 0.7673,
+  "Average time per output token (s)": 0.0193,
+  "Average inter-token latency (s)": 0.0193,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:28:49 - evalscope - INFO: Processing 100%| 20/20 [Elapsed: 06:49 < Remaining: 00:00, 20.33s/it]
+2026-02-23 17:28:49 - evalscope - INFO: 
+Benchmarking summary:
++-----------------------------------+-----------+
+| Key                               |     Value |
++===================================+===========+
+| Time taken for tests (s)          |  409.75   |
++-----------------------------------+-----------+
+| Number of concurrency             |    1      |
++-----------------------------------+-----------+
+| Request rate (req/s)              |   -1      |
++-----------------------------------+-----------+
+| Total requests                    |   20      |
++-----------------------------------+-----------+
+| Succeed requests                  |   20      |
++-----------------------------------+-----------+
+| Failed requests                   |    0      |
++-----------------------------------+-----------+
+| Output token throughput (tok/s)   |   49.9816 |
++-----------------------------------+-----------+
+| Total token throughput (tok/s)    |  300.183  |
++-----------------------------------+-----------+
+| Request throughput (req/s)        |    0.0488 |
++-----------------------------------+-----------+
+| Average latency (s)               |   20.487  |
++-----------------------------------+-----------+
+| Average time to first token (s)   |    0.7673 |
++-----------------------------------+-----------+
+| Average time per output token (s) |    0.0193 |
++-----------------------------------+-----------+
+| Average inter-token latency (s)   |    0.0193 |
++-----------------------------------+-----------+
+| Average input tokens per request  | 5126      |
++-----------------------------------+-----------+
+| Average output tokens per request | 1024      |
++-----------------------------------+-----------+
+2026-02-23 17:28:49 - evalscope - INFO: 
+Percentile results:
++-------------+----------+---------+----------+-------------+--------------+---------------+----------------+---------------+
+| Percentiles | TTFT (s) | ITL (s) | TPOT (s) | Latency (s) | Input tokens | Output tokens | Output (tok/s) | Total (tok/s) |
++-------------+----------+---------+----------+-------------+--------------+---------------+----------------+---------------+
+|     10%     |  0.6226  | 0.0188  |  0.0192  |   20.2443   |     5126     |     1024      |    50.0403     |   300.5352    |
+|     25%     |  0.6291  | 0.0189  |  0.0192  |   20.2843   |     5126     |     1024      |     50.136     |   301.1096    |
+|     50%     |  0.6362  | 0.0191  |  0.0193  |   20.372    |     5126     |     1024      |    50.2925     |   302.0498    |
+|     66%     |  0.6422  | 0.0192  |  0.0193  |   20.4089   |     5126     |     1024      |    50.4602     |   303.0571    |
+|     75%     |  0.6481  | 0.0193  |  0.0194  |   20.4335   |     5126     |     1024      |    50.5119     |   303.3676    |
+|     80%     |  0.6584  | 0.0193  |  0.0194  |   20.4478   |     5126     |     1024      |    50.5369     |   303.5174    |
+|     90%     |  0.6855  | 0.0196  |  0.0194  |   20.5086   |     5126     |     1024      |     50.637     |   304.1187    |
+|     95%     |  3.2088  | 0.0199  |  0.0194  |   23.0772   |     5126     |     1024      |     50.668     |   304.3049    |
+|     98%     |  3.2088  | 0.0212  |  0.0194  |   23.0772   |     5126     |     1024      |     50.668     |   304.3049    |
+|     99%     |  3.2088  | 0.0235  |  0.0194  |   23.0772   |     5126     |     1024      |     50.668     |   304.3049    |
++-------------+----------+---------+----------+-------------+--------------+---------------+----------------+---------------+
+2026-02-23 17:28:49 - evalscope - INFO: Save the summary to: /root/mzf/InferNex/bench/aggregate/outputs/values.qwen3-8b-origin-0.11.0-of/Qwen3-8B/parallel_1_number_20
+2026-02-23 17:28:49 - evalscope - INFO: Sleeping for 5 seconds before the next run...
+2026-02-23 17:28:54 - evalscope - INFO: Starting benchmark with args: 
+2026-02-23 17:28:54 - evalscope - INFO: {
+    "model": "Qwen/Qwen3-8B",
+    "model_id": "Qwen3-8B",
+    "attn_implementation": null,
+    "api": "openai",
+    "tokenizer_path": "Qwen/Qwen3-8B",
+    "port": 8877,
+    "url": "http://10.96.120.57:8000/v1/chat/completions",
+    "headers": {},
+    "connect_timeout": null,
+    "read_timeout": null,
+    "total_timeout": 21600,
+    "api_key": null,
+    "no_test_connection": false,
+    "number": 100,
+    "parallel": 10,
+    "rate": -1,
+    "sleep_interval": 5,
+    "sla_auto_tune": false,
+    "sla_variable": "parallel",
+    "sla_params": null,
+    "sla_num_runs": 3,
+    "sla_upper_bound": 65536,
+    "sla_lower_bound": 1,
+    "db_commit_interval": 1000,
+    "queue_size_multiplier": 5,
+    "in_flight_task_multiplier": 2,
+    "log_every_n_query": 10,
+    "debug": false,
+    "visualizer": null,
+    "wandb_api_key": null,
+    "swanlab_api_key": null,
+    "name": null,
+    "outputs_dir": "/root/mzf/InferNex/bench/aggregate/outputs/values.qwen3-8b-origin-0.11.0-of/Qwen3-8B",
+    "no_timestamp": true,
+    "max_prompt_length": 5120,
+    "min_prompt_length": 5120,
+    "prefix_length": 0,
+    "prompt": null,
+    "query_template": null,
+    "apply_chat_template": true,
+    "image_width": 224,
+    "image_height": 224,
+    "image_format": "RGB",
+    "image_num": 1,
+    "image_patch_size": 28,
+    "dataset": "random",
+    "dataset_path": null,
+    "frequency_penalty": null,
+    "repetition_penalty": null,
+    "logprobs": null,
+    "max_tokens": 1024,
+    "min_tokens": 1024,
+    "n_choices": null,
+    "seed": null,
+    "stop": null,
+    "stop_token_ids": null,
+    "stream": true,
+    "temperature": 0.0,
+    "top_p": null,
+    "top_k": null,
+    "extra_args": {
+        "ignore_eos": true
+    }
+}
+2026-02-23 17:29:05 - evalscope - INFO: Using 151643 allowed tokens out of 151643 total tokens
+2026-02-23 17:29:05 - evalscope - INFO: Sampling input lengths from [5118, 5119)
+2026-02-23 17:29:11 - evalscope - INFO: Save the data base to: /root/mzf/InferNex/bench/aggregate/outputs/values.qwen3-8b-origin-0.11.0-of/Qwen3-8B/parallel_10_number_100/benchmark_data.db
+2026-02-23 17:29:49 - evalscope - INFO: {
+  "Time taken for tests (s)": 37.7525,
+  "Number of concurrency": 10,
+  "Request rate (req/s)": -1,
+  "Total requests": 10,
+  "Succeed requests": 10,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 271.2402,
+  "Total token throughput (tok/s)": 1629.0306,
+  "Request throughput (req/s)": 0.2649,
+  "Average latency (s)": 37.7291,
+  "Average time to first token (s)": 4.2074,
+  "Average time per output token (s)": 0.0328,
+  "Average inter-token latency (s)": 0.0327,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:30:26 - evalscope - INFO: Processing  11%| 11/100 [Elapsed: 01:15 < Remaining: 09:13,  6.22s/it]
+2026-02-23 17:30:27 - evalscope - INFO: {
+  "Time taken for tests (s)": 75.2614,
+  "Number of concurrency": 10,
+  "Request rate (req/s)": -1,
+  "Total requests": 20,
+  "Succeed requests": 20,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 272.1184,
+  "Total token throughput (tok/s)": 1634.3046,
+  "Request throughput (req/s)": 0.2657,
+  "Average latency (s)": 37.62,
+  "Average time to first token (s)": 4.171,
+  "Average time per output token (s)": 0.0327,
+  "Average inter-token latency (s)": 0.0327,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:31:04 - evalscope - INFO: {
+  "Time taken for tests (s)": 112.9357,
+  "Number of concurrency": 10,
+  "Request rate (req/s)": -1,
+  "Total requests": 30,
+  "Succeed requests": 30,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 272.0131,
+  "Total token throughput (tok/s)": 1633.6725,
+  "Request throughput (req/s)": 0.2656,
+  "Average latency (s)": 37.6351,
+  "Average time to first token (s)": 4.154,
+  "Average time per output token (s)": 0.0327,
+  "Average inter-token latency (s)": 0.0327,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:31:42 - evalscope - INFO: Processing  31%| 31/100 [Elapsed: 02:30 < Remaining: 05:15,  4.57s/it]
+2026-02-23 17:31:42 - evalscope - INFO: {
+  "Time taken for tests (s)": 150.9586,
+  "Number of concurrency": 10,
+  "Request rate (req/s)": -1,
+  "Total requests": 40,
+  "Succeed requests": 40,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 271.3327,
+  "Total token throughput (tok/s)": 1629.5861,
+  "Request throughput (req/s)": 0.265,
+  "Average latency (s)": 37.7322,
+  "Average time to first token (s)": 4.1976,
+  "Average time per output token (s)": 0.0328,
+  "Average inter-token latency (s)": 0.0327,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:32:20 - evalscope - INFO: {
+  "Time taken for tests (s)": 188.7657,
+  "Number of concurrency": 10,
+  "Request rate (req/s)": -1,
+  "Total requests": 50,
+  "Succeed requests": 50,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 271.2357,
+  "Total token throughput (tok/s)": 1629.0036,
+  "Request throughput (req/s)": 0.2649,
+  "Average latency (s)": 37.7468,
+  "Average time to first token (s)": 4.1818,
+  "Average time per output token (s)": 0.0328,
+  "Average inter-token latency (s)": 0.0328,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:32:58 - evalscope - INFO: Processing  51%| 51/100 [Elapsed: 03:46 < Remaining: 03:38,  4.46s/it]
+2026-02-23 17:32:58 - evalscope - INFO: {
+  "Time taken for tests (s)": 226.4356,
+  "Number of concurrency": 10,
+  "Request rate (req/s)": -1,
+  "Total requests": 60,
+  "Succeed requests": 60,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 271.3355,
+  "Total token throughput (tok/s)": 1629.6027,
+  "Request throughput (req/s)": 0.265,
+  "Average latency (s)": 37.7337,
+  "Average time to first token (s)": 4.1733,
+  "Average time per output token (s)": 0.0328,
+  "Average inter-token latency (s)": 0.0328,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:33:35 - evalscope - INFO: {
+  "Time taken for tests (s)": 264.0555,
+  "Number of concurrency": 10,
+  "Request rate (req/s)": -1,
+  "Total requests": 70,
+  "Succeed requests": 70,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 271.4581,
+  "Total token throughput (tok/s)": 1630.339,
+  "Request throughput (req/s)": 0.2651,
+  "Average latency (s)": 37.7169,
+  "Average time to first token (s)": 4.163,
+  "Average time per output token (s)": 0.0328,
+  "Average inter-token latency (s)": 0.0328,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:34:13 - evalscope - INFO: Processing  71%| 71/100 [Elapsed: 05:01 < Remaining: 02:08,  4.44s/it]
+2026-02-23 17:34:13 - evalscope - INFO: {
+  "Time taken for tests (s)": 301.743,
+  "Number of concurrency": 10,
+  "Request rate (req/s)": -1,
+  "Total requests": 80,
+  "Succeed requests": 80,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 271.4893,
+  "Total token throughput (tok/s)": 1630.5267,
+  "Request throughput (req/s)": 0.2651,
+  "Average latency (s)": 37.7128,
+  "Average time to first token (s)": 4.1578,
+  "Average time per output token (s)": 0.0328,
+  "Average inter-token latency (s)": 0.0328,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:34:50 - evalscope - INFO: {
+  "Time taken for tests (s)": 339.0394,
+  "Number of concurrency": 10,
+  "Request rate (req/s)": -1,
+  "Total requests": 90,
+  "Succeed requests": 90,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 271.8268,
+  "Total token throughput (tok/s)": 1632.5535,
+  "Request throughput (req/s)": 0.2655,
+  "Average latency (s)": 37.6676,
+  "Average time to first token (s)": 4.1234,
+  "Average time per output token (s)": 0.0328,
+  "Average inter-token latency (s)": 0.0328,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:35:28 - evalscope - INFO: Processing  91%| 91/100 [Elapsed: 06:16 < Remaining: 00:37,  4.16s/it]
+2026-02-23 17:35:28 - evalscope - INFO: {
+  "Time taken for tests (s)": 376.6614,
+  "Number of concurrency": 10,
+  "Request rate (req/s)": -1,
+  "Total requests": 100,
+  "Succeed requests": 100,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 271.8622,
+  "Total token throughput (tok/s)": 1632.7661,
+  "Request throughput (req/s)": 0.2655,
+  "Average latency (s)": 37.6611,
+  "Average time to first token (s)": 4.0966,
+  "Average time per output token (s)": 0.0328,
+  "Average inter-token latency (s)": 0.0328,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:35:28 - evalscope - INFO: Processing 100%| 100/100 [Elapsed: 06:16 < Remaining: 00:00,  2.66s/it]
+2026-02-23 17:35:28 - evalscope - INFO: 
+Benchmarking summary:
++-----------------------------------+-----------+
+| Key                               |     Value |
++===================================+===========+
+| Time taken for tests (s)          |  376.661  |
++-----------------------------------+-----------+
+| Number of concurrency             |   10      |
++-----------------------------------+-----------+
+| Request rate (req/s)              |   -1      |
++-----------------------------------+-----------+
+| Total requests                    |  100      |
++-----------------------------------+-----------+
+| Succeed requests                  |  100      |
++-----------------------------------+-----------+
+| Failed requests                   |    0      |
++-----------------------------------+-----------+
+| Output token throughput (tok/s)   |  271.862  |
++-----------------------------------+-----------+
+| Total token throughput (tok/s)    | 1632.77   |
++-----------------------------------+-----------+
+| Request throughput (req/s)        |    0.2655 |
++-----------------------------------+-----------+
+| Average latency (s)               |   37.6611 |
++-----------------------------------+-----------+
+| Average time to first token (s)   |    4.0966 |
++-----------------------------------+-----------+
+| Average time per output token (s) |    0.0328 |
++-----------------------------------+-----------+
+| Average inter-token latency (s)   |    0.0328 |
++-----------------------------------+-----------+
+| Average input tokens per request  | 5126      |
++-----------------------------------+-----------+
+| Average output tokens per request | 1024      |
++-----------------------------------+-----------+
+2026-02-23 17:35:28 - evalscope - INFO: 
+Percentile results:
++-------------+----------+---------+----------+-------------+--------------+---------------+----------------+---------------+
+| Percentiles | TTFT (s) | ITL (s) | TPOT (s) | Latency (s) | Input tokens | Output tokens | Output (tok/s) | Total (tok/s) |
++-------------+----------+---------+----------+-------------+--------------+---------------+----------------+---------------+
+|     10%     |  4.097   | 0.0311  |  0.0321  |   37.5047   |     5126     |     1024      |    27.0852     |   162.6699    |
+|     25%     |  4.3441  | 0.0314  |  0.0324  |   37.5936   |     5126     |     1024      |    27.1398     |   162.9978    |
+|     50%     |  4.3751  | 0.0319  |  0.0325  |   37.6678   |     5126     |     1024      |    27.1851     |   163.2702    |
+|     66%     |  4.4631  | 0.0322  |  0.0326  |   37.6836   |     5126     |     1024      |    27.2201     |   163.4804    |
+|     75%     |  4.5686  | 0.0324  |  0.0327  |   37.7309   |     5126     |     1024      |    27.2388     |   163.5924    |
+|     80%     |  4.588   | 0.0325  |  0.0327  |   37.8042   |     5126     |     1024      |    27.2958     |   163.9348    |
+|     90%     |  4.8431  | 0.0329  |  0.0358  |   37.9998   |     5126     |     1024      |    27.4437     |    164.823    |
+|     95%     |  4.8537  | 0.0333  |  0.0359  |   38.0254   |     5126     |     1024      |     27.446     |   164.8368    |
+|     98%     |  5.048   | 0.0346  |  0.0361  |   38.0324   |     5126     |     1024      |    27.4565     |   164.8998    |
+|     99%     |  5.067   |  0.037  |  0.0361  |   38.0406   |     5126     |     1024      |    27.4568     |   164.9014    |
++-------------+----------+---------+----------+-------------+--------------+---------------+----------------+---------------+
+2026-02-23 17:35:28 - evalscope - INFO: Save the summary to: /root/mzf/InferNex/bench/aggregate/outputs/values.qwen3-8b-origin-0.11.0-of/Qwen3-8B/parallel_10_number_100
+2026-02-23 17:35:28 - evalscope - INFO: Sleeping for 5 seconds before the next run...
+2026-02-23 17:35:33 - evalscope - INFO: Starting benchmark with args: 
+2026-02-23 17:35:33 - evalscope - INFO: {
+    "model": "Qwen/Qwen3-8B",
+    "model_id": "Qwen3-8B",
+    "attn_implementation": null,
+    "api": "openai",
+    "tokenizer_path": "Qwen/Qwen3-8B",
+    "port": 8877,
+    "url": "http://10.96.120.57:8000/v1/chat/completions",
+    "headers": {},
+    "connect_timeout": null,
+    "read_timeout": null,
+    "total_timeout": 21600,
+    "api_key": null,
+    "no_test_connection": false,
+    "number": 400,
+    "parallel": 50,
+    "rate": -1,
+    "sleep_interval": 5,
+    "sla_auto_tune": false,
+    "sla_variable": "parallel",
+    "sla_params": null,
+    "sla_num_runs": 3,
+    "sla_upper_bound": 65536,
+    "sla_lower_bound": 1,
+    "db_commit_interval": 1000,
+    "queue_size_multiplier": 5,
+    "in_flight_task_multiplier": 2,
+    "log_every_n_query": 10,
+    "debug": false,
+    "visualizer": null,
+    "wandb_api_key": null,
+    "swanlab_api_key": null,
+    "name": null,
+    "outputs_dir": "/root/mzf/InferNex/bench/aggregate/outputs/values.qwen3-8b-origin-0.11.0-of/Qwen3-8B",
+    "no_timestamp": true,
+    "max_prompt_length": 5120,
+    "min_prompt_length": 5120,
+    "prefix_length": 0,
+    "prompt": null,
+    "query_template": null,
+    "apply_chat_template": true,
+    "image_width": 224,
+    "image_height": 224,
+    "image_format": "RGB",
+    "image_num": 1,
+    "image_patch_size": 28,
+    "dataset": "random",
+    "dataset_path": null,
+    "frequency_penalty": null,
+    "repetition_penalty": null,
+    "logprobs": null,
+    "max_tokens": 1024,
+    "min_tokens": 1024,
+    "n_choices": null,
+    "seed": null,
+    "stop": null,
+    "stop_token_ids": null,
+    "stream": true,
+    "temperature": 0.0,
+    "top_p": null,
+    "top_k": null,
+    "extra_args": {
+        "ignore_eos": true
+    }
+}
+2026-02-23 17:35:45 - evalscope - INFO: Using 151643 allowed tokens out of 151643 total tokens
+2026-02-23 17:35:45 - evalscope - INFO: Sampling input lengths from [5118, 5119)
+2026-02-23 17:36:09 - evalscope - INFO: Save the data base to: /root/mzf/InferNex/bench/aggregate/outputs/values.qwen3-8b-origin-0.11.0-of/Qwen3-8B/parallel_50_number_400/benchmark_data.db
+2026-02-23 17:37:14 - evalscope - INFO: Processing   0%| 1/400 [Elapsed: 01:04 < Remaining: 7:10:15, 64.70s/it]
+2026-02-23 17:37:18 - evalscope - INFO: {
+  "Time taken for tests (s)": 68.7252,
+  "Number of concurrency": 50,
+  "Request rate (req/s)": -1,
+  "Total requests": 10,
+  "Succeed requests": 10,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 148.9993,
+  "Total token throughput (tok/s)": 894.8688,
+  "Request throughput (req/s)": 0.1455,
+  "Average latency (s)": 65.8221,
+  "Average time to first token (s)": 5.7166,
+  "Average time per output token (s)": 0.0588,
+  "Average inter-token latency (s)": 0.0587,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:37:22 - evalscope - INFO: {
+  "Time taken for tests (s)": 72.2643,
+  "Number of concurrency": 50,
+  "Request rate (req/s)": -1,
+  "Total requests": 20,
+  "Succeed requests": 20,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 283.4043,
+  "Total token throughput (tok/s)": 1702.0864,
+  "Request throughput (req/s)": 0.2768,
+  "Average latency (s)": 67.9765,
+  "Average time to first token (s)": 8.0092,
+  "Average time per output token (s)": 0.0586,
+  "Average inter-token latency (s)": 0.0586,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:37:36 - evalscope - INFO: {
+  "Time taken for tests (s)": 86.1053,
+  "Number of concurrency": 50,
+  "Request rate (req/s)": -1,
+  "Total requests": 30,
+  "Succeed requests": 30,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 356.7723,
+  "Total token throughput (tok/s)": 2142.7245,
+  "Request throughput (req/s)": 0.3484,
+  "Average latency (s)": 70.4551,
+  "Average time to first token (s)": 10.1838,
+  "Average time per output token (s)": 0.0589,
+  "Average inter-token latency (s)": 0.0589,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:38:19 - evalscope - INFO: Processing   9%| 35/400 [Elapsed: 02:10 < Remaining: 32:11,  5.29s/it]
+2026-02-23 17:38:21 - evalscope - INFO: {
+  "Time taken for tests (s)": 131.2967,
+  "Number of concurrency": 50,
+  "Request rate (req/s)": -1,
+  "Total requests": 40,
+  "Succeed requests": 40,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 311.9652,
+  "Total token throughput (tok/s)": 1873.6194,
+  "Request throughput (req/s)": 0.3047,
+  "Average latency (s)": 83.1061,
+  "Average time to first token (s)": 19.8287,
+  "Average time per output token (s)": 0.0619,
+  "Average inter-token latency (s)": 0.0618,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:38:24 - evalscope - INFO: {
+  "Time taken for tests (s)": 134.8316,
+  "Number of concurrency": 50,
+  "Request rate (req/s)": -1,
+  "Total requests": 50,
+  "Succeed requests": 50,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 379.733,
+  "Total token throughput (tok/s)": 2280.6231,
+  "Request throughput (req/s)": 0.3708,
+  "Average latency (s)": 90.4874,
+  "Average time to first token (s)": 28.0614,
+  "Average time per output token (s)": 0.061,
+  "Average inter-token latency (s)": 0.061,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:38:28 - evalscope - INFO: {
+  "Time taken for tests (s)": 138.3792,
+  "Number of concurrency": 50,
+  "Request rate (req/s)": -1,
+  "Total requests": 60,
+  "Succeed requests": 60,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 443.9972,
+  "Total token throughput (tok/s)": 2666.585,
+  "Request throughput (req/s)": 0.4336,
+  "Average latency (s)": 89.4323,
+  "Average time to first token (s)": 27.5741,
+  "Average time per output token (s)": 0.0605,
+  "Average inter-token latency (s)": 0.0604,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:39:23 - evalscope - INFO: Processing  16%| 65/400 [Elapsed: 03:13 < Remaining: 28:34,  5.12s/it]
+2026-02-23 17:39:24 - evalscope - INFO: {
+  "Time taken for tests (s)": 194.9498,
+  "Number of concurrency": 50,
+  "Request rate (req/s)": -1,
+  "Total requests": 70,
+  "Succeed requests": 70,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 367.6844,
+  "Total token throughput (tok/s)": 2208.2611,
+  "Request throughput (req/s)": 0.3591,
+  "Average latency (s)": 91.9754,
+  "Average time to first token (s)": 29.8704,
+  "Average time per output token (s)": 0.0607,
+  "Average inter-token latency (s)": 0.0606,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:39:28 - evalscope - INFO: {
+  "Time taken for tests (s)": 198.487,
+  "Number of concurrency": 50,
+  "Request rate (req/s)": -1,
+  "Total requests": 80,
+  "Succeed requests": 80,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 412.7222,
+  "Total token throughput (tok/s)": 2478.7518,
+  "Request throughput (req/s)": 0.403,
+  "Average latency (s)": 95.4739,
+  "Average time to first token (s)": 33.6182,
+  "Average time per output token (s)": 0.0605,
+  "Average inter-token latency (s)": 0.0604,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:39:35 - evalscope - INFO: {
+  "Time taken for tests (s)": 205.57,
+  "Number of concurrency": 50,
+  "Request rate (req/s)": -1,
+  "Total requests": 90,
+  "Succeed requests": 90,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 448.3144,
+  "Total token throughput (tok/s)": 2692.513,
+  "Request throughput (req/s)": 0.4378,
+  "Average latency (s)": 94.0845,
+  "Average time to first token (s)": 32.4122,
+  "Average time per output token (s)": 0.0603,
+  "Average inter-token latency (s)": 0.0602,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:40:29 - evalscope - INFO: Processing  24%| 98/400 [Elapsed: 04:19 < Remaining: 23:44,  4.72s/it]
+2026-02-23 17:40:29 - evalscope - INFO: {
+  "Time taken for tests (s)": 259.0381,
+  "Number of concurrency": 50,
+  "Request rate (req/s)": -1,
+  "Total requests": 100,
+  "Succeed requests": 100,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 395.3086,
+  "Total token throughput (tok/s)": 2374.1681,
+  "Request throughput (req/s)": 0.386,
+  "Average latency (s)": 94.6347,
+  "Average time to first token (s)": 31.9523,
+  "Average time per output token (s)": 0.0613,
+  "Average inter-token latency (s)": 0.0612,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:40:31 - evalscope - INFO: {
+  "Time taken for tests (s)": 261.8228,
+  "Number of concurrency": 50,
+  "Request rate (req/s)": -1,
+  "Total requests": 110,
+  "Succeed requests": 110,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 430.2146,
+  "Total token throughput (tok/s)": 2583.8084,
+  "Request throughput (req/s)": 0.4201,
+  "Average latency (s)": 97.2991,
+  "Average time to first token (s)": 34.8658,
+  "Average time per output token (s)": 0.061,
+  "Average inter-token latency (s)": 0.061,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:40:38 - evalscope - INFO: {
+  "Time taken for tests (s)": 268.9015,
+  "Number of concurrency": 50,
+  "Request rate (req/s)": -1,
+  "Total requests": 120,
+  "Succeed requests": 120,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 456.9703,
+  "Total token throughput (tok/s)": 2744.4991,
+  "Request throughput (req/s)": 0.4463,
+  "Average latency (s)": 96.5525,
+  "Average time to first token (s)": 34.339,
+  "Average time per output token (s)": 0.0608,
+  "Average inter-token latency (s)": 0.0608,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:41:33 - evalscope - INFO: Processing  32%| 128/400 [Elapsed: 05:23 < Remaining: 17:53,  3.95s/it]
+2026-02-23 17:41:33 - evalscope - INFO: {
+  "Time taken for tests (s)": 323.1494,
+  "Number of concurrency": 50,
+  "Request rate (req/s)": -1,
+  "Total requests": 130,
+  "Succeed requests": 130,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 411.9457,
+  "Total token throughput (tok/s)": 2474.0882,
+  "Request throughput (req/s)": 0.4023,
+  "Average latency (s)": 96.0726,
+  "Average time to first token (s)": 33.8407,
+  "Average time per output token (s)": 0.0608,
+  "Average inter-token latency (s)": 0.0608,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:41:39 - evalscope - INFO: {
+  "Time taken for tests (s)": 329.1891,
+  "Number of concurrency": 50,
+  "Request rate (req/s)": -1,
+  "Total requests": 140,
+  "Succeed requests": 140,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 435.4943,
+  "Total token throughput (tok/s)": 2615.5178,
+  "Request throughput (req/s)": 0.4253,
+  "Average latency (s)": 97.8067,
+  "Average time to first token (s)": 35.6995,
+  "Average time per output token (s)": 0.0607,
+  "Average inter-token latency (s)": 0.0607,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:41:42 - evalscope - INFO: {
+  "Time taken for tests (s)": 332.739,
+  "Number of concurrency": 50,
+  "Request rate (req/s)": -1,
+  "Total requests": 150,
+  "Succeed requests": 150,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 461.6231,
+  "Total token throughput (tok/s)": 2772.4433,
+  "Request throughput (req/s)": 0.4508,
+  "Average latency (s)": 97.9679,
+  "Average time to first token (s)": 35.9818,
+  "Average time per output token (s)": 0.0606,
+  "Average inter-token latency (s)": 0.0605,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:42:26 - evalscope - INFO: {
+  "Time taken for tests (s)": 376.1567,
+  "Number of concurrency": 50,
+  "Request rate (req/s)": -1,
+  "Total requests": 160,
+  "Succeed requests": 160,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 435.5631,
+  "Total token throughput (tok/s)": 2615.931,
+  "Request throughput (req/s)": 0.4254,
+  "Average latency (s)": 97.0382,
+  "Average time to first token (s)": 34.5397,
+  "Average time per output token (s)": 0.0611,
+  "Average inter-token latency (s)": 0.061,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:42:38 - evalscope - INFO: Processing  40%| 161/400 [Elapsed: 06:28 < Remaining: 20:18,  5.10s/it]
+2026-02-23 17:42:42 - evalscope - INFO: {
+  "Time taken for tests (s)": 392.1234,
+  "Number of concurrency": 50,
+  "Request rate (req/s)": -1,
+  "Total requests": 170,
+  "Succeed requests": 170,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 443.9418,
+  "Total token throughput (tok/s)": 2666.2523,
+  "Request throughput (req/s)": 0.4335,
+  "Average latency (s)": 98.5748,
+  "Average time to first token (s)": 36.2413,
+  "Average time per output token (s)": 0.0609,
+  "Average inter-token latency (s)": 0.0609,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:42:45 - evalscope - INFO: {
+  "Time taken for tests (s)": 395.6609,
+  "Number of concurrency": 50,
+  "Request rate (req/s)": -1,
+  "Total requests": 180,
+  "Succeed requests": 180,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 465.8535,
+  "Total token throughput (tok/s)": 2797.8506,
+  "Request throughput (req/s)": 0.4549,
+  "Average latency (s)": 98.9676,
+  "Average time to first token (s)": 36.798,
+  "Average time per output token (s)": 0.0608,
+  "Average inter-token latency (s)": 0.0607,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:43:00 - evalscope - INFO: {
+  "Time taken for tests (s)": 410.8379,
+  "Number of concurrency": 50,
+  "Request rate (req/s)": -1,
+  "Total requests": 190,
+  "Succeed requests": 190,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 473.5687,
+  "Total token throughput (tok/s)": 2844.1873,
+  "Request throughput (req/s)": 0.4625,
+  "Average latency (s)": 97.6507,
+  "Average time to first token (s)": 35.5259,
+  "Average time per output token (s)": 0.0607,
+  "Average inter-token latency (s)": 0.0607,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:43:42 - evalscope - INFO: Processing  48%| 192/400 [Elapsed: 07:32 < Remaining: 15:05,  4.36s/it]
+2026-02-23 17:43:45 - evalscope - INFO: {
+  "Time taken for tests (s)": 455.5926,
+  "Number of concurrency": 50,
+  "Request rate (req/s)": -1,
+  "Total requests": 200,
+  "Succeed requests": 200,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 449.5245,
+  "Total token throughput (tok/s)": 2699.7808,
+  "Request throughput (req/s)": 0.439,
+  "Average latency (s)": 98.8905,
+  "Average time to first token (s)": 36.6929,
+  "Average time per output token (s)": 0.0608,
+  "Average inter-token latency (s)": 0.0607,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:43:49 - evalscope - INFO: {
+  "Time taken for tests (s)": 459.1353,
+  "Number of concurrency": 50,
+  "Request rate (req/s)": -1,
+  "Total requests": 210,
+  "Succeed requests": 210,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 468.3587,
+  "Total token throughput (tok/s)": 2812.8962,
+  "Request throughput (req/s)": 0.4574,
+  "Average latency (s)": 99.2467,
+  "Average time to first token (s)": 37.1567,
+  "Average time per output token (s)": 0.0607,
+  "Average inter-token latency (s)": 0.0606,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:43:57 - evalscope - INFO: {
+  "Time taken for tests (s)": 467.698,
+  "Number of concurrency": 50,
+  "Request rate (req/s)": -1,
+  "Total requests": 220,
+  "Succeed requests": 220,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 481.6784,
+  "Total token throughput (tok/s)": 2892.8925,
+  "Request throughput (req/s)": 0.4704,
+  "Average latency (s)": 98.3869,
+  "Average time to first token (s)": 36.3715,
+  "Average time per output token (s)": 0.0606,
+  "Average inter-token latency (s)": 0.0606,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:44:43 - evalscope - INFO: Processing  56%| 224/400 [Elapsed: 08:33 < Remaining: 14:02,  4.78s/it]
+2026-02-23 17:44:48 - evalscope - INFO: {
+  "Time taken for tests (s)": 518.862,
+  "Number of concurrency": 50,
+  "Request rate (req/s)": -1,
+  "Total requests": 230,
+  "Succeed requests": 230,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 453.9165,
+  "Total token throughput (tok/s)": 2726.1584,
+  "Request throughput (req/s)": 0.4433,
+  "Average latency (s)": 99.1505,
+  "Average time to first token (s)": 36.657,
+  "Average time per output token (s)": 0.0611,
+  "Average inter-token latency (s)": 0.061,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:44:52 - evalscope - INFO: {
+  "Time taken for tests (s)": 522.4019,
+  "Number of concurrency": 50,
+  "Request rate (req/s)": -1,
+  "Total requests": 240,
+  "Succeed requests": 240,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 470.4424,
+  "Total token throughput (tok/s)": 2825.4111,
+  "Request throughput (req/s)": 0.4594,
+  "Average latency (s)": 99.6853,
+  "Average time to first token (s)": 37.3073,
+  "Average time per output token (s)": 0.061,
+  "Average inter-token latency (s)": 0.0609,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:44:56 - evalscope - INFO: {
+  "Time taken for tests (s)": 525.939,
+  "Number of concurrency": 50,
+  "Request rate (req/s)": -1,
+  "Total requests": 250,
+  "Succeed requests": 250,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 486.7485,
+  "Total token throughput (tok/s)": 2923.343,
+  "Request throughput (req/s)": 0.4753,
+  "Average latency (s)": 99.0007,
+  "Average time to first token (s)": 36.7288,
+  "Average time per output token (s)": 0.0609,
+  "Average inter-token latency (s)": 0.0608,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:45:51 - evalscope - INFO: Processing  64%| 255/400 [Elapsed: 09:41 < Remaining: 13:48,  5.71s/it]
+2026-02-23 17:45:52 - evalscope - INFO: {
+  "Time taken for tests (s)": 582.4416,
+  "Number of concurrency": 50,
+  "Request rate (req/s)": -1,
+  "Total requests": 260,
+  "Succeed requests": 260,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 457.1102,
+  "Total token throughput (tok/s)": 2745.3396,
+  "Request throughput (req/s)": 0.4464,
+  "Average latency (s)": 99.3429,
+  "Average time to first token (s)": 36.9443,
+  "Average time per output token (s)": 0.061,
+  "Average inter-token latency (s)": 0.0609,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:45:56 - evalscope - INFO: {
+  "Time taken for tests (s)": 585.9911,
+  "Number of concurrency": 50,
+  "Request rate (req/s)": -1,
+  "Total requests": 270,
+  "Succeed requests": 270,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 471.816,
+  "Total token throughput (tok/s)": 2833.6608,
+  "Request throughput (req/s)": 0.4608,
+  "Average latency (s)": 100.1481,
+  "Average time to first token (s)": 37.8365,
+  "Average time per output token (s)": 0.0609,
+  "Average inter-token latency (s)": 0.0609,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:46:03 - evalscope - INFO: {
+  "Time taken for tests (s)": 593.0704,
+  "Number of concurrency": 50,
+  "Request rate (req/s)": -1,
+  "Total requests": 280,
+  "Succeed requests": 280,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 483.4502,
+  "Total token throughput (tok/s)": 2903.534,
+  "Request throughput (req/s)": 0.4721,
+  "Average latency (s)": 99.4912,
+  "Average time to first token (s)": 37.257,
+  "Average time per output token (s)": 0.0608,
+  "Average inter-token latency (s)": 0.0608,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:46:56 - evalscope - INFO: Processing  72%| 288/400 [Elapsed: 10:46 < Remaining: 09:34,  5.13s/it]
+2026-02-23 17:46:56 - evalscope - INFO: {
+  "Time taken for tests (s)": 646.4115,
+  "Number of concurrency": 50,
+  "Request rate (req/s)": -1,
+  "Total requests": 290,
+  "Succeed requests": 290,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 459.3978,
+  "Total token throughput (tok/s)": 2759.0784,
+  "Request throughput (req/s)": 0.4486,
+  "Average latency (s)": 99.4912,
+  "Average time to first token (s)": 36.9243,
+  "Average time per output token (s)": 0.0612,
+  "Average inter-token latency (s)": 0.0611,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:46:59 - evalscope - INFO: {
+  "Time taken for tests (s)": 649.1868,
+  "Number of concurrency": 50,
+  "Request rate (req/s)": -1,
+  "Total requests": 300,
+  "Succeed requests": 300,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 473.2074,
+  "Total token throughput (tok/s)": 2842.017,
+  "Request throughput (req/s)": 0.4621,
+  "Average latency (s)": 100.2877,
+  "Average time to first token (s)": 37.8129,
+  "Average time per output token (s)": 0.0611,
+  "Average inter-token latency (s)": 0.061,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:47:06 - evalscope - INFO: {
+  "Time taken for tests (s)": 656.2744,
+  "Number of concurrency": 50,
+  "Request rate (req/s)": -1,
+  "Total requests": 310,
+  "Succeed requests": 310,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 483.7001,
+  "Total token throughput (tok/s)": 2905.035,
+  "Request throughput (req/s)": 0.4724,
+  "Average latency (s)": 99.8737,
+  "Average time to first token (s)": 37.4897,
+  "Average time per output token (s)": 0.061,
+  "Average inter-token latency (s)": 0.0609,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:48:00 - evalscope - INFO: Processing  80%| 318/400 [Elapsed: 11:50 < Remaining: 07:10,  5.24s/it]
+2026-02-23 17:48:00 - evalscope - INFO: {
+  "Time taken for tests (s)": 710.5101,
+  "Number of concurrency": 50,
+  "Request rate (req/s)": -1,
+  "Total requests": 320,
+  "Succeed requests": 320,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 461.1898,
+  "Total token throughput (tok/s)": 2769.8409,
+  "Request throughput (req/s)": 0.4504,
+  "Average latency (s)": 99.5826,
+  "Average time to first token (s)": 37.1875,
+  "Average time per output token (s)": 0.061,
+  "Average inter-token latency (s)": 0.0609,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:48:06 - evalscope - INFO: {
+  "Time taken for tests (s)": 716.3954,
+  "Number of concurrency": 50,
+  "Request rate (req/s)": -1,
+  "Total requests": 330,
+  "Succeed requests": 330,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 471.6948,
+  "Total token throughput (tok/s)": 2832.9326,
+  "Request throughput (req/s)": 0.4606,
+  "Average latency (s)": 100.2301,
+  "Average time to first token (s)": 37.8965,
+  "Average time per output token (s)": 0.0609,
+  "Average inter-token latency (s)": 0.0609,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:48:09 - evalscope - INFO: {
+  "Time taken for tests (s)": 719.9303,
+  "Number of concurrency": 50,
+  "Request rate (req/s)": -1,
+  "Total requests": 340,
+  "Succeed requests": 340,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 483.6024,
+  "Total token throughput (tok/s)": 2904.4479,
+  "Request throughput (req/s)": 0.4723,
+  "Average latency (s)": 100.1862,
+  "Average time to first token (s)": 37.9176,
+  "Average time per output token (s)": 0.0609,
+  "Average inter-token latency (s)": 0.0608,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:48:53 - evalscope - INFO: {
+  "Time taken for tests (s)": 763.1255,
+  "Number of concurrency": 50,
+  "Request rate (req/s)": -1,
+  "Total requests": 350,
+  "Succeed requests": 350,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 469.6475,
+  "Total token throughput (tok/s)": 2820.6371,
+  "Request throughput (req/s)": 0.4586,
+  "Average latency (s)": 99.6995,
+  "Average time to first token (s)": 37.2031,
+  "Average time per output token (s)": 0.0611,
+  "Average inter-token latency (s)": 0.061,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:49:05 - evalscope - INFO: Processing  88%| 351/400 [Elapsed: 12:55 < Remaining: 03:45,  4.60s/it]
+2026-02-23 17:49:09 - evalscope - INFO: {
+  "Time taken for tests (s)": 779.2913,
+  "Number of concurrency": 50,
+  "Request rate (req/s)": -1,
+  "Total requests": 360,
+  "Succeed requests": 360,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 473.0452,
+  "Total token throughput (tok/s)": 2841.0428,
+  "Request throughput (req/s)": 0.462,
+  "Average latency (s)": 100.346,
+  "Average time to first token (s)": 37.9283,
+  "Average time per output token (s)": 0.061,
+  "Average inter-token latency (s)": 0.061,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:49:12 - evalscope - INFO: {
+  "Time taken for tests (s)": 782.8304,
+  "Number of concurrency": 50,
+  "Request rate (req/s)": -1,
+  "Total requests": 370,
+  "Succeed requests": 370,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 483.9873,
+  "Total token throughput (tok/s)": 2906.7597,
+  "Request throughput (req/s)": 0.4726,
+  "Average latency (s)": 100.4746,
+  "Average time to first token (s)": 38.1395,
+  "Average time per output token (s)": 0.0609,
+  "Average inter-token latency (s)": 0.0609,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:49:22 - evalscope - INFO: {
+  "Time taken for tests (s)": 792.5835,
+  "Number of concurrency": 50,
+  "Request rate (req/s)": -1,
+  "Total requests": 380,
+  "Succeed requests": 380,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 490.9514,
+  "Total token throughput (tok/s)": 2948.5851,
+  "Request throughput (req/s)": 0.4794,
+  "Average latency (s)": 99.7366,
+  "Average time to first token (s)": 37.4659,
+  "Average time per output token (s)": 0.0609,
+  "Average inter-token latency (s)": 0.0608,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:49:52 - evalscope - INFO: {
+  "Time taken for tests (s)": 822.2574,
+  "Number of concurrency": 50,
+  "Request rate (req/s)": -1,
+  "Total requests": 390,
+  "Succeed requests": 390,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 485.6873,
+  "Total token throughput (tok/s)": 2916.9698,
+  "Request throughput (req/s)": 0.4743,
+  "Average latency (s)": 99.8544,
+  "Average time to first token (s)": 38.0137,
+  "Average time per output token (s)": 0.0605,
+  "Average inter-token latency (s)": 0.0604,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:49:52 - evalscope - INFO: {
+  "Time taken for tests (s)": 822.2839,
+  "Number of concurrency": 50,
+  "Request rate (req/s)": -1,
+  "Total requests": 400,
+  "Succeed requests": 400,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 498.1248,
+  "Total token throughput (tok/s)": 2991.6674,
+  "Request throughput (req/s)": 0.4864,
+  "Average latency (s)": 99.6406,
+  "Average time to first token (s)": 38.3826,
+  "Average time per output token (s)": 0.0599,
+  "Average inter-token latency (s)": 0.0598,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:49:52 - evalscope - INFO: Processing 100%| 400/400 [Elapsed: 13:42 < Remaining: 00:00,  1.34it/s]
+2026-02-23 17:49:52 - evalscope - INFO: 
+Benchmarking summary:
++-----------------------------------+-----------+
+| Key                               |     Value |
++===================================+===========+
+| Time taken for tests (s)          |  822.284  |
++-----------------------------------+-----------+
+| Number of concurrency             |   50      |
++-----------------------------------+-----------+
+| Request rate (req/s)              |   -1      |
++-----------------------------------+-----------+
+| Total requests                    |  400      |
++-----------------------------------+-----------+
+| Succeed requests                  |  400      |
++-----------------------------------+-----------+
+| Failed requests                   |    0      |
++-----------------------------------+-----------+
+| Output token throughput (tok/s)   |  498.125  |
++-----------------------------------+-----------+
+| Total token throughput (tok/s)    | 2991.67   |
++-----------------------------------+-----------+
+| Request throughput (req/s)        |    0.4864 |
++-----------------------------------+-----------+
+| Average latency (s)               |   99.6406 |
++-----------------------------------+-----------+
+| Average time to first token (s)   |   38.3826 |
++-----------------------------------+-----------+
+| Average time per output token (s) |    0.0599 |
++-----------------------------------+-----------+
+| Average inter-token latency (s)   |    0.0598 |
++-----------------------------------+-----------+
+| Average input tokens per request  | 5126      |
++-----------------------------------+-----------+
+| Average output tokens per request | 1024      |
++-----------------------------------+-----------+
+2026-02-23 17:49:53 - evalscope - INFO: 
+Percentile results:
++-------------+----------+---------+----------+-------------+--------------+---------------+----------------+---------------+
+| Percentiles | TTFT (s) | ITL (s) | TPOT (s) | Latency (s) | Input tokens | Output tokens | Output (tok/s) | Total (tok/s) |
++-------------+----------+---------+----------+-------------+--------------+---------------+----------------+---------------+
+|     10%     |  10.617  | 0.0463  |  0.0577  |   70.4131   |     5126     |     1024      |     8.2577     |    49.5945    |
+|     25%     | 12.7309  |  0.047  |  0.0583  |   73.5515   |     5126     |     1024      |     8.3108     |    49.9134    |
+|     50%     | 41.3091  | 0.0474  |  0.0586  |  105.2709   |     5126     |     1024      |     9.7545     |    58.5841    |
+|     66%     | 62.9329  | 0.0477  |  0.0588  |  123.0157   |     5126     |     1024      |     13.799     |    82.8751    |
+|     75%     | 63.3324  | 0.0478  |  0.0589  |  123.2143   |     5126     |     1024      |    13.9277     |    83.6478    |
+|     80%     | 63.4827  |  0.048  |  0.0592  |  123.3041   |     5126     |     1024      |    14.1646     |    85.0708    |
+|     90%     | 63.6662  | 0.0484  |  0.0612  |  124.0056   |     5126     |     1024      |    14.5428     |    87.3421    |
+|     95%     | 63.8378  | 0.0491  |  0.0819  |  125.8553   |     5126     |     1024      |    14.7022     |    88.2995    |
+|     98%     | 72.2439  |  0.051  |  0.0952  |   131.275   |     5126     |     1024      |    15.7157     |    94.3863    |
+|     99%     | 75.7958  | 0.0572  |  0.0994  |  134.8039   |     5126     |     1024      |    15.7161     |    94.3889    |
++-------------+----------+---------+----------+-------------+--------------+---------------+----------------+---------------+
+2026-02-23 17:49:53 - evalscope - INFO: Save the summary to: /root/mzf/InferNex/bench/aggregate/outputs/values.qwen3-8b-origin-0.11.0-of/Qwen3-8B/parallel_50_number_400
+2026-02-23 17:49:53 - evalscope - INFO: Sleeping for 5 seconds before the next run...
+2026-02-23 17:49:58 - evalscope - INFO: Starting benchmark with args: 
+2026-02-23 17:49:58 - evalscope - INFO: {
+    "model": "Qwen/Qwen3-8B",
+    "model_id": "Qwen3-8B",
+    "attn_implementation": null,
+    "api": "openai",
+    "tokenizer_path": "Qwen/Qwen3-8B",
+    "port": 8877,
+    "url": "http://10.96.120.57:8000/v1/chat/completions",
+    "headers": {},
+    "connect_timeout": null,
+    "read_timeout": null,
+    "total_timeout": 21600,
+    "api_key": null,
+    "no_test_connection": false,
+    "number": 800,
+    "parallel": 100,
+    "rate": -1,
+    "sleep_interval": 5,
+    "sla_auto_tune": false,
+    "sla_variable": "parallel",
+    "sla_params": null,
+    "sla_num_runs": 3,
+    "sla_upper_bound": 65536,
+    "sla_lower_bound": 1,
+    "db_commit_interval": 1000,
+    "queue_size_multiplier": 5,
+    "in_flight_task_multiplier": 2,
+    "log_every_n_query": 10,
+    "debug": false,
+    "visualizer": null,
+    "wandb_api_key": null,
+    "swanlab_api_key": null,
+    "name": null,
+    "outputs_dir": "/root/mzf/InferNex/bench/aggregate/outputs/values.qwen3-8b-origin-0.11.0-of/Qwen3-8B",
+    "no_timestamp": true,
+    "max_prompt_length": 5120,
+    "min_prompt_length": 5120,
+    "prefix_length": 0,
+    "prompt": null,
+    "query_template": null,
+    "apply_chat_template": true,
+    "image_width": 224,
+    "image_height": 224,
+    "image_format": "RGB",
+    "image_num": 1,
+    "image_patch_size": 28,
+    "dataset": "random",
+    "dataset_path": null,
+    "frequency_penalty": null,
+    "repetition_penalty": null,
+    "logprobs": null,
+    "max_tokens": 1024,
+    "min_tokens": 1024,
+    "n_choices": null,
+    "seed": null,
+    "stop": null,
+    "stop_token_ids": null,
+    "stream": true,
+    "temperature": 0.0,
+    "top_p": null,
+    "top_k": null,
+    "extra_args": {
+        "ignore_eos": true
+    }
+}
+2026-02-23 17:50:09 - evalscope - INFO: Using 151643 allowed tokens out of 151643 total tokens
+2026-02-23 17:50:09 - evalscope - INFO: Sampling input lengths from [5118, 5119)
+2026-02-23 17:51:01 - evalscope - INFO: Save the data base to: /root/mzf/InferNex/bench/aggregate/outputs/values.qwen3-8b-origin-0.11.0-of/Qwen3-8B/parallel_100_number_800/benchmark_data.db
+2026-02-23 17:52:08 - evalscope - INFO: Processing   0%| 1/800 [Elapsed: 01:06 < Remaining: 14:50:49, 66.90s/it]
+2026-02-23 17:52:12 - evalscope - INFO: {
+  "Time taken for tests (s)": 70.8977,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 10,
+  "Succeed requests": 10,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 144.4335,
+  "Total token throughput (tok/s)": 867.4471,
+  "Request throughput (req/s)": 0.141,
+  "Average latency (s)": 68.0146,
+  "Average time to first token (s)": 7.6943,
+  "Average time per output token (s)": 0.059,
+  "Average inter-token latency (s)": 0.0589,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:52:16 - evalscope - INFO: {
+  "Time taken for tests (s)": 74.4374,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 20,
+  "Succeed requests": 20,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 275.1307,
+  "Total token throughput (tok/s)": 1652.3961,
+  "Request throughput (req/s)": 0.2687,
+  "Average latency (s)": 70.1598,
+  "Average time to first token (s)": 9.9859,
+  "Average time per output token (s)": 0.0588,
+  "Average inter-token latency (s)": 0.0588,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:52:30 - evalscope - INFO: {
+  "Time taken for tests (s)": 88.3094,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 30,
+  "Succeed requests": 30,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 347.868,
+  "Total token throughput (tok/s)": 2089.2465,
+  "Request throughput (req/s)": 0.3397,
+  "Average latency (s)": 72.6319,
+  "Average time to first token (s)": 12.1604,
+  "Average time per output token (s)": 0.0591,
+  "Average inter-token latency (s)": 0.0591,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:53:14 - evalscope - INFO: Processing   4%| 35/800 [Elapsed: 02:12 < Remaining: 1:07:42,  5.31s/it]
+2026-02-23 17:53:15 - evalscope - INFO: {
+  "Time taken for tests (s)": 133.564,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 40,
+  "Succeed requests": 40,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 306.6695,
+  "Total token throughput (tok/s)": 1841.8139,
+  "Request throughput (req/s)": 0.2995,
+  "Average latency (s)": 85.3043,
+  "Average time to first token (s)": 21.8348,
+  "Average time per output token (s)": 0.062,
+  "Average inter-token latency (s)": 0.062,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:53:18 - evalscope - INFO: {
+  "Time taken for tests (s)": 137.1057,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 50,
+  "Succeed requests": 50,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 373.4346,
+  "Total token throughput (tok/s)": 2242.7955,
+  "Request throughput (req/s)": 0.3647,
+  "Average latency (s)": 95.3045,
+  "Average time to first token (s)": 32.7023,
+  "Average time per output token (s)": 0.0612,
+  "Average inter-token latency (s)": 0.0611,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:53:22 - evalscope - INFO: {
+  "Time taken for tests (s)": 140.6502,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 60,
+  "Succeed requests": 60,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 436.8285,
+  "Total token throughput (tok/s)": 2623.5303,
+  "Request throughput (req/s)": 0.4266,
+  "Average latency (s)": 102.6785,
+  "Average time to first token (s)": 40.6529,
+  "Average time per output token (s)": 0.0606,
+  "Average inter-token latency (s)": 0.0606,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:54:18 - evalscope - INFO: Processing   8%| 65/800 [Elapsed: 03:16 < Remaining: 1:02:48,  5.13s/it]
+2026-02-23 17:54:19 - evalscope - INFO: {
+  "Time taken for tests (s)": 197.3265,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 70,
+  "Succeed requests": 70,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 363.2557,
+  "Total token throughput (tok/s)": 2181.6629,
+  "Request throughput (req/s)": 0.3547,
+  "Average latency (s)": 113.6277,
+  "Average time to first token (s)": 51.3636,
+  "Average time per output token (s)": 0.0609,
+  "Average inter-token latency (s)": 0.0608,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:54:22 - evalscope - INFO: {
+  "Time taken for tests (s)": 200.8651,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 80,
+  "Succeed requests": 80,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 407.836,
+  "Total token throughput (tok/s)": 2449.4054,
+  "Request throughput (req/s)": 0.3983,
+  "Average latency (s)": 124.3934,
+  "Average time to first token (s)": 62.3851,
+  "Average time per output token (s)": 0.0606,
+  "Average inter-token latency (s)": 0.0606,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:54:29 - evalscope - INFO: {
+  "Time taken for tests (s)": 207.9588,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 90,
+  "Succeed requests": 90,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 443.1646,
+  "Total token throughput (tok/s)": 2661.5843,
+  "Request throughput (req/s)": 0.4328,
+  "Average latency (s)": 133.2783,
+  "Average time to first token (s)": 71.4584,
+  "Average time per output token (s)": 0.0604,
+  "Average inter-token latency (s)": 0.0604,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:55:23 - evalscope - INFO: Processing  12%| 98/800 [Elapsed: 04:21 < Remaining: 55:13,  4.72s/it]
+2026-02-23 17:55:23 - evalscope - INFO: {
+  "Time taken for tests (s)": 261.4225,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 100,
+  "Succeed requests": 100,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 391.7031,
+  "Total token throughput (tok/s)": 2352.5137,
+  "Request throughput (req/s)": 0.3825,
+  "Average latency (s)": 142.108,
+  "Average time to first token (s)": 79.2852,
+  "Average time per output token (s)": 0.0614,
+  "Average inter-token latency (s)": 0.0614,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:55:26 - evalscope - INFO: {
+  "Time taken for tests (s)": 264.2015,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 110,
+  "Succeed requests": 110,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 426.3413,
+  "Total token throughput (tok/s)": 2560.5456,
+  "Request throughput (req/s)": 0.4163,
+  "Average latency (s)": 148.1925,
+  "Average time to first token (s)": 85.6317,
+  "Average time per output token (s)": 0.0612,
+  "Average inter-token latency (s)": 0.0611,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:55:33 - evalscope - INFO: {
+  "Time taken for tests (s)": 271.2723,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 120,
+  "Succeed requests": 120,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 452.9766,
+  "Total token throughput (tok/s)": 2720.514,
+  "Request throughput (req/s)": 0.4424,
+  "Average latency (s)": 152.1575,
+  "Average time to first token (s)": 89.8289,
+  "Average time per output token (s)": 0.0609,
+  "Average inter-token latency (s)": 0.0609,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:56:27 - evalscope - INFO: Processing  16%| 128/800 [Elapsed: 05:25 < Remaining: 52:50,  4.72s/it]
+2026-02-23 17:56:27 - evalscope - INFO: {
+  "Time taken for tests (s)": 325.5542,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 130,
+  "Succeed requests": 130,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 408.9027,
+  "Total token throughput (tok/s)": 2455.8123,
+  "Request throughput (req/s)": 0.3993,
+  "Average latency (s)": 156.4477,
+  "Average time to first token (s)": 94.11,
+  "Average time per output token (s)": 0.0609,
+  "Average inter-token latency (s)": 0.0609,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:56:33 - evalscope - INFO: {
+  "Time taken for tests (s)": 331.5685,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 140,
+  "Succeed requests": 140,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 432.3692,
+  "Total token throughput (tok/s)": 2596.7483,
+  "Request throughput (req/s)": 0.4222,
+  "Average latency (s)": 160.1862,
+  "Average time to first token (s)": 97.9795,
+  "Average time per output token (s)": 0.0608,
+  "Average inter-token latency (s)": 0.0607,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:56:36 - evalscope - INFO: {
+  "Time taken for tests (s)": 335.1215,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 150,
+  "Succeed requests": 150,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 458.3413,
+  "Total token throughput (tok/s)": 2752.7334,
+  "Request throughput (req/s)": 0.4476,
+  "Average latency (s)": 162.6368,
+  "Average time to first token (s)": 100.5572,
+  "Average time per output token (s)": 0.0607,
+  "Average inter-token latency (s)": 0.0606,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:57:20 - evalscope - INFO: {
+  "Time taken for tests (s)": 378.6272,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 160,
+  "Succeed requests": 160,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 432.7212,
+  "Total token throughput (tok/s)": 2598.8624,
+  "Request throughput (req/s)": 0.4226,
+  "Average latency (s)": 165.4131,
+  "Average time to first token (s)": 102.8249,
+  "Average time per output token (s)": 0.0612,
+  "Average inter-token latency (s)": 0.0611,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:57:32 - evalscope - INFO: Processing  20%| 161/800 [Elapsed: 06:30 < Remaining: 58:07,  5.46s/it]
+2026-02-23 17:57:36 - evalscope - INFO: {
+  "Time taken for tests (s)": 394.6726,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 170,
+  "Succeed requests": 170,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 441.0744,
+  "Total token throughput (tok/s)": 2649.0309,
+  "Request throughput (req/s)": 0.4307,
+  "Average latency (s)": 168.1788,
+  "Average time to first token (s)": 105.7504,
+  "Average time per output token (s)": 0.061,
+  "Average inter-token latency (s)": 0.061,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:57:40 - evalscope - INFO: {
+  "Time taken for tests (s)": 398.2198,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 180,
+  "Succeed requests": 180,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 462.86,
+  "Total token throughput (tok/s)": 2779.8722,
+  "Request throughput (req/s)": 0.452,
+  "Average latency (s)": 169.6811,
+  "Average time to first token (s)": 107.4134,
+  "Average time per output token (s)": 0.0609,
+  "Average inter-token latency (s)": 0.0608,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:57:55 - evalscope - INFO: {
+  "Time taken for tests (s)": 413.5005,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 190,
+  "Succeed requests": 190,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 470.5194,
+  "Total token throughput (tok/s)": 2825.8736,
+  "Request throughput (req/s)": 0.4595,
+  "Average latency (s)": 171.1805,
+  "Average time to first token (s)": 108.9544,
+  "Average time per output token (s)": 0.0608,
+  "Average inter-token latency (s)": 0.0608,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:58:36 - evalscope - INFO: Processing  24%| 192/800 [Elapsed: 07:35 < Remaining: 44:22,  4.38s/it]
+2026-02-23 17:58:40 - evalscope - INFO: {
+  "Time taken for tests (s)": 458.3911,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 200,
+  "Succeed requests": 200,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 446.78,
+  "Total token throughput (tok/s)": 2683.2979,
+  "Request throughput (req/s)": 0.4363,
+  "Average latency (s)": 173.6149,
+  "Average time to first token (s)": 111.3097,
+  "Average time per output token (s)": 0.0609,
+  "Average inter-token latency (s)": 0.0608,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:58:43 - evalscope - INFO: {
+  "Time taken for tests (s)": 461.9368,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 210,
+  "Succeed requests": 210,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 465.5182,
+  "Total token throughput (tok/s)": 2795.8368,
+  "Request throughput (req/s)": 0.4546,
+  "Average latency (s)": 174.6815,
+  "Average time to first token (s)": 112.4778,
+  "Average time per output token (s)": 0.0608,
+  "Average inter-token latency (s)": 0.0607,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:58:52 - evalscope - INFO: {
+  "Time taken for tests (s)": 470.4811,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 220,
+  "Succeed requests": 220,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 478.829,
+  "Total token throughput (tok/s)": 2875.7798,
+  "Request throughput (req/s)": 0.4676,
+  "Average latency (s)": 175.7198,
+  "Average time to first token (s)": 113.5854,
+  "Average time per output token (s)": 0.0607,
+  "Average inter-token latency (s)": 0.0607,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:59:37 - evalscope - INFO: Processing  28%| 224/800 [Elapsed: 08:36 < Remaining: 47:16,  4.92s/it]
+2026-02-23 17:59:43 - evalscope - INFO: {
+  "Time taken for tests (s)": 521.6782,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 230,
+  "Succeed requests": 230,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 451.466,
+  "Total token throughput (tok/s)": 2711.4416,
+  "Request throughput (req/s)": 0.4409,
+  "Average latency (s)": 177.7346,
+  "Average time to first token (s)": 115.1221,
+  "Average time per output token (s)": 0.0612,
+  "Average inter-token latency (s)": 0.0611,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:59:47 - evalscope - INFO: {
+  "Time taken for tests (s)": 525.2187,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 240,
+  "Succeed requests": 240,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 467.9194,
+  "Total token throughput (tok/s)": 2810.2579,
+  "Request throughput (req/s)": 0.457,
+  "Average latency (s)": 178.4832,
+  "Average time to first token (s)": 115.9902,
+  "Average time per output token (s)": 0.0611,
+  "Average inter-token latency (s)": 0.061,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 17:59:50 - evalscope - INFO: {
+  "Time taken for tests (s)": 528.7698,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 250,
+  "Succeed requests": 250,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 484.1426,
+  "Total token throughput (tok/s)": 2907.6923,
+  "Request throughput (req/s)": 0.4728,
+  "Average latency (s)": 179.1886,
+  "Average time to first token (s)": 116.805,
+  "Average time per output token (s)": 0.061,
+  "Average inter-token latency (s)": 0.0609,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:00:46 - evalscope - INFO: Processing  32%| 255/800 [Elapsed: 09:44 < Remaining: 45:18,  4.99s/it]
+2026-02-23 18:00:47 - evalscope - INFO: {
+  "Time taken for tests (s)": 585.6113,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 260,
+  "Succeed requests": 260,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 454.636,
+  "Total token throughput (tok/s)": 2730.48,
+  "Request throughput (req/s)": 0.444,
+  "Average latency (s)": 180.7052,
+  "Average time to first token (s)": 118.1892,
+  "Average time per output token (s)": 0.0611,
+  "Average inter-token latency (s)": 0.0611,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:00:50 - evalscope - INFO: {
+  "Time taken for tests (s)": 589.1534,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 270,
+  "Succeed requests": 270,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 469.2836,
+  "Total token throughput (tok/s)": 2818.4511,
+  "Request throughput (req/s)": 0.4583,
+  "Average latency (s)": 181.4088,
+  "Average time to first token (s)": 118.9718,
+  "Average time per output token (s)": 0.061,
+  "Average inter-token latency (s)": 0.061,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:00:57 - evalscope - INFO: {
+  "Time taken for tests (s)": 596.2349,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 280,
+  "Succeed requests": 280,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 480.8843,
+  "Total token throughput (tok/s)": 2888.1235,
+  "Request throughput (req/s)": 0.4696,
+  "Average latency (s)": 181.9638,
+  "Average time to first token (s)": 119.5971,
+  "Average time per output token (s)": 0.061,
+  "Average inter-token latency (s)": 0.0609,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:01:51 - evalscope - INFO: Processing  36%| 288/800 [Elapsed: 10:49 < Remaining: 45:07,  5.29s/it]
+2026-02-23 18:01:51 - evalscope - INFO: {
+  "Time taken for tests (s)": 649.9434,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 290,
+  "Succeed requests": 290,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 456.9014,
+  "Total token throughput (tok/s)": 2744.0853,
+  "Request throughput (req/s)": 0.4462,
+  "Average latency (s)": 183.0078,
+  "Average time to first token (s)": 120.2986,
+  "Average time per output token (s)": 0.0613,
+  "Average inter-token latency (s)": 0.0612,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:01:54 - evalscope - INFO: {
+  "Time taken for tests (s)": 652.7083,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 300,
+  "Succeed requests": 300,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 470.6544,
+  "Total token throughput (tok/s)": 2826.6839,
+  "Request throughput (req/s)": 0.4596,
+  "Average latency (s)": 183.7997,
+  "Average time to first token (s)": 121.1753,
+  "Average time per output token (s)": 0.0612,
+  "Average inter-token latency (s)": 0.0612,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:02:01 - evalscope - INFO: {
+  "Time taken for tests (s)": 659.7905,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 310,
+  "Succeed requests": 310,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 481.1224,
+  "Total token throughput (tok/s)": 2889.5534,
+  "Request throughput (req/s)": 0.4698,
+  "Average latency (s)": 184.196,
+  "Average time to first token (s)": 121.6557,
+  "Average time per output token (s)": 0.0611,
+  "Average inter-token latency (s)": 0.0611,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:02:55 - evalscope - INFO: Processing  40%| 318/800 [Elapsed: 11:54 < Remaining: 45:05,  5.61s/it]
+2026-02-23 18:02:55 - evalscope - INFO: {
+  "Time taken for tests (s)": 714.042,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 320,
+  "Succeed requests": 320,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 458.9086,
+  "Total token throughput (tok/s)": 2756.1402,
+  "Request throughput (req/s)": 0.4482,
+  "Average latency (s)": 184.9946,
+  "Average time to first token (s)": 122.4401,
+  "Average time per output token (s)": 0.0611,
+  "Average inter-token latency (s)": 0.0611,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:03:01 - evalscope - INFO: {
+  "Time taken for tests (s)": 719.9186,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 330,
+  "Succeed requests": 330,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 469.3864,
+  "Total token throughput (tok/s)": 2819.0689,
+  "Request throughput (req/s)": 0.4584,
+  "Average latency (s)": 185.7004,
+  "Average time to first token (s)": 123.2121,
+  "Average time per output token (s)": 0.0611,
+  "Average inter-token latency (s)": 0.061,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:03:05 - evalscope - INFO: {
+  "Time taken for tests (s)": 723.4623,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 340,
+  "Succeed requests": 340,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 481.2414,
+  "Total token throughput (tok/s)": 2890.2679,
+  "Request throughput (req/s)": 0.47,
+  "Average latency (s)": 186.0376,
+  "Average time to first token (s)": 123.6185,
+  "Average time per output token (s)": 0.061,
+  "Average inter-token latency (s)": 0.061,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:03:48 - evalscope - INFO: {
+  "Time taken for tests (s)": 766.8131,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 350,
+  "Succeed requests": 350,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 467.389,
+  "Total token throughput (tok/s)": 2807.0724,
+  "Request throughput (req/s)": 0.4564,
+  "Average latency (s)": 186.6312,
+  "Average time to first token (s)": 123.9871,
+  "Average time per output token (s)": 0.0612,
+  "Average inter-token latency (s)": 0.0612,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:04:00 - evalscope - INFO: Processing  44%| 351/800 [Elapsed: 12:58 < Remaining: 43:06,  5.76s/it]
+2026-02-23 18:04:04 - evalscope - INFO: {
+  "Time taken for tests (s)": 782.9694,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 360,
+  "Succeed requests": 360,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 470.823,
+  "Total token throughput (tok/s)": 2827.6968,
+  "Request throughput (req/s)": 0.4598,
+  "Average latency (s)": 187.3096,
+  "Average time to first token (s)": 124.744,
+  "Average time per output token (s)": 0.0612,
+  "Average inter-token latency (s)": 0.0611,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:04:08 - evalscope - INFO: {
+  "Time taken for tests (s)": 786.511,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 370,
+  "Succeed requests": 370,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 481.7224,
+  "Total token throughput (tok/s)": 2893.1571,
+  "Request throughput (req/s)": 0.4704,
+  "Average latency (s)": 187.5523,
+  "Average time to first token (s)": 125.0692,
+  "Average time per output token (s)": 0.0611,
+  "Average inter-token latency (s)": 0.061,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:04:26 - evalscope - INFO: {
+  "Time taken for tests (s)": 804.3139,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 380,
+  "Succeed requests": 380,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 483.7912,
+  "Total token throughput (tok/s)": 2905.5822,
+  "Request throughput (req/s)": 0.4725,
+  "Average latency (s)": 187.8291,
+  "Average time to first token (s)": 125.3665,
+  "Average time per output token (s)": 0.0611,
+  "Average inter-token latency (s)": 0.061,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:05:05 - evalscope - INFO: Processing  48%| 382/800 [Elapsed: 14:03 < Remaining: 33:26,  4.80s/it]
+2026-02-23 18:05:08 - evalscope - INFO: {
+  "Time taken for tests (s)": 846.59,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 390,
+  "Succeed requests": 390,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 471.7277,
+  "Total token throughput (tok/s)": 2833.1304,
+  "Request throughput (req/s)": 0.4607,
+  "Average latency (s)": 188.6298,
+  "Average time to first token (s)": 126.1338,
+  "Average time per output token (s)": 0.0611,
+  "Average inter-token latency (s)": 0.061,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:05:11 - evalscope - INFO: {
+  "Time taken for tests (s)": 850.1316,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 400,
+  "Succeed requests": 400,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 481.8078,
+  "Total token throughput (tok/s)": 2893.6696,
+  "Request throughput (req/s)": 0.4705,
+  "Average latency (s)": 188.8134,
+  "Average time to first token (s)": 126.3777,
+  "Average time per output token (s)": 0.061,
+  "Average inter-token latency (s)": 0.061,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:05:20 - evalscope - INFO: {
+  "Time taken for tests (s)": 858.7446,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 410,
+  "Succeed requests": 410,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 488.8997,
+  "Total token throughput (tok/s)": 2936.263,
+  "Request throughput (req/s)": 0.4774,
+  "Average latency (s)": 189.0192,
+  "Average time to first token (s)": 126.6275,
+  "Average time per output token (s)": 0.061,
+  "Average inter-token latency (s)": 0.0609,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:06:08 - evalscope - INFO: Processing  52%| 414/800 [Elapsed: 15:06 < Remaining: 37:58,  5.90s/it]
+2026-02-23 18:06:11 - evalscope - INFO: {
+  "Time taken for tests (s)": 909.968,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 420,
+  "Succeed requests": 420,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 472.632,
+  "Total token throughput (tok/s)": 2838.5614,
+  "Request throughput (req/s)": 0.4616,
+  "Average latency (s)": 189.8046,
+  "Average time to first token (s)": 127.1492,
+  "Average time per output token (s)": 0.0612,
+  "Average inter-token latency (s)": 0.0612,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:06:15 - evalscope - INFO: {
+  "Time taken for tests (s)": 913.5068,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 430,
+  "Succeed requests": 430,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 482.0106,
+  "Total token throughput (tok/s)": 2894.888,
+  "Request throughput (req/s)": 0.4707,
+  "Average latency (s)": 189.9388,
+  "Average time to first token (s)": 127.3497,
+  "Average time per output token (s)": 0.0612,
+  "Average inter-token latency (s)": 0.0611,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:06:18 - evalscope - INFO: {
+  "Time taken for tests (s)": 917.0488,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 440,
+  "Succeed requests": 440,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 491.3152,
+  "Total token throughput (tok/s)": 2950.7698,
+  "Request throughput (req/s)": 0.4798,
+  "Average latency (s)": 190.0776,
+  "Average time to first token (s)": 127.5523,
+  "Average time per output token (s)": 0.0611,
+  "Average inter-token latency (s)": 0.0611,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:07:14 - evalscope - INFO: Processing  56%| 445/800 [Elapsed: 16:12 < Remaining: 35:44,  6.04s/it]
+2026-02-23 18:07:15 - evalscope - INFO: {
+  "Time taken for tests (s)": 973.8365,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 450,
+  "Succeed requests": 450,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 473.1801,
+  "Total token throughput (tok/s)": 2841.8529,
+  "Request throughput (req/s)": 0.4621,
+  "Average latency (s)": 190.6393,
+  "Average time to first token (s)": 128.0293,
+  "Average time per output token (s)": 0.0612,
+  "Average inter-token latency (s)": 0.0611,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:07:19 - evalscope - INFO: {
+  "Time taken for tests (s)": 977.3739,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 460,
+  "Succeed requests": 460,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 481.9445,
+  "Total token throughput (tok/s)": 2894.4912,
+  "Request throughput (req/s)": 0.4706,
+  "Average latency (s)": 190.9098,
+  "Average time to first token (s)": 128.3495,
+  "Average time per output token (s)": 0.0612,
+  "Average inter-token latency (s)": 0.0611,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:07:26 - evalscope - INFO: {
+  "Time taken for tests (s)": 984.4642,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 470,
+  "Succeed requests": 470,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 488.8751,
+  "Total token throughput (tok/s)": 2936.1149,
+  "Request throughput (req/s)": 0.4774,
+  "Average latency (s)": 191.0369,
+  "Average time to first token (s)": 128.5222,
+  "Average time per output token (s)": 0.0611,
+  "Average inter-token latency (s)": 0.061,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:08:19 - evalscope - INFO: Processing  60%| 478/800 [Elapsed: 17:17 < Remaining: 27:19,  5.09s/it]
+2026-02-23 18:08:19 - evalscope - INFO: {
+  "Time taken for tests (s)": 1037.9012,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 480,
+  "Succeed requests": 480,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 473.5711,
+  "Total token throughput (tok/s)": 2844.2013,
+  "Request throughput (req/s)": 0.4625,
+  "Average latency (s)": 191.5788,
+  "Average time to first token (s)": 128.8588,
+  "Average time per output token (s)": 0.0613,
+  "Average inter-token latency (s)": 0.0613,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:08:22 - evalscope - INFO: {
+  "Time taken for tests (s)": 1040.6237,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 490,
+  "Succeed requests": 490,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 482.1724,
+  "Total token throughput (tok/s)": 2895.8596,
+  "Request throughput (req/s)": 0.4709,
+  "Average latency (s)": 191.7849,
+  "Average time to first token (s)": 129.1231,
+  "Average time per output token (s)": 0.0613,
+  "Average inter-token latency (s)": 0.0612,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:08:29 - evalscope - INFO: {
+  "Time taken for tests (s)": 1047.6998,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 500,
+  "Succeed requests": 500,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 488.6896,
+  "Total token throughput (tok/s)": 2935.0012,
+  "Request throughput (req/s)": 0.4772,
+  "Average latency (s)": 191.8649,
+  "Average time to first token (s)": 129.2625,
+  "Average time per output token (s)": 0.0612,
+  "Average inter-token latency (s)": 0.0611,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:09:23 - evalscope - INFO: Processing  64%| 508/800 [Elapsed: 18:21 < Remaining: 30:56,  6.36s/it]
+2026-02-23 18:09:23 - evalscope - INFO: {
+  "Time taken for tests (s)": 1101.7619,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 510,
+  "Succeed requests": 510,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 474.0044,
+  "Total token throughput (tok/s)": 2846.8037,
+  "Request throughput (req/s)": 0.4629,
+  "Average latency (s)": 192.286,
+  "Average time to first token (s)": 129.6621,
+  "Average time per output token (s)": 0.0612,
+  "Average inter-token latency (s)": 0.0612,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:09:29 - evalscope - INFO: {
+  "Time taken for tests (s)": 1107.7482,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 520,
+  "Succeed requests": 520,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 480.6869,
+  "Total token throughput (tok/s)": 2886.9377,
+  "Request throughput (req/s)": 0.4694,
+  "Average latency (s)": 192.5167,
+  "Average time to first token (s)": 129.9383,
+  "Average time per output token (s)": 0.0612,
+  "Average inter-token latency (s)": 0.0611,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:09:33 - evalscope - INFO: {
+  "Time taken for tests (s)": 1111.294,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 530,
+  "Succeed requests": 530,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 488.3676,
+  "Total token throughput (tok/s)": 2933.0672,
+  "Request throughput (req/s)": 0.4769,
+  "Average latency (s)": 192.5824,
+  "Average time to first token (s)": 130.0516,
+  "Average time per output token (s)": 0.0611,
+  "Average inter-token latency (s)": 0.0611,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:10:17 - evalscope - INFO: {
+  "Time taken for tests (s)": 1155.4356,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 540,
+  "Succeed requests": 540,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 478.5727,
+  "Total token throughput (tok/s)": 2874.2406,
+  "Request throughput (req/s)": 0.4674,
+  "Average latency (s)": 192.8613,
+  "Average time to first token (s)": 130.1749,
+  "Average time per output token (s)": 0.0613,
+  "Average inter-token latency (s)": 0.0612,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:10:28 - evalscope - INFO: Processing  68%| 541/800 [Elapsed: 19:27 < Remaining: 20:04,  4.65s/it]
+2026-02-23 18:10:33 - evalscope - INFO: {
+  "Time taken for tests (s)": 1171.2432,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 550,
+  "Succeed requests": 550,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 480.8566,
+  "Total token throughput (tok/s)": 2887.957,
+  "Request throughput (req/s)": 0.4696,
+  "Average latency (s)": 193.1826,
+  "Average time to first token (s)": 130.5403,
+  "Average time per output token (s)": 0.0612,
+  "Average inter-token latency (s)": 0.0612,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:10:36 - evalscope - INFO: {
+  "Time taken for tests (s)": 1174.7864,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 560,
+  "Succeed requests": 560,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 488.1228,
+  "Total token throughput (tok/s)": 2931.5966,
+  "Request throughput (req/s)": 0.4767,
+  "Average latency (s)": 193.2325,
+  "Average time to first token (s)": 130.6383,
+  "Average time per output token (s)": 0.0612,
+  "Average inter-token latency (s)": 0.0611,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:10:58 - evalscope - INFO: {
+  "Time taken for tests (s)": 1196.3372,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 570,
+  "Succeed requests": 570,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 487.8892,
+  "Total token throughput (tok/s)": 2930.1939,
+  "Request throughput (req/s)": 0.4765,
+  "Average latency (s)": 193.3312,
+  "Average time to first token (s)": 130.7383,
+  "Average time per output token (s)": 0.0612,
+  "Average inter-token latency (s)": 0.0611,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:11:33 - evalscope - INFO: Processing  72%| 572/800 [Elapsed: 20:31 < Remaining: 21:40,  5.70s/it]
+2026-02-23 18:11:36 - evalscope - INFO: {
+  "Time taken for tests (s)": 1234.7346,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 580,
+  "Succeed requests": 580,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 481.0102,
+  "Total token throughput (tok/s)": 2888.8799,
+  "Request throughput (req/s)": 0.4697,
+  "Average latency (s)": 193.7693,
+  "Average time to first token (s)": 131.1578,
+  "Average time per output token (s)": 0.0612,
+  "Average inter-token latency (s)": 0.0611,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:11:40 - evalscope - INFO: {
+  "Time taken for tests (s)": 1238.2797,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 590,
+  "Succeed requests": 590,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 487.9027,
+  "Total token throughput (tok/s)": 2930.2751,
+  "Request throughput (req/s)": 0.4765,
+  "Average latency (s)": 193.8103,
+  "Average time to first token (s)": 131.2438,
+  "Average time per output token (s)": 0.0612,
+  "Average inter-token latency (s)": 0.0611,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:11:49 - evalscope - INFO: {
+  "Time taken for tests (s)": 1248.1077,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 600,
+  "Succeed requests": 600,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 492.2652,
+  "Total token throughput (tok/s)": 2956.4757,
+  "Request throughput (req/s)": 0.4807,
+  "Average latency (s)": 193.8731,
+  "Average time to first token (s)": 131.3399,
+  "Average time per output token (s)": 0.0611,
+  "Average inter-token latency (s)": 0.0611,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:12:38 - evalscope - INFO: Processing  76%| 604/800 [Elapsed: 21:36 < Remaining: 21:30,  6.58s/it]
+2026-02-23 18:12:40 - evalscope - INFO: {
+  "Time taken for tests (s)": 1298.2776,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 610,
+  "Succeed requests": 610,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 481.1298,
+  "Total token throughput (tok/s)": 2889.5977,
+  "Request throughput (req/s)": 0.4699,
+  "Average latency (s)": 194.3271,
+  "Average time to first token (s)": 131.6793,
+  "Average time per output token (s)": 0.0612,
+  "Average inter-token latency (s)": 0.0612,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:12:43 - evalscope - INFO: {
+  "Time taken for tests (s)": 1301.8151,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 620,
+  "Succeed requests": 620,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 487.6883,
+  "Total token throughput (tok/s)": 2928.9874,
+  "Request throughput (req/s)": 0.4763,
+  "Average latency (s)": 194.3557,
+  "Average time to first token (s)": 131.7507,
+  "Average time per output token (s)": 0.0612,
+  "Average inter-token latency (s)": 0.0611,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:12:47 - evalscope - INFO: {
+  "Time taken for tests (s)": 1305.3541,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 630,
+  "Succeed requests": 630,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 494.2107,
+  "Total token throughput (tok/s)": 2968.1601,
+  "Request throughput (req/s)": 0.4826,
+  "Average latency (s)": 194.3901,
+  "Average time to first token (s)": 131.8264,
+  "Average time per output token (s)": 0.0612,
+  "Average inter-token latency (s)": 0.0611,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:13:42 - evalscope - INFO: Processing  79%| 635/800 [Elapsed: 22:40 < Remaining: 15:56,  5.80s/it]
+2026-02-23 18:13:43 - evalscope - INFO: {
+  "Time taken for tests (s)": 1361.6695,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 640,
+  "Succeed requests": 640,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 481.2915,
+  "Total token throughput (tok/s)": 2890.5693,
+  "Request throughput (req/s)": 0.47,
+  "Average latency (s)": 194.7252,
+  "Average time to first token (s)": 132.1009,
+  "Average time per output token (s)": 0.0612,
+  "Average inter-token latency (s)": 0.0612,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:13:47 - evalscope - INFO: {
+  "Time taken for tests (s)": 1365.2136,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 650,
+  "Succeed requests": 650,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 487.5427,
+  "Total token throughput (tok/s)": 2928.1131,
+  "Request throughput (req/s)": 0.4761,
+  "Average latency (s)": 194.8403,
+  "Average time to first token (s)": 132.2586,
+  "Average time per output token (s)": 0.0612,
+  "Average inter-token latency (s)": 0.0611,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:13:54 - evalscope - INFO: {
+  "Time taken for tests (s)": 1372.2941,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 660,
+  "Succeed requests": 660,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 492.4892,
+  "Total token throughput (tok/s)": 2957.8209,
+  "Request throughput (req/s)": 0.4809,
+  "Average latency (s)": 194.8645,
+  "Average time to first token (s)": 132.3227,
+  "Average time per output token (s)": 0.0611,
+  "Average inter-token latency (s)": 0.0611,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:14:42 - evalscope - INFO: Processing  83%| 667/800 [Elapsed: 23:41 < Remaining: 13:16,  5.99s/it]
+2026-02-23 18:14:47 - evalscope - INFO: {
+  "Time taken for tests (s)": 1425.4356,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 670,
+  "Succeed requests": 670,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 481.3125,
+  "Total token throughput (tok/s)": 2890.6954,
+  "Request throughput (req/s)": 0.47,
+  "Average latency (s)": 195.1188,
+  "Average time to first token (s)": 132.4308,
+  "Average time per output token (s)": 0.0613,
+  "Average inter-token latency (s)": 0.0612,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:14:50 - evalscope - INFO: {
+  "Time taken for tests (s)": 1428.2192,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 680,
+  "Succeed requests": 680,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 487.5442,
+  "Total token throughput (tok/s)": 2928.1221,
+  "Request throughput (req/s)": 0.4761,
+  "Average latency (s)": 195.2765,
+  "Average time to first token (s)": 132.6336,
+  "Average time per output token (s)": 0.0612,
+  "Average inter-token latency (s)": 0.0612,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:14:57 - evalscope - INFO: {
+  "Time taken for tests (s)": 1435.2994,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 690,
+  "Succeed requests": 690,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 492.2736,
+  "Total token throughput (tok/s)": 2956.526,
+  "Request throughput (req/s)": 0.4807,
+  "Average latency (s)": 195.2761,
+  "Average time to first token (s)": 132.6792,
+  "Average time per output token (s)": 0.0612,
+  "Average inter-token latency (s)": 0.0611,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:15:51 - evalscope - INFO: Processing  87%| 698/800 [Elapsed: 24:49 < Remaining: 10:12,  6.01s/it]
+2026-02-23 18:15:51 - evalscope - INFO: {
+  "Time taken for tests (s)": 1489.4315,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 700,
+  "Succeed requests": 700,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 481.2575,
+  "Total token throughput (tok/s)": 2890.3646,
+  "Request throughput (req/s)": 0.47,
+  "Average latency (s)": 195.4921,
+  "Average time to first token (s)": 132.872,
+  "Average time per output token (s)": 0.0612,
+  "Average inter-token latency (s)": 0.0612,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:15:57 - evalscope - INFO: {
+  "Time taken for tests (s)": 1495.2968,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 710,
+  "Succeed requests": 710,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 486.2178,
+  "Total token throughput (tok/s)": 2920.156,
+  "Request throughput (req/s)": 0.4748,
+  "Average latency (s)": 195.6459,
+  "Average time to first token (s)": 133.0594,
+  "Average time per output token (s)": 0.0612,
+  "Average inter-token latency (s)": 0.0611,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:16:00 - evalscope - INFO: {
+  "Time taken for tests (s)": 1498.8366,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 720,
+  "Succeed requests": 720,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 491.9015,
+  "Total token throughput (tok/s)": 2954.2914,
+  "Request throughput (req/s)": 0.4804,
+  "Average latency (s)": 195.6403,
+  "Average time to first token (s)": 133.0897,
+  "Average time per output token (s)": 0.0611,
+  "Average inter-token latency (s)": 0.0611,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:16:46 - evalscope - INFO: {
+  "Time taken for tests (s)": 1544.5722,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 730,
+  "Succeed requests": 730,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 483.9657,
+  "Total token throughput (tok/s)": 2906.6302,
+  "Request throughput (req/s)": 0.4726,
+  "Average latency (s)": 195.8019,
+  "Average time to first token (s)": 133.1323,
+  "Average time per output token (s)": 0.0613,
+  "Average inter-token latency (s)": 0.0612,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:16:56 - evalscope - INFO: Processing  91%| 731/800 [Elapsed: 25:54 < Remaining: 05:57,  5.18s/it]
+2026-02-23 18:17:00 - evalscope - INFO: {
+  "Time taken for tests (s)": 1558.3633,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 740,
+  "Succeed requests": 740,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 486.2538,
+  "Total token throughput (tok/s)": 2920.3717,
+  "Request throughput (req/s)": 0.4749,
+  "Average latency (s)": 195.9926,
+  "Average time to first token (s)": 133.3612,
+  "Average time per output token (s)": 0.0612,
+  "Average inter-token latency (s)": 0.0612,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:17:03 - evalscope - INFO: {
+  "Time taken for tests (s)": 1561.9141,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 750,
+  "Succeed requests": 750,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 491.7044,
+  "Total token throughput (tok/s)": 2953.1074,
+  "Request throughput (req/s)": 0.4802,
+  "Average latency (s)": 195.9735,
+  "Average time to first token (s)": 133.3834,
+  "Average time per output token (s)": 0.0612,
+  "Average inter-token latency (s)": 0.0611,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:17:27 - evalscope - INFO: {
+  "Time taken for tests (s)": 1585.6989,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 760,
+  "Succeed requests": 760,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 490.7868,
+  "Total token throughput (tok/s)": 2947.5963,
+  "Request throughput (req/s)": 0.4793,
+  "Average latency (s)": 196.005,
+  "Average time to first token (s)": 133.4182,
+  "Average time per output token (s)": 0.0612,
+  "Average inter-token latency (s)": 0.0611,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:18:00 - evalscope - INFO: Processing  95%| 761/800 [Elapsed: 26:58 < Remaining: 05:18,  8.16s/it]
+2026-02-23 18:18:03 - evalscope - INFO: {
+  "Time taken for tests (s)": 1621.9452,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 770,
+  "Succeed requests": 770,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 486.1323,
+  "Total token throughput (tok/s)": 2919.6423,
+  "Request throughput (req/s)": 0.4747,
+  "Average latency (s)": 196.2883,
+  "Average time to first token (s)": 133.7347,
+  "Average time per output token (s)": 0.0611,
+  "Average inter-token latency (s)": 0.0611,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:18:05 - evalscope - INFO: {
+  "Time taken for tests (s)": 1623.4403,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 780,
+  "Succeed requests": 780,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 491.9922,
+  "Total token throughput (tok/s)": 2954.8361,
+  "Request throughput (req/s)": 0.4805,
+  "Average latency (s)": 196.2692,
+  "Average time to first token (s)": 133.7611,
+  "Average time per output token (s)": 0.0611,
+  "Average inter-token latency (s)": 0.061,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:18:09 - evalscope - INFO: {
+  "Time taken for tests (s)": 1627.6725,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 790,
+  "Succeed requests": 790,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 497.0042,
+  "Total token throughput (tok/s)": 2984.9371,
+  "Request throughput (req/s)": 0.4854,
+  "Average latency (s)": 196.2212,
+  "Average time to first token (s)": 133.7959,
+  "Average time per output token (s)": 0.061,
+  "Average inter-token latency (s)": 0.061,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:18:37 - evalscope - INFO: {
+  "Time taken for tests (s)": 1655.2219,
+  "Number of concurrency": 100,
+  "Request rate (req/s)": -1,
+  "Total requests": 800,
+  "Succeed requests": 800,
+  "Failed requests": 0,
+  "Output token throughput (tok/s)": 494.9185,
+  "Total token throughput (tok/s)": 2972.4111,
+  "Request throughput (req/s)": 0.4833,
+  "Average latency (s)": 196.2035,
+  "Average time to first token (s)": 134.0105,
+  "Average time per output token (s)": 0.0608,
+  "Average inter-token latency (s)": 0.0607,
+  "Average input tokens per request": 5126.0,
+  "Average output tokens per request": 1024.0
+}
+2026-02-23 18:18:37 - evalscope - INFO: Processing 100%| 800/800 [Elapsed: 27:35 < Remaining: 00:00,  1.35s/it]
+2026-02-23 18:18:37 - evalscope - INFO: 
+Benchmarking summary:
++-----------------------------------+-----------+
+| Key                               |     Value |
++===================================+===========+
+| Time taken for tests (s)          | 1655.22   |
++-----------------------------------+-----------+
+| Number of concurrency             |  100      |
++-----------------------------------+-----------+
+| Request rate (req/s)              |   -1      |
++-----------------------------------+-----------+
+| Total requests                    |  800      |
++-----------------------------------+-----------+
+| Succeed requests                  |  800      |
++-----------------------------------+-----------+
+| Failed requests                   |    0      |
++-----------------------------------+-----------+
+| Output token throughput (tok/s)   |  494.918  |
++-----------------------------------+-----------+
+| Total token throughput (tok/s)    | 2972.41   |
++-----------------------------------+-----------+
+| Request throughput (req/s)        |    0.4833 |
++-----------------------------------+-----------+
+| Average latency (s)               |  196.203  |
++-----------------------------------+-----------+
+| Average time to first token (s)   |  134.011  |
++-----------------------------------+-----------+
+| Average time per output token (s) |    0.0608 |
++-----------------------------------+-----------+
+| Average inter-token latency (s)   |    0.0607 |
++-----------------------------------+-----------+
+| Average input tokens per request  | 5126      |
++-----------------------------------+-----------+
+| Average output tokens per request | 1024      |
++-----------------------------------+-----------+
+2026-02-23 18:18:38 - evalscope - INFO: 
+Percentile results:
++-------------+----------+---------+----------+-------------+--------------+---------------+----------------+---------------+
+| Percentiles | TTFT (s) | ITL (s) | TPOT (s) | Latency (s) | Input tokens | Output tokens | Output (tok/s) | Total (tok/s) |
++-------------+----------+---------+----------+-------------+--------------+---------------+----------------+---------------+
+|     10%     | 133.4831 | 0.0466  |  0.0582  |   193.152   |     5126     |     1024      |     4.3688     |    26.2384    |
+|     25%     | 134.1495 | 0.0471  |  0.0584  |  194.2123   |     5126     |     1024      |     5.1658     |    31.0251    |
+|     50%     | 136.9808 | 0.0475  |  0.0587  |  197.2777   |     5126     |     1024      |     5.1907     |    31.1745    |
+|     66%     | 137.5858 | 0.0478  |  0.0589  |  197.7563   |     5126     |     1024      |     5.2316     |    31.4202    |
+|     75%     | 137.7168 |  0.048  |  0.059   |  198.2275   |     5126     |     1024      |     5.2729     |    31.6683    |
+|     80%     | 137.8706 | 0.0482  |  0.0594  |  207.0234   |     5126     |     1024      |     5.2794     |    31.7075    |
+|     90%     | 159.244  | 0.0486  |  0.0615  |  234.5442   |     5126     |     1024      |     5.3016     |    31.8404    |
+|     95%     | 186.0696 | 0.0494  |  0.0831  |  246.6478   |     5126     |     1024      |     7.6684     |    46.0554    |
+|     98%     | 187.0065 | 0.0525  |  0.0963  |  248.5491   |     5126     |     1024      |    14.4437     |    86.7468    |
+|     99%     | 187.3664 | 0.0612  |  0.0997  |  249.3804   |     5126     |     1024      |    15.2024     |    91.3035    |
++-------------+----------+---------+----------+-------------+--------------+---------------+----------------+---------------+
+2026-02-23 18:18:38 - evalscope - INFO: Save the summary to: /root/mzf/InferNex/bench/aggregate/outputs/values.qwen3-8b-origin-0.11.0-of/Qwen3-8B/parallel_100_number_800
+2026-02-23 18:18:38 - evalscope - INFO: Performance summary saved to: /root/mzf/InferNex/bench/aggregate/outputs/values.qwen3-8b-origin-0.11.0-of/Qwen3-8B/performance_summary.txt

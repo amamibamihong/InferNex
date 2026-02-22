@@ -1,0 +1,151 @@
+inferenceGateway:
+  enabled: false
+  name: "inference-gateway"
+  className: "istio"
+  listeners:
+    - name: http
+      port: 80
+      protocol: HTTP
+
+global:
+  namespace: "ai-inference" 
+  image:
+    pullPolicy: IfNotPresent
+  env:
+    - name: HF_HUB_OFFLINE
+      value: "0"
+
+  cachePath: "/home/llm_cache"
+  modelName: "Qwen/Qwen3-8B"
+
+hermes-router: 
+  enabled: false
+
+  image:
+    repository: "cr.openfuyao.cn/openfuyao/hermes-router"
+    tag: "latest"
+
+  inferenceExtension:
+    replicas: 1
+    pluginsConfigFile: "epp-aggregate-kv-cache-aware.yaml"
+    pluginsCustomConfig:
+      epp-aggregate-kv-cache-aware.yaml: |
+        apiVersion: inference.networking.x-k8s.io/v1alpha1
+        kind: EndpointPickerConfig
+        plugins:
+        - type: scorer-aggregate-kv-cache-aware
+          parameters:
+            kvCacheHitNotRateWeight: 1.0
+            xpuCacheUsageWeight: 1.0
+            waitingRequestWeight: 1.0
+            kvCacheManagerIP: cache-indexer-service
+            kvCacheManagerPort: 8080
+            kvCacheManagerPath: /match_sort
+            kvCacheManagerTimeout: 10
+        - type: picker-min-random
+        schedulingProfiles:
+        - name: default
+          plugins:
+          - pluginRef: scorer-aggregate-kv-cache-aware
+          - pluginRef: picker-min-random
+
+  inferencePool:
+    targetPorts:
+      - number: 8000
+    modelServerType: vllm
+
+  httpRoute:
+    inferenceGatewayName: "inference-gateway"
+
+inference-backend:
+  image:
+    repository: quay.io/ascend/vllm-ascend
+    tag: "v0.13.0"
+
+  env:
+    - name: VLLM_USE_V1
+      value: "1"
+
+  services:
+  - name: vllm-aggregated-tp2
+    enabled: true
+    mode: aggregated
+    replicas: 1
+    model:
+      name: "Qwen/Qwen3-8B"
+    service:
+      type: ClusterIP
+      port: 8000
+        
+    openfuyao:
+      model: "Qwen/Qwen3-8B"
+      engine: vllm
+      pdRole: aggregated
+
+    aggregated:
+      enablePrefixCaching: true
+      port: 8000
+      tensorParallelSize: 2
+      dataParallelSize: 1
+      gpuMemoryUtilization: 0.8
+      blockSize: 128
+      maxModelLen: 10000
+      maxNumBatchedTokens: 40960
+      extraArgs:
+        - --speculative-config
+        - '{"num_speculative_tokens":5,"method":"ngram","prompt_lookup_max":4}'
+
+    
+    resources:
+      requests:
+        cpu: "8"
+        memory: "32Gi"
+      limits:
+        cpu: "16"
+        memory: "64Gi"
+
+    env:
+      - name: OMP_PROC_BIND
+        value: "false"
+      - name: OMP_NUM_THREADS
+        value: "10"
+      - name: HCCL_BUFFSIZE
+        value: "1024"
+      - name: TASK_QUEUE_ENABLE
+        value: "1"
+      - name: HCCL_OP_EXPANSION_MODE
+        value: "AIV"
+
+# cache indexer
+cache-indexer:
+  app:
+    serviceDiscovery: 
+      labelSelector: "inference-backend=true,openfuyao.com/engine=vllm"
+      refreshInterval: 10
+
+  service:
+    name: cache-indexer-service
+    port: 8080
+  
+  image:
+    repository: cr.openfuyao.cn/openfuyao/cache-indexer
+    tag: "latest"
+
+
+hardware-monitor-diagnosis:
+  enabled: false
+
+hardware-monitor:
+  images:
+    core:
+      repository: cr.openfuyao.cn/openfuyao/eagle-eye-hardware-monitor
+      tag: "latest"
+
+hardware-diagnosis:
+  images:
+    core:
+      repository: cr.openfuyao.cn/openfuyao/eagle-eye-hardware-diagnosis
+      tag: "latest"
+
+kube-prometheus-stack:
+  enabled: false

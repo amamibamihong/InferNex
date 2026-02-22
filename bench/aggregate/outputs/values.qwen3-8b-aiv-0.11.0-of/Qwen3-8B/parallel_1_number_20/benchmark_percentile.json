@@ -1,0 +1,112 @@
+[
+    {
+        "Percentiles": "10%",
+        "TTFT (s)": 0.6045,
+        "ITL (s)": 0.0186,
+        "TPOT (s)": 0.0195,
+        "Latency (s)": 20.5366,
+        "Input tokens": 5126,
+        "Output tokens": 1024,
+        "Output (tok/s)": 48.904,
+        "Total (tok/s)": 293.7106
+    },
+    {
+        "Percentiles": "25%",
+        "TTFT (s)": 0.608,
+        "ITL (s)": 0.0188,
+        "TPOT (s)": 0.0195,
+        "Latency (s)": 20.5584,
+        "Input tokens": 5126,
+        "Output tokens": 1024,
+        "Output (tok/s)": 49.3016,
+        "Total (tok/s)": 296.0984
+    },
+    {
+        "Percentiles": "50%",
+        "TTFT (s)": 0.6124,
+        "ITL (s)": 0.0191,
+        "TPOT (s)": 0.0196,
+        "Latency (s)": 20.6826,
+        "Input tokens": 5126,
+        "Output tokens": 1024,
+        "Output (tok/s)": 49.5319,
+        "Total (tok/s)": 297.4814
+    },
+    {
+        "Percentiles": "66%",
+        "TTFT (s)": 0.6139,
+        "ITL (s)": 0.0193,
+        "TPOT (s)": 0.0197,
+        "Latency (s)": 20.7694,
+        "Input tokens": 5126,
+        "Output tokens": 1024,
+        "Output (tok/s)": 49.7339,
+        "Total (tok/s)": 298.6945
+    },
+    {
+        "Percentiles": "75%",
+        "TTFT (s)": 0.6155,
+        "ITL (s)": 0.0195,
+        "TPOT (s)": 0.0197,
+        "Latency (s)": 20.7933,
+        "Input tokens": 5126,
+        "Output tokens": 1024,
+        "Output (tok/s)": 49.8257,
+        "Total (tok/s)": 299.246
+    },
+    {
+        "Percentiles": "80%",
+        "TTFT (s)": 0.6171,
+        "ITL (s)": 0.0196,
+        "TPOT (s)": 0.0197,
+        "Latency (s)": 20.813,
+        "Input tokens": 5126,
+        "Output tokens": 1024,
+        "Output (tok/s)": 49.8618,
+        "Total (tok/s)": 299.463
+    },
+    {
+        "Percentiles": "90%",
+        "TTFT (s)": 0.7081,
+        "ITL (s)": 0.02,
+        "TPOT (s)": 0.0199,
+        "Latency (s)": 21.1018,
+        "Input tokens": 5126,
+        "Output tokens": 1024,
+        "Output (tok/s)": 50.0162,
+        "Total (tok/s)": 300.3902
+    },
+    {
+        "Percentiles": "95%",
+        "TTFT (s)": 3.1626,
+        "ITL (s)": 0.021,
+        "TPOT (s)": 0.02,
+        "Latency (s)": 23.2303,
+        "Input tokens": 5126,
+        "Output tokens": 1024,
+        "Output (tok/s)": 50.333,
+        "Total (tok/s)": 302.293
+    },
+    {
+        "Percentiles": "98%",
+        "TTFT (s)": 3.1626,
+        "ITL (s)": 0.0247,
+        "TPOT (s)": 0.02,
+        "Latency (s)": 23.2303,
+        "Input tokens": 5126,
+        "Output tokens": 1024,
+        "Output (tok/s)": 50.333,
+        "Total (tok/s)": 302.293
+    },
+    {
+        "Percentiles": "99%",
+        "TTFT (s)": 3.1626,
+        "ITL (s)": 0.0353,
+        "TPOT (s)": 0.02,
+        "Latency (s)": 23.2303,
+        "Input tokens": 5126,
+        "Output tokens": 1024,
+        "Output (tok/s)": 50.333,
+        "Total (tok/s)": 302.293
+    }
+]

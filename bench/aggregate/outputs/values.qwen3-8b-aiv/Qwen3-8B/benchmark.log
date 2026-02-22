@@ -1,0 +1,122 @@
+2026-02-22 00:56:10 - evalscope - INFO: Starting benchmark with args: 
+2026-02-22 00:56:10 - evalscope - INFO: {
+    "model": "Qwen/Qwen3-8B",
+    "model_id": "Qwen3-8B",
+    "attn_implementation": null,
+    "api": "openai",
+    "tokenizer_path": "Qwen/Qwen3-8B",
+    "port": 8877,
+    "url": "http://10.96.223.192:8000/v1/chat/completions",
+    "headers": {},
+    "connect_timeout": null,
+    "read_timeout": null,
+    "total_timeout": 21600,
+    "api_key": null,
+    "no_test_connection": false,
+    "number": 2,
+    "parallel": 1,
+    "rate": -1,
+    "sleep_interval": 5,
+    "sla_auto_tune": false,
+    "sla_variable": "parallel",
+    "sla_params": null,
+    "sla_num_runs": 3,
+    "sla_upper_bound": 65536,
+    "sla_lower_bound": 1,
+    "db_commit_interval": 1000,
+    "queue_size_multiplier": 5,
+    "in_flight_task_multiplier": 2,
+    "log_every_n_query": 10,
+    "debug": false,
+    "visualizer": null,
+    "wandb_api_key": null,
+    "swanlab_api_key": null,
+    "name": null,
+    "outputs_dir": "/root/mzf/InferNex/bench/aggregate/outputs/values.qwen3-8b-aiv/Qwen3-8B",
+    "no_timestamp": true,
+    "max_prompt_length": 5120,
+    "min_prompt_length": 5120,
+    "prefix_length": 0,
+    "prompt": null,
+    "query_template": null,
+    "apply_chat_template": true,
+    "image_width": 224,
+    "image_height": 224,
+    "image_format": "RGB",
+    "image_num": 1,
+    "image_patch_size": 28,
+    "dataset": "random",
+    "dataset_path": null,
+    "frequency_penalty": null,
+    "repetition_penalty": null,
+    "logprobs": null,
+    "max_tokens": 1024,
+    "min_tokens": 1024,
+    "n_choices": null,
+    "seed": null,
+    "stop": null,
+    "stop_token_ids": null,
+    "stream": true,
+    "temperature": 0.0,
+    "top_p": null,
+    "top_k": null,
+    "extra_args": {
+        "ignore_eos": true
+    }
+}
+2026-02-22 00:56:23 - evalscope - INFO: Using 151643 allowed tokens out of 151643 total tokens
+2026-02-22 00:56:23 - evalscope - INFO: Sampling input lengths from [5118, 5119)
+2026-02-22 00:56:24 - evalscope - INFO: Save the data base to: /root/mzf/InferNex/bench/aggregate/outputs/values.qwen3-8b-aiv/Qwen3-8B/benchmark_data.db
+2026-02-22 00:57:08 - evalscope - INFO: Processing 100%| 2/2 [Elapsed: 00:44 < Remaining: 00:00, 21.78s/it]
+2026-02-22 00:57:08 - evalscope - INFO: 
+Benchmarking summary:
++-----------------------------------+-----------+
+| Key                               |     Value |
++===================================+===========+
+| Time taken for tests (s)          |   44.0707 |
++-----------------------------------+-----------+
+| Number of concurrency             |    1      |
++-----------------------------------+-----------+
+| Request rate (req/s)              |   -1      |
++-----------------------------------+-----------+
+| Total requests                    |    2      |
++-----------------------------------+-----------+
+| Succeed requests                  |    2      |
++-----------------------------------+-----------+
+| Failed requests                   |    0      |
++-----------------------------------+-----------+
+| Output token throughput (tok/s)   |   46.4708 |
++-----------------------------------+-----------+
+| Total token throughput (tok/s)    |  279.097  |
++-----------------------------------+-----------+
+| Request throughput (req/s)        |    0.0454 |
++-----------------------------------+-----------+
+| Average latency (s)               |   22.035  |
++-----------------------------------+-----------+
+| Average time to first token (s)   |    1.9156 |
++-----------------------------------+-----------+
+| Average time per output token (s) |    0.0197 |
++-----------------------------------+-----------+
+| Average inter-token latency (s)   |    0.0196 |
++-----------------------------------+-----------+
+| Average input tokens per request  | 5126      |
++-----------------------------------+-----------+
+| Average output tokens per request | 1024      |
++-----------------------------------+-----------+
+2026-02-22 00:57:08 - evalscope - INFO: 
+Percentile results:
++-------------+----------+---------+----------+-------------+--------------+---------------+----------------+---------------+
+| Percentiles | TTFT (s) | ITL (s) | TPOT (s) | Latency (s) | Input tokens | Output tokens | Output (tok/s) | Total (tok/s) |
++-------------+----------+---------+----------+-------------+--------------+---------------+----------------+---------------+
+|     10%     |  0.6133  | 0.0185  |  0.0195  |   20.5451   |     5126     |     1024      |    43.5281     |   261.4237    |
+|     25%     |  0.6133  | 0.0187  |  0.0195  |   20.5451   |     5126     |     1024      |    43.5281     |   261.4237    |
+|     50%     |  3.2179  |  0.019  |  0.0199  |   23.525    |     5126     |     1024      |    49.8417     |   299.3421    |
+|     66%     |  3.2179  | 0.0192  |  0.0199  |   23.525    |     5126     |     1024      |    49.8417     |   299.3421    |
+|     75%     |  3.2179  | 0.0193  |  0.0199  |   23.525    |     5126     |     1024      |    49.8417     |   299.3421    |
+|     80%     |  3.2179  | 0.0194  |  0.0199  |   23.525    |     5126     |     1024      |    49.8417     |   299.3421    |
+|     90%     |  3.2179  |  0.02   |  0.0199  |   23.525    |     5126     |     1024      |    49.8417     |   299.3421    |
+|     95%     |  3.2179  | 0.0211  |  0.0199  |   23.525    |     5126     |     1024      |    49.8417     |   299.3421    |
+|     98%     |  3.2179  | 0.0237  |  0.0199  |   23.525    |     5126     |     1024      |    49.8417     |   299.3421    |
+|     99%     |  3.2179  | 0.0306  |  0.0199  |   23.525    |     5126     |     1024      |    49.8417     |   299.3421    |
++-------------+----------+---------+----------+-------------+--------------+---------------+----------------+---------------+
+2026-02-22 00:57:08 - evalscope - INFO: Save the summary to: /root/mzf/InferNex/bench/aggregate/outputs/values.qwen3-8b-aiv/Qwen3-8B
