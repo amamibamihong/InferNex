@@ -42,16 +42,16 @@ spec:
         openfuyao.com/engine: vllm
         openfuyao.com/pdRole: {{ include "vllm.pdRole.label" (dict "role" "prefill" "Values" $.Values) }}
         openfuyao.com/model: {{ include "vllm.modelName.label" (dict "Values" $.Values) }}
-      {{- if .pdGroupID }}
-      openfuyao.com/pdGroupID: {{ .pdGroupID }}
-      {{- end }}
-      {{- if .pd.prefill.tensorParallelSize }}
-      openfuyao.com/tpSize: {{ .pd.prefill.tensorParallelSize | quote }}
-      {{- end }}
-      {{- if .pd.prefill.dataParallelSize }}
-      openfuyao.com/dpSize: {{ .pd.prefill.dataParallelSize | quote }}
-      {{- end }}
-      {{- include "vllm.instance.selectorLabels" (dict "service" . "Values" $.Values "Chart" $.Chart "Release" $.Release) | nindent 8 }}
+        {{- if .pdGroupID }}
+        openfuyao.com/pdGroupID: {{ .pdGroupID }}
+        {{- end }}
+        {{- if .pd.prefill.tensorParallelSize }}
+        openfuyao.com/tpSize: {{ .pd.prefill.tensorParallelSize | quote }}
+        {{- end }}
+        {{- if .pd.prefill.dataParallelSize }}
+        openfuyao.com/dpSize: {{ .pd.prefill.dataParallelSize | quote }}
+        {{- end }}
+        {{- include "vllm.instance.selectorLabels" (dict "service" . "Values" $.Values "Chart" $.Chart "Release" $.Release) | nindent 8 }}
     spec:
       {{- if $.Values.global.imagePullSecrets }}
       imagePullSecrets:
