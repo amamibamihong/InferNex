@@ -117,6 +117,7 @@ inference-backend:
                 use_ascend_direct: true
             - kv_connector: "AscendStoreConnector"
               kv_buffer_device: "npu" # KV缓存缓冲区设备类型
+              kv_parallel_size: 1 # KV并行大小
               kv_connector_extra_config:
                 lookup_rpc_port: "0"
                 backend: "mooncake"
@@ -158,6 +159,9 @@ inference-backend:
         volumeMounts: [] # decode 节点特定的 volumeMounts
         volumes: [] # decode 节点特定的 volumes
         extraArgs: [] # decode 节点额外的 vLLM 启动参数，例如: ["--dtype float16", "--max-num-seqs 256"]
+
+    proxyServer:
+      discoveryInterval: 10
 
 # cache indexer
 cache-indexer:

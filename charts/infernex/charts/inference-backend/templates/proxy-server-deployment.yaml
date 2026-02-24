@@ -55,7 +55,7 @@ spec:
             --decoder-port-name decode-port \
             --namespace {{ $.Release.Namespace }} \
             --port 8000 \
-            --discovery-interval {{ .pd.proxyServer.discoveryInterval | default 10 }}
+            --discovery-interval {{ index (default (dict "discoveryInterval" 10) .pd.proxyServer) "discoveryInterval" }}
         ports:
         - name: proxy-port
           containerPort: 8000

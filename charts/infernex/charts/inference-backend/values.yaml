@@ -198,7 +198,6 @@ services:
       
       proxyServer:
         discoveryInterval: 10
-        serviceAccountName: vllm-proxy-sa
 
     resources:
       requests:
