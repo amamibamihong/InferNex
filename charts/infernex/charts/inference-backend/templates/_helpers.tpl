@@ -235,6 +235,11 @@ These are shared across all pods in the service
 {{- $globalEnv := .Values.global.env | default list }}
 {{- $inferenceBackendEnv := .Values.env | default list }}
 {{- $serviceEnv := .service.env | default list }}
+{{- if and .service.kvTransferConfig .service.kvTransferConfig.mooncake }}
+{{- $configPath := .service.kvTransferConfig.mooncake.configPath | default "/app/mooncake.json" }}
+{{- $mooncakeEnv := list (dict "name" "MOONCAKE_CONFIG_PATH" "value" $configPath) }}
+{{- $serviceEnv = concat $serviceEnv $mooncakeEnv }}
+{{- end }}
 {{- concat $globalEnv $inferenceBackendEnv $serviceEnv | toYaml }}
 {{- end }}
 
@@ -410,7 +415,7 @@ Parameters:
 {{- if eq $nodeType "decode" }}
 {{- $basePort = 20001 }}
 {{- end }}
-{{- /* If kv_connector_extra_config has connectors (expect to be MultiConnector), add default kv_port and prefill/decode to each connector */}}
+{{- /* If kv_connector_extra_config has connectors (expect to be MultiConnector), add default kv_port, kv_role and prefill/decode to each connector */}}
 {{- if $extraConfig.connectors }}
 {{- $connectors := list }}
 {{- range $connector := $extraConfig.connectors }}
@@ -418,6 +423,10 @@ Parameters:
 {{- /* Copy all fields from connector */}}
 {{- range $ckey, $cvalue := $connector }}
 {{- $newConnector = set $newConnector $ckey $cvalue }}
+{{- end }}
+{{- /* Add default kv_role for each connector if not present (preserve user-configured kv_role) */}}
+{{- if not $newConnector.kv_role }}
+{{- $newConnector = set $newConnector "kv_role" $kvRole }}
 {{- end }}
 {{- /* Add default kv_port if not present (preserve user-configured ports) */}}
 {{- if not $newConnector.kv_port }}

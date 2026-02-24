@@ -44,7 +44,6 @@ spec:
         command: ["/bin/bash", "-c"]
         args:
         - |
-          cd /vllm-workspace/vllm-ascend/examples/disaggregated_prefill_v1/ && \
           python3 k8s_proxy_server_example.py \
             --host 0.0.0.0 \
             --prefiller-label "openfuyao.com/pdRole={{ include "vllm.pdRole.label" (dict "role" "prefill" "Values" $.Values) }}{{ if .pdGroupID }},openfuyao.com/pdGroupID={{ .pdGroupID }}{{ end }}" \
