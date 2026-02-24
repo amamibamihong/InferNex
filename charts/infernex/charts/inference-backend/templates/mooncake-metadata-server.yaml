@@ -1,0 +1,44 @@
+{{- if include "vllm.hasMooncake" . }}
+# Redis Deployment
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis-server-deployment
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    app: redis
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: redis
+  template:
+    metadata:
+      labels:
+        app: redis
+    spec:
+      containers:
+      - name: redis-server
+        image: {{ include "vllm.redis.image" (dict "Values" $.Values) | quote }}
+        imagePullPolicy: {{ include "vllm.image.pullPolicy" (dict "Values" $.Values) }}
+        ports:
+        - containerPort: 6379
+        command: ["/bin/bash", "-c"]
+        args:
+        - |
+          redis-server
+---
+# Redis Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis-service
+  namespace: {{ $.Release.Namespace }}
+spec:
+  selector:
+    app: redis
+  ports:
+  - port: 6379
+    targetPort: 6379
+  type: ClusterIP
+{{- end }}

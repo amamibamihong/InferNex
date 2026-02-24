@@ -1,0 +1,44 @@
+{{- if include "vllm.hasMooncake" . }}
+# Mooncake Master Deploy
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mooncake-master-deployment
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    app: mooncake-master
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mooncake-master
+  template:
+    metadata:
+      labels:
+        app: mooncake-master
+    spec:
+      containers:
+      - name: mooncake-master
+        image: {{ include "vllm.image" (dict "Values" $.Values) | quote }}
+        imagePullPolicy: {{ include "vllm.image.pullPolicy" (dict "Values" $.Values) }}
+        ports:
+        - containerPort: 50001
+        command: ["/bin/bash", "-c"]
+        args:
+        - |
+          mooncake_master --rpc-port 50001
+---
+# Mooncake Master Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: mooncake-master-service
+  namespace: {{ $.Release.Namespace }}
+spec:
+  selector:
+    app: mooncake-master
+  ports:
+  - port: 30089
+    targetPort: 50001
+  type: ClusterIP
+{{- end }}

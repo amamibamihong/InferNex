@@ -1,31 +1,29 @@
 {{/*
-Expand the name of the chart.
+vLLM chart name
 */}}
 {{- define "vllm.name" -}}
 {{- default .Chart.Name .Values.nameOverride | trunc 63 | trimSuffix "-" }}
 {{- end }}
 
 {{/*
-Create a default fully qualified app name.
-*/}}
-{{- define "vllm.fullname" -}}
-{{- if .Values.fullnameOverride }}
-{{- .Values.fullnameOverride | trunc 63 | trimSuffix "-" }}
-{{- else }}
-{{- $name := default .Chart.Name .Values.nameOverride }}
-{{- if contains $name .Release.Name }}
-{{- .Release.Name | trunc 63 | trimSuffix "-" }}
-{{- else }}
-{{- printf "%s-%s" .Release.Name $name | trunc 63 | trimSuffix "-" }}
-{{- end }}
-{{- end }}
-{{- end }}
-
-{{/*
-Create chart name and version as used by the chart label.
+vLLM chart
 */}}
 {{- define "vllm.chart" -}}
 {{- printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" }}
+{{- end }}
+
+{{/*
+vLLM instance deployment name
+*/}}
+{{- define "vllm.instance.deploymentName" -}}
+{{- printf "%s-%s" .Release.Name .service.name }}
+{{- end }}
+
+{{/*
+vLLM instance service name
+*/}}
+{{- define "vllm.instance.serviceName" -}}
+{{- printf "%s-%s" .Release.Name .service.name }}
 {{- end }}
 
 {{/*
@@ -43,16 +41,8 @@ app.kubernetes.io/name: {{ include "vllm.name" . }}
 {{- end }}
 
 {{/*
-Service-specific labels (for Service metadata only)
-Distinguishes Service from Pod/Deployment
-*/}}
-{{- define "vllm.service.labels" -}}
-{{- include "vllm.instance.labels" . }}
-app.kubernetes.io/component: service
-{{- end }}
-
-{{/*
 Selector labels for a vllm service instance
+Used for Deployment spec.selector.matchLabels and Pod template.metadata.labels
 */}}
 {{- define "vllm.instance.selectorLabels" -}}
 app.kubernetes.io/name: {{ include "vllm.name" . }}
@@ -60,80 +50,153 @@ app.kubernetes.io/instance: {{ printf "%s-%s" .Release.Name .service.name }}
 {{- end }}
 
 {{/*
-Generate service name for a vllm instance
+Service labels
 */}}
-{{- define "vllm.instance.serviceName" -}}
-{{- printf "%s-%s" (include "vllm.fullname" .) .service.name | trunc 63 | trimSuffix "-" }}
+{{- define "vllm.service.labels" -}}
+{{- include "vllm.instance.labels" . }}
+app.kubernetes.io/component: service
 {{- end }}
 
 {{/*
-Generate deployment name for a vllm instance
-*/}}
-{{- define "vllm.instance.deploymentName" -}}
-{{- printf "%s-%s" (include "vllm.fullname" .) .service.name | trunc 63 | trimSuffix "-" }}
-{{- end }}
-
-{{/*
-Get image repository
+Get vllm image repository
 */}}
 {{- define "vllm.image.repository" -}}
-{{- if and .service.image .service.image.repository }}
-{{- .service.image.repository }}
-{{- else if and .Values.image .Values.image.repository }}
-{{- .Values.image.repository }}
+{{- if and .Values.images .Values.images.inferenceEngine .Values.images.inferenceEngine.repository }}
+{{- .Values.images.inferenceEngine.repository }}
 {{- else }}
 {{- "" }}
 {{- end }}
 {{- end }}
 
 {{/*
-Get image tag
+Get vllm image tag
 */}}
 {{- define "vllm.image.tag" -}}
-{{- if and .service.image .service.image.tag }}
-{{- .service.image.tag }}
-{{- else if and .Values.image .Values.image.tag }}
-{{- .Values.image.tag }}
+{{- if and .Values.images .Values.images.inferenceEngine .Values.images.inferenceEngine.tag }}
+{{- .Values.images.inferenceEngine.tag }}
 {{- else }}
 {{- .Chart.AppVersion }}
 {{- end }}
 {{- end }}
 
 {{/*
-Get image pull policy
+Get complete vllm image (repository:tag)
 */}}
-{{- define "vllm.image.pullPolicy" -}}
-{{- if and .service.image .service.image.pullPolicy }}
-{{- .service.image.pullPolicy }}
-{{- else if and .Values.global.image .Values.global.image.pullPolicy }}
-{{- .Values.global.image.pullPolicy }}
+{{- define "vllm.image" -}}
+{{- $repo := include "vllm.image.repository" . }}
+{{- $tag := include "vllm.image.tag" . }}
+{{- if and $repo $tag }}
+{{- printf "%s:%s" $repo $tag }}
 {{- else }}
 {{- "" }}
 {{- end }}
 {{- end }}
 
 {{/*
-Merge global and service-specific resources
+Get proxy server image repository
 */}}
-{{- define "vllm.resources" -}}
-{{- if .service.resources }}
-{{- .service.resources | toYaml }}
+{{- define "vllm.proxy.image.repository" -}}
+{{- if and .Values.images .Values.images.proxyServer .Values.images.proxyServer.repository }}
+{{- .Values.images.proxyServer.repository }}
 {{- else }}
-{{- .Values.global.resources | toYaml }}
+{{- "" }}
 {{- end }}
 {{- end }}
 
 {{/*
-Calculate resources for PD mode (prefill or decode)
+Get proxy server image tag
 */}}
-{{- define "vllm.pd.resources" -}}
+{{- define "vllm.proxy.image.tag" -}}
+{{- if and .Values.images .Values.images.proxyServer .Values.images.proxyServer.tag }}
+{{- .Values.images.proxyServer.tag }}
+{{- else }}
+{{- "latest" }}
+{{- end }}
+{{- end }}
+
+{{/*
+Get complete proxy server image (repository:tag)
+*/}}
+{{- define "vllm.proxy.image" -}}
+{{- $repo := include "vllm.proxy.image.repository" . }}
+{{- $tag := include "vllm.proxy.image.tag" . }}
+{{- if and $repo $tag }}
+{{- printf "%s:%s" $repo $tag }}
+{{- else }}
+{{- "" }}
+{{- end }}
+{{- end }}
+
+{{/*
+Get redis image (repository:tag)
+*/}}
+{{- define "vllm.redis.image" -}}
+{{- $repo := "redis" }}
+{{- $tag := "latest" }}
+{{- if and .Values.images .Values.images.redis .Values.images.redis.repository }}
+{{- $repo = .Values.images.redis.repository }}
+{{- end }}
+{{- if and .Values.images .Values.images.redis .Values.images.redis.tag }}
+{{- $tag = .Values.images.redis.tag }}
+{{- end }}
+{{- printf "%s:%s" $repo $tag }}
+{{- end }}
+
+{{/*
+Get image pull policy
+*/}}
+{{- define "vllm.image.pullPolicy" -}}
+{{- if and .Values.global.image .Values.global.image.pullPolicy }}
+{{- .Values.global.image.pullPolicy }}
+{{- else }}
+{{- "IfNotPresent" }}
+{{- end }}
+{{- end }}
+
+{{/*
+Get model name for labels (formatted)
+*/}}
+{{- define "vllm.modelName.label" -}}
+{{- $modelName := "" }}
+{{- if and .Values.global .Values.global.modelName }}
+{{- $modelName = .Values.global.modelName }}
+{{- end }}
+{{- if $modelName }}
+{{- $modelName | replace "/" "-" | lower }}
+{{- else }}
+{{- "" }}
+{{- end }}
+{{- end }}
+
+{{/*
+Calculate resources for vLLM inference node
+Merges service-level and node-level resources, with node-level overriding service-level
+Adds NPU card resource based on tensorParallelSize and dataParallelSize
+*/}}
+{{- define "vllm.node.resources" -}}
+{{- $baseResources := .baseResources | default (dict "requests" dict "limits" dict) }}
+{{- $nodeResources := .nodeResources }}
 {{- $tensorParallelSize := .tensorParallelSize | default 1 | int }}
 {{- $dataParallelSize := .dataParallelSize | default 1 | int }}
 {{- $cardCount := mul $tensorParallelSize $dataParallelSize }}
-{{- $baseResources := .baseResources | default (dict "requests" dict "limits" dict) }}
 {{- $cardResourceName := "huawei.com/Ascend910" }}
-{{- $requests := $baseResources.requests | default dict }}
-{{- $limits := $baseResources.limits | default dict }}
+{{- if and .Values .Values.inferenceDevice }}
+{{- $cardResourceName = .Values.inferenceDevice }}
+{{- end }}
+{{- $baseRequests := $baseResources.requests | default dict }}
+{{- $baseLimits := $baseResources.limits | default dict }}
+{{- $requests := $baseRequests }}
+{{- $limits := $baseLimits }}
+{{- if $nodeResources }}
+{{- $nodeRequests := $nodeResources.requests | default dict }}
+{{- $nodeLimits := $nodeResources.limits | default dict }}
+{{- range $key, $value := $nodeRequests }}
+{{- $requests = set $requests $key $value }}
+{{- end }}
+{{- range $key, $value := $nodeLimits }}
+{{- $limits = set $limits $key $value }}
+{{- end }}
+{{- end }}
 {{- $requests = set $requests $cardResourceName (toString $cardCount) }}
 {{- $limits = set $limits $cardResourceName (toString $cardCount) }}
 {{- $result := dict "requests" $requests "limits" $limits }}
@@ -141,16 +204,43 @@ Calculate resources for PD mode (prefill or decode)
 {{- end }}
 
 {{/*
-Merge global and service-specific env
+Calculate resources for prefill node
 */}}
-{{- define "vllm.env" -}}
-{{- $globalEnv := .Values.global.env | default list }}
-{{- $serviceEnv := .service.env | default list }}
-{{- concat $globalEnv $serviceEnv | toYaml }}
+{{- define "vllm.prefill.resources" -}}
+{{- $baseResources := .service.resources | default (dict "requests" dict "limits" dict) }}
+{{- include "vllm.node.resources" (dict "baseResources" $baseResources "nodeResources" .service.pd.prefill.resources "tensorParallelSize" .service.pd.prefill.tensorParallelSize "dataParallelSize" .service.pd.prefill.dataParallelSize "Values" .Values) }}
 {{- end }}
 
 {{/*
-Common Pod environment variables (POD_NAME, POD_IP)
+Calculate resources for decode node
+*/}}
+{{- define "vllm.decode.resources" -}}
+{{- $baseResources := .service.resources | default (dict "requests" dict "limits" dict) }}
+{{- include "vllm.node.resources" (dict "baseResources" $baseResources "nodeResources" .service.pd.decode.resources "tensorParallelSize" .service.pd.decode.tensorParallelSize "dataParallelSize" .service.pd.decode.dataParallelSize "Values" .Values) }}
+{{- end }}
+
+{{/*
+Calculate resources for aggregated node
+*/}}
+{{- define "vllm.aggregated.resources" -}}
+{{- $baseResources := .service.resources | default (dict "requests" dict "limits" dict) }}
+{{- include "vllm.node.resources" (dict "baseResources" $baseResources "nodeResources" .service.aggregated.resources "tensorParallelSize" .service.aggregated.tensorParallelSize "dataParallelSize" .service.aggregated.dataParallelSize "Values" .Values) }}
+{{- end }}
+
+{{/*
+Merge base environment variables (global, inference-backend, and service-level)
+These are shared across all pods in the service
+*/}}
+{{- define "vllm.baseEnv" -}}
+{{- $globalEnv := .Values.global.env | default list }}
+{{- $inferenceBackendEnv := .Values.env | default list }}
+{{- $serviceEnv := .service.env | default list }}
+{{- concat $globalEnv $inferenceBackendEnv $serviceEnv | toYaml }}
+{{- end }}
+
+{{/*
+Pod metadata environment variables (POD_NAME, POD_IP)
+These are automatically injected by Kubernetes for all pods
 */}}
 {{- define "vllm.podEnv" -}}
 - name: POD_NAME
@@ -164,63 +254,74 @@ Common Pod environment variables (POD_NAME, POD_IP)
 {{- end }}
 
 {{/*
-Common volumeMounts shared by all vLLM deployments
+Node-specific environment variables (for prefill/decode/aggregated nodes)
+These are specific to each node type and defined in values.yaml under pd.prefill.env, pd.decode.env, or aggregated.env
 */}}
-{{- define "vllm.defaultVolumeMounts" -}}
-- name: shm
-  mountPath: /dev/shm
-- name: dcmi
-  mountPath: /usr/local/dcmi
-- name: npusmi
-  mountPath: /usr/local/bin/npu-smi
-- name: lib64
-  mountPath: /usr/local/Ascend/driver/lib64
-- name: version
-  mountPath: /usr/local/Ascend/driver/version.info
-- name: installinfo
-  mountPath: /etc/ascend_install.info
-- name: rootcache
-  mountPath: /root/.cache
-- name: hccntool
-  mountPath: /usr/bin/hccn_tool
-- name: hccnconf
-  mountPath: /etc/hccn.conf
+{{- define "vllm.nodeEnv" -}}
+{{- $nodeEnv := .nodeEnv | default list }}
+{{- if $nodeEnv }}
+{{- $nodeEnv | toYaml }}
+{{- end }}
 {{- end }}
 
 {{/*
-Common volumes shared by all vLLM deployments
+Get base volumeMounts from values.yaml (inference-backend and service-level)
+Merges ascend, model, and service-level volumeMounts, with enable switch for ascend
 */}}
-{{- define "vllm.defaultVolumes" -}}
-- name: shm
-  emptyDir:
-    medium: Memory
-    sizeLimit: "24Gi"
-- name: dcmi
-  hostPath:
-    path: /usr/local/dcmi
-- name: npusmi
-  hostPath:
-    path: /usr/local/bin/npu-smi
-    type: File
-- name: lib64
-  hostPath:
-    path: /usr/local/Ascend/driver/lib64
-- name: version
-  hostPath:
-    path: /usr/local/Ascend/driver/version.info
-    type: File
-- name: installinfo
-  hostPath:
-    path: /etc/ascend_install.info
-    type: File
-- name: rootcache
-  hostPath:
-    path: {{ (.Values.global.cachePath | default "/home/llm_cache") }}
-- name: hccntool
-  hostPath:
-    path: /usr/bin/hccn_tool
-- name: hccnconf
-  hostPath:
-    path: /etc/hccn.conf
+{{- define "vllm.baseMounts" -}}
+{{- $ascendMounts := list }}
+{{- if and .Values.volumeMounts.ascend .Values.volumeMounts.ascend.enable }}
+{{- $ascendMounts = .Values.volumeMounts.ascend.mounts | default list }}
+{{- end }}
+{{- $modelMounts := .Values.volumeMounts.model.mounts | default list }}
+{{- $serviceMounts := .service.volumeMounts | default list }}
+{{- $allMounts := concat $ascendMounts $modelMounts $serviceMounts }}
+{{- if $allMounts }}
+{{- $allMounts | toYaml }}
+{{- end }}
 {{- end }}
 
+{{/*
+Get base volumes from values.yaml (inference-backend and service-level)
+Merges ascend, model, and service-level volumes, with enable switch for ascend
+*/}}
+{{- define "vllm.baseVolumes" -}}
+{{- $ascendVolumes := list }}
+{{- if and .Values.volumes.ascend .Values.volumes.ascend.enable }}
+{{- $ascendVolumes = .Values.volumes.ascend.mounts | default list }}
+{{- end }}
+{{- $modelVolumes := .Values.volumes.model.mounts | default list }}
+{{- $serviceVolumes := .service.volumes | default list }}
+{{- $allVolumes := concat $ascendVolumes $modelVolumes $serviceVolumes }}
+{{- if $allVolumes }}
+{{- $allVolumes | toYaml }}
+{{- end }}
+{{- end }}
+
+{{/*
+Get inference role label value from inferenceRoleLabels config
+*/}}
+{{- define "vllm.pdRole.label" -}}
+{{- $role := .role | default "" }}
+{{- if and $.Values.inferenceRoleLabels (index $.Values.inferenceRoleLabels $role) }}
+{{- index $.Values.inferenceRoleLabels $role }}
+{{- else }}
+{{- $role }}
+{{- end }}
+{{- end }}
+
+{{/*
+Check if any service has mooncake store enabled
+Returns "true" if at least one enabled service has kvTransferConfig.mooncake.use_store set to true, otherwise returns empty string
+*/}}
+{{- define "vllm.hasMooncake" -}}
+{{- $hasMooncake := false }}
+{{- range .Values.services }}
+{{- if and .enabled .kvTransferConfig.mooncake .kvTransferConfig.mooncake.use_store }}
+{{- $hasMooncake = true }}
+{{- end }}
+{{- end }}
+{{- if $hasMooncake }}
+{{- "true" }}
+{{- end }}
+{{- end }}

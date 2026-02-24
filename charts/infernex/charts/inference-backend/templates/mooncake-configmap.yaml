@@ -1,0 +1,26 @@
+{{- range .Values.services }}
+{{- if and .enabled .kvTransferConfig.mooncake }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "vllm.instance.deploymentName" (dict "service" . "Values" $.Values "Chart" $.Chart "Release" $.Release) }}-mooncake-config
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "vllm.instance.labels" (dict "service" . "Values" $.Values "Chart" $.Chart "Release" $.Release) | nindent 4 }}
+    app.kubernetes.io/component: mooncake-config
+data:
+  {{- $configPath := .kvTransferConfig.mooncake.configPath | default "/app/mooncake.json" }}
+  {{- $fileName := base $configPath }}
+  {{- if .kvTransferConfig.mooncake.configJson }}
+  {{ $fileName }}: |
+{{- .kvTransferConfig.mooncake.configJson | indent 4 }}
+  {{- else if .kvTransferConfig.mooncake.config }}
+  {{- /* 将 YAML 格式的 config 转换为 JSON */}}
+  {{- $yamlConfig := .kvTransferConfig.mooncake.config | fromYaml }}
+  {{ $fileName }}: |
+{{- $yamlConfig | toJson | indent 4 }}
+  {{- end }}
+{{- end }}
+{{- end }}
+
