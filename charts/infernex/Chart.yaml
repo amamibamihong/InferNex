@@ -14,9 +14,11 @@ dependencies:
   - name: inference-gateway-crds
     version: 0.0.0-latest
     repository: "file://./charts/inference-gateway-crds"
+    condition: inferenceGateway.enabled
   - name: inference-gateway
     version: 0.0.0-latest
     repository: "file://./charts/inference-gateway"
+    condition: inferenceGateway.enabled
   - name: inference-backend
     version: 0.0.0-latest
     repository: "file://./charts/inference-backend"
