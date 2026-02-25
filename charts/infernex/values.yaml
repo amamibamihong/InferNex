@@ -126,7 +126,7 @@ inference-backend:
         # mooncake 配置文件内容（YAML 格式，initContainer 会自动替换 $POD_IP 并转换为 JSON）
         config: |
           local_hostname: "$POD_IP"
-          metadata_server_url: "redis://redis-service:6379"
+          metadata_server: "redis://redis-service:6379"
           master_server_address: "mooncake-master-service:30089"
           device_name: ""
           protocol: "ascend"
