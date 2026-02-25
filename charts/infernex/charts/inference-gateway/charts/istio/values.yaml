@@ -1,3 +1,6 @@
+# Enable or disable istio installation
+enabled: true
+
 # istio 安装的命名空间
 namespace: istio-system
 
