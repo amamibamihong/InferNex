@@ -4,7 +4,6 @@
 {{- $legacyIstio := .Values.istio | default (dict) -}}
 {{- $istio := coalesce $provIstio $legacyIstio (dict) -}}
 {{- $dr := (index $istio "destinationRule") | default (dict) -}}
-{{- $vs := (index $istio "virtualService") | default (dict) -}}
 {{- $serviceName := include "gateway-api-inference-extension.name" . -}}
 {{- $defaultHost := printf "%s.%s.svc.cluster.local" $serviceName .Release.Namespace -}}
 {{- $host := (index $istio "host") | default $defaultHost -}}
@@ -26,39 +25,39 @@ spec:
     connectionPool:
       {{- . | toYaml | nindent 6 }}
     {{- end }}
+
+{{- $ef := (index (index .Values "provider" "istio") "envoyFilter") | default dict }}
+{{- if index $ef "enabled" }}
 ---
-apiVersion: networking.istio.io/v1
-kind: VirtualService
+apiVersion: networking.istio.io/v1alpha3
+kind: EnvoyFilter
 metadata:
-  name: {{ $serviceName }}
+  name: inference-gateway-retry-policy
   namespace: {{ .Release.Namespace }}
-  labels:
-    {{- include "gateway-api-inference-extension.labels" . | nindent 4 }}
 spec:
-  hosts:
-    - {{ $host }}
-  http:
-    - name: {{ $serviceName }}
-      route:
-        - destination:
-            host: {{ $host }}
-      {{- $retries := (index $vs "retries") }}
-      {{- if $retries }}
-      retries:
-        {{- if (index $retries "attempts") }}
-        attempts: {{ (index $retries "attempts") }}
-        {{- end }}
-        {{- if (index $retries "perTryTimeout") }}
-        perTryTimeout: {{ (index $retries "perTryTimeout") }}
-        {{- end }}
-        {{- if (index $retries "retryOn") }}
-        retryOn: {{ (index $retries "retryOn") | quote }}
-        {{- end }}
-        {{- with (index $retries "retryRemoteLocalities") }}
-        retryRemoteLocalities: {{ . }}
-        {{- end }}
-      {{- end }}
-      {{- with (index $vs "timeout") }}
-      timeout: {{ . }}
-      {{- end }}
+  workloadSelector:
+    labels:
+      gateway.networking.k8s.io/gateway-name: {{ .Values.httpRoute.inferenceGatewayName }}
+
+  configPatches:
+    - applyTo: HTTP_ROUTE
+      match:
+        context: GATEWAY
+        routeConfiguration:
+          name: http.80
+          portNumber: 80
+          vhost:
+            name: "*:80"
+            route:
+              action: ROUTE
+              {{- /* Istio 生成的 route 名称格式: <namespace>.<httproute.metadata.name>.<ruleIndex>，与 httproute.yaml 中 name 一致 */}}
+              name: {{ printf "%s.%s-httproute.0" .Release.Namespace (default (include "gateway-api-inference-extension.inferencepool.name" .) .Values.inferencePool.name) | quote }}
+      patch:
+        operation: MERGE
+        value:
+          route:
+            retry_policy:
+              retry_on: "connect-failure,refused-stream,unavailable,cancelled,retriable-status-codes,5xx,reset"
+              num_retries: 3
+{{- end }}
 {{- end }}
