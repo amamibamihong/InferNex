@@ -48,6 +48,27 @@ spec:
       imagePullSecrets:
         {{- $.Values.global.imagePullSecrets | toYaml | nindent 8 }}
       {{- end }}
+      {{- if .kvTransferConfig.mooncake }}
+      initContainers:
+      - name: mooncake-config-init
+        image: {{ $.Values.global.toolsImage | default "mikefarah/yq:4" | quote }}
+        command: ["/bin/sh", "-c"]
+        args:
+        - |
+          set -e
+          CONFIG_PATH="{{ .kvTransferConfig.mooncake.configPath | default "/app/mooncake.json" }}"
+          mkdir -p "$(dirname "$CONFIG_PATH")"
+          cat > /tmp/mooncake_config.tpl << 'EOF'
+{{- .kvTransferConfig.mooncake.config | default "" | nindent 12 }}
+          EOF
+          POD_IP_VALUE="${POD_IP:-0.0.0.0}"
+          sed "s/\$POD_IP/${POD_IP_VALUE}/g" /tmp/mooncake_config.tpl | yq eval - -o=json > "$CONFIG_PATH"
+        env:
+        {{- include "vllm.podEnv" . | nindent 8 }}
+        volumeMounts:
+        - name: mooncake-config
+          mountPath: {{ dir (.kvTransferConfig.mooncake.configPath | default "/app/mooncake.json") }}
+      {{- end }}
       containers:
       - name: aggregated-engine
         image: {{ include "vllm.image" (dict "Values" $.Values) | quote }}
@@ -128,8 +149,7 @@ spec:
       volumes:
       {{- if .kvTransferConfig.mooncake }}
       - name: mooncake-config
-        configMap:
-          name: {{ include "vllm.instance.deploymentName" (dict "service" . "Values" $.Values "Chart" $.Chart "Release" $.Release) }}-mooncake-config
+        emptyDir: {}
       {{- end }}
       {{- include "vllm.baseVolumes" (dict "service" . "Values" $.Values) | nindent 6 }}
       {{- if .aggregated.volumes }}
