@@ -128,6 +128,17 @@ Get complete proxy server image (repository:tag)
 {{- end }}
 
 {{/*
+Get complete model downloader image (repository:tag)
+*/}}
+{{- define "vllm.modelDownloader.image" -}}
+{{- if and .Values.images .Values.images.modelDownloader .Values.images.modelDownloader.repository .Values.images.modelDownloader.tag }}
+{{- printf "%s:%s" .Values.images.modelDownloader.repository .Values.images.modelDownloader.tag }}
+{{- else }}
+{{- "" }}
+{{- end }}
+{{- end }}
+
+{{/*
 Get redis image (repository:tag)
 */}}
 {{- define "vllm.redis.image" -}}

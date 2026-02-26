@@ -57,8 +57,9 @@ spec:
       imagePullSecrets:
         {{- $.Values.global.imagePullSecrets | toYaml | nindent 8 }}
       {{- end }}
-      {{- if .kvTransferConfig.mooncake }}
+      {{- if or .kvTransferConfig.mooncake $.Values.images.modelDownloader }}
       initContainers:
+      {{- if .kvTransferConfig.mooncake }}
       - name: mooncake-config-init
         image: {{ $.Values.global.toolsImage | default "mikefarah/yq:4" | quote }}
         command: ["/bin/sh", "-c"]
@@ -77,6 +78,21 @@ spec:
         volumeMounts:
         - name: mooncake-config
           mountPath: {{ dir (.kvTransferConfig.mooncake.configPath | default "/app/mooncake.json") }}
+      {{- end }}
+      {{- if $.Values.images.modelDownloader }}
+      - name: huggingface-download
+        image: {{ include "vllm.modelDownloader.image" (dict "Values" $.Values) | quote }}
+        imagePullPolicy: {{ include "vllm.image.pullPolicy" (dict "Values" $.Values) }}
+        command:
+        - hf
+        - download
+        - {{ $.Values.global.modelName | quote }}
+        env:
+        {{- include "vllm.baseEnv" (dict "service" . "Values" $.Values) | nindent 8 }}
+        volumeMounts:
+        - name: rootcache
+          mountPath: /root/.cache
+      {{- end }}
       {{- end }}
       containers:
       - name: decode-engine
