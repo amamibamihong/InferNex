@@ -16,14 +16,14 @@ vLLM chart
 vLLM instance deployment name
 */}}
 {{- define "vllm.instance.deploymentName" -}}
-{{- printf "%s-%s" .Release.Name .service.name }}
+{{- .service.name | trunc 63 | trimSuffix "-" }}
 {{- end }}
 
 {{/*
 vLLM instance service name
 */}}
 {{- define "vllm.instance.serviceName" -}}
-{{- printf "%s-%s" .Release.Name .service.name }}
+{{- .service.name | trunc 63 | trimSuffix "-" }}
 {{- end }}
 
 {{/*
