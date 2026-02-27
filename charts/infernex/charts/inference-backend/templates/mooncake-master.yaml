@@ -1,0 +1,52 @@
+{{- if include "vllm.hasMooncake" . }}
+# Mooncake Master Deploy
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mooncake-master-deployment
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    app: mooncake-master
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mooncake-master
+  template:
+    metadata:
+      labels:
+        app: mooncake-master
+    spec:
+      {{- if $.Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- $.Values.global.imagePullSecrets | toYaml | nindent 8 }}
+      {{- end }}
+      containers:
+      - name: mooncake-master
+        image: {{ include "vllm.image" (dict "Values" $.Values) | quote }}
+        imagePullPolicy: {{ include "vllm.image.pullPolicy" (dict "Values" $.Values) }}
+        ports:
+        - containerPort: 50001
+        command: ["/bin/bash", "-c"]
+        args:
+        - |
+          if [ -f /usr/local/Ascend/ascend-toolkit/set_env.sh ]; then
+            echo 'export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:/usr/local/Ascend/ascend-toolkit/latest/$(uname -i)-linux/devlib' >> /usr/local/Ascend/ascend-toolkit/set_env.sh
+            source /usr/local/Ascend/ascend-toolkit/set_env.sh
+          fi
+          mooncake_master --rpc-port 50001 --eviction_high_watermark_ratio 0.9 --eviction_ratio 0.1
+---
+# Mooncake Master Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: mooncake-master-service
+  namespace: {{ $.Release.Namespace }}
+spec:
+  selector:
+    app: mooncake-master
+  ports:
+  - port: 30089
+    targetPort: 50001
+  type: ClusterIP
+{{- end }}
