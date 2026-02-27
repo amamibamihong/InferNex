@@ -63,14 +63,14 @@ app.kubernetes.io/instance: {{ printf "%s-%s" .Release.Name .service.name }}
 Generate service name for a vllm instance
 */}}
 {{- define "vllm.instance.serviceName" -}}
-{{- printf "%s-%s" (include "vllm.fullname" .) .service.name | trunc 63 | trimSuffix "-" }}
+{{- .service.name | trunc 63 | trimSuffix "-" }}
 {{- end }}
 
 {{/*
 Generate deployment name for a vllm instance
 */}}
 {{- define "vllm.instance.deploymentName" -}}
-{{- printf "%s-%s" (include "vllm.fullname" .) .service.name | trunc 63 | trimSuffix "-" }}
+{{- .service.name | trunc 63 | trimSuffix "-" }}
 {{- end }}
 
 {{/*
