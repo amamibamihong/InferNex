@@ -31,6 +31,7 @@ spec:
         args:
         - |
           if [ -f /usr/local/Ascend/ascend-toolkit/set_env.sh ]; then
+            echo 'export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:/usr/local/Ascend/ascend-toolkit/latest/$(uname -i)-linux/devlib' >> /usr/local/Ascend/ascend-toolkit/set_env.sh
             source /usr/local/Ascend/ascend-toolkit/set_env.sh
           fi
           mooncake_master --rpc-port 50001 --eviction_high_watermark_ratio 0.9 --eviction_ratio 0.1
