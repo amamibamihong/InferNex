@@ -59,8 +59,13 @@ hermes-router:
 
   provider:
     istio:
+      destinationRule:
+        trafficPolicy:
+          tls:
+            mode: SIMPLE         
+            insecureSkipVerify: true
       retryConfig:
-        enabled: true
+        enabled: false
         retryOn: "connect-failure,refused-stream,unavailable,cancelled,retriable-status-codes,5xx,reset"
         numRetries: 3
 
