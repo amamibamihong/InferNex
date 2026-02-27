@@ -1,0 +1,40 @@
+# Default values for tidal (TidalScheduler operator).
+# No webhook or TLS certs - controller only.
+image:
+  repository: cr.openfuyao.cn/openfuyao/tidal
+  tag: latest
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+replicaCount: 1
+
+namespace:
+  create: false
+  name: scaling-system
+
+serviceAccount:
+  create: true
+  name: tidal-manager
+
+rbac:
+  create: true
+
+resources:
+  limits:
+    cpu: 500m
+    memory: 128Mi
+  requests:
+    cpu: 10m
+    memory: 64Mi
+
+nodeSelector: {}
+
+tolerations: []
+
+affinity: {}
+
+metrics:
+  enabled: true
+  service:
+    name: tidal-metrics-service

@@ -1,0 +1,80 @@
+{{- if .Values.webhook.enabled }}
+{{- $ns := include "rsg.namespace" . -}}
+{{- $svc := .Values.webhook.service.name -}}
+{{- $caBundle := .Values.webhook.caBundle -}}
+{{- if and (not .Values.certManager.enabled) (eq $caBundle "") -}}
+{{- $caPath := required "webhook.certFiles.ca is required when certManager.enabled=false and webhook.caBundle is empty" .Values.webhook.certFiles.ca -}}
+{{- $caBundle = (required (printf "webhook CA file %s not found or empty" $caPath) (.Files.Get $caPath) | b64enc | trim) -}}
+{{- end -}}
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingWebhookConfiguration
+metadata:
+  name: {{ include "rsg.fullname" . }}-mutating-webhook
+  labels:
+    {{- include "rsg.labels" . | nindent 4 }}
+  {{- if .Values.certManager.enabled }}
+  annotations:
+    cert-manager.io/inject-ca-from: {{ $ns }}/{{ .Values.certManager.certificateName }}
+  {{- end }}
+webhooks:
+- admissionReviewVersions:
+  - v1
+  clientConfig:
+    service:
+      name: {{ $svc }}
+      namespace: {{ $ns }}
+      path: /mutate-autoscaling-openfuyao-com-v1alpha1-resourcescalinggroup
+    {{- if not .Values.certManager.enabled }}
+    caBundle: {{ required "webhook CA bundle is required when certManager.enabled=false" $caBundle | quote }}
+    {{- end }}
+  failurePolicy: {{ default "Ignore" .Values.webhook.failurePolicy }}
+  timeoutSeconds: {{ default 10 .Values.webhook.timeoutSeconds }}
+  name: mresourcescalinggroup-v1alpha1.kb.io
+  rules:
+  - apiGroups:
+    - autoscaling.openfuyao.com
+    apiVersions:
+    - v1alpha1
+    operations:
+    - CREATE
+    - UPDATE
+    resources:
+    - resourcescalinggroups
+  sideEffects: None
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  name: {{ include "rsg.fullname" . }}-validating-webhook
+  labels:
+    {{- include "rsg.labels" . | nindent 4 }}
+  {{- if .Values.certManager.enabled }}
+  annotations:
+    cert-manager.io/inject-ca-from: {{ $ns }}/{{ .Values.certManager.certificateName }}
+  {{- end }}
+webhooks:
+- admissionReviewVersions:
+  - v1
+  clientConfig:
+    service:
+      name: {{ $svc }}
+      namespace: {{ $ns }}
+      path: /validate-autoscaling-openfuyao-com-v1alpha1-resourcescalinggroup
+    {{- if not .Values.certManager.enabled }}
+    caBundle: {{ required "webhook CA bundle is required when certManager.enabled=false" $caBundle | quote }}
+    {{- end }}
+  failurePolicy: {{ default "Ignore" .Values.webhook.failurePolicy }}
+  timeoutSeconds: {{ default 10 .Values.webhook.timeoutSeconds }}
+  name: vresourcescalinggroup-v1alpha1.kb.io
+  rules:
+  - apiGroups:
+    - autoscaling.openfuyao.com
+    apiVersions:
+    - v1alpha1
+    operations:
+    - CREATE
+    - UPDATE
+    resources:
+    - resourcescalinggroups
+  sideEffects: None
+{{- end }}

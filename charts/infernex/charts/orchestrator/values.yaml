@@ -1,0 +1,86 @@
+
+elastic-scaler:
+  image:
+    repository: cr.openfuyao.cn/openfuyao/elastic-scaler
+    tag: latest
+    pullPolicy: IfNotPresent
+
+  namespace-rsg: scaling-system
+  manager:
+    replicas: 1
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
+
+  elasticScaler:
+    enabled: true
+  namespace:
+    name: scaling-system
+    create: false
+
+  name: elastic-scaler
+  minReplicas: 1
+  maxReplicas: 10
+
+  targetRef:
+    kind: resourcescalinggroup
+    name: rsg
+    namespace: scaling-system
+    apiVersion: autoscaling.openfuyao.com/v1alpha1
+
+  trigger:
+    scalingAlgorithm: HPA
+    # resource metric setting
+    resource:
+      metricsName: cpu
+      targetType: Utilization
+      targetValue: 70
+
+resourcescalinggroup:
+  image:
+    repository: cr.openfuyao.cn/openfuyao/resource-scaling-group
+    tag: latest
+    pullPolicy: IfNotPresent
+
+  instanceConfig:
+    enabled: true
+    name: rsg
+    namespace: ai-inference
+    targetResources:
+    - name: p
+      resourceRef:
+        apiVersion: apps/v1
+        kind: Deployment
+        name: prefill
+    - name: d
+      resourceRef:
+        apiVersion: apps/v1
+        kind: Deployment
+        name: decode
+    scalingStrategy:
+      type: GroupReplication
+      groupConfig:
+        groupName: pd
+        replicas: 1
+        scaleDown:
+          metric: 
+            expr: "vllm_waiting_queue"
+            type: "Gauge"
+            window: "2m"
+            aggregator: "avg"
+          order: ascending
+
+tidal:
+  image:
+    repository: cr.openfuyao.cn/openfuyao/tidal
+    tag: latest
+    pullPolicy: IfNotPresent
+
+
+
+  
+

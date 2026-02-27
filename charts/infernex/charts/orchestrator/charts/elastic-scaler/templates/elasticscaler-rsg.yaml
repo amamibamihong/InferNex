@@ -1,0 +1,37 @@
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# openFuyao is licensed under Mulan PSL v2.
+# You can use this software according to the terms and conditions of the Mulan PSL v2.
+# You may obtain a copy of Mulan PSL v2 at:
+#          http://license.coscl.org.cn/MulanPSL2
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
+# EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
+# MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
+# See the Mulan PSL v2 for more details.
+
+{{- if .Values.elasticScaler.enabled }}
+apiVersion: elasticscaler.io/v1alpha1
+kind: ElasticScaler
+metadata:
+  name: {{ default "elastic-scaler" .Values.name }}
+  namespace: {{ include "elastic-scaler.namespaceRsg" . }}
+spec:
+  minReplicas: {{ default 1 .Values.minReplicas }}
+  maxReplicas: {{ default 10 .Values.maxReplicas }}
+  targetRef:
+    kind: {{ required "targetRef.kind is required" .Values.targetRef.kind }}
+    name: {{ required "targetRef.name is required" .Values.targetRef.name }}
+    apiVersion: {{ default "elasticscaler.io/v1alpha1" .Values.targetRef.apiVersion }}
+    # same as CR namespace so HPA (in es.Namespace) can manage the target
+    namespace: {{ include "elastic-scaler.namespaceRsg" . }}
+  trigger:
+    type: MetricsTrigger
+    metricsTrigger:
+      scalingAlgorithm: {{ default "HPA" .Values.trigger.scalingAlgorithm }}
+      metrics:
+        - type: Resource
+          resource:
+            metricsName: {{ default "cpu" .Values.trigger.resource.metricsName }}
+            target:
+              type: {{ default "Utilization" .Values.trigger.resource.targetType }}
+              {{ include "elastic-scaler.resourceTargetType" . | trim }}: {{ default 70 .Values.trigger.resource.targetValue }}
+{{- end }}

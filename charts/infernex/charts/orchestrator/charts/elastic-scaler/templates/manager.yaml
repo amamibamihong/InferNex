@@ -1,0 +1,72 @@
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# openFuyao is licensed under Mulan PSL v2.
+# You can use this software according to the terms and conditions of the Mulan PSL v2.
+# You may obtain a copy of Mulan PSL v2 at:
+#          http://license.coscl.org.cn/MulanPSL2
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
+# EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
+# MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
+# See the Mulan PSL v2 for more details.
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "elastic-scaler.managerName" . }}
+  namespace: {{ include "elastic-scaler.namespace" . }}
+  labels:
+    {{- include "elastic-scaler.labels" . | nindent 4 }}
+    control-plane: {{ include "elastic-scaler.managerName" . }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "elastic-scaler.selectorLabels" . | nindent 6 }}
+      control-plane: {{ include "elastic-scaler.managerName" . }}
+  replicas: {{ .Values.manager.replicas }}
+  template:
+    metadata:
+      annotations:
+        kubectl.kubernetes.io/default-container: manager
+      labels:
+        {{- include "elastic-scaler.selectorLabels" . | nindent 8 }}
+        control-plane: {{ include "elastic-scaler.managerName" . }}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - args:
+        - --leader-elect
+        - --health-probe-bind-address=:8081
+        image: {{ .Values.image.repository }}:{{ .Values.image.tag }}
+        imagePullPolicy: {{ default "IfNotPresent" .Values.image.pullPolicy }}
+        name: manager
+        ports: []
+        securityContext:
+          readOnlyRootFilesystem: true
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - "ALL"
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: 8081
+          initialDelaySeconds: 15
+          periodSeconds: 20
+        readinessProbe:
+          httpGet:
+            path: /readyz
+            port: 8081
+          initialDelaySeconds: 5
+          periodSeconds: 10
+        resources:
+{{- if .Values.manager.resources }}
+{{ toYaml .Values.manager.resources | nindent 10 }}
+{{- else }}
+          {}
+{{- end }}
+        volumeMounts: []
+      volumes: []
+      serviceAccountName: {{ include "elastic-scaler.managerName" . }}
+      terminationGracePeriodSeconds: 10

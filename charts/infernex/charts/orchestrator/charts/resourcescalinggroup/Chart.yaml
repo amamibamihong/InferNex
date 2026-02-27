@@ -1,0 +1,7 @@
+apiVersion: v2
+name: resourcescalinggroup
+description: A Helm chart for ResourceScalingGroup operator
+type: application
+version: 0.0.0-latest
+appVersion: latest
+keywords: ["openfuyao-extension"]

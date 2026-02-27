@@ -1,0 +1,45 @@
+{{- if and .Values.instanceConfig.enabled .Values.webhook.enabled .Values.webhook.wait.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "rsg.fullname" . }}-wait-webhook
+  namespace: {{ include "rsg.namespace" . }}
+  labels:
+    {{- include "rsg.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-weight": "20"
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        {{- include "rsg.labels" . | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      serviceAccountName: {{ include "rsg.serviceAccountName" . }}
+      containers:
+      - name: wait-webhook
+        image: {{ .Values.webhook.wait.image | quote }}
+        imagePullPolicy: IfNotPresent
+        command:
+        - sh
+        - -ec
+        - |
+          attempt=0
+          max={{ .Values.webhook.wait.maxAttempts }}
+          sleep_seconds={{ .Values.webhook.wait.sleepSeconds }}
+          host="{{ .Values.webhook.service.name }}.{{ include "rsg.namespace" . }}.svc"
+          port="{{ .Values.webhook.service.port }}"
+          echo "waiting for webhook ${host}:${port} ..."
+          until nc -z -w 2 "${host}" "${port}"; do
+            attempt=$((attempt+1))
+            if [ "${attempt}" -ge "${max}" ]; then
+              echo "webhook not reachable after ${attempt} attempts"
+              exit 1
+            fi
+            sleep "${sleep_seconds}"
+          done
+          echo "webhook reachable"
+{{- end }}

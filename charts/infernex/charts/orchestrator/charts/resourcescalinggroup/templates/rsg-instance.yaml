@@ -1,0 +1,16 @@
+{{- if .Values.instanceConfig.enabled }}
+apiVersion: autoscaling.openfuyao.com/v1alpha1
+kind: ResourceScalingGroup
+metadata:
+  name: {{ default "rsg" .Values.instanceConfig.name }}
+  namespace: {{ default (include "rsg.namespace" .) .Values.instanceConfig.namespace }}
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-weight": "30"
+    "helm.sh/hook-delete-policy": before-hook-creation
+spec:
+  targetResources:
+    {{- toYaml .Values.instanceConfig.targetResources | nindent 4 }}
+  scalingStrategy:
+    {{- toYaml .Values.instanceConfig.scalingStrategy | nindent 4 }}
+{{- end }}

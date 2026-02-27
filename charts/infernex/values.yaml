@@ -215,3 +215,92 @@ hardware-diagnosis:
 
 kube-prometheus-stack:
   enabled: false
+
+orchestrator:
+  elastic-scaler:
+    image:
+      repository: cr.openfuyao.cn/openfuyao/elastic-scaler
+      tag: latest
+      pullPolicy: IfNotPresent
+
+    namespaceRsg: ai-inference
+    manager:
+      replicas: 1
+      resources:
+        requests:
+          cpu: 100m
+          memory: 256Mi
+        limits:
+          cpu: 500m
+          memory: 512Mi
+
+    elasticScaler:
+      enabled: true
+    namespace:
+      name: scaling-system
+      create: false
+
+    name: elastic-scaler
+    minReplicas: 1
+    maxReplicas: 2
+
+    targetRef:
+      kind: resourcescalinggroup
+      name: rsg
+      namespace: ai-inference
+      apiVersion: autoscaling.openfuyao.com/v1alpha1
+
+    trigger:
+      scalingAlgorithm: HPA
+      # resource metric setting
+      resource:
+        metricsName: cpu
+        targetType: Utilization
+        targetValue: 70
+
+  resourcescalinggroup:
+    image:
+      repository: cr.openfuyao.cn/openfuyao/resource-scaling-group
+      tag: latest
+      pullPolicy: IfNotPresent
+
+    instanceConfig:
+      enabled: true
+      name: rsg
+      namespace: ai-inference
+      targetResources:
+      - name: p
+        resourceRef:
+          apiVersion: apps/v1
+          kind: Deployment
+          name: infernex-inference-backend-vllm-pd-2p1d-prefill
+          namespace: ai-inference
+      - name: d
+        resourceRef:
+          apiVersion: apps/v1
+          kind: Deployment
+          name: infernex-inference-backend-vllm-pd-2p1d-decode
+          namespace: ai-inference
+      scalingStrategy:
+        type: GroupReplication
+        groupConfig:
+          groupName: pd
+          replicas: 1
+          scaleDown:
+            metric: 
+              expr: "vllm:num_requests_waiting"
+              type: "Gauge"
+              window: "2m"
+              aggregator: "avg"
+            order: ascending
+
+  tidal:
+    image:
+      repository: cr.openfuyao.cn/openfuyao/tidal
+      tag: latest
+      pullPolicy: IfNotPresent
+
+
+
+  
+

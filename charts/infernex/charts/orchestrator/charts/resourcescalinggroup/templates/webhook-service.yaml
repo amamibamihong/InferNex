@@ -1,0 +1,16 @@
+{{- if .Values.webhook.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Values.webhook.service.name }}
+  namespace: {{ include "rsg.namespace" . }}
+  labels:
+    {{- include "rsg.labels" . | nindent 4 }}
+spec:
+  ports:
+  - port: {{ .Values.webhook.service.port }}
+    protocol: TCP
+    targetPort: {{ .Values.webhook.service.targetPort }}
+  selector:
+    {{- include "rsg.webhookSelectorLabels" . | nindent 4 }}
+{{- end }}

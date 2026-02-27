@@ -1,0 +1,205 @@
+{{- if .Values.rbac.create }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "tidal.fullname" . }}-manager-role
+  labels:
+    {{- include "tidal.labels" . | nindent 4 }}
+rules:
+- apiGroups:
+  - '*'
+  resources:
+  - '*'
+  verbs:
+  - get
+  - list
+- apiGroups:
+  - tidal.io
+  resources:
+  - tidalschedulers
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - tidal.io
+  resources:
+  - tidalschedulers/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - tidal.io
+  resources:
+  - tidalschedulers/status
+  verbs:
+  - get
+  - update
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ include "tidal.fullname" . }}-manager-rolebinding
+  labels:
+    {{- include "tidal.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ include "tidal.fullname" . }}-manager-role
+subjects:
+- kind: ServiceAccount
+  name: {{ include "tidal.serviceAccountName" . }}
+  namespace: {{ include "tidal.namespace" . }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "tidal.fullname" . }}-leader-election-role
+  namespace: {{ include "tidal.namespace" . }}
+  labels:
+    {{- include "tidal.labels" . | nindent 4 }}
+rules:
+- apiGroups:
+  - ""
+  resources:
+  - configmaps
+  verbs:
+  - get
+  - list
+  - watch
+  - create
+  - update
+  - patch
+  - delete
+- apiGroups:
+  - coordination.k8s.io
+  resources:
+  - leases
+  verbs:
+  - get
+  - list
+  - watch
+  - create
+  - update
+  - patch
+  - delete
+- apiGroups:
+  - ""
+  resources:
+  - events
+  verbs:
+  - create
+  - patch
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "tidal.fullname" . }}-leader-election-rolebinding
+  namespace: {{ include "tidal.namespace" . }}
+  labels:
+    {{- include "tidal.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "tidal.fullname" . }}-leader-election-role
+subjects:
+- kind: ServiceAccount
+  name: {{ include "tidal.serviceAccountName" . }}
+  namespace: {{ include "tidal.namespace" . }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "tidal.fullname" . }}-metrics-auth-role
+  labels:
+    {{- include "tidal.labels" . | nindent 4 }}
+rules:
+- apiGroups:
+  - authentication.k8s.io
+  resources:
+  - tokenreviews
+  verbs:
+  - create
+- apiGroups:
+  - authorization.k8s.io
+  resources:
+  - subjectaccessreviews
+  verbs:
+  - create
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ include "tidal.fullname" . }}-metrics-auth-rolebinding
+  labels:
+    {{- include "tidal.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ include "tidal.fullname" . }}-metrics-auth-role
+subjects:
+- kind: ServiceAccount
+  name: {{ include "tidal.serviceAccountName" . }}
+  namespace: {{ include "tidal.namespace" . }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "tidal.fullname" . }}-metrics-reader
+  labels:
+    {{- include "tidal.labels" . | nindent 4 }}
+rules:
+- nonResourceURLs:
+  - "/metrics"
+  verbs:
+  - get
+---
+# permissions for end users to edit tidalschedulers.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "tidal.fullname" . }}-tidalscheduler-editor-role
+  labels:
+    {{- include "tidal.labels" . | nindent 4 }}
+rules:
+- apiGroups:
+  - tidal.io
+  resources:
+  - tidalschedulers
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
+  - tidal.io
+  resources:
+  - tidalschedulers/status
+  verbs:
+  - get
+---
+# permissions for end users to view tidalschedulers.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "tidal.fullname" . }}-tidalscheduler-viewer-role
+  labels:
+    {{- include "tidal.labels" . | nindent 4 }}
+rules:
+- apiGroups:
+  - tidal.io
+  resources:
+  - tidalschedulers
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - tidal.io
+  resources:
+  - tidalschedulers/status
+  verbs:
+  - get
+{{- end }}

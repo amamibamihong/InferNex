@@ -1,0 +1,7 @@
+apiVersion: v2
+name: tidal
+description: A Helm chart for TidalScheduler operator (time-based scaling)
+type: application
+version: 0.0.0-latest
+appVersion: latest
+keywords: ["tidal", "scheduler", "time-based", "scaling"]

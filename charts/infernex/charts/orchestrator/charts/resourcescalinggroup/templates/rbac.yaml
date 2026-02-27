@@ -1,0 +1,263 @@
+{{- if .Values.rbac.create }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "rsg.fullname" . }}-controller-role
+  labels:
+    {{- include "rsg.labels" . | nindent 4 }}
+rules:
+- apiGroups:
+  - autoscaling.openfuyao.com
+  resources:
+  - resourcescalinggroups
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
+  - autoscaling.openfuyao.com
+  resources:
+  - resourcescalinggroups/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - autoscaling.openfuyao.com
+  resources:
+  - resourcescalinggroups/status
+  verbs:
+  - get
+  - patch
+  - update
+- apiGroups:
+  - apps
+  resources:
+  - deployments
+  - statefulsets
+  - replicasets
+  - controllerrevisions
+  verbs:
+  - get
+  - list
+  - watch
+  - create
+  - update
+  - patch
+  - delete
+- apiGroups:
+  - ""
+  resources:
+  - services
+  - configmaps
+  verbs:
+  - get
+  - list
+  - watch
+  - create
+  - update
+  - patch
+  - delete
+- apiGroups:
+  - scheduling.k8s.io
+  resources:
+  - leaderworkersets
+  verbs:
+  - get
+  - list
+  - watch
+  - create
+  - update
+  - patch
+  - delete
+- apiGroups:
+  - leaderworkerset.x-k8s.io
+  resources:
+  - leaderworkersets
+  verbs:
+  - get
+  - list
+  - watch
+  - create
+  - update
+  - patch
+  - delete
+- apiGroups:
+  - workloads.x-k8s.io
+  resources:
+  - rolebasedgroups
+  verbs:
+  - get
+  - list
+  - watch
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ include "rsg.fullname" . }}-controller-rolebinding
+  labels:
+    {{- include "rsg.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ include "rsg.fullname" . }}-controller-role
+subjects:
+- kind: ServiceAccount
+  name: {{ include "rsg.serviceAccountName" . }}
+  namespace: {{ include "rsg.namespace" . }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "rsg.fullname" . }}-leader-election-role
+  namespace: {{ include "rsg.namespace" . }}
+  labels:
+    {{- include "rsg.labels" . | nindent 4 }}
+rules:
+- apiGroups:
+  - ""
+  resources:
+  - configmaps
+  verbs:
+  - get
+  - list
+  - watch
+  - create
+  - update
+  - patch
+  - delete
+- apiGroups:
+  - coordination.k8s.io
+  resources:
+  - leases
+  verbs:
+  - get
+  - list
+  - watch
+  - create
+  - update
+  - patch
+  - delete
+- apiGroups:
+  - ""
+  resources:
+  - events
+  verbs:
+  - create
+  - patch
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "rsg.fullname" . }}-leader-election-rolebinding
+  namespace: {{ include "rsg.namespace" . }}
+  labels:
+    {{- include "rsg.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "rsg.fullname" . }}-leader-election-role
+subjects:
+- kind: ServiceAccount
+  name: {{ include "rsg.serviceAccountName" . }}
+  namespace: {{ include "rsg.namespace" . }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "rsg.fullname" . }}-metrics-auth-role
+  labels:
+    {{- include "rsg.labels" . | nindent 4 }}
+rules:
+- apiGroups:
+  - authentication.k8s.io
+  resources:
+  - tokenreviews
+  verbs:
+  - create
+- apiGroups:
+  - authorization.k8s.io
+  resources:
+  - subjectaccessreviews
+  verbs:
+  - create
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ include "rsg.fullname" . }}-metrics-auth-rolebinding
+  labels:
+    {{- include "rsg.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ include "rsg.fullname" . }}-metrics-auth-role
+subjects:
+- kind: ServiceAccount
+  name: {{ include "rsg.serviceAccountName" . }}
+  namespace: {{ include "rsg.namespace" . }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "rsg.fullname" . }}-metrics-reader
+  labels:
+    {{- include "rsg.labels" . | nindent 4 }}
+rules:
+- nonResourceURLs:
+  - "/metrics"
+  verbs:
+  - get
+---
+# permissions for end users to edit resourcescalinggroups.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "rsg.fullname" . }}-resourcescalinggroup-editor-role
+  labels:
+    {{- include "rsg.labels" . | nindent 4 }}
+rules:
+- apiGroups:
+  - autoscaling.openfuyao.com
+  resources:
+  - resourcescalinggroups
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
+  - autoscaling.openfuyao.com
+  resources:
+  - resourcescalinggroups/status
+  verbs:
+  - get
+---
+# permissions for end users to view resourcescalinggroups.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "rsg.fullname" . }}-resourcescalinggroup-viewer-role
+  labels:
+    {{- include "rsg.labels" . | nindent 4 }}
+rules:
+- apiGroups:
+  - autoscaling.openfuyao.com
+  resources:
+  - resourcescalinggroups
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - autoscaling.openfuyao.com
+  resources:
+  - resourcescalinggroups/status
+  verbs:
+  - get
+{{- end }}
