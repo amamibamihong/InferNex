@@ -8,15 +8,16 @@ inferenceGateway:
       protocol: HTTP
 
 global:
-  namespace: "ai-inference" 
   image:
     pullPolicy: IfNotPresent
+  imagePullSecrets: [] # 私有镜像仓库的 Secret，例如: [{"name": "registry-secret"}]
+
   env:
-    - name: HF_HUB_OFFLINE
+    - name: HF_HUB_OFFLINE # HuggingFace Hub 离线开关（1=离线；0=在线）
       value: "0"
 
-  cachePath: "/home/llm_cache"
-  modelName: "Qwen/Qwen3-8B"
+  modelName: "Qwen/Qwen3-8B" # 推理模型名称
+  cachePath: "/home/llm_cache" # 推理侧缓存目录（如 HuggingFace / vLLM 的下载与编译缓存）
 
 hermes-router: 
   enabled: true
@@ -58,135 +59,99 @@ hermes-router:
     inferenceGatewayName: "inference-gateway"
 
 inference-backend:
-  image:
-    repository: cr.openfuyao.cn/openfuyao/vllm-ascend
-    tag: "0.11.0-rc3.of.1"
+  images: 
+    inferenceEngine:
+      repository: "quay.io/ascend/vllm-ascend"
+      tag: "v0.13.0"
+    proxyServer:
+      repository: "cr.openfuyao.cn/infernex/proxy-server"
+      tag: "0.21.2"
 
-  env:
-    - name: VLLM_USE_V1
-      value: "1"
+  inferenceDevice: "huawei.com/Ascend910"
+
+  # 默认 volumeMounts（所有 vLLM deployment 共享）
+  volumeMounts:
+    ascend: # Ascend 设备相关的 volumeMounts
+      enable: true
+
+  # 默认 volumes（所有 vLLM deployment 共享）
+  volumes:
+    ascend: # Ascend 设备相关的 volumes
+      enable: true
 
   services:
-  - name: vllm-pd-2p1d
-    enabled: false
-    mode: pd
+  - name: vllm-pd-2p1d-01
+    enabled: true 
+    mode: pd # 推理后端模式：pd（分离部署）或 aggregated（聚合部署）
     service:
-      type: ClusterIP
       port: 8000
-    model:
-      name: "Qwen/Qwen3-8B"
+    pdGroupID: "qwen3-8b-pd-01"
 
-    openfuyao:
-      model: "Qwen/Qwen3-8B"
-      engine: vllm
-      pdGroupID: "qwen3-8b-pd-01"
+    kvTransferConfig:
+      # kv_role、kv_rank、engine_id、tp_size、dp_size 等节点特定字段会自动填充，无需手动配置
+      connectorConfig:
+        kv_connector: "MultiConnector"
+        kv_connector_extra_config:
+          connectors:
+            - kv_connector: "MooncakeConnectorV1"
+              kv_buffer_device: "npu"
+              kv_parallel_size: 1
+              kv_connector_extra_config:
+                use_ascend_direct: true
+            - kv_connector: "AscendStoreConnector"
+              kv_buffer_device: "npu"
+              kv_parallel_size: 1
+              kv_connector_extra_config:
+                lookup_rpc_port: "0"
+                backend: "mooncake"
+      mooncake: # 使用mooncake的配置
+        use_store: true # 是否使用 mooncake store
+        # mooncake 配置文件内容（YAML 格式，initContainer 会自动替换 $POD_IP 并转换为 JSON）
+        config: |
+          local_hostname: "$POD_IP"
+          metadata_server: "redis://redis-service:6379"
+          master_server_address: "mooncake-master-service:30089"
+          device_name: ""
+          protocol: "ascend"
+          global_segment_size: 42949672960
+          use_ascend_direct: true
     
-    pd:
-      kvTransferConfig:
-        kv_connector: "MooncakeConnectorV1"
-        kv_connector_module_path: "vllm_ascend.distributed.mooncake_connector"
-        kv_buffer_device: "npu"
-        kv_parallel_size: 1
-      
+    pd:      
       prefill:
-        replicaAmount: 1
-        port: 8000
+        replicas: 1
         enablePrefixCaching: true
         tensorParallelSize: 2
         dataParallelSize: 1
         maxModelLen: 10000
         maxNumBatchedTokens: 40960
-        dataParallelRpcPort: 9100
         gpuMemoryUtilization: 0.8
         blockSize: 128
-        batchRequest: true
-        connectorBasePort: 20001
+        env: []
+        volumeMounts: []
+        volumes: []
+        extraArgs: []
       
       decode:
-        replicaAmount: 1
-        port: 8000
+        replicas: 1
         enablePrefixCaching: false
         tensorParallelSize: 1
         dataParallelSize: 1
         maxModelLen: 10000
         maxNumBatchedTokens: 40960
-        dataParallelRpcPort: 9100
         gpuMemoryUtilization: 0.8
-        connectorBasePort: 20002
-      
-      proxyServer:
-        port: 8000
-        discoveryInterval: 10
-        serviceAccountName: vllm-proxy-sa
+        env: []
+        volumeMounts: []
+        volumes: []
+        extraArgs: []
 
-    resources:
-      requests:
-        cpu: "8"
-        memory: "32Gi"
-      limits:
-        cpu: "16"
-        memory: "64Gi"
-
-    env:
-      - name: OMP_PROC_BIND
-        value: "false"
-      - name: OMP_NUM_THREADS
-        value: "10"
-      - name: HCCL_BUFFSIZE
-        value: "512"
-      - name: TASK_QUEUE_ENABLE
-        value: "1"
-      - name: HCCL_OP_EXPANSION_MODE
-        value: "AIV"
-      - name: VLLM_ASCEND_ENABLE_DENSE_OPTIMIZE
-        value: "1"
-
-  - name: vllm-aggregated-tp2
-    enabled: true
-    mode: aggregated
-    replicas: 1
-    model:
-      name: "Qwen/Qwen3-8B"
-    service:
-      type: ClusterIP
-      port: 8000
-        
-    openfuyao:
-      model: "Qwen/Qwen3-8B"
-      engine: vllm
-      pdRole: aggregated
-
-    aggregated:
-      enablePrefixCaching: true
-      port: 8000
-      tensorParallelSize: 2
-      dataParallelSize: 1
-      gpuMemoryUtilization: 0.8
-      blockSize: 128
-      maxModelLen: 10000
-      maxNumBatchedTokens: 40960
-    
-    resources:
-      requests:
-        cpu: "8"
-        memory: "32Gi"
-      limits:
-        cpu: "16"
-        memory: "64Gi"
-
-    env:
-      - name: OMP_PROC_BIND
-        value: "false"
-      - name: OMP_NUM_THREADS
-        value: "10"
-      - name: HCCL_BUFFSIZE
-        value: "512"
+    proxyServer:
+      discoveryInterval: 10
 
 # cache indexer
 cache-indexer:
   app:
     serviceDiscovery: 
-      labelSelector: "inference-backend=true,openfuyao.com/engine=vllm"
+      labelSelector: "openfuyao.com/engine=vllm" # 推理后端的推理引擎标识 Label
       refreshInterval: 10
 
   service:
