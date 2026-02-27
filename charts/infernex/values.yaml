@@ -9,17 +9,12 @@ inferenceGateway:
 
 global:
   image:
-    pullPolicy: IfNotPresent # 镜像拉取策略：在线常用 Always；离线常用 IfNotPresent
+    pullPolicy: IfNotPresent
   imagePullSecrets: [] # 私有镜像仓库的 Secret，例如: [{"name": "registry-secret"}]
 
   env:
     - name: HF_HUB_OFFLINE # HuggingFace Hub 离线开关（1=离线；0=在线）
       value: "0"
-    - name: HF_TOKEN # HuggingFace 拉取私有模型 Token（示例：通过 Secret 注入）
-      valueFrom:
-        secretKeyRef:
-          name: huggingface-secret # 存放 Token 的 Secret 名称
-          key: token 
 
   modelName: "Qwen/Qwen3-8B" # 推理模型名称
   cachePath: "/home/llm_cache" # 推理侧缓存目录（如 HuggingFace / vLLM 的下载与编译缓存）
@@ -65,63 +60,51 @@ hermes-router:
 
 inference-backend:
   images: 
-    inferenceEngine: # 推理引擎镜像信息
+    inferenceEngine:
       repository: "quay.io/ascend/vllm-ascend"
       tag: "v0.13.0"
-    proxyServer: # pd分离部署模式下的二层路由
+    proxyServer:
       repository: "cr.openfuyao.cn/infernex/proxy-server"
       tag: "0.21.2"
 
-  inferenceDevice: "huawei.com/Ascend910" # NPU operator 所使用的推理设备资源名称
+  inferenceDevice: "huawei.com/Ascend910"
 
   # 默认 volumeMounts（所有 vLLM deployment 共享）
   volumeMounts:
     ascend: # Ascend 设备相关的 volumeMounts
-      enable: true # 是否启用 Ascend 相关的 volumeMounts
+      enable: true
 
   # 默认 volumes（所有 vLLM deployment 共享）
   volumes:
     ascend: # Ascend 设备相关的 volumes
-      enable: true # 是否启用 Ascend 相关的 volumes
+      enable: true
 
   services:
-  - name: vllm-pd-2p1d-01 # 推理后端服务名称
-    enabled: true # 是否启用该推理后端服务
+  - name: vllm-pd-2p1d-01
+    enabled: true 
     mode: pd # 推理后端模式：pd（分离部署）或 aggregated（聚合部署）
     service:
-      port: 8000 # 推理后端服务端口
-    pdGroupID: "qwen3-8b-pd-01" # 推理后端服务组ID
+      port: 8000
+    pdGroupID: "qwen3-8b-pd-01"
 
-    kvTransferConfig: # KV Cache transfer 配置
-      # 配置方式（两种方式，按优先级选择）：
-      # 方式1: 提供完整的 JSON 字符串（完全自定义，不自动填充任何字段）
-      # connectorConfigJson: |
-      #   {
-      #     "kv_connector": "MultiConnector",
-      #     "kv_role": "kv_producer",
-      #     "kv_connector_extra_config": {
-      #       "connectors": [...]
-      #     }
-      #   }
-      #
-      # 方式2: 提供 YAML 格式的配置对象（推荐，会被转换为 JSON，并自动添加节点特定字段）
+    kvTransferConfig:
       # kv_role、kv_rank、engine_id、tp_size、dp_size 等节点特定字段会自动填充，无需手动配置
       connectorConfig:
         kv_connector: "MultiConnector"
         kv_connector_extra_config:
           connectors:
             - kv_connector: "MooncakeConnectorV1"
-              kv_buffer_device: "npu" # KV缓存缓冲区设备类型
-              kv_parallel_size: 1 # KV并行大小
+              kv_buffer_device: "npu"
+              kv_parallel_size: 1
               kv_connector_extra_config:
                 use_ascend_direct: true
             - kv_connector: "AscendStoreConnector"
-              kv_buffer_device: "npu" # KV缓存缓冲区设备类型
-              kv_parallel_size: 1 # KV并行大小
+              kv_buffer_device: "npu"
+              kv_parallel_size: 1
               kv_connector_extra_config:
                 lookup_rpc_port: "0"
                 backend: "mooncake"
-      mooncake: # mooncake store提供的内存挂载配置
+      mooncake: # 使用mooncake的配置
         use_store: true # 是否使用 mooncake store
         # mooncake 配置文件内容（YAML 格式，initContainer 会自动替换 $POD_IP 并转换为 JSON）
         config: |
@@ -134,7 +117,7 @@ inference-backend:
           use_ascend_direct: true
     
     pd:      
-      prefill: # 提供 prefill 节点 vllm 重要启动参数
+      prefill:
         replicas: 1
         enablePrefixCaching: true
         tensorParallelSize: 2
@@ -143,12 +126,12 @@ inference-backend:
         maxNumBatchedTokens: 40960
         gpuMemoryUtilization: 0.8
         blockSize: 128
-        env: [] # prefill 节点特定的环境变量，例如: ["LOCAL_HOT_CACHE_SIZE=4294967296", "UB_SHARE_MEMORY=true"]
-        volumeMounts: [] # prefill 节点特定的 volumeMounts
-        volumes: [] # prefill 节点特定的 volumes
-        extraArgs: [] # prefill 节点额外的 vLLM 启动参数，例如: ["--dtype float16", "--max-num-seqs 256"]
+        env: []
+        volumeMounts: []
+        volumes: []
+        extraArgs: []
       
-      decode: # 提供 decode 节点 vllm 重要启动参数
+      decode:
         replicas: 1
         enablePrefixCaching: false
         tensorParallelSize: 1
@@ -156,10 +139,10 @@ inference-backend:
         maxModelLen: 10000
         maxNumBatchedTokens: 40960
         gpuMemoryUtilization: 0.8
-        env: [] # decode 节点特定的环境变量
-        volumeMounts: [] # decode 节点特定的 volumeMounts
-        volumes: [] # decode 节点特定的 volumes
-        extraArgs: [] # decode 节点额外的 vLLM 启动参数，例如: ["--dtype float16", "--max-num-seqs 256"]
+        env: []
+        volumeMounts: []
+        volumes: []
+        extraArgs: []
 
     proxyServer:
       discoveryInterval: 10

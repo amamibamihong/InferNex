@@ -61,7 +61,7 @@ spec:
       initContainers:
       {{- if .kvTransferConfig.mooncake }}
       - name: mooncake-config-init
-        image: {{ $.Values.global.toolsImage | default "mikefarah/yq:4" | quote }}
+        image: {{ $.Values.global.yamlToolImage | default "mikefarah/yq:4" | quote }}
         command: ["/bin/sh", "-c"]
         args:
         - |
@@ -101,10 +101,10 @@ spec:
         command: ["/bin/bash", "-c"]
         args:
         - |
-          # PHYSICAL_DEVICES stands for the physical devices assigned to the container
+          # PHYSICAL_DEVICES stands for the physical devices assigned to the container, use for vllm ascend 0.10.x
           export PHYSICAL_DEVICES=$(ls /dev/davinci* 2>/dev/null | grep -o '[0-9]\+' | sort -n | paste -sd',' -)
 
-          # 启动vllm服务
+          # start vllm service
           python3 -m vllm.entrypoints.openai.api_server \
             --model {{ $.Values.global.modelName }} \
             --trust-remote-code \
