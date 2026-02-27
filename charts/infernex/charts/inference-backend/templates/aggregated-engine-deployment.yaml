@@ -112,7 +112,7 @@ spec:
             --gpu-memory-utilization {{ .aggregated.gpuMemoryUtilization | default 0.8 }} \
             --block-size {{ .aggregated.blockSize | default 128 }} \
             --kv-events-config '{"enable_kv_cache_events": true, "publisher":"zmq", "topic":"kv-events"}' \
-            --kv-transfer-config '{{- include "vllm.kvTransferConfig.json" (dict "kvTransferConfig" .kvTransferConfig "service" . "nodeType" "aggregated") }}'
+            --kv-transfer-config '{{- include "vllm.kvTransferConfig.json" (dict "kvTransferConfig" .kvTransferConfig "service" . "nodeType" "aggregated") }}'{{- if .aggregated.extraArgs }} \{{- end }}
             {{- if .aggregated.extraArgs }}
             {{- $extraArgs := .aggregated.extraArgs }}
             {{- range $index, $arg := $extraArgs }}

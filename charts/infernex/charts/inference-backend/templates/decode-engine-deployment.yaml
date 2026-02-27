@@ -119,7 +119,7 @@ spec:
             --max-num-batched-tokens {{ .pd.decode.maxNumBatchedTokens | default 40960 }} \
             --data-parallel-size {{ .pd.decode.dataParallelSize }} \
             --gpu-memory-utilization {{ .pd.decode.gpuMemoryUtilization | default 0.8 }} \
-            --kv-transfer-config '{{- include "vllm.kvTransferConfig.json" (dict "kvTransferConfig" .kvTransferConfig "service" . "nodeType" "decode") }}'
+            --kv-transfer-config '{{- include "vllm.kvTransferConfig.json" (dict "kvTransferConfig" .kvTransferConfig "service" . "nodeType" "decode") }}'{{- if .pd.decode.extraArgs }} \{{- end }}
             {{- if .pd.decode.extraArgs }}
             {{- $extraArgs := .pd.decode.extraArgs }}
             {{- range $index, $arg := $extraArgs }}

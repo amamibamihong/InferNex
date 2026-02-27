@@ -121,7 +121,7 @@ spec:
             --gpu-memory-utilization {{ .pd.prefill.gpuMemoryUtilization | default 0.8 }} \
             --block-size {{ .pd.prefill.blockSize | default 128 }} \
             --kv-events-config '{"enable_kv_cache_events": true, "publisher":"zmq", "topic":"kv-events"}' \
-            --kv-transfer-config '{{- include "vllm.kvTransferConfig.json" (dict "kvTransferConfig" .kvTransferConfig "service" . "nodeType" "prefill") }}'
+            --kv-transfer-config '{{- include "vllm.kvTransferConfig.json" (dict "kvTransferConfig" .kvTransferConfig "service" . "nodeType" "prefill") }}'{{- if .pd.prefill.extraArgs }} \{{- end }}
             {{- if .pd.prefill.extraArgs }}
             {{- $extraArgs := .pd.prefill.extraArgs }}
             {{- range $index, $arg := $extraArgs }}
