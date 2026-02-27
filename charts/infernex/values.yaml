@@ -58,6 +58,12 @@ hermes-router:
   httpRoute:
     inferenceGatewayName: "inference-gateway"
 
+  provider:
+    name: "istio"
+    istio:
+      envoyFilter:
+        enabled: true
+
 inference-backend:
   images: 
     inferenceEngine:
