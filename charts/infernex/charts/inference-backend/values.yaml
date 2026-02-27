@@ -1,19 +1,14 @@
 global:
   image:
-    pullPolicy: IfNotPresent # 镜像拉取策略：在线常用 Always；离线常用 IfNotPresent
+    pullPolicy: IfNotPresent
   imagePullSecrets: [] # 私有镜像仓库的 Secret，例如: [{"name": "registry-secret"}]
 
-  # init 容器等工具类任务使用的轻量镜像（需要支持 YAML 转 JSON，默认使用 yq）
-  toolsImage: "mikefarah/yq:4"
+  # init 容器等配置渲染任务使用的 YAML/JSON 处理工具镜像（默认使用 yq）
+  yamlToolImage: "mikefarah/yq:4"
 
   env:
     - name: HF_HUB_OFFLINE # HuggingFace Hub 离线开关（1=离线；0=在线）
       value: "0"
-    - name: HF_TOKEN # HuggingFace 拉取私有模型 Token（示例：通过 Secret 注入）
-      valueFrom:
-        secretKeyRef:
-          name: huggingface-secret # 存放 Token 的 Secret 名称
-          key: token 
 
   modelName: "Qwen/Qwen3-8B" # 推理模型名称
   cachePath: "/home/llm_cache" # 推理侧缓存目录（如 HuggingFace / vLLM 的下载与编译缓存）
@@ -108,7 +103,7 @@ volumes:
         hostPath:
           path: /root/.cache
 
-env: # 该推理后端服务的推理后端pod环境变量注入
+env: # 推理后端服务的推理后端pod环境变量注入
   - name: VLLM_USE_V1
     value: "1"
   # Ascend 卡通信接口名称
@@ -205,7 +200,7 @@ services:
       proxyServer:
         discoveryInterval: 10
 
-    resources:
+    resources: # p/d 节点资源配置
       requests:
         cpu: "8"
         memory: "32Gi"
@@ -253,7 +248,7 @@ services:
       volumes: [] # aggregated 节点特定的 volumes
       extraArgs: [] # aggregated 节点额外的 vLLM 启动参数，例如: ["--dtype float16", "--max-num-seqs 256"]
 
-    resources:
+    resources: # aggregated 节点资源配置
       requests:
         cpu: "8"
         memory: "32Gi"
