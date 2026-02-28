@@ -149,6 +149,7 @@ inference-backend:
 
 # cache indexer
 cache-indexer:
+  enabled: false
   app:
     serviceDiscovery: 
       labelSelector: "openfuyao.com/engine=vllm" # 推理后端的推理引擎标识 Label
