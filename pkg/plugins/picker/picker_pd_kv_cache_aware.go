@@ -75,26 +75,47 @@ func (p *PDKVCacheAware) Pick(
 	cycleState *types.CycleState,
 	scoredPods []*types.ScoredPod,
 ) *types.ProfileRunResult {
-	logger := log.FromContext(ctx)
+	_ = scoredPods
+	pdGroupList := p.readPDGroupList(ctx, cycleState)
+	if pdGroupList == nil {
+		return nil
+	}
+	p.logCandidatePDGroups(ctx, pdGroupList)
 
+	bestPDGroup := p.pickBestPDGroup(pdGroupList)
+	p.logFinalSelection(ctx, bestPDGroup, len(pdGroupList.Groups))
+
+	return p.buildResult(bestPDGroup)
+}
+
+func (p *PDKVCacheAware) readPDGroupList(ctx context.Context, cycleState *types.CycleState) *common.PDGroupList {
+	logger := log.FromContext(ctx)
 	pdGroupList, err := types.ReadCycleStateKey[*common.PDGroupList](cycleState, common.PDGroupsCycleStateKey)
 	if err != nil {
 		logger.V(logging.DEFAULT).Error(err, "failed to read pd group list from state")
 		return nil
 	}
-
-	if len(pdGroupList.Groups) == 0 {
+	if pdGroupList == nil || len(pdGroupList.Groups) == 0 {
 		logger.V(logging.DEFAULT).Error(errors.New("pd group list is empty"), "pd group list", pdGroupList)
 		return nil
 	}
+	return pdGroupList
+}
 
+func (p *PDKVCacheAware) logCandidatePDGroups(ctx context.Context, list *common.PDGroupList) {
+	common.LogCandidatePDGroupsSummary(common.CandidatePDGroupsSummaryLogArgs{
+		LogArgs: common.LogArgs{Ctx: ctx, Msg: "PDKVCacheAware candidate PDGroups summary"},
+		List:    list,
+	})
+}
+
+func (p *PDKVCacheAware) pickBestPDGroup(pdGroupList *common.PDGroupList) *common.PDGroup {
 	if p.rng == nil {
 		p.rng = rand.New(rand.NewSource(time.Now().UnixNano()))
 	}
 
 	minScore := pdGroupList.Groups[0].LeaderPod.Score
 	candidates := []*common.PDGroup{&pdGroupList.Groups[0]}
-
 	for i := range pdGroupList.Groups[1:] {
 		pdGroup := &pdGroupList.Groups[i+1]
 		switch {
@@ -104,16 +125,27 @@ func (p *PDKVCacheAware) Pick(
 		case pdGroup.LeaderPod.Score == minScore:
 			candidates = append(candidates, pdGroup)
 		default:
-			continue
 		}
 	}
+	return candidates[p.rng.Intn(len(candidates))]
+}
 
-	bestPDGroup := candidates[p.rng.Intn(len(candidates))]
+func (p *PDKVCacheAware) logFinalSelection(ctx context.Context, bestPDGroup *common.PDGroup, totalGroups int) {
+	common.LogPDGroupFinalSelection(common.PDGroupFinalSelectionLogArgs{
+		LogArgs:         common.LogArgs{Ctx: ctx, Msg: "PDKVCacheAware final selection detail"},
+		Group:           bestPDGroup,
+		SelectedPrefill: bestPDGroup.SelectedPrefillPod,
+		SelectedDecode:  bestPDGroup.SelectedDecodePod,
+		TotalGroups:     totalGroups,
+	})
+}
 
+func (p *PDKVCacheAware) buildResult(bestPDGroup *common.PDGroup) *types.ProfileRunResult {
 	return &types.ProfileRunResult{
 		TargetPods: []types.Pod{
 			bestPDGroup.LeaderPod.Pod,
 			bestPDGroup.SelectedPrefillPod.Pod,
-			bestPDGroup.SelectedDecodePod.Pod},
+			bestPDGroup.SelectedDecodePod.Pod,
+		},
 	}
 }

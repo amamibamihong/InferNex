@@ -77,24 +77,5 @@ inferencePool: # InferencePool 用于对接 GIE/Hermes-router，将流量导向�
   #   matchLabels:
   #     openfuyao.com/model: qwen-qwen3-8b
 
-provider:
-  name: "istio" # 网关提供商（istio, none）
-  # Istio 特定配置（仅当 name: "istio" 时生效）
-  istio:
-    # 可选：覆盖默认计算的主机名（默认为 <release-name>.<namespace>.svc.cluster.local）
-    # destinationRule 和 virtualService 共用此配置
-    host: ""
-    # DestinationRule 配置：定义流量到达目标服务后的策略
-    destinationRule:
-      # 流量策略配置
-      trafficPolicy:
-        # TLS 配置
-        tls:
-          mode: SIMPLE           # TLS 模式: DISABLE, SIMPLE, MUTUAL, ISTIO_MUTUAL
-          insecureSkipVerify: true  # 是否跳过证书验证
-        connectionPool: {}
-    envoyFilter:
-      enabled: false
-
 httpRoute: # 将 Hermes-router 的路由规则挂到指定的 Gateway 上
   inferenceGatewayName: "inference-gateway" # GIE网关资源名称

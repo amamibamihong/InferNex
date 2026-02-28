@@ -16,10 +16,12 @@ package common
 import (
 	"fmt"
 
+	"sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/backend"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/backend/metrics"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/plugins"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/scheduling/types"
+	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/util/logging"
 )
 
 const (
@@ -41,17 +43,27 @@ type PDGroup struct {
 // Validate validates the PDGroup structure.
 // It checks that ID is not empty, PrefillPods is not empty, DecodePods is not empty, and LeaderPod is set.
 func (g *PDGroup) Validate() error {
+	logger := log.Log.WithName("PDGroup.Validate")
+
 	if g.ID == "" {
-		return fmt.Errorf("PDGroup ID cannot be empty")
+		err := fmt.Errorf("PDGroup ID cannot be empty")
+		logger.V(logging.DEFAULT).Error(err, "PDGroup validation failed")
+		return err
 	}
 	if len(g.PrefillPods) == 0 {
-		return fmt.Errorf("PDGroup %s: PrefillPods cannot be empty", g.ID)
+		err := fmt.Errorf("PDGroup %s: PrefillPods cannot be empty", g.ID)
+		logger.V(logging.DEFAULT).Error(err, "PDGroup validation failed")
+		return err
 	}
 	if len(g.DecodePods) == 0 {
-		return fmt.Errorf("PDGroup %s: DecodePods cannot be empty", g.ID)
+		err := fmt.Errorf("PDGroup %s: DecodePods cannot be empty", g.ID)
+		logger.V(logging.DEFAULT).Error(err, "PDGroup validation failed")
+		return err
 	}
 	if g.LeaderPod.Pod == nil {
-		return fmt.Errorf("PDGroup %s: LeaderPod cannot be empty", g.ID)
+		err := fmt.Errorf("PDGroup %s: LeaderPod cannot be empty", g.ID)
+		logger.V(logging.DEFAULT).Error(err, "PDGroup validation failed")
+		return err
 	}
 	return nil
 }
@@ -64,12 +76,18 @@ type PDGroupList struct {
 // Validate validates all PDGroups in the PDGroupList.
 // It checks each PDGroup by calling its Validate() method.
 func (p *PDGroupList) Validate() error {
+	logger := log.Log.WithName("PDGroupList.Validate")
+
 	if p == nil {
-		return fmt.Errorf("PDGroupList cannot be nil")
+		err := fmt.Errorf("PDGroupList cannot be nil")
+		logger.V(logging.DEFAULT).Error(err, "PDGroupList validation failed")
+		return err
 	}
 	for i := range p.Groups {
 		if err := p.Groups[i].Validate(); err != nil {
-			return fmt.Errorf("PDGroupList validation failed at index %d: %w", i, err)
+			wrappedErr := fmt.Errorf("PDGroupList validation failed at index %d: %w", i, err)
+			logger.V(logging.DEFAULT).Error(wrappedErr, "PDGroupList validation failed", "index", i)
+			return wrappedErr
 		}
 	}
 	return nil
