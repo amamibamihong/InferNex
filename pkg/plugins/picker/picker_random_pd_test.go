@@ -26,61 +26,61 @@ import (
 )
 
 const (
-	testRandomPDBucketPickerName = "test-picker-random-pd-bucket"
-	testRandomSeed               = 12345 // Fixed seed for deterministic testing
+	testRandomPDPickerName = "test-picker-random-pd"
+	testRandomSeed         = 12345 // Fixed seed for deterministic testing
 )
 
-func TestNewRandomPDBucket(t *testing.T) {
-	picker := NewRandomPDBucket(testRandomPDBucketPickerName, context.Background())
+func TestNewRandomPD(t *testing.T) {
+	picker := NewRandomPD(testRandomPDPickerName, context.Background())
 
-	if picker.typedName.Name != testRandomPDBucketPickerName {
-		t.Errorf("expected name %s, got %s", testRandomPDBucketPickerName, picker.typedName.Name)
+	if picker.typedName.Name != testRandomPDPickerName {
+		t.Errorf("expected name %s, got %s", testRandomPDPickerName, picker.typedName.Name)
 	}
-	if picker.typedName.Type != RandomPDBucketType {
-		t.Errorf("expected type %s, got %s", RandomPDBucketType, picker.typedName.Type)
+	if picker.typedName.Type != RandomPDType {
+		t.Errorf("expected type %s, got %s", RandomPDType, picker.typedName.Type)
 	}
 	if picker.rng == nil {
 		t.Error("expected non-nil rng")
 	}
 }
 
-// TestRandomPDBucketTypedName tests TypedName method.
+// TestRandomPDTypedName tests TypedName method.
 const (
-	testRandomPDBucketTypedNameName = "test-typed-name"
+	testRandomPDTypedNameName = "test-typed-name"
 )
 
-func TestRandomPDBucketTypedName(t *testing.T) {
-	picker := &RandomPDBucket{
-		typedName: plugins.TypedName{Type: RandomPDBucketType, Name: testRandomPDBucketTypedNameName},
+func TestRandomPDTypedName(t *testing.T) {
+	picker := &RandomPD{
+		typedName: plugins.TypedName{Type: RandomPDType, Name: testRandomPDTypedNameName},
 	}
 
 	typedName := picker.TypedName()
 
-	if typedName.Type != RandomPDBucketType {
-		t.Errorf("expected type %s, got %s", RandomPDBucketType, typedName.Type)
+	if typedName.Type != RandomPDType {
+		t.Errorf("expected type %s, got %s", RandomPDType, typedName.Type)
 	}
-	if typedName.Name != testRandomPDBucketTypedNameName {
-		t.Errorf("expected name %s, got %s", testRandomPDBucketTypedNameName, typedName.Name)
+	if typedName.Name != testRandomPDTypedNameName {
+		t.Errorf("expected name %s, got %s", testRandomPDTypedNameName, typedName.Name)
 	}
 }
 
-// TestRandomPDBucketWithName tests WithName method.
+// TestRandomPDWithName tests WithName method.
 const (
-	testRandomPDBucketOriginalName = "original-name"
-	testRandomPDBucketNewName      = "new-name"
+	testRandomPDOriginalName = "original-name"
+	testRandomPDNewName      = "new-name"
 )
 
-func TestRandomPDBucketWithName(t *testing.T) {
-	original := &RandomPDBucket{
-		typedName: plugins.TypedName{Type: RandomPDBucketType, Name: testRandomPDBucketOriginalName},
+func TestRandomPDWithName(t *testing.T) {
+	original := &RandomPD{
+		typedName: plugins.TypedName{Type: RandomPDType, Name: testRandomPDOriginalName},
 	}
 
-	newPicker := original.WithName(testRandomPDBucketNewName)
+	newPicker := original.WithName(testRandomPDNewName)
 
-	if newPicker.typedName.Name != testRandomPDBucketNewName {
-		t.Errorf("expected name %s, got %s", testRandomPDBucketNewName, newPicker.typedName.Name)
+	if newPicker.typedName.Name != testRandomPDNewName {
+		t.Errorf("expected name %s, got %s", testRandomPDNewName, newPicker.typedName.Name)
 	}
-	if original.typedName.Name != testRandomPDBucketNewName {
+	if original.typedName.Name != testRandomPDNewName {
 		t.Error("expected original picker to be modified")
 	}
 }
@@ -100,8 +100,8 @@ func TestPickRandomSelection(t *testing.T) {
 	state.Write(common.PDGroupsCycleStateKey, &common.PDGroupList{Groups: groups})
 
 	// Use fixed seed for deterministic behavior if needed, or just test valid structure
-	picker := &RandomPDBucket{
-		typedName: plugins.TypedName{Type: RandomPDBucketType, Name: testRandomPDBucketPickerName},
+	picker := &RandomPD{
+		typedName: plugins.TypedName{Type: RandomPDType, Name: testRandomPDPickerName},
 		rng:       rand.New(rand.NewSource(testRandomSeed)),
 	}
 
@@ -134,7 +134,7 @@ func TestPickRandomSelection(t *testing.T) {
 
 // TestPickEmptyState tests Pick with empty or missing state.
 func TestPickEmptyState(t *testing.T) {
-	picker := NewRandomPDBucket(testRandomPDBucketPickerName, context.Background())
+	picker := NewRandomPD(testRandomPDPickerName, context.Background())
 
 	// Case 1: Missing state key
 	state := &types.CycleState{}
@@ -153,7 +153,7 @@ func TestPickEmptyState(t *testing.T) {
 
 // TestPickInvalidGroups tests Pick with groups missing required pods.
 func TestPickInvalidGroups(t *testing.T) {
-	picker := NewRandomPDBucket(testRandomPDBucketPickerName, context.Background())
+	picker := NewRandomPD(testRandomPDPickerName, context.Background())
 	state := &types.CycleState{}
 
 	// Group with no prefill pods

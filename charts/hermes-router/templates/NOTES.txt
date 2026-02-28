@@ -5,7 +5,9 @@ The following resources have been created:
 - InferencePool: {{ .Release.Name }}
 - Endpoint Picker (EPP) Deployment: {{ include "gateway-api-inference-extension.name" . }}
 - EPP Service: {{ include "gateway-api-inference-extension.name" . }}
-{{- if eq .Values.provider.name "istio" }}
+{{- $provider := (index .Values "provider") | default (dict) -}}
+{{- $provIstio := (index $provider "istio") | default (dict) -}}
+{{- if $provIstio }}
 - Istio DestinationRule: {{ include "gateway-api-inference-extension.name" . }}
 {{- end }}
 {{- if .Values.httpRoute }}

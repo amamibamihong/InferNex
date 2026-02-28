@@ -19,9 +19,13 @@ import (
 	"math/rand"
 	"time"
 
+	"sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/plugins"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/scheduling/framework"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/scheduling/types"
+	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/util/logging"
+
+	"hermes-router/pkg/plugins/common"
 )
 
 // PickerMinRandomType 是 min-random 选择器的插件类型标识。
@@ -68,6 +72,8 @@ func (p *MinRandom) Pick(
 	cycleState *types.CycleState,
 	scoredPods []*types.ScoredPod,
 ) *types.ProfileRunResult {
+	logger := log.FromContext(ctx).WithName("MinRandom.Pick")
+
 	if len(scoredPods) == 0 {
 		return &types.ProfileRunResult{}
 	}
@@ -75,6 +81,16 @@ func (p *MinRandom) Pick(
 	if p.rng == nil {
 		p.rng = rand.New(rand.NewSource(time.Now().UnixNano()))
 	}
+
+	// DEBUG 日志：输出所有可用 pod 数量及其名称和 IP
+	common.LogCandidatePodsSummary(common.CandidatePodsSummaryLogArgs{
+		LogArgs: common.LogArgs{
+			Ctx:        ctx,
+			LoggerName: "MinRandom.Pick",
+			Msg:        "MinRandom candidate pods summary",
+		},
+		ScoredPods: scoredPods,
+	})
 
 	minScore := scoredPods[0].Score
 	candidates := []*types.ScoredPod{scoredPods[0]}
@@ -92,6 +108,19 @@ func (p *MinRandom) Pick(
 	}
 
 	selected := candidates[p.rng.Intn(len(candidates))]
+
+	// DEBUG 日志：输出最终选中的 pod 名称和 IP，以及候选数量
+	var selectedName, selectedIP string
+	if pm := selected.GetPod(); pm != nil {
+		selectedName = pm.PodName
+		selectedIP = pm.Address
+	}
+	logger.V(logging.DEBUG).Info("MinRandom final selection detail",
+		"podCount", len(scoredPods),
+		"selectedName", selectedName,
+		"selectedIP", selectedIP,
+		"score", selected.Score,
+	)
 
 	return &types.ProfileRunResult{
 		TargetPods: []types.Pod{selected.Pod},

@@ -192,7 +192,7 @@ KV Cache 感知路由的关键配置：
 - **epp-pd-bucket.yaml**: 纯 PD Bucket 路由策略
 - **epp-kv-cache-aware.yaml**: 纯 KV Cache 感知路由策略
 - **epp-pd-kv-cache-aware.yaml**: PD + KV Cache 组合路由策略
-- **epp-random-pd-bucket.yaml**: 随机 PD Bucket 路由策略
+- **epp-random-pd.yaml**: 随机 PD 路由策略
 
 您可以将这些配置文件的内容复制到 `charts/hermes-router/values.yaml` 的 `pluginsCustomConfig` 部分，或通过 `pluginsConfigFile` 引用外部配置文件。
 

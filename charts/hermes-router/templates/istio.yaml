@@ -1,6 +1,7 @@
-{{- if and .Values.enabled (eq .Values.provider.name "istio") }}
-{{- /* Prefer .Values.provider.istio, fallback to legacy .Values.istio, then {} */ -}}
-{{- $provIstio := (index .Values "provider" "istio") | default (dict) -}}
+{{- $provider := (index .Values "provider") | default (dict) -}}
+{{- $provIstio := (index $provider "istio") | default (dict) -}}
+{{- if and .Values.enabled $provIstio }}
+{{- /* 兼容 legacy .Values.istio，优先使用 provider.istio */ -}}
 {{- $legacyIstio := .Values.istio | default (dict) -}}
 {{- $istio := coalesce $provIstio $legacyIstio (dict) -}}
 {{- $dr := (index $istio "destinationRule") | default (dict) -}}
@@ -26,8 +27,11 @@ spec:
       {{- . | toYaml | nindent 6 }}
     {{- end }}
 
-{{- $ef := (index (index .Values "provider" "istio") "envoyFilter") | default dict }}
-{{- if index $ef "enabled" }}
+{{- $retryIstio := (index $istio "retryConfig") | default dict }}
+{{- $retryEnabled := (index $retryIstio "enabled") | default false }}
+{{- $retryOn := (index $retryIstio "retryOn") | default "connect-failure,refused-stream,unavailable,cancelled,retriable-status-codes,5xx,reset" }}
+{{- $numRetries := (index $retryIstio "numRetries") | default 3 }}
+{{- if $retryEnabled }}
 ---
 apiVersion: networking.istio.io/v1alpha3
 kind: EnvoyFilter
@@ -57,7 +61,7 @@ spec:
         value:
           route:
             retry_policy:
-              retry_on: "connect-failure,refused-stream,unavailable,cancelled,retriable-status-codes,5xx,reset"
-              num_retries: 3
+              retry_on: {{ $retryOn | quote }}
+              num_retries: {{ $numRetries }}
 {{- end }}
 {{- end }}
