@@ -28,6 +28,7 @@ dependencies:
   - name: cache-indexer
     version: 0.0.0-latest
     repository: "oci://cr.openfuyao.cn/charts"
+    condition: cache-indexer.enabled
   - name: eagle-eye
     version: 0.0.0-latest
     repository: "oci://cr.openfuyao.cn/charts"
