@@ -58,6 +58,18 @@ hermes-router:
   httpRoute:
     inferenceGatewayName: "inference-gateway"
 
+  provider:
+    istio:
+      destinationRule:
+        trafficPolicy:
+          tls:
+            mode: SIMPLE         
+            insecureSkipVerify: true
+      retryConfig:
+        enabled: false
+        retryOn: "connect-failure,refused-stream,unavailable,cancelled,retriable-status-codes,5xx,reset"
+        numRetries: 3
+
 inference-backend:
   images: 
     inferenceEngine:
