@@ -266,6 +266,7 @@ class BackendPool:
                 key = f"{host}:{port}"
                 if key not in self.servers:
                     self.servers[key] = ServerState(host, port)
+                    logger.info("Added %s node %s", self.role, key)
                     # Directly push into heap since membership changes are infrequent
                     heapq.heappush(self._heap, (0.0, key))
 
@@ -276,6 +277,7 @@ class BackendPool:
                 server = self.servers.pop(key, None)
                 if server is not None:
                     server.active_tokens = MAX_INT
+                    logger.info("Removed %s node %s (marked as overloaded)", self.role, key)
 
     def _priority_for(self, server: ServerState) -> float:
         value = float(server.active_tokens)
@@ -957,10 +959,7 @@ async def metrics(request: Request):
             retry_interval=global_args.retry_interval,
         )
     except Exception as exc:  # pragma: no cover - defensive
-        import traceback
-
         logger.error("Error in metrics proxy: %s", exc)
-        logger.error("".join(traceback.format_exception(*sys.exc_info())))
         raise
 
 
