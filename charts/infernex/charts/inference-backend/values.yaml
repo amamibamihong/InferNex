@@ -190,10 +190,10 @@ services:
 
     resources: # p/d 节点资源配置
       requests:
-        cpu: "8"
+        cpu: "4"
         memory: "32Gi"
       limits:
-        cpu: "16"
+        cpu: "8"
         memory: "64Gi"
 
   - name: vllm-aggregated-tp2-01
@@ -238,8 +238,8 @@ services:
 
     resources: # aggregated 节点资源配置
       requests:
-        cpu: "8"
+        cpu: "4"
         memory: "32Gi"
       limits:
-        cpu: "16"
+        cpu: "8"
         memory: "64Gi"
