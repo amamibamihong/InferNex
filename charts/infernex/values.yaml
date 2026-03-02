@@ -194,62 +194,54 @@ eagle-eye:
 
 orchestrator:
   elastic-scaler:
-    enabled: true
+    enabled: true # elastic-scaler 组件部署开关
     image:
       repository: cr.openfuyao.cn/openfuyao/elastic-scaler
       tag: latest
-      pullPolicy: IfNotPresent
-
-    namespaceRsg: 
-    manager:
-      replicas: 1
 
     elasticScaler:
-      enabled: true
-    namespace:
+      enabled: true # chart包中默认提供的 elastic-scaler CR 实例开关，开启后会默认安装 elastic-scaler CR
+    namespace: 
       name: scaling-system
-      create: false
+      create: false # 若集群中不存在 namespace scaling-system，create 需设置成 true；否则需要手动创建 namespace scaling-system 
 
-    name: elastic-scaler
+    name: elastic-scaler # 通过 HPA 扩缩的最大副本数和最小副本数
     minReplicas: 1
     maxReplicas: 10
 
     targetRef:
       kind: resourcescalinggroup
-      name: rsg
-      namespace:
+      name: rsg # 该 name 需要对应 resourcescalinggroup.instanceConfig.name
       apiVersion: autoscaling.openfuyao.com/v1alpha1
 
     trigger:
       scalingAlgorithm: HPA
-      # resource metric setting
+      # 设置 HPA 扩缩资源指标
       resource:
         metricsName: cpu
         targetType: Utilization
         targetValue: 70
 
   resourcescalinggroup:
-    enabled: true
+    enabled: true # resourcescalinggroup 组件的部署开关
     image:
       repository: cr.openfuyao.cn/openfuyao/resource-scaling-group
       tag: latest
-      pullPolicy: IfNotPresent
 
     instanceConfig:
-      enabled: true
+      enabled: true # chart包中默认提供的 resource scaling group CR 实例开关，开启后会默认安装 CR 实例
       name: rsg
-      namespace:
       targetResources:
       - name: prefill
         resourceRef:
           apiVersion: apps/v1
           kind: Deployment
-          name: vllm-pd-2p1d-01-prefill
+          name: vllm-pd-2p1d-01-prefill # 该 name 需要和 inference backend 的 prefill deployment name 对应
       - name: decode
         resourceRef:
           apiVersion: apps/v1
           kind: Deployment
-          name: vllm-pd-2p1d-01-decode
+          name: vllm-pd-2p1d-01-decode # 该 name 需要和 inference backend 的 decode deployment name 对应
       scalingStrategy:
         type: GroupReplication
         groupConfig:
@@ -264,8 +256,7 @@ orchestrator:
             order: ascending
 
   tidal:
-    enabled: true
+    enabled: true # tidal 组件的部署开关
     image:
       repository: cr.openfuyao.cn/openfuyao/tidal
       tag: latest
-      pullPolicy: IfNotPresent
