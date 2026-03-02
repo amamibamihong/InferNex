@@ -18,7 +18,7 @@ images:
     repository: "quay.io/ascend/vllm-ascend"
     tag: "v0.13.0"
   proxyServer:
-    repository: "cr.openfuyao.cn/infernex/proxy-server"
+    repository: "cr.openfuyao.cn/proxy-server"
     tag: "0.21.2"
   redis:  # mooncake store 依赖的 metadata server 镜像
     repository: "redis"
