@@ -2,7 +2,7 @@ FROM python:3.10-slim
 
 WORKDIR /app
 
-COPY component/proxyServer/requirements.txt .
+COPY component/proxy-server/requirements.txt .
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libssl-dev \
@@ -11,4 +11,4 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir -r requirements.txt
 
-COPY component/proxyServer/k8s_proxy_server_example.py .
+COPY component/proxy-server/k8s_proxy_server_example.py .
