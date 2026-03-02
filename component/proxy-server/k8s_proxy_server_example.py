@@ -10,69 +10,66 @@
 
 import argparse
 import asyncio
-import functools
-import heapq
 import logging
+import heapq
 import os
 import sys
-import uuid
 import threading
 import time
+import uuid
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import List, Dict, Tuple, Optional
+from typing import Dict, List, Optional, Tuple
 
 import httpx
-from fastapi import FastAPI, Request, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
+MAX_INT = sys.maxsize
 
-MAX_INT = sys.maxsize # the max int value on the machine
-
-# Header constants for node override
+# Header names for explicitly pinning nodes
 HEADER_PREFILL_POD_ADDRESS_PORT = "x-openfuyao-prefill-pod-address-port"
 HEADER_DECODE_POD_ADDRESS_PORT = "x-openfuyao-decode-pod-address-port"
 
 
 @dataclass
 class ServiceRequest:
-    """Data class for service request parameters"""
+    """Request parameters used when forwarding to backend services."""
+
     client: httpx.AsyncClient
-    prefiller_id: str
+    prefiller_key: str
     endpoint: str
-    req_data: dict
+    payload: dict
     request_id: str
     max_retries: int = 3
     base_delay: float = 0.2
 
 
-# Configure basic logging
 logging.basicConfig(
     level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
 )
 logger = logging.getLogger(__name__)
 
-# K8s client imports
+
+# --- Kubernetes service discovery ----------------------------------------------------------
+
 try:
-    from kubernetes import client, config
+    from kubernetes import client as k8s_client, config as k8s_config
+
     K8S_AVAILABLE = True
 except ImportError:
+    k8s_client = None  # type: ignore
+    k8s_config = None  # type: ignore
     K8S_AVAILABLE = False
-    logger.warning("Warning: kubernetes package not available. Install with: pip install kubernetes")
-
-
-# Add uvloop for faster event loop if available
-try:
-    import uvloop
-    asyncio.set_event_loop_policy(uvloop.EventLoopPolicy())
-except ImportError:
-    pass
+    logger.warning(
+        "kubernetes package not available. Install with: pip install kubernetes"
+    )
 
 
 class VllmServiceDiscovery:
-    """K8s service discovery class, responsible for periodically discovering and updating service endpoints"""
-    
+    """Periodically discovers and updates the endpoints of prefiller / decoder pods in a namespace."""
+
     def __init__(self, args):
         self.prefiller_labels = args.prefiller_labels
         self.decoder_labels = args.decoder_labels
@@ -82,588 +79,430 @@ class VllmServiceDiscovery:
         self.decoder_container = args.decoder_container
         self.prefiller_port_name = args.prefiller_port_name
         self.decoder_port_name = args.decoder_port_name
-        self.prefiller_instances: List[Tuple[str, int]] = []
-        self.decoder_instances: List[Tuple[str, int]] = []
-        self.running = False
-        self.discovery_thread = None
-        self.lock = threading.Lock()
-        
-        # Initialize K8s client
-        if K8S_AVAILABLE:
+
+        self._prefiller_endpoints: List[Tuple[str, int]] = []
+        self._decoder_endpoints: List[Tuple[str, int]] = []
+        self._lock = threading.Lock()
+        self._running = False
+        self._thread: Optional[threading.Thread] = None
+
+        if not K8S_AVAILABLE:
+            logger.warning("K8s client not available. Service discovery disabled.")
+            return
+
+        try:
+            # Prefer in-cluster config; fall back to local kubeconfig
             try:
-                config.load_incluster_config()
+                k8s_config.load_incluster_config()
             except Exception:
-                try:
-                    config.load_kube_config()
-                except Exception:
-                    logger.warning("Warning: Could not load K8s config. Service discovery will not work.")
-                    return
-            
-            self.v1 = client.CoreV1Api()
-            self.start_discovery()
-        else:
-            logger.warning("Warning: K8s client not available. Service discovery will not work.")
-    
+                k8s_config.load_kube_config()
+        except Exception:
+            logger.warning(
+                "Could not load Kubernetes configuration; "
+                "automatic service discovery will not run."
+            )
+            return
+
+        self._core_v1 = k8s_client.CoreV1Api()
+        self.start()
+
+
+    def start(self) -> None:
+        if self._running:
+            return
+        if not K8S_AVAILABLE or not hasattr(self, "_core_v1"):
+            return
+        self._running = True
+        self._thread = threading.Thread(target=self._discovery_loop, daemon=True)
+        self._thread.start()
+        logger.info("K8s vLLM service discovery started.")
+
+    def stop(self) -> None:
+        self._running = False
+        if self._thread:
+            self._thread.join(timeout=5)
+            logger.info("K8s vLLM service discovery stopped.")
+
+    def get_prefiller_instances(self) -> List[Tuple[str, int]]:
+        with self._lock:
+            return list(self._prefiller_endpoints)
+
+    def get_decoder_instances(self) -> List[Tuple[str, int]]:
+        with self._lock:
+            return list(self._decoder_endpoints)
+
+
     @staticmethod
-    def _get_container_port(pod, container_name: str, port_name: str) -> int:
-        """Get container port number"""
+    def _resolve_container_port(pod, container_name: str, port_name: str) -> int:
+        """Best-effort extraction of the target container port."""
         default_port = 8100 if "prefill" in pod.metadata.name.lower() else 8200
         try:
-            # If container_name is not specified, use the first container
-            containers = pod.spec.containers
+            containers = pod.spec.containers or []
             if not containers:
                 return default_port
-            
-            target_container = containers[0] if container_name is None else None
-            if container_name:
-                for container in containers:
-                    if container.name == container_name:
-                        target_container = container
-                        break
-            
-            if target_container and target_container.ports:
-                # Prioritize finding named ports (port aliases)
-                for port in target_container.ports:
-                    if hasattr(port, 'name') and port.name:
-                        curr_port_name = port.name.lower()
-                        if curr_port_name == port_name:
-                            logger.debug("Found named port '%s' with value %s for container %s", 
-                                port.name, port.container_port, target_container.name)
-                            return port.container_port
-                
-                logger.debug("Using first port %s for container %s", 
-                    target_container.ports[0].container_port, target_container.name)
-                return target_container.ports[0].container_port
-            
-            # If no port is found, return default port
-            return default_port
-            
-        except Exception as e:
-            logger.warning("Failed to get container port for pod %s: %s", pod.metadata.name, e)
-            # Determine default port based on pod name
-            return default_port
-    
-    def _discover_services(self):
-        """Execute service discovery logic"""
-        try:
-            if not K8S_AVAILABLE:
-                return
-            
-            # Discover prefiller services
-            prefiller_instances = []
-            try:
-                if hasattr(self, 'v1'):
-                    pods = self.v1.list_namespaced_pod(
-                        namespace=self.namespace,
-                        label_selector=self.prefiller_labels  # Format: "label1=value1,label2=value2" (AND logic)
-                    )
-                    for pod in pods.items:
-                        if pod.status.phase == 'Running':
 
-                            pod_ip = pod.status.pod_ip
-                            port = self._get_container_port(pod, self.prefiller_container, self.prefiller_port_name)
-                            prefiller_instances.append((pod_ip, port))
-            except Exception as e:
-                logger.warning("Failed to discover prefiller services: %s", e)
-            
-            # Discover decoder services
-            decoder_instances = []
-            try:
-                if hasattr(self, 'v1'):
-                    pods = self.v1.list_namespaced_pod(
-                        namespace=self.namespace,
-                        label_selector=self.decoder_labels  # Format: "label1=value1,label2=value2" (AND logic)
-                    )
-                    for pod in pods.items:
-                        if pod.status.phase == 'Running':
-                            pod_ip = pod.status.pod_ip
-                            # Get container port
-                            port = self._get_container_port(pod, self.decoder_container, self.decoder_port_name)
-                            decoder_instances.append((pod_ip, port))
-            except Exception as e:
-                logger.warning("Failed to discover decoder services: %s", e)
-            
-            with self.lock:
-                self.prefiller_instances = prefiller_instances
-                self.decoder_instances = decoder_instances
-                
-            logger.debug("Service discovery completed: %d prefiller, %d decoder instances", 
-                len(prefiller_instances), len(decoder_instances))
-            
-        except Exception as e:
-            logger.error("Service discovery error: %s", e)
-    
-    def _discovery_loop(self):
-        """Service discovery loop"""
-        while self.running:
-            try:
-                self._discover_services()
-            except Exception as e:
-                logger.error("Service discovery loop error: %s", e)
-            
-            if self.running:
-                time.sleep(self.discovery_interval)
-    
-    def start_discovery(self):
-        """Start service discovery"""
-        if self.running:
+            target = None
+            if container_name:
+                for c in containers:
+                    if c.name == container_name:
+                        target = c
+                        break
+            if target is None:
+                target = containers[0]
+
+            if target.ports:
+                # prefer named port
+                for port in target.ports:
+                    if getattr(port, "name", None) and port.name.lower() == port_name:
+                        logger.debug("Found named port '%s' with value %s for container %s", 
+                            port.name, port.container_port, target.name)
+                        return port.container_port
+                # otherwise first port
+                logger.debug("Using first port %s for container %s", 
+                    target.ports[0].container_port, target.name)
+                return target.ports[0].container_port
+            return default_port
+        except Exception as exc:  # pragma: no cover - defensive
+            logger.warning(
+                "Failed to resolve container port for pod %s: %s",
+                pod.metadata.name,
+                exc,
+            )
+            return default_port
+
+    def _discovery_once(self) -> None:
+        if not K8S_AVAILABLE or not hasattr(self, "_core_v1"):
             return
-        
-        self.running = True
-        self.discovery_thread = threading.Thread(target=self._discovery_loop, daemon=True)
-        self.discovery_thread.start()
-        logger.info("vllm service discovery started")
-    
-    def stop_discovery(self):
-        """Stop service discovery"""
-        self.running = False
-        if self.discovery_thread:
-            self.discovery_thread.join(timeout=5)
-        logger.info("K8s service discovery stopped")
-    
-    def get_prefiller_instances(self) -> List[Tuple[str, int]]:
-        """Get current prefiller instances list"""
-        with self.lock:
-            return self.prefiller_instances.copy()
-    
-    def get_decoder_instances(self) -> List[Tuple[str, int]]:
-        """Get current decoder instances list"""
-        with self.lock:
-            return self.decoder_instances.copy()
+
+        try:
+            prefiller_eps: List[Tuple[str, int]] = []
+            decoder_eps: List[Tuple[str, int]] = []
+
+            # Prefillers
+            pods = self._core_v1.list_namespaced_pod(
+                namespace=self.namespace, label_selector=self.prefiller_labels
+            )
+            for pod in pods.items:
+                if pod.status.phase != "Running":
+                    continue
+                ip = pod.status.pod_ip
+                port = self._resolve_container_port(
+                    pod, self.prefiller_container, self.prefiller_port_name
+                )
+                prefiller_eps.append((ip, port))
+
+            # Decoders
+            pods = self._core_v1.list_namespaced_pod(
+                namespace=self.namespace, label_selector=self.decoder_labels
+            )
+            for pod in pods.items:
+                if pod.status.phase != "Running":
+                    continue
+                ip = pod.status.pod_ip
+                port = self._resolve_container_port(
+                    pod, self.decoder_container, self.decoder_port_name
+                )
+                decoder_eps.append((ip, port))
+
+            with self._lock:
+                self._prefiller_endpoints = prefiller_eps
+                self._decoder_endpoints = decoder_eps
+
+            logger.debug(
+                "Service discovery: %d prefillers, %d decoders",
+                len(prefiller_eps),
+                len(decoder_eps),
+            )
+        except Exception as exc:  # pragma: no cover - defensive
+            logger.error("Service discovery iteration failed: %s", exc)
+
+    def _discovery_loop(self) -> None:
+        while self._running:
+            self._discovery_once()
+            time.sleep(self.discovery_interval)
+
+
+# --- Backend pools and load balancer router --------------------------------------------------------
 
 
 class ServerState:
+    """Single backend node (prefiller / decoder)."""
 
-    def __init__(self, host, port):
+    def __init__(self, host: str, port: int):
         self.host = host
         self.port = port
-        # base url delete v1
-        self.url = f'http://{host}:{port}'
-        self.client = httpx.AsyncClient(timeout=None,
-                                        base_url=self.url,
-                                        limits=httpx.Limits(
-                                            max_connections=100000,
-                                            max_keepalive_connections=100000))
+        self.url = f"http://{host}:{port}"
+        self.client = httpx.AsyncClient(
+            timeout=None,
+            base_url=self.url,
+            limits=httpx.Limits(
+                max_connections=100000,
+                max_keepalive_connections=100000,
+            ),
+        )
         self.active_tokens = 0
-        self.active_kv_cache = 0  # Only for prefiller
-        self.active_requests = 0  # Number of active requests
-        self.aborted_requests = set()  # Track aborted requests
-        # Removed individual server lock - will use global locks instead
+        self.active_kv_cache = 0
+        self.active_requests = 0
+        self.aborted_requests = set()
 
 
-class ProxyState:
-    def __init__(self, service_discovery: VllmServiceDiscovery):
-        self.service_discovery = service_discovery
-        self.prefillers: Dict[str, ServerState] = {}
-        self.decoders: Dict[str, ServerState] = {}
-        self.prefill_instances_map: Dict[Tuple[str, int], int] = {}
-        self.decode_instances_map: Dict[Tuple[str, int], int] = {}
-        self.req_to_prefiller = {}
-        self.req_id_lock = asyncio.Lock()
-        self.instances_lock = threading.Lock()
-        self.prefiller_heap = []
-        self.decoder_heap = []
-        heapq.heapify(self.prefiller_heap)
-        heapq.heapify(self.decoder_heap)
-        self._update_instances()
+class BackendPool:
+    """Manage a homogeneous group of backend nodes and provide load‑balanced selection."""
 
-    def _update_instances(self):
-        """Update service instances list"""
-        with self.instances_lock:
-            prefiller_instances = self.service_discovery.get_prefiller_instances()
-            decoder_instances = self.service_discovery.get_decoder_instances()
+    def __init__(self, role: str, weight_kv_cache: bool):
+        self.role = role
+        self.weight_kv_cache = weight_kv_cache
+        self.servers: Dict[str, ServerState] = {}
+        self._heap: List[Tuple[float, str]] = []
+        self._lock = threading.Lock()
 
-            new_prefiller_instances = []
-            new_decoder_instances = []
-            
-            _prefill_instances_map = {instance: 0 for instance in self.prefill_instances_map}
-            _decode_instances_map = {instance: 0 for instance in self.decode_instances_map}
+    def sync_from_endpoints(self, endpoints: List[Tuple[str, int]]) -> None:
+        """Reconcile current nodes with the given endpoint list."""
+        with self._lock:
+            desired = {f"{h}:{p}" for h, p in endpoints}
 
-            for instance in prefiller_instances:
-                if instance not in _prefill_instances_map:
-                    new_prefiller_instances.append(instance)
-                _prefill_instances_map[instance] = 1
+            # Add new nodes
+            for host, port in endpoints:
+                key = f"{host}:{port}"
+                if key not in self.servers:
+                    self.servers[key] = ServerState(host, port)
+                    # Directly push into heap since membership changes are infrequent
+                    heapq.heappush(self._heap, (0.0, key))
 
-            for instance in decoder_instances:
-                if instance not in _decode_instances_map:
-                    new_decoder_instances.append(instance)
-                _decode_instances_map[instance] = 2
+            existing = set(self.servers.keys())
 
-            # add  new instances to the priority queues
-            for h, p in new_prefiller_instances:
-                server = ServerState(h, p)
-                index = f"{h}:{p}"
-                self.prefillers[index] = server
-                heapq.heappush(self.prefiller_heap, (0, index, server))  # type: ignore
-            for h, p in new_decoder_instances:
-                server = ServerState(h, p)
-                index = f"{h}:{p}"
-                self.decoders[index] = server
-                heapq.heappush(self.decoder_heap, (0, index, server))  # type: ignore
-            logger.info("Added new instances to the priority queues, prefiller: %s, decoder: %s", 
-                new_prefiller_instances, new_decoder_instances)
-
-            # set priority of old instances to infinity, or remove from the heap
-            for instance, status in _prefill_instances_map.items():
-                if status == 0:
-                    index = f"{instance[0]}:{instance[1]}"
-                    server = self.prefillers.pop(index)
+            # Mark removed nodes as overloaded
+            for key in existing - desired:
+                server = self.servers.pop(key, None)
+                if server is not None:
                     server.active_tokens = MAX_INT
-                    logger.info("Removed prefiller instance from the priority queues, prefiller: %s", instance)
-            for instance, status in _decode_instances_map.items():
-                if status == 0:
-                    index = f"{instance[0]}:{instance[1]}"
-                    server = self.decoders.pop(index)
-                    server.active_tokens = MAX_INT
-                    logger.info("Removed decoder instance from the priority queues, decoder: %s", instance)
-            
-            self.prefill_instances_map = {k: v for k, v in _prefill_instances_map.items() if v != 0}
-            self.decode_instances_map = {k: v for k, v in _decode_instances_map.items() if v != 0}
-            logger.debug("Updated priority queues successfully")
 
-    def refresh_instances(self):
-        """Refresh service instances (get latest information from service discovery)"""
-        self._update_instances()
+    def _priority_for(self, server: ServerState) -> float:
+        value = float(server.active_tokens)
+        if self.weight_kv_cache:
+            value += server.active_kv_cache * 0.3
+        return value
 
-    def _update_prefiller_priority(self, server_idx: str):
-        """Update the priority of a prefiller server in the heap."""
-        with self.instances_lock:
-            server = self.prefillers[server_idx]
-            # Priority based on active_tokens and active_kv_cache
-            priority = server.active_tokens + server.active_kv_cache * 0.3
-            # Remove old entry and add new one
-            self.prefiller_heap = [(p, i, s) for p, i, s in self.prefiller_heap
-                                   if i != server_idx]
-            heapq.heappush(self.prefiller_heap,
-                           (priority, server_idx, server))  # type: ignore
+    def _prune_stale_head(self) -> None:
+        while self._heap:
+            _, key = self._heap[0]
+            if key in self.servers:
+                return
+            heapq.heappop(self._heap)
 
-    def _update_decoder_priority(self, server_idx: str):
-        """Update the priority of a decoder server in the heap."""
-        with self.instances_lock:
-            server = self.decoders[server_idx]
-            priority = server.active_tokens
-            # Remove old entry and add new one
-            self.decoder_heap = [(p, i, s) for p, i, s in self.decoder_heap
-                                 if i != server_idx]
-            heapq.heappush(self.decoder_heap,
-                           (priority, server_idx, server))  # type: ignore
+    def choose(self, token_cost: float) -> str:
+        """Pick the least‑loaded node and charge it."""
+        with self._lock:
+            self._prune_stale_head()
+            if not self._heap:
+                raise RuntimeError(f"No {self.role} servers available")
+            _, key = heapq.heappop(self._heap)
+            server = self.servers.get(key)
+            if server is None:
+                return self.choose(token_cost)
+            server.active_tokens += token_cost
+            if self.weight_kv_cache:
+                server.active_kv_cache += token_cost
+            heapq.heappush(self._heap, (self._priority_for(server), key))
+            return key
 
-    def abort_prefiller_request(self, server_idx: str,
-                                request_id):  # Changed to synchronous
-        """
-        Mark a request as aborted. This will helps to release kv cache in
-        prefiller node.
-        """
-        # No lock needed - atomic operation
-        self.prefillers[server_idx].aborted_requests.add(request_id)
+    def choose_specific(self, host: str, port: int, token_cost: float) -> str:
+        """Use a caller‑specified node, if present, and charge it."""
+        key = f"{host}:{port}"
+        with self._lock:
+            server = self.servers.get(key)
+            if server is None:
+                raise RuntimeError(
+                    f"{self.role.capitalize()} server {host}:{port} not registered"
+                )
+            server.active_tokens += token_cost
+            if self.weight_kv_cache:
+                server.active_kv_cache += token_cost
+            heapq.heappush(self._heap, (self._priority_for(server), key))
+            return key
 
-    def aquire_aborted_prefiller_requests(
-            self, server_idx: str):  # Changed to synchronous
-        """
-        Get the set of aborted requests and clear it.
-        This is used to release kv cache in prefiller node.
-        """
-        # No lock needed - atomic operation
-        aborted_requests = self.prefillers[server_idx].aborted_requests.copy()
-        self.prefillers[server_idx].aborted_requests.clear()
-        return aborted_requests
+    def release_tokens(self, key: str, token_cost: float) -> None:
+        with self._lock:
+            server = self.servers.get(key)
+            if server is None:
+                return
+            server.active_tokens -= token_cost
+            heapq.heappush(self._heap, (self._priority_for(server), key))
 
-    async def next_req_id(self):
-        async with self.req_id_lock:
+    def release_kv(self, key: str, token_cost: float) -> None:
+        with self._lock:
+            server = self.servers.get(key)
+            if server is None:
+                return
+            if server.active_kv_cache > 0:
+                server.active_kv_cache -= token_cost
+            heapq.heappush(self._heap, (self._priority_for(server), key))
+
+    def peek_next_key(self) -> str:
+        """Return the key of the node that would be selected next."""
+        self._prune_stale_head()
+        if not self._heap:
+            raise RuntimeError(f"No {self.role} servers available")
+        return self._heap[0][1]
+
+    def record_aborted(self, key: str, request_id: str) -> None:
+        server = self.servers.get(key)
+        if server is not None:
+            server.aborted_requests.add(request_id)
+
+    def take_aborted(self, key: str):
+        server = self.servers.get(key)
+        if server is None:
+            return set()
+        ids = server.aborted_requests.copy()
+        server.aborted_requests.clear()
+        return ids
+
+
+class LoadBalanceRouter:
+    """Top‑level proxy router: discovery + prefill / decode pools + routing helpers."""
+
+    def __init__(self, discovery: VllmServiceDiscovery):
+        self._discovery = discovery
+        self._prefill_pool = BackendPool("prefiller", weight_kv_cache=True)
+        self._decode_pool = BackendPool("decoder", weight_kv_cache=False)
+        self._req_id_lock = asyncio.Lock()
+        self._instance_lock = threading.Lock()
+
+        self._sync_from_discovery()
+
+    # Expose read‑only views for diagnostics / healthcheck
+    @property
+    def prefillers(self) -> Dict[str, ServerState]:
+        return self._prefill_pool.servers
+
+    @property
+    def decoders(self) -> Dict[str, ServerState]:
+        return self._decode_pool.servers
+
+    def _sync_from_discovery(self) -> None:
+        with self._instance_lock:
+            self._prefill_pool.sync_from_endpoints(
+                self._discovery.get_prefiller_instances()
+            )
+            self._decode_pool.sync_from_endpoints(
+                self._discovery.get_decoder_instances()
+            )
+            logger.debug(
+                "Synced instances: prefiller=%d, decoder=%d",
+                len(self.prefillers),
+                len(self.decoders),
+            )
+
+    def refresh_instances(self) -> None:
+        self._sync_from_discovery()
+
+    def mark_prefill_aborted(self, prefiller_key: str, request_id: str) -> None:
+        self._prefill_pool.record_aborted(prefiller_key, request_id)
+
+    def acquire_aborted_for_prefiller(self, prefiller_key: str):
+        return self._prefill_pool.take_aborted(prefiller_key)
+
+    async def generate_request_id(self) -> str:
+        async with self._req_id_lock:
             return str(uuid.uuid4())
 
-    def determine_next_prefiller(self) -> str:
-        """Determine the next prefiller to be used without actually selecting it."""
-        if not self.prefiller_heap:
-            raise RuntimeError("No prefiller servers available")
+    def next_metrics_prefiller_key(self) -> str:
+        return self._prefill_pool.peek_next_key()
 
-        # Peek at the top of the heap without removing it
-        priority, chosen, server = self.prefiller_heap[0]
-        
-        return chosen
+    def select_prefiller(self, cost: float) -> str:
+        return self._prefill_pool.choose(cost)
 
-    def find_prefiller_by_address(self, address: str, port: int) -> Optional[str]:
-        """Find prefiller index by address and port."""
-        idx = f"{address}:{port}"
-        if idx in self.prefillers:
-            return idx
-        return None
+    def select_prefiller_by_address(self, host: str, port: int,
+                                    cost: float) -> str:
+        return self._prefill_pool.choose_specific(host, port, cost)
 
-    def find_decoder_by_address(self, address: str, port: int) -> Optional[str]:
-        """Find decoder index by address and port."""
-        idx = f"{address}:{port}"
-        if idx in self.decoders:
-            return idx
-        return None
+    def release_prefiller_tokens(self, key: str, cost: float) -> None:
+        self._prefill_pool.release_tokens(key, cost)
 
-    def select_prefiller_by_address(self, address: str, port: int, token_count: float) -> str:
-        """Select prefiller by address and port, updating its priority."""
-        chosen = self.find_prefiller_by_address(address, port)
-        if chosen is None:
-            raise RuntimeError(f"Prefiller server {address}:{port} not found")
-        
-        # Update the server atomically
-        self.prefillers[chosen].active_tokens += token_count
-        self.prefillers[chosen].active_kv_cache += token_count
-        
-        # Update priority and re-add to heap
-        self._update_prefiller_priority(chosen)
-        
-        return chosen
+    def release_kv(self, key: str, cost: float) -> None:
+        """Release KV cache usage on a prefiller node."""
+        self._prefill_pool.release_kv(key, cost)
 
-    def select_decoder_by_address(self, address: str, port: int, token_count: float) -> str:
-        """Select decoder by address and port, updating its priority."""
-        chosen = self.find_decoder_by_address(address, port)
-        if chosen is None:
-            raise RuntimeError(f"Decoder server {address}:{port} not found")
-        
-        # Update the server atomically
-        self.decoders[chosen].active_tokens += token_count
-        
-        # Update priority and re-add to heap
-        self._update_decoder_priority(chosen)
-        
-        return chosen
+    def select_decoder(self, cost: float) -> str:
+        return self._decode_pool.choose(cost)
 
-    def select_prefiller(self, token_count):  # Changed to synchronous
-        # No lock needed - entire function is atomic
-        if not self.prefiller_heap:
-            raise RuntimeError("No prefiller servers available")
+    def select_decoder_by_address(self, host: str, port: int,
+                                  cost: float) -> str:
+        return self._decode_pool.choose_specific(host, port, cost)
 
-        priority, chosen, server = heapq.heappop(self.prefiller_heap)
-
-        # Update the chosen server atomically
-        self.prefillers[chosen].active_tokens += token_count
-        self.prefillers[chosen].active_kv_cache += token_count
-
-        # Update priority and re-add to heap
-        self._update_prefiller_priority(chosen)
-
-        return chosen
-
-    def release_prefiller(self, idx, token_count):  # Changed to synchronous
-        # No lock needed - atomic operation
-        self.prefillers[idx].active_tokens -= token_count
-        # Update priority queue after releasing
-        self._update_prefiller_priority(idx)
-
-    def release_prefiller_kv(self, idx, token_count):  # Changed to synchronous
-        # No lock needed - atomic operation
-        if self.prefillers[idx].active_kv_cache > 0:
-            self.prefillers[idx].active_kv_cache -= token_count
-        # Update priority queue after releasing
-        self._update_prefiller_priority(idx)
-
-    def select_decoder(self, token_count):  # Changed to synchronous
-        # No lock needed - entire function is atomic
-        if not self.decoder_heap:
-            raise RuntimeError("No decoder servers available")
-
-        priority, chosen, server = heapq.heappop(self.decoder_heap)
-
-        # Update the chosen server atomically
-        self.decoders[chosen].active_tokens += token_count
-
-        # Update priority and re-add to heap
-        self._update_decoder_priority(chosen)
-
-        return chosen
-
-    def release_decoder(self, idx, token_count):  # Changed to synchronous
-        # No lock needed - atomic operation
-        self.decoders[idx].active_tokens -= token_count
-        # Update priority queue after releasing
-        self._update_decoder_priority(idx)
-
-    # Omni_infer's calculate_input_scores function
-    @staticmethod
-    def calculate_prefill_scores(request_length: int) -> float:
-        length_score = request_length / 4.0
-        input_score = length_score * 0.0345 + 120.0745
-        return input_score
-
-    @staticmethod
-    def calculate_decode_scores(request_length: int) -> float:
-        return request_length
+    def release_decoder_tokens(self, key: str, cost: float) -> None:
+        self._decode_pool.release_tokens(key, cost)
 
 
-proxy_state = None
+router: Optional[LoadBalanceRouter] = None
+global_args = None  # populated in __main__
 
 
-def parse_args():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--port", type=int, default=8000)
-    parser.add_argument("--host", type=str, default="localhost")
-    parser.add_argument("--prefiller-hosts",
-                        type=str,
-                        nargs="+",
-                        default=["localhost"])
-    parser.add_argument("--prefiller-hosts-num",
-                        type=int,
-                        nargs="+",
-                        default=None)
-    parser.add_argument("--prefiller-ports",
-                        type=int,
-                        nargs="+",
-                        default=[8001])
-    parser.add_argument("--prefiller-ports-inc",
-                        type=int,
-                        nargs="+",
-                        default=None)
-    parser.add_argument("--decoder-hosts",
-                        type=str,
-                        nargs="+",
-                        default=["localhost"])
-    parser.add_argument("--decoder-hosts-num",
-                        type=int,
-                        nargs="+",
-                        default=None)
-    parser.add_argument("--decoder-ports", type=int, nargs="+", default=[8002])
-    parser.add_argument("--decoder-ports-inc",
-                        type=int,
-                        nargs="+",
-                        default=None)
-    parser.add_argument("--prefiller-labels", type=str, default="app=prefill",
-                        help=("K8s label selector for prefiller pods (comma-separated, AND logic, "
-                              "e.g., 'label1=xxx,label2=xxx' means pod must have both labels)"))
-    parser.add_argument("--decoder-labels", type=str, default="app=decode",
-                        help=("K8s label selector for decoder pods (comma-separated, AND logic, "
-                              "e.g., 'label1=xxx,label2=xxx' means pod must have both labels)"))
-    parser.add_argument("--prefiller-container", type=str, default="prefill-engine",
-                        help="Container name for prefiller pods")
-    parser.add_argument("--decoder-container", type=str, default="decode-engine",
-                        help="Container name for decoder pods")
-    parser.add_argument("--prefiller-port-name", type=str, default="prefill-port",
-                        help="Port name for prefiller pods")
-    parser.add_argument("--decoder-port-name", type=str, default="decode-port",
-                        help="Port name for decoder pods")
-    parser.add_argument("--namespace", type=str, default="default",
-                        help="K8s namespace for service discovery")
-    parser.add_argument("--discovery-interval", type=int, default=10,
-                        help="Service discovery interval in seconds")
-    parser.add_argument("--max-retries",
-                        type=int,
-                        default=3,
-                        help="Maximum number of retries for HTTP requests")
-    parser.add_argument(
-        "--retry-delay",
-        type=float,
-        default=0.001,
-        help="Base delay (seconds) for exponential backoff retries")
-    args = parser.parse_args()
-    if len(args.prefiller_hosts) != len(args.prefiller_ports):
-        raise ValueError(
-            "Number of prefiller hosts must match number of prefiller ports")
-    if len(args.decoder_hosts) != len(args.decoder_ports):
-        raise ValueError(
-            "Number of decoder hosts must match number of decoder ports")
-    if args.prefiller_hosts_num is not None and (len(args.prefiller_hosts_num)
-                                                 != len(args.prefiller_hosts)):
-        raise ValueError(
-            "Number of prefiller hosts num must match number of prefiller hosts"
-        )
-    if args.prefiller_ports_inc is not None and (len(args.prefiller_ports_inc)
-                                                 != len(args.prefiller_ports)):
-        raise ValueError(
-            "Number of prefiller ports inc must match number of prefiller ports"
-        )
-    if args.decoder_hosts_num is not None and (len(args.decoder_hosts_num) !=
-                                               len(args.decoder_hosts)):
-        raise ValueError(
-            "Number of decoder hosts num must match number of decoder hosts")
-    if args.decoder_ports_inc is not None and (len(args.decoder_ports_inc) !=
-                                               len(args.decoder_ports)):
-        raise ValueError(
-            "Number of decoder ports inc must match number of decoder ports")
-
-    if args.prefiller_hosts_num is not None:
-        new_hosts = []
-        for host, num in zip(args.prefiller_hosts, args.prefiller_hosts_num):
-            for _ in range(num):
-                new_hosts.append(host)
-        args.prefiller_hosts = new_hosts
-    if args.prefiller_ports_inc is not None:
-        new_ports = []
-        for port, inc in zip(args.prefiller_ports, args.prefiller_ports_inc):
-            for i in range(inc):
-                new_ports.append(int(port) + i)
-        args.prefiller_ports = new_ports
-
-    if args.decoder_hosts_num is not None:
-        new_hosts = []
-        for host, num in zip(args.decoder_hosts, args.decoder_hosts_num):
-            for _ in range(num):
-                new_hosts.append(host)
-        args.decoder_hosts = new_hosts
-    if args.decoder_ports_inc is not None:
-        new_ports = []
-        for port, inc in zip(args.decoder_ports, args.decoder_ports_inc):
-            for i in range(inc):
-                new_ports.append(int(port) + i)
-        args.decoder_ports = new_ports
-
-    args.prefiller_instances = list(
-        zip(args.prefiller_hosts, args.prefiller_ports))
-    args.decoder_instances = list(zip(args.decoder_hosts, args.decoder_ports))
-    return args
-
-
-@asynccontextmanager
-async def lifespan(fastapi_app: FastAPI):
-    global proxy_state
-    service_discovery = VllmServiceDiscovery(global_args)
-    proxy_state = ProxyState(service_discovery)
-    logger.info(
-        f"Initialized {len(proxy_state.prefillers)} prefill clients and {len(proxy_state.decoders)} decode clients."
-    )
-    
-    # Start periodic refresh task
-    async def refresh_loop():
-        while True:
-            await asyncio.sleep(global_args.discovery_interval)
-            try:
-                proxy_state.refresh_instances()
-            except Exception as e:
-                logger.error("Error refreshing instances: %s", e)
-    
-    refresh_task = asyncio.create_task(refresh_loop())
-    
-    yield
-
+async def stop_proxy_server(discovery: VllmServiceDiscovery,
+                            state: LoadBalanceRouter,
+                            refresh_task: asyncio.Task) -> None:
+    """Gracefully stop background tasks and close all backend clients."""
     refresh_task.cancel()
     try:
         await refresh_task
     except asyncio.CancelledError:
         pass
-    
-    service_discovery.stop_discovery()
-    for p in proxy_state.prefillers.values():
-        await p.client.aclose()
-    for d in proxy_state.decoders.values():
-        await d.client.aclose()
+
+    discovery.stop()
+    for server in state.prefillers.values():
+        await server.client.aclose()
+    for server in state.decoders.values():
+        await server.client.aclose()
 
 
-async def listen_for_disconnect(request: Request) -> None:
-    """Return if a disconnect message is received"""
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    global router
+
+    discovery = VllmServiceDiscovery(global_args)
+    router = LoadBalanceRouter(discovery)
+    logger.info(
+        "Proxy initialized: %d prefiller nodes, %d decoder nodes.",
+        len(router.prefillers),
+        len(router.decoders),
+    )
+
+    async def refresh_loop():
+        while True:
+            await asyncio.sleep(global_args.discovery_interval)
+            try:
+                router.refresh_instances()
+            except Exception as exc:  # pragma: no cover - defensive
+                logger.error("Failed to refresh instances: %s", exc)
+
+    refresh_task = asyncio.create_task(refresh_loop())
+
+    try:
+        yield
+    finally:
+        await stop_proxy_server(discovery, router, refresh_task)
+
+
+async def _listen_for_disconnect(request: Request) -> None:
     while True:
         message = await request.receive()
         if message["type"] == "http.disconnect":
             break
 
 
-def with_cancellation(handler_func):
-
-    @functools.wraps(handler_func)
+def with_cancellation(handler):
     async def wrapper(*args, **kwargs):
-        request = kwargs["request"]
-        handler_task = asyncio.create_task(handler_func(*args, **kwargs))
-        cancellation_task = asyncio.create_task(listen_for_disconnect(request))
-        done, pending = await asyncio.wait([handler_task, cancellation_task],
-                                           return_when=asyncio.FIRST_COMPLETED)
-        for task in pending:
-            task.cancel()
-        if handler_task in done:
-            return handler_task.result()
+        request: Request = kwargs["request"]
+        task_handler = asyncio.create_task(handler(*args, **kwargs))
+        task_cancel = asyncio.create_task(_listen_for_disconnect(request))
+        done, pending = await asyncio.wait(
+            {task_handler, task_cancel}, return_when=asyncio.FIRST_COMPLETED
+        )
+        for t in pending:
+            t.cancel()
+        if task_handler in done:
+            return task_handler.result()
         return None
 
     return wrapper
@@ -672,369 +511,567 @@ def with_cancellation(handler_func):
 app = FastAPI(lifespan=lifespan)
 
 
-async def send_request_to_service(request: ServiceRequest):
-    """Send request to service with retry logic"""
-    aborted_requests = proxy_state.aquire_aborted_prefiller_requests(
-        request.prefiller_id)
-    data = request.req_data.copy()
-    data['kv_transfer_params'] = {
+async def _forward_prefill_once(req: ServiceRequest):
+    """Call prefiller with non‑streaming settings (single response)."""
+    aborted_ids = router.acquire_aborted_for_prefiller(req.prefiller_key)
+    body = req.payload.copy()
+    body["kv_transfer_params"] = {
         "do_remote_decode": True,
         "do_remote_prefill": False,
         "remote_engine_id": None,
         "remote_block_ids": None,
         "remote_host": None,
         "remote_port": None,
-        "aborted_request": list(aborted_requests),
+        "aborted_request": list(aborted_ids),
     }
-    data["stream"] = False
-    data["max_tokens"] = 1
-    if "stream_options" in data:
-        del data["stream_options"]
+    body["stream"] = False
+    body["max_tokens"] = 1
+    if "stream_options" in body:
+        body.pop("stream_options", None)
+
     headers = {
         "Authorization": f"Bearer {os.environ.get('OPENAI_API_KEY')}",
-        "X-Request-Id": request.request_id
+        "X-Request-Id": req.request_id,
     }
-    last_exc = None
-    for attempt in range(1, request.max_retries + 1):
+
+    last_exc: Optional[Exception] = None
+    for attempt in range(1, req.max_retries + 1):
         try:
-            response = await request.client.post(request.endpoint,
-                                         json=data,
-                                         headers=headers)
-            response.raise_for_status()
-            return response
-        except (httpx.RequestError, httpx.HTTPStatusError) as e:
+            resp = await req.client.post(req.endpoint, json=body, headers=headers)
+            resp.raise_for_status()
+            return resp
+        except (httpx.RequestError, httpx.HTTPStatusError) as exc:
+            last_exc = exc
             logger.warning(
-                "Attempt %s failed for %s: %s", attempt, request.endpoint, str(e))
-            last_exc = e
-            if attempt < request.max_retries:
-                await asyncio.sleep(request.base_delay * (2**(attempt - 1)))
+                "Prefiller attempt %s failed for %s: %s",
+                attempt,
+                req.endpoint,
+                exc,
+            )
+            if attempt < req.max_retries:
+                await asyncio.sleep(req.base_delay * (2 ** (attempt - 1)))
             else:
                 logger.error(
-                    "All %s attempts failed for %s.", request.max_retries, request.endpoint)
-                raise last_exc from e
-
-
-async def forward_metrics_request(prefiller_idx: str,
-                                  request: Request,
-                                  max_retries: int = 3,
-                                  base_delay: float = 0.2):
-    """Forward metrics request to the specified prefiller server."""
-    prefiller = proxy_state.prefillers[prefiller_idx]
-    
-    # Get the headers
-    headers = dict(request.headers)
-    
-    # Remove headers that shouldn't be forwarded
-    headers.pop("host", None)
-    headers.pop("content-length", None)
-    
-    async def generate_metrics_stream(response):
-        async for chunk in response.aiter_bytes():
-            yield chunk
-
-    last_exc = None
-    for attempt in range(1, max_retries + 1):
-        try:
-            async with prefiller.client.stream("GET", "/metrics", headers=headers) as response:
-                response.raise_for_status()
-                
-                # Log the response body
-                response_body = await response.aread()
-                # logger.info(f"Metrics response from prefiller {prefiller_idx}: {response_body.decode()}")
-                
-                # Return streaming response
-                return StreamingResponse(
-                    generate_metrics_stream(response),
-                    media_type=response.headers.get("content-type", "application/json")
+                    "Prefiller exhausted retries (%s) for %s",
+                    req.max_retries,
+                    req.endpoint,
                 )
-                
-        except (httpx.RequestError, httpx.HTTPStatusError) as e:
-            logger.warning(
-                "Attempt %s failed for metrics on prefiller %s: %s", attempt, prefiller_idx, str(e))
-            last_exc = e
-            if attempt < max_retries:
-                await asyncio.sleep(base_delay * (2**(attempt - 1)))
-            else:
-                logger.error(
-                    "All %s attempts failed for metrics on prefiller %s.", max_retries, prefiller_idx)
-                raise last_exc from e
+                raise last_exc
 
 
-async def stream_service_response_with_retry(request: ServiceRequest):
-    """Stream service response with retry logic"""
+async def _stream_decoder(req: ServiceRequest):
+    """Stream response from decoder to the client."""
     headers = {
         "Authorization": f"Bearer {os.environ.get('OPENAI_API_KEY')}",
-        "X-Request-Id": request.request_id
+        "X-Request-Id": req.request_id,
     }
-    for attempt in range(1, request.max_retries + 1):
+    last_exc: Optional[Exception] = None
+
+    for attempt in range(1, req.max_retries + 1):
         try:
-            async with request.client.stream("POST",
-                                     request.endpoint,
-                                     json=request.req_data,
-                                     headers=headers) as response:
-                response.raise_for_status()
-                first_chunk_sent = False
-                async for chunk in response.aiter_bytes():
-                    first_chunk_sent = True
+            async with req.client.stream(
+                "POST", req.endpoint, json=req.payload, headers=headers
+            ) as resp:
+                resp.raise_for_status()
+                first_chunk = False
+                async for chunk in resp.aiter_bytes():
+                    first_chunk = True
                     yield chunk
-                return  # Success, exit after streaming
-        except (httpx.RequestError, httpx.HTTPStatusError) as e:
-            if attempt < request.max_retries:
-                logger.warning(
-                    "Attempt %s failed for streaming %s: %s", attempt, request.endpoint, str(e))
-                await asyncio.sleep(request.base_delay * (2**(attempt - 1)))
-            else:
-                logger.error(
-                    "All %s attempts failed for streaming %s.", request.max_retries, request.endpoint)
-                raise e
-        except Exception as e:
-            # If any chunk has been sent, do not retry, just log and drop
-            if 'first_chunk_sent' in locals() and first_chunk_sent:
-                logger.error(
-                    "Streaming to client interrupted after response started: %s", str(e))
                 return
+        except (httpx.RequestError, httpx.HTTPStatusError) as exc:
+            last_exc = exc
+            if attempt < req.max_retries:
+                logger.warning(
+                    "Decoder attempt %s failed for %s: %s",
+                    attempt,
+                    req.endpoint,
+                    exc,
+                )
+                await asyncio.sleep(req.base_delay * (2 ** (attempt - 1)))
             else:
-                if attempt < request.max_retries:
-                    logger.warning(
-                        "Attempt %s failed for streaming %s: %s", attempt, request.endpoint, str(e))
-                    await asyncio.sleep(request.base_delay * (2**(attempt - 1)))
-                else:
-                    logger.error(
-                        "All %s attempts failed for streaming %s.", request.max_retries, request.endpoint)
-                    raise e
+                logger.error(
+                    "Decoder exhausted retries (%s) for %s",
+                    req.max_retries,
+                    req.endpoint,
+                )
+                raise last_exc
+        except Exception as exc:
+            # If the client already received part of the stream, just stop quietly
+            if "first_chunk" in locals() and first_chunk:
+                logger.error(
+                    "Streaming to client interrupted after start: %s",
+                    exc,
+                )
+                return
+            last_exc = exc
+            if attempt < req.max_retries:
+                logger.warning(
+                    "Streaming attempt %s failed for %s: %s",
+                    attempt,
+                    req.endpoint,
+                    exc,
+                )
+                await asyncio.sleep(req.base_delay * (2 ** (attempt - 1)))
+            else:
+                logger.error(
+                    "Streaming exhausted retries (%s) for %s",
+                    req.max_retries,
+                    req.endpoint,
+                )
+                raise last_exc
 
 
-def extract_node_overrides(
-        request: Request) -> Optional[Tuple[Tuple[str, int], Tuple[str, int]]]:
-    """
-    根据请求头解析用户指定的 prefiller/decoder 节点 (host, port)。
-    只有当两个 header 同时存在且解析成功时才返回覆盖信息。
-    """
+def _parse_node_overrides(
+    request: Request,
+) -> Optional[Tuple[Tuple[str, int], Tuple[str, int]]]:
+    """Parse prefill / decode overrides from headers if both are present."""
     prefill_header = request.headers.get(HEADER_PREFILL_POD_ADDRESS_PORT)
     decode_header = request.headers.get(HEADER_DECODE_POD_ADDRESS_PORT)
-
     if not prefill_header or not decode_header:
         return None
 
     try:
         prefill_host, prefill_port = prefill_header.split(":")
         decode_host, decode_port = decode_header.split(":")
-        prefill_host = prefill_host.strip()
-        decode_host = decode_host.strip()
-        prefill_port = int(prefill_port.strip())
-        decode_port = int(decode_port.strip())
-        return ((prefill_host, prefill_port), (decode_host, decode_port))
-    except (ValueError, AttributeError) as e:
+        return (
+            (prefill_host.strip(), int(prefill_port.strip())),
+            (decode_host.strip(), int(decode_port.strip())),
+        )
+    except (ValueError, AttributeError) as exc:
         logger.error(
-            "Failed to parse node overrides from headers (%s, %s): %s",
+            "Failed to parse override headers (%s, %s): %s",
             prefill_header,
             decode_header,
-            e,
+            exc,
         )
         raise HTTPException(
             status_code=400,
             detail="Invalid node override headers: expected <ip>:<port> format.",
-        ) from e
+        ) from exc
 
 
-async def _handle_completions(api: str, request: Request):
+async def _read_request_and_costs(
+    request: Request,
+) -> Tuple[dict, bool, str, float, float, str]:
+    """Read body once and derive basic cost / metadata."""
+    body = await request.json()
+    raw_bytes = await request.body()
+    req_len = len(raw_bytes)
+
+    is_stream = body.get("stream", False)
+    media_type = "text/event-stream" if is_stream else "application/json"
+
+    request_length_cost = req_len / 4.0
+    estimated_prefill_cost = request_length_cost * 0.0345 + 120.0745
+    estimated_decode_cost = float(req_len)
+    req_id = await router.generate_request_id()
+    return body, is_stream, media_type, estimated_prefill_cost, estimated_decode_cost, req_id
+
+
+def _choose_prefiller(
+    overrides: Optional[Tuple[Tuple[str, int], Tuple[str, int]]],
+    prefill_cost: float,
+    req_id: str,
+) -> str:
+    """Pick a prefiller node, honoring explicit overrides when provided."""
+    prefiller_key: Optional[str] = None
+
+    if overrides is not None:
+        (phost, pport), _ = overrides
+        try:
+            prefiller_key = router.select_prefiller_by_address(
+                phost, pport, prefill_cost
+            )
+            logger.info("Using specified prefiller %s:%d for request %s",
+                        phost, pport, req_id)
+        except RuntimeError as exc:
+            logger.error("Requested prefiller %s:%d not available: %s",
+                         phost, pport, exc)
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "Requested prefiller node is not registered with the proxy. "
+                    f"Check {HEADER_PREFILL_POD_ADDRESS_PORT} header."
+                ),
+            ) from exc
+
+    if prefiller_key is None:
+        prefiller_key = router.select_prefiller(prefill_cost)
+
+    return prefiller_key
+
+
+async def _invoke_prefiller_and_update_body(
+    api_path: str,
+    body: dict,
+    prefiller_key: str,
+    prefill_cost: float,
+    req_id: str,
+) -> None:
+    """Call the selected prefiller to obtain KV transfer params and patch body."""
+    prefiller = router.prefillers[prefiller_key]
+    prefill_req = ServiceRequest(
+        client=prefiller.client,
+        prefiller_key=prefiller_key,
+        endpoint=api_path,
+        payload=body,
+        request_id=req_id,
+        max_retries=global_args.max_retries,
+        base_delay=global_args.retry_delay,
+    )
+    resp = await _forward_prefill_once(prefill_req)
+    router.release_prefiller_tokens(prefiller_key, prefill_cost)
+
+    resp_json = resp.json()
+    kv_params = resp_json.get("kv_transfer_params", {}) or {}
+    if kv_params:
+        body["kv_transfer_params"] = kv_params
+
+
+def _choose_decoder(
+    overrides: Optional[Tuple[Tuple[str, int], Tuple[str, int]]],
+    decode_cost: float,
+    req_id: str,
+) -> str:
+    """Pick a decoder node, honoring explicit overrides when provided."""
+    decoder_key: Optional[str] = None
+
+    if overrides is not None:
+        try:
+            _, (dhost, dport) = overrides
+            decoder_key = router.select_decoder_by_address(
+                dhost, dport, decode_cost
+            )
+            logger.info("Using specified decoder %s:%d for request %s",
+                        dhost, dport, req_id)
+        except RuntimeError as exc:
+            logger.error("Requested decoder %s:%d not available: %s",
+                         dhost, dport, exc)
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    "Requested decoder node is not registered with the proxy. "
+                    f"Check {HEADER_DECODE_POD_ADDRESS_PORT} header."
+                ),
+            ) from exc
+
+    if decoder_key is None:
+        decoder_key = router.select_decoder(decode_cost)
+
+    return decoder_key
+
+
+def _build_streaming_response(
+    api_path: str,
+    body: dict,
+    req_id: str,
+    prefiller_key: str,
+    decoder_key: str,
+    prefill_cost: float,
+    decode_cost: float,
+    is_stream: bool,
+    media_type: str,
+) -> StreamingResponse:
+    """Construct the StreamingResponse that forwards bytes from decoder to client."""
+    prefiller = router.prefillers[prefiller_key]
+    decoder = router.decoders[decoder_key]
+    logger.debug(
+        "Routing request %s via %s (prefill) -> %s (decode)",
+        req_id,
+        prefiller.url,
+        decoder.url,
+    )
+
+    released_kv = False
+
+    async def generate():
+        nonlocal released_kv
+        try:
+            stream_req = ServiceRequest(
+                client=decoder.client,
+                prefiller_key=prefiller_key,
+                endpoint=api_path,
+                payload=body,
+                request_id=req_id,
+                max_retries=global_args.max_retries,
+                base_delay=global_args.retry_delay,
+            )
+
+            async for chunk in _stream_decoder(stream_req):
+                if not released_kv and chunk:
+                    router.release_kv(prefiller_key, prefill_cost)
+                    released_kv = True
+                yield chunk
+        except Exception as exc:
+            logger.error(
+                "Error streaming from decoder %s for request %s: %s. "
+                "The aborted request will be recorded for KV release.",
+                decoder.url,
+                req_id,
+                exc,
+            )
+            router.mark_prefill_aborted(prefiller_key, req_id)
+            router.release_kv(prefiller_key, prefill_cost)
+        finally:
+            router.release_decoder_tokens(decoder_key, decode_cost)
+
+    headers: Dict[str, str] = {}
+    if is_stream:
+        headers["Cache-Control"] = "no-cache"
+        headers["Connection"] = "keep-alive"
+        headers["X-Accel-Buffering"] = "no"
+
+    return StreamingResponse(generate(), media_type=media_type, headers=headers)
+
+
+async def _proxy_openai_request(api_path: str, request: Request):
+    """Core handler that proxies OpenAI-style completion/chat requests."""
     try:
-        req_data = await request.json()
-        req_body = await request.body()
-        request_length = len(req_body)
-        is_stream = req_data.get("stream", False)
-        media_type = "application/json" if not is_stream else "text/event-stream"
-        prefiller_score = proxy_state.calculate_prefill_scores(request_length)
-        logger.debug(
-            "Request length: %s, Prefiller score: %s", request_length, prefiller_score)
-        request_id = await proxy_state.next_req_id()
-        # 根据 header 提供的覆盖信息，优先尝试使用指定节点
-        node_overrides = extract_node_overrides(request)
-        prefiller_idx: Optional[str] = None
+        (
+            body,
+            is_stream,
+            media_type,
+            prefill_cost,
+            decode_cost,
+            req_id,
+        ) = await _read_request_and_costs(request)
 
-        if node_overrides is not None:
-            (prefill_host, prefill_port), _ = node_overrides
-            try:
-                prefiller_idx = proxy_state.select_prefiller_by_address(
-                    prefill_host, prefill_port, prefiller_score)
-                logger.info(
-                    "Using specified prefiller %s:%d for request %s",
-                    prefill_host,
-                    prefill_port,
-                    request_id,
-                )
-            except RuntimeError as e:
-                logger.error(
-                    "Specified prefiller %s:%d unavailable: %s",
-                    prefill_host,
-                    prefill_port,
-                    e,
-                )
-                raise HTTPException(
-                    status_code=400,
-                    detail=(
-                        "Requested prefiller node is not registered with the proxy. "
-                        f"Check {HEADER_PREFILL_POD_ADDRESS_PORT} header."
-                    ),
-                ) from e
+        overrides = _parse_node_overrides(request)
 
-        if prefiller_idx is None:
-            prefiller_idx = proxy_state.select_prefiller(prefiller_score)
-        prefiller = proxy_state.prefillers[prefiller_idx]
-        # Send request to prefiller
-        service_request = ServiceRequest(
-            client=prefiller.client,
-            prefiller_id=prefiller_idx,
-            endpoint=api,
-            req_data=req_data,
-            request_id=request_id,
-            max_retries=global_args.max_retries,
-            base_delay=global_args.retry_delay
+        # 1) Prefiller selection (override first, then LB)
+        prefiller_key = _choose_prefiller(overrides, prefill_cost, req_id)
+
+        # 2) Call prefiller for KV transfer params
+        await _invoke_prefiller_and_update_body(
+            api_path, body, prefiller_key, prefill_cost, req_id
         )
-        response = await send_request_to_service(service_request)
-        proxy_state.release_prefiller(prefiller_idx, prefiller_score)
-        response_json = response.json()
-        kv_transfer_params = response_json.get('kv_transfer_params', {})
-        if kv_transfer_params:
-            req_data["kv_transfer_params"] = kv_transfer_params
-        # Select decoder
-        decoder_score = proxy_state.calculate_decode_scores(request_length)
-        logger.debug("Decoder score: %f", decoder_score)
-        decoder_idx: Optional[str] = None
 
-        if node_overrides is not None:
-            try:
-                _, (decode_host, decode_port) = node_overrides
-                decoder_idx = proxy_state.select_decoder_by_address(
-                    decode_host, decode_port, decoder_score)
-                logger.info(
-                    "Using specified decoder %s:%d for request %s",
-                    decode_host,
-                    decode_port,
-                    request_id,
-                )
-            except RuntimeError as e:
-                logger.error(
-                    "Specified decoder %s:%d unavailable: %s",
-                    decode_host,
-                    decode_port,
-                    e,
-                )
-                raise HTTPException(
-                    status_code=400,
-                    detail=(
-                        "Requested decoder node is not registered with the proxy. "
-                        f"Check {HEADER_DECODE_POD_ADDRESS_PORT} header."
-                    ),
-                ) from e
+        # 3) Decoder selection
+        decoder_key = _choose_decoder(overrides, decode_cost, req_id)
 
-        # Use the prefiller's kv_transfer_params to select decoder
-        if decoder_idx is None:
-            decoder_idx = proxy_state.select_decoder(decoder_score)
-        decoder = proxy_state.decoders[decoder_idx]
-        logger.debug("Using %s %s", prefiller.url, decoder.url)
-        # Stream response from decoder
-        released_kv = False
-
-        async def generate_stream():
-            nonlocal released_kv
-            # Only one await per chunk, minimal logic in loop
-            try:
-                service_request = ServiceRequest(
-                        client=decoder.client,
-                        prefiller_id=prefiller_idx,  # 虽然是decoder但保持参数名一致
-                        endpoint=api,
-                        req_data=req_data,
-                        request_id=request_id,
-                        max_retries=global_args.max_retries,
-                        base_delay=global_args.retry_delay
-                    )
-                async for chunk in stream_service_response_with_retry(service_request):
-                    if not released_kv and chunk:
-                        proxy_state.release_prefiller_kv(
-                            prefiller_idx, prefiller_score)
-                        released_kv = True
-                    yield chunk
-            except Exception as e:
-                error_msg = (
-                    "Error during streaming from decoder %s: %s "
-                    "the aborted request %s will be routing to the target prefiller "
-                    "when new request is ready to dispatch to it"
-                )
-                logger.error(error_msg, decoder.url, str(e), request_id)
-                proxy_state.abort_prefiller_request(prefiller_idx, request_id)
-                proxy_state.release_prefiller_kv(prefiller_idx,
-                                                 prefiller_score)
-
-            # After streaming done, release tokens
-            proxy_state.release_decoder(decoder_idx, decoder_score)
-
-        headers = {}
-        if is_stream:
-            headers["Cache-Control"] = "no-cache"
-            headers["Connection"] = "keep-alive"
-            headers["X-Accel-Buffering"] = "no"
-        return StreamingResponse(generate_stream(),
-                                 media_type=media_type, headers=headers)
-    except Exception as e:
+        # 4) Stream decoder response back to client
+        return _build_streaming_response(
+            api_path=api_path,
+            body=body,
+            req_id=req_id,
+            prefiller_key=prefiller_key,
+            decoder_key=decoder_key,
+            prefill_cost=prefill_cost,
+            decode_cost=decode_cost,
+            is_stream=is_stream,
+            media_type=media_type,
+        )
+    except Exception as exc:  # pragma: no cover - defensive
         import traceback
-        exc_info = sys.exc_info()
-        logger.error("Error occurred in disagg prefill proxy server"
-              " - %s endpoint", api)
-        logger.error(e)
-        logger.error("".join(traceback.format_exception(*exc_info)))
+
+        logger.error("Error in proxy completion handler for %s: %s", api_path, exc)
+        logger.error("".join(traceback.format_exception(*sys.exc_info())))
         raise
+
+
+async def _forward_metrics(prefiller_key: str, request: Request,
+                           max_retries: int, base_delay: float):
+    """Forward /metrics call to a specific prefiller node."""
+    node = router.prefillers[prefiller_key]
+    headers = dict(request.headers)
+    headers.pop("host", None)
+    headers.pop("content-length", None)
+
+    async def stream_body(resp: httpx.Response):
+        async for chunk in resp.aiter_bytes():
+            yield chunk
+
+    last_exc: Optional[Exception] = None
+    for attempt in range(1, max_retries + 1):
+        try:
+            async with node.client.stream("GET", "/metrics",
+                                          headers=headers) as resp:
+                resp.raise_for_status()
+                return StreamingResponse(
+                    stream_body(resp),
+                    media_type=resp.headers.get(
+                        "content-type", "application/json"),
+                )
+        except (httpx.RequestError, httpx.HTTPStatusError) as exc:
+            last_exc = exc
+            logger.warning(
+                "Metrics attempt %s failed for prefiller %s: %s",
+                attempt,
+                prefiller_key,
+                exc,
+            )
+            if attempt < max_retries:
+                await asyncio.sleep(base_delay * (2 ** (attempt - 1)))
+            else:
+                logger.error(
+                    "Metrics exhausted retries (%s) on prefiller %s",
+                    max_retries,
+                    prefiller_key,
+                )
+                raise last_exc
+
+
+# --- FastAPI routes -----------------------------------------------------------------------
 
 
 @app.post("/v1/completions")
 @with_cancellation
-async def handle_completions(request: Request):
-    return await _handle_completions("/v1/completions", request)
+async def completions(request: Request):
+    return await _proxy_openai_request("/v1/completions", request)
 
 
 @app.post("/v1/chat/completions")
 @with_cancellation
-async def handle_chat_completions(request: Request):
-    return await _handle_completions("/v1/chat/completions", request)
+async def chat_completions(request: Request):
+    return await _proxy_openai_request("/v1/chat/completions", request)
 
 
-@app.get("/healthcheck")
-async def healthcheck():
-    return {
-        "status": "ok",
-        "prefill_instances": len(proxy_state.prefillers),
-        "decode_instances": len(proxy_state.decoders)
-    }
+@app.get("/listEndPoints")
+async def listEndPoints():
+    """Return current prefiller/decoder endpoints and their approximate load."""
+    if not router:
+        return {
+            "status": "initializing",
+            "prefill_nodes": [],
+            "decode_nodes": [],
+        }
+
+    prefill_nodes = [
+        {
+            "endpoint": server.url,
+            "host": server.host,
+            "port": server.port,
+            "active_tokens": server.active_tokens,
+        }
+        for server in router.prefillers.values()
+    ]
+
+    decode_nodes = [
+        {
+            "endpoint": server.url,
+            "host": server.host,
+            "port": server.port,
+            "active_tokens": server.active_tokens,
+        }
+        for server in router.decoders.values()
+    ]
+
+    return {"status": "ok", "prefill_nodes": prefill_nodes, "decode_nodes": decode_nodes}
 
 
 @app.get("/metrics")
-async def handle_metrics(request: Request):
-    """Forward metrics request to the next prefiller that will be used for /v1/chat/completions."""
+async def metrics(request: Request):
+    """Proxy /metrics to the prefiller that would currently be chosen next."""
     try:
-        # Get the next prefiller index that will be used for /v1/chat/completions
-        next_prefiller_idx = proxy_state.determine_next_prefiller()
-        
-        logger.debug("Forwarding metrics request to prefiller %s", next_prefiller_idx)
-        
-        # Forward the request to the selected prefiller and return the streaming response
-        return await forward_metrics_request(
-            next_prefiller_idx,
+        key = router.next_metrics_prefiller_key()
+        logger.debug("Forwarding metrics to prefiller %s", key)
+        return await _forward_metrics(
+            key,
             request,
             max_retries=global_args.max_retries,
-            base_delay=global_args.retry_delay
+            base_delay=global_args.retry_delay,
         )
-        
-    except Exception as e:
+    except Exception as exc:  # pragma: no cover - defensive
         import traceback
-        exc_info = sys.exc_info()
-        logger.error("Error occurred in metrics proxy server")
-        logger.error(e)
-        logger.error("".join(traceback.format_exception(*exc_info)))
+
+        logger.error("Error in metrics proxy: %s", exc)
+        logger.error("".join(traceback.format_exception(*sys.exc_info())))
         raise
 
 
-if __name__ == '__main__':
-    global global_args
-    global_args = parse_args()
+# --- CLI argument parsing -----------------------------------------------------------------
+
+
+def _build_arg_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--host", type=str, default="0.0.0.0")
+
+    # These arguments are kept for compatibility with non‑K8s mode if needed,
+    # but in K8s deployments the service discovery will be the main source.
+    parser.add_argument("--prefiller-hosts",
+                        type=str,
+                        nargs="+",
+                        default=["localhost"])
+    parser.add_argument("--prefiller-ports",
+                        type=int,
+                        nargs="+",
+                        default=[8001])
+    parser.add_argument("--decoder-hosts",
+                        type=str,
+                        nargs="+",
+                        default=["localhost"])
+    parser.add_argument("--decoder-ports",
+                        type=int,
+                        nargs="+",
+                        default=[8002])
+
+    parser.add_argument(
+        "--prefiller-labels",
+        type=str,
+        default="app=prefill",
+        help="K8s label selector for prefiller pods "
+        "(comma-separated, AND semantics: a=b,c=d).",
+    )
+    parser.add_argument(
+        "--decoder-labels",
+        type=str,
+        default="app=decode",
+        help="K8s label selector for decoder pods "
+        "(comma-separated, AND semantics: a=b,c=d).",
+    )
+    parser.add_argument("--prefiller-container",
+                        type=str,
+                        default="prefill-engine")
+    parser.add_argument("--decoder-container",
+                        type=str,
+                        default="decode-engine")
+    parser.add_argument("--prefiller-port-name",
+                        type=str,
+                        default="prefill-port")
+    parser.add_argument("--decoder-port-name",
+                        type=str,
+                        default="decode-port")
+    parser.add_argument("--namespace", type=str, default="default")
+    parser.add_argument("--discovery-interval",
+                        type=int,
+                        default=10,
+                        help="K8s service discovery interval (seconds).")
+
+    parser.add_argument(
+        "--max-retries",
+        type=int,
+        default=3,
+        help="Maximum retry attempts when calling backend.",
+    )
+    parser.add_argument(
+        "--retry-delay",
+        type=float,
+        default=0.001,
+        help="Base delay (seconds) used as the starting point for exponential backoff.",
+    )
+    return parser
+
+
+def parse_args():
+    parser = _build_arg_parser()
+    args = parser.parse_args()
+
+    if len(args.prefiller_hosts) != len(args.prefiller_ports):
+        raise ValueError(
+            "Number of prefiller hosts must match number of prefiller ports")
+    if len(args.decoder_hosts) != len(args.decoder_ports):
+        raise ValueError(
+            "Number of decoder hosts must match number of decoder ports")
+
+    args.prefiller_instances = list(
+        zip(args.prefiller_hosts, args.prefiller_ports))
+    args.decoder_instances = list(zip(args.decoder_hosts, args.decoder_ports))
+    return args
+
+
+if __name__ == "__main__":
     import uvicorn
+
+    global_args = parse_args()
     uvicorn.run(app, host=global_args.host, port=global_args.port)
