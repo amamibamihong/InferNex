@@ -539,6 +539,9 @@ async def _forward_prefill_once(req: ServiceRequest):
     attempt = 0
     while attempt < req.max_retries:
         attempt += 1
+        # Debug log to compare payload with direct curl calls
+        logger.debug("Prefill request attempt=%d endpoint=%s payload=%s",
+                     attempt, req.endpoint, body)
         try:
             resp = await req.client.post(req.endpoint,
                                          json=body,
@@ -546,6 +549,14 @@ async def _forward_prefill_once(req: ServiceRequest):
             resp.raise_for_status()
             return resp
         except (httpx.RequestError, httpx.HTTPStatusError) as exc:
+            # If backend returns 422, log full response body for debugging
+            if isinstance(exc, httpx.HTTPStatusError) and exc.response is not None \
+                    and exc.response.status_code == 422:
+                try:
+                    logger.error("Prefill 422 detail for %s: %s",
+                                 req.endpoint, exc.response.text)
+                except Exception:
+                    pass
             logger.warning("Prefiller call failed on attempt %d for %s: %s",
                            attempt, req.endpoint, exc)
             if attempt >= req.max_retries:
@@ -858,44 +869,48 @@ async def _proxy_openai_request(api_path: str, request: Request):
 
 async def _forward_metrics(prefiller_key: str, request: Request,
                            max_retries: int, retry_interval: float):
-    """Forward /metrics call to a specific prefiller node."""
+    """Forward /metrics call to a specific prefiller node as a streaming response."""
     node = router.prefillers[prefiller_key]
     headers = dict(request.headers)
     headers.pop("host", None)
     headers.pop("content-length", None)
 
-    async def stream_body(resp: httpx.Response):
-        async for chunk in resp.aiter_bytes():
-            yield chunk
+    async def metrics_stream():
+        """Open a streaming connection to the prefiller and relay bytes to the client."""
+        attempt = 0
 
-    last_exc: Optional[Exception] = None
-    for attempt in range(1, max_retries + 1):
-        try:
-            async with node.client.stream("GET", "/metrics",
-                                          headers=headers) as resp:
-                resp.raise_for_status()
-                return StreamingResponse(
-                    stream_body(resp),
-                    media_type=resp.headers.get(
-                        "content-type", "application/json"),
-                )
-        except (httpx.RequestError, httpx.HTTPStatusError) as exc:
-            last_exc = exc
-            logger.warning(
-                "Metrics attempt %s failed for prefiller %s: %s",
-                attempt,
-                prefiller_key,
-                exc,
-            )
-            if attempt < max_retries:
-                await asyncio.sleep(retry_interval)
-            else:
-                logger.error(
-                    "Metrics exhausted retries (%s) on prefiller %s",
-                    max_retries,
+        while attempt < max_retries:
+            attempt += 1
+            try:
+                async with node.client.stream("GET", "/metrics",
+                                              headers=headers) as resp:
+                    resp.raise_for_status()
+
+                    # Yield an empty chunk to allow StreamingResponse to see media_type early
+                    yield b""
+
+                    async for chunk in resp.aiter_bytes():
+                        if chunk:
+                            yield chunk
+                    return
+            except (httpx.RequestError, httpx.HTTPStatusError) as exc:
+                logger.warning(
+                    "Metrics attempt %s failed for prefiller %s: %s",
+                    attempt,
                     prefiller_key,
+                    exc,
                 )
-                raise last_exc
+                if attempt >= max_retries:
+                    logger.error(
+                        "Metrics exhausted retries (%s) on prefiller %s",
+                        max_retries,
+                        prefiller_key,
+                    )
+                    raise
+                await asyncio.sleep(retry_interval)
+
+    # We don't know the final content-type until inside the generator, so default here.
+    return StreamingResponse(metrics_stream(), media_type="application/json")
 
 
 # --- FastAPI routes -----------------------------------------------------------------------
