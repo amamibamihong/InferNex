@@ -159,6 +159,14 @@ inference-backend:
     proxyServer:
       discoveryInterval: 10
 
+  resources: # p/d 节点资源配置
+    requests:
+      cpu: "4"
+      memory: "32Gi"
+    limits:
+      cpu: "8"
+      memory: "64Gi"
+
 # cache indexer
 cache-indexer:
   enabled: false
