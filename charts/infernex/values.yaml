@@ -252,12 +252,11 @@ orchestrator:
           name: vllm-pd-2p1d-01-decode # 该 name 需要和 inference backend 的 decode deployment name 对应
       scalingStrategy:
         type: GroupReplication
-        groupConfig:
-          groupName: pd
-          replicas: 1
-          scaleDown:
+        groupConfig: 
+          groupName: pd 
+          scaleDown: 
             metric: 
-              expr: "vllm:num_requests_running"
+              expr: "vllm:num_requests_running" 
               type: "Gauge"
               window: "2m"
               aggregator: "avg"
