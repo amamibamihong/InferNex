@@ -198,3 +198,72 @@ eagle-eye:
       core:
         repository: cr.openfuyao.cn/openfuyao/eagle-eye-hardware-diagnosis
         tag: "latest"
+
+
+orchestrator:
+  elastic-scaler:
+    enabled: true # elastic-scaler 组件部署开关
+    image:
+      repository: cr.openfuyao.cn/openfuyao/elastic-scaler
+      tag: latest
+
+    elasticScaler:
+      enabled: true # chart包中默认提供的 elastic-scaler CR 实例开关，开启后会默认安装 elastic-scaler CR
+    namespace: 
+      name: scaling-system
+      create: false # 若集群中不存在 namespace scaling-system，create 需设置成 true；否则需要手动创建 namespace scaling-system 
+
+    name: elastic-scaler # 通过 HPA 扩缩的最大副本数和最小副本数
+    minReplicas: 1
+    maxReplicas: 10
+
+    targetRef:
+      kind: resourcescalinggroup
+      name: rsg # 该 name 需要对应 resourcescalinggroup.instanceConfig.name
+      apiVersion: autoscaling.openfuyao.com/v1alpha1
+
+    trigger:
+      scalingAlgorithm: HPA
+      # 设置 HPA 扩缩资源指标
+      resource:
+        metricsName: cpu
+        targetType: Utilization
+        targetValue: 70
+
+  resourcescalinggroup:
+    enabled: true # resourcescalinggroup 组件的部署开关
+    image:
+      repository: cr.openfuyao.cn/openfuyao/resource-scaling-group
+      tag: latest
+
+    instanceConfig:
+      enabled: true # chart包中默认提供的 resource scaling group CR 实例开关，开启后会默认安装 CR 实例
+      name: rsg
+      targetResources:
+      - name: prefill
+        resourceRef:
+          apiVersion: apps/v1
+          kind: Deployment
+          name: vllm-pd-2p1d-01-prefill # 该 name 需要和 inference backend 的 prefill deployment name 对应
+      - name: decode
+        resourceRef:
+          apiVersion: apps/v1
+          kind: Deployment
+          name: vllm-pd-2p1d-01-decode # 该 name 需要和 inference backend 的 decode deployment name 对应
+      scalingStrategy:
+        type: GroupReplication
+        groupConfig: 
+          groupName: pd 
+          scaleDown: 
+            metric: 
+              expr: "vllm:num_requests_running" 
+              type: "Gauge"
+              window: "2m"
+              aggregator: "avg"
+            order: ascending
+
+  tidal:
+    enabled: true # tidal 组件的部署开关
+    image:
+      repository: cr.openfuyao.cn/openfuyao/tidal
+      tag: latest
