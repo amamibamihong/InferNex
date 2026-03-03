@@ -76,8 +76,8 @@ inference-backend:
       repository: "quay.io/ascend/vllm-ascend"
       tag: "v0.13.0"
     proxyServer:
-      repository: "cr.openfuyao.cn/infernex/proxy-server"
-      tag: "0.21.2"
+      repository: "cr.openfuyao.cn/proxy-server"
+      tag: "latest"
 
   inferenceDevice: "huawei.com/Ascend910"
 
@@ -156,20 +156,20 @@ inference-backend:
         volumes: []
         extraArgs: []
 
-    proxyServer:
-      discoveryInterval: 10
+      proxyServer:
+        discoveryInterval: 10
 
-  resources: # p/d 节点资源配置
-    requests:
-      cpu: "4"
-      memory: "32Gi"
-    limits:
-      cpu: "8"
-      memory: "64Gi"
+    resources: # p/d 节点资源配置
+      requests:
+        cpu: "4"
+        memory: "32Gi"
+      limits:
+        cpu: "8"
+        memory: "64Gi"
 
 # cache indexer
 cache-indexer:
-  enabled: false
+  enabled: true
   app:
     serviceDiscovery: 
       labelSelector: "openfuyao.com/engine=vllm" # 推理后端的推理引擎标识 Label
