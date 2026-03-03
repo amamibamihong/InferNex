@@ -113,7 +113,7 @@ spec:
             {{- else }}
             --no-enable-prefix-caching \
             {{- end }}
-            --port 8100 \
+            --port 8000 \
             --tensor-parallel-size {{ .pd.prefill.tensorParallelSize }} \
             --max-model-len {{ .pd.prefill.maxModelLen | default 10000 }} \
             --max-num-batched-tokens {{ .pd.prefill.maxNumBatchedTokens | default 40960 }} \
@@ -130,7 +130,7 @@ spec:
             {{- end }}
         ports:
         - name: prefill-port
-          containerPort: 8100
+          containerPort: 8000
         - name: zmq-pub
           containerPort: 5557
         env:

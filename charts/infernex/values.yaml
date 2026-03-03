@@ -76,7 +76,7 @@ inference-backend:
       repository: "quay.io/ascend/vllm-ascend"
       tag: "v0.13.0"
     proxyServer:
-      repository: "cr.openfuyao.cn/proxy-server"
+      repository: "cr.openfuyao.cn/openfuyao/proxy-server"
       tag: "latest"
 
   inferenceDevice: "huawei.com/Ascend910"
