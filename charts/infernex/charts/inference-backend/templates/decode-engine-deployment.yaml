@@ -113,7 +113,7 @@ spec:
             {{- else }}
             --no-enable-prefix-caching \
             {{- end }}
-            --port 8200 \
+            --port 8000 \
             --tensor-parallel-size {{ .pd.decode.tensorParallelSize }} \
             --max-model-len {{ .pd.decode.maxModelLen | default 10000 }} \
             --max-num-batched-tokens {{ .pd.decode.maxNumBatchedTokens | default 40960 }} \
@@ -128,7 +128,7 @@ spec:
             {{- end }}
         ports:
         - name: decode-port
-          containerPort: 8200
+          containerPort: 8000
         env:
         {{- include "vllm.baseEnv" (dict "service" . "Values" $.Values) | nindent 8 }}
         {{- include "vllm.nodeEnv" (dict "nodeEnv" .pd.decode.env) | nindent 8 }}
