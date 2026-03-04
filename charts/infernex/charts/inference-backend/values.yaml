@@ -27,6 +27,9 @@ images:
     repository: "cr.openfuyao.cn/openfuyao/huggingface-download"
     tag: "latest"
 
+# 是否自动通过 huggingface (hf download) 下载模型
+autoDownloadModel: true
+
 inferenceDevice: "huawei.com/Ascend910" # NPU operator 所使用的推理设备资源名称
 
 # 推理后端角色标识 Label（用于 deployment labels）
