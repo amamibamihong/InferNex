@@ -213,7 +213,7 @@ eagle-eye:
         tag: "latest"
 
 
-orchestrator:
+pd-orchestrator:
   elastic-scaler:
     enabled: true # elastic-scaler 组件部署开关
     image:
