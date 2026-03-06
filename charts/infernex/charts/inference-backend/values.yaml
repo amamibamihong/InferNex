@@ -19,7 +19,7 @@ images:
     tag: "v0.13.0"
   proxyServer:
     repository: "cr.openfuyao.cn/proxy-server"
-    tag: "0.21.2"
+    tag: "latest"
   redis:  # mooncake store 依赖的 metadata server 镜像
     repository: "hub.oepkgs.net/openfuyao/redis"
     tag: "8.6.1"
