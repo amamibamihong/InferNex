@@ -33,6 +33,6 @@ dependencies:
     version: 0.0.0-latest
     repository: "oci://cr.openfuyao.cn/charts"
     condition: eagle-eye.enabled
-  - name: orchestrator
+  - name: pd-orchestrator
     version: 0.0.0-latest
     repository: "oci://cr.openfuyao.cn/charts"
