@@ -282,14 +282,14 @@ These are specific to each node type and defined in values.yaml under pd.prefill
 
 {{/*
 Get base volumeMounts from values.yaml (inference-backend and service-level)
-Merges ascend, model, and service-level volumeMounts, with enable switch for ascend
+Merges ascend, model (auto-generated from global.cachePath), and service-level volumeMounts, with enable switch for ascend
 */}}
 {{- define "vllm.baseMounts" -}}
 {{- $ascendMounts := list }}
 {{- if and .Values.volumeMounts.ascend .Values.volumeMounts.ascend.enable }}
 {{- $ascendMounts = .Values.volumeMounts.ascend.mounts | default list }}
 {{- end }}
-{{- $modelMounts := .Values.volumeMounts.model.mounts | default list }}
+{{- $modelMounts := list (dict "name" "rootcache" "mountPath" "/root/.cache") }}
 {{- $serviceMounts := .service.volumeMounts | default list }}
 {{- $allMounts := concat $ascendMounts $modelMounts $serviceMounts }}
 {{- if $allMounts }}
@@ -299,14 +299,14 @@ Merges ascend, model, and service-level volumeMounts, with enable switch for asc
 
 {{/*
 Get base volumes from values.yaml (inference-backend and service-level)
-Merges ascend, model, and service-level volumes, with enable switch for ascend
+Merges ascend, model (auto-generated from global.cachePath), and service-level volumes, with enable switch for ascend
 */}}
 {{- define "vllm.baseVolumes" -}}
 {{- $ascendVolumes := list }}
 {{- if and .Values.volumes.ascend .Values.volumes.ascend.enable }}
 {{- $ascendVolumes = .Values.volumes.ascend.mounts | default list }}
 {{- end }}
-{{- $modelVolumes := .Values.volumes.model.mounts | default list }}
+{{- $modelVolumes := list (dict "name" "rootcache" "hostPath" (dict "path" .Values.global.cachePath)) }}
 {{- $serviceVolumes := .service.volumes | default list }}
 {{- $allVolumes := concat $ascendVolumes $modelVolumes $serviceVolumes }}
 {{- if $allVolumes }}
