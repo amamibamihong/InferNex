@@ -5,8 +5,15 @@ Validate required configuration values
 {{- $errors := list }}
 
 {{/* Validate global configuration */}}
-{{- if or (not .Values.global) (not .Values.global.modelName) }}
+{{- if not .Values.global }}
+{{- $errors = append $errors "global is required" }}
+{{- else }}
+{{- if not .Values.global.modelName }}
 {{- $errors = append $errors "global.modelName is required" }}
+{{- end }}
+{{- if not .Values.global.cachePath }}
+{{- $errors = append $errors "global.cachePath is required" }}
+{{- end }}
 {{- end }}
 
 {{/* Validate inference engine image configuration */}}
