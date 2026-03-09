@@ -57,10 +57,6 @@ volumeMounts:
         mountPath: /usr/bin/hccn_tool
       - name: hccnconf
         mountPath: /etc/hccn.conf
-  model: # 模型缓存相关的 volumeMounts
-    mounts:
-      - name: rootcache
-        mountPath: /root/.cache
 
 # 默认 volumes（所有 vLLM deployment 共享）
 volumes:
@@ -97,11 +93,6 @@ volumes:
         hostPath:
           path: /etc/hccn.conf
           type: File
-  model: # 模型缓存相关的 volumes
-    mounts:
-      - name: rootcache
-        hostPath:
-          path: /root/.cache
 
 env: # 推理后端服务的推理后端pod环境变量注入
   - name: VLLM_USE_V1
