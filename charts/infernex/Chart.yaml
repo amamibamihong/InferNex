@@ -6,27 +6,27 @@ type: application
 # This is the chart version. This version number should be incremented each time you make changes
 # to the chart and its templates, including the app version.
 # Versions are expected to follow Semantic Versioning (https://semver.org/)
-version: 0.22.0
-appVersion: 0.22.0
+version: 0.22.1
+appVersion: 0.22.1
 keywords: ["artificial-intelligence"]
 
 dependencies:
   - name: inference-gateway-crds
-    version: 0.22.0
+    version: 0.22.1
     repository: "file://./charts/inference-gateway-crds"
     condition: inferenceGateway.enabled
   - name: inference-gateway
-    version: 0.22.0
+    version: 0.22.1
     repository: "file://./charts/inference-gateway"
     condition: inferenceGateway.enabled
   - name: inference-backend
-    version: 0.22.0
+    version: 0.22.1
     repository: "file://./charts/inference-backend"
   - name: hermes-router
     version: 0.21.0
     repository: "oci://cr.openfuyao.cn/charts"
   - name: cache-indexer
-    version: 0.21.0
+    version: 0.21.1
     repository: "oci://cr.openfuyao.cn/charts"
     condition: cache-indexer.enabled
   - name: eagle-eye
