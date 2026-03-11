@@ -90,7 +90,7 @@ inference-backend:
       tag: "v0.13.0"
     proxyServer:
       repository: "cr.openfuyao.cn/openfuyao/proxy-server"
-      tag: "0.22.0"
+      tag: "0.22.1"
 
   inferenceDevice: "huawei.com/Ascend910"
 
@@ -194,7 +194,7 @@ cache-indexer:
   
   image:
     repository: cr.openfuyao.cn/openfuyao/cache-indexer
-    tag: "0.21.0"
+    tag: "0.21.1"
 
 
 eagle-eye:
