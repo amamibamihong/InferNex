@@ -1,0 +1,232 @@
+inferenceGateway:
+  enabled: true
+  name: "inference-gateway"
+  className: "istio"
+  listeners:
+    - name: http
+      port: 80
+      protocol: HTTP
+
+global:
+  image:
+    pullPolicy: IfNotPresent
+  imagePullSecrets: [] # 私有镜像仓库的 Secret，例如: [{"name": "registry-secret"}]
+
+  env:
+    - name: HF_HUB_OFFLINE # HuggingFace Hub 离线开关（1=离线；0=在线）
+      value: "0"
+
+  modelName: "Qwen/Qwen3-8B" # 推理模型名称
+  cachePath: "/home/llm_cache" # 推理侧缓存目录（如 HuggingFace / vLLM 的下载与编译缓存）
+
+hermes-router: 
+  enabled: true
+
+  image:
+    repository: "cr.openfuyao.cn/openfuyao/hermes-router"
+    tag: "latest"
+
+  inferenceExtension:
+    replicas: 1
+    pluginsConfigFile: "epp-aggregate-random.yaml"
+    pluginsCustomConfig:
+      epp-aggregate-random.yaml: |
+        apiVersion: inference.networking.x-k8s.io/v1alpha1
+        kind: EndpointPickerConfig
+        plugins:
+        - type: picker-min-random
+        schedulingProfiles:
+        - name: default
+          plugins:
+          - pluginRef: picker-min-random
+
+  inferencePool:
+    targetPorts:
+      - number: 8000
+    modelServerType: vllm
+
+  httpRoute:
+    inferenceGatewayName: "inference-gateway"
+
+  provider:
+    istio:
+      destinationRule:
+        trafficPolicy:
+          tls:
+            mode: SIMPLE         
+            insecureSkipVerify: true
+      retryConfig:
+        enabled: false
+        retryOn: "connect-failure,refused-stream,unavailable,cancelled,retriable-status-codes,5xx,reset"
+        numRetries: 3
+
+inference-backend:
+  images: 
+    inferenceEngine:
+      repository: "hub.oepkgs.net/openfuyao/ascend/vllm-ascend"
+      tag: "v0.13.0"
+    proxyServer:
+      repository: "cr.openfuyao.cn/openfuyao/proxy-server"
+      tag: "latest"
+
+  inferenceDevice: "huawei.com/Ascend910"
+
+  # 默认 volumeMounts（所有 vLLM deployment 共享）
+  volumeMounts:
+    ascend: # Ascend 设备相关的 volumeMounts
+      enable: true
+
+  # 默认 volumes（所有 vLLM deployment 共享）
+  volumes:
+    ascend: # Ascend 设备相关的 volumes
+      enable: true
+
+  services:
+  - name: vllm-aggregated-tp2-01
+    enabled: true
+    mode: aggregated
+    service:
+      port: 8000
+    kvTransferConfig: # KV Cache transfer 配置（aggregated 模式使用 store类型的 connector）
+      connectorConfig:
+        kv_connector: "AscendStoreConnector"
+        kv_connector_extra_config:
+          lookup_rpc_port: "1"
+          backend: "mooncake"
+      mooncake: # mooncake store提供的内存挂载配置
+        configPath: "/app/mooncake.json"
+        use_store: true
+        # mooncake 配置文件内容（YAML 格式，initContainer 会自动替换 $POD_IP 并转换为 JSON）
+        config: |
+          local_hostname: "$POD_IP"
+          metadata_server: "redis://redis-service:6379"
+          master_server_address: "mooncake-master-service:30089"
+          device_name: ""
+          protocol: "ascend"
+          global_segment_size: 42949672960
+          use_ascend_direct: true
+
+    aggregated:
+      replicas: 1
+      enablePrefixCaching: true
+      tensorParallelSize: 2
+      dataParallelSize: 1
+      gpuMemoryUtilization: 0.8
+      blockSize: 128
+      maxModelLen: 10000
+      maxNumBatchedTokens: 40960
+      env:
+        - name: UB_SHARE_MEMORY
+          value: "true"
+      volumeMounts: [] # aggregated 节点特定的 volumeMounts
+      volumes: [] # aggregated 节点特定的 volumes
+      extraArgs: [] # aggregated 节点额外的 vLLM 启动参数，例如: ["--dtype float16", "--max-num-seqs 256"]
+
+    resources: # aggregated 节点资源配置
+      requests:
+        cpu: "4"
+        memory: "32Gi"
+      limits:
+        cpu: "8"
+        memory: "64Gi"
+
+# cache indexer
+cache-indexer:
+  enabled: true
+  app:
+    serviceDiscovery: 
+      labelSelector: "openfuyao.com/engine=vllm" # 推理后端的推理引擎标识 Label
+      refreshInterval: 10
+
+  service:
+    name: cache-indexer-service
+    port: 8080
+  
+  image:
+    repository: cr.openfuyao.cn/openfuyao/cache-indexer
+    tag: "latest"
+
+
+eagle-eye:
+  enabled: true
+
+  hardware-monitor:
+    images:
+      core:
+        repository: cr.openfuyao.cn/openfuyao/eagle-eye-hardware-monitor
+        tag: "latest"
+
+  hardware-diagnosis:
+    images:
+      core:
+        repository: cr.openfuyao.cn/openfuyao/eagle-eye-hardware-diagnosis
+        tag: "latest"
+
+
+pd-orchestrator:
+  elastic-scaler:
+    enabled: true # elastic-scaler 组件部署开关
+    image:
+      repository: cr.openfuyao.cn/openfuyao/elastic-scaler
+      tag: latest
+
+    elasticScaler:
+      enabled: true # chart包中默认提供的 elastic-scaler CR 实例开关，开启后会默认安装 elastic-scaler CR
+    namespace: 
+      name: scaling-system
+      create: false # 若集群中不存在 namespace scaling-system，create 需设置成 true；否则需要手动创建 namespace scaling-system 
+
+    name: elastic-scaler # 通过 HPA 扩缩的最大副本数和最小副本数
+    minReplicas: 1
+    maxReplicas: 10
+
+    targetRef:
+      kind: resourcescalinggroup
+      name: rsg # 该 name 需要对应 resourcescalinggroup.instanceConfig.name
+      apiVersion: autoscaling.openfuyao.com/v1alpha1
+
+    trigger:
+      scalingAlgorithm: HPA
+      # 设置 HPA 扩缩资源指标
+      resource:
+        metricsName: cpu
+        targetType: Utilization
+        targetValue: 70
+
+  resourcescalinggroup:
+    enabled: true # resourcescalinggroup 组件的部署开关
+    image:
+      repository: cr.openfuyao.cn/openfuyao/resource-scaling-group
+      tag: latest
+
+    instanceConfig:
+      enabled: true # chart包中默认提供的 resource scaling group CR 实例开关，开启后会默认安装 CR 实例
+      name: rsg
+      targetResources:
+      - name: prefill
+        resourceRef:
+          apiVersion: apps/v1
+          kind: Deployment
+          name: vllm-pd-2p1d-01-prefill # 该 name 需要和 inference backend 的 prefill deployment name 对应
+      - name: decode
+        resourceRef:
+          apiVersion: apps/v1
+          kind: Deployment
+          name: vllm-pd-2p1d-01-decode # 该 name 需要和 inference backend 的 decode deployment name 对应
+      scalingStrategy:
+        type: GroupReplication
+        groupConfig: 
+          groupName: pd 
+          scaleDown: 
+            metric: 
+              expr: "vllm:num_requests_running" 
+              type: "Gauge"
+              window: "2m"
+              aggregator: "avg"
+            order: ascending
+
+  tidal:
+    enabled: true # tidal 组件的部署开关
+    image:
+      repository: cr.openfuyao.cn/openfuyao/tidal
+      tag: latest
