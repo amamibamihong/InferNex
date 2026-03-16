@@ -1,0 +1,88 @@
+inferenceGateway:
+  enabled: false
+
+global:
+  image:
+    pullPolicy: IfNotPresent
+  imagePullSecrets: [] # 私有镜像仓库的 Secret，例如: [{"name": "registry-secret"}]
+
+  env:
+    - name: HF_HUB_OFFLINE # HuggingFace Hub 离线开关（1=离线；0=在线）
+      value: "0"
+
+  modelName: "Qwen/Qwen3-8B" # 推理模型名称
+  cachePath: "/home/llm_cache" # 推理侧缓存目录（如 HuggingFace / vLLM 的下载与编译缓存）
+
+hermes-router: 
+  enabled: false
+
+inference-backend:
+  images: 
+    inferenceEngine:
+      repository: "hub.oepkgs.net/openfuyao/ascend/vllm-ascend"
+      tag: "v0.13.0"
+    proxyServer:
+      repository: "cr.openfuyao.cn/openfuyao/proxy-server"
+      tag: "latest"
+
+  inferenceDevice: "huawei.com/Ascend910"
+
+  services:
+  - name: vllm-aggregated-tp2-01
+    enabled: true
+    mode: aggregated # 推理后端模式：pd（分离部署）或 aggregated（聚合部署）
+    service:
+      port: 8000
+
+    kvTransferConfig: # KV Cache transfer 配置（aggregated 模式使用 store 类型的 connector）
+      connectorConfig:
+        kv_connector: "AscendStoreConnector"
+        kv_connector_extra_config:
+          lookup_rpc_port: "1"
+          backend: "mooncake"
+      mooncake: # mooncake store 提供的内存挂载配置
+        configPath: "/app/mooncake.json"
+        use_store: true
+        # mooncake 配置文件内容（YAML 格式，initContainer 会自动替换 $POD_IP 并转换为 JSON）
+        config: |
+          local_hostname: "$POD_IP"
+          metadata_server: "redis://redis-service:6379"
+          master_server_address: "mooncake-master-service:30089"
+          device_name: ""
+          protocol: "ascend"
+          global_segment_size: 42949672960
+          use_ascend_direct: true
+
+    aggregated:
+      replicas: 1
+      enablePrefixCaching: true
+      tensorParallelSize: 2
+      dataParallelSize: 1
+      gpuMemoryUtilization: 0.8
+      blockSize: 128
+      maxModelLen: 10000
+      maxNumBatchedTokens: 40960
+      extraArgs: [] # aggregated 节点额外的 vLLM 启动参数，例如: ["--dtype float16", "--max-num-seqs 256"]
+
+    resources: # aggregated 节点资源配置
+      requests:
+        cpu: "4"
+        memory: "32Gi"
+      limits:
+        cpu: "8"
+        memory: "64Gi"
+
+# cache indexer
+cache-indexer:
+  enabled: false
+
+eagle-eye:
+  enabled: false
+
+pd-orchestrator:
+  elastic-scaler:
+    enabled: false
+  resourcescalinggroup:
+    enabled: false
+  tidal:
+    enabled: false
