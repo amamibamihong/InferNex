@@ -224,9 +224,6 @@ pd-orchestrator:
 
     elasticScaler:
       enabled: true # chart包中默认提供的 elastic-scaler CR 实例开关，开启后会默认安装 elastic-scaler CR
-    namespace: 
-      name: scaling-system
-      create: true # 默认创建namespace scaling-system，若集群中已存在 namespace scaling-system，create 需设置成 false；
 
     name: elastic-scaler # 通过 HPA 扩缩的最大副本数和最小副本数
     minReplicas: 1
