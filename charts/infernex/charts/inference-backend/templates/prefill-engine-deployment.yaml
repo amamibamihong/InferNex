@@ -57,7 +57,7 @@ spec:
       imagePullSecrets:
         {{- $.Values.global.imagePullSecrets | toYaml | nindent 8 }}
       {{- end }}
-      {{- if or .kvTransferConfig.mooncake (and $.Values.autoDownloadModel $.Values.images.modelDownloader) }}
+      {{- if or .kvTransferConfig.mooncake (and $.Values.global.autoDownloadModel $.Values.images.modelDownloader) }}
       initContainers:
       {{- if .kvTransferConfig.mooncake }}
       - name: mooncake-config-init
@@ -79,7 +79,7 @@ spec:
         - name: mooncake-config
           mountPath: {{ dir (.kvTransferConfig.mooncake.configPath | default "/app/mooncake.json") }}
       {{- end }}
-      {{- if and $.Values.autoDownloadModel $.Values.images.modelDownloader }}
+      {{- if and $.Values.global.autoDownloadModel $.Values.images.modelDownloader }}
       - name: huggingface-download
         image: {{ include "vllm.modelDownloader.image" (dict "Values" $.Values) | quote }}
         imagePullPolicy: {{ include "vllm.image.pullPolicy" (dict "Values" $.Values) }}
@@ -106,7 +106,8 @@ spec:
 
           # start vllm service
           python3 -m vllm.entrypoints.openai.api_server \
-            --model {{ $.Values.global.modelName }} \
+            --model {{ default $.Values.global.modelName $.Values.global.modelPath }} \
+            --served-model-name {{ $.Values.global.modelName }} \
             --trust-remote-code \
             {{- if .pd.prefill.enablePrefixCaching }}
             --enable-prefix-caching \
