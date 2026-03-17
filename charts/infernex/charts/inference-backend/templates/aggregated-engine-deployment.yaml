@@ -96,8 +96,7 @@ spec:
           export PHYSICAL_DEVICES=$(ls /dev/davinci* 2>/dev/null | grep -o '[0-9]\+' | sort -n | paste -sd',' -)
 
           # start vllm service
-          python3 -m vllm.entrypoints.openai.api_server \
-            --model {{ default $.Values.global.modelName $.Values.global.modelPath }} \
+          vllm serve {{ default $.Values.global.modelName $.Values.global.modelPath }} \
             --served-model-name {{ $.Values.global.modelName }} \
             --trust-remote-code \
             {{- if .aggregated.enablePrefixCaching }}
