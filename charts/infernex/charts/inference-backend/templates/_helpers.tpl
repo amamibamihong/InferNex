@@ -333,7 +333,7 @@ Returns "true" if at least one enabled service has kvTransferConfig.mooncake.use
 {{- define "vllm.hasMooncake" -}}
 {{- $hasMooncake := false }}
 {{- range .Values.services }}
-{{- if and .enabled .kvTransferConfig.mooncake .kvTransferConfig.mooncake.use_store }}
+{{- if and .enabled .kvTransferConfig .kvTransferConfig.mooncake .kvTransferConfig.mooncake.use_store }}
 {{- $hasMooncake = true }}
 {{- end }}
 {{- end }}
