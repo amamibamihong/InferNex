@@ -1,4 +1,10 @@
-{{- if not .Values.isPDAggregated }}
+{{- $ctx := dict "hasPdService" false }}
+{{- range .Values.services }}
+  {{- if and .enabled (eq .mode "pd") }}
+    {{- $_ := set $ctx "hasPdService" true }}
+  {{- end }}
+{{- end }}
+{{- if $ctx.hasPdService }}
 apiVersion: v1
 kind: ServiceAccount
 metadata:

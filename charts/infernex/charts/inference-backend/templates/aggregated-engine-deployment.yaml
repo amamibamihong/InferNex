@@ -111,8 +111,10 @@ spec:
             --data-parallel-size {{ .aggregated.dataParallelSize }} \
             --gpu-memory-utilization {{ .aggregated.gpuMemoryUtilization | default 0.8 }} \
             --block-size {{ .aggregated.blockSize | default 128 }} \
-            --kv-events-config '{"enable_kv_cache_events": true, "publisher":"zmq", "topic":"kv-events"}' \
+            --kv-events-config '{"enable_kv_cache_events": true, "publisher":"zmq", "topic":"kv-events"}'{{- if or .kvTransferConfig .aggregated.extraArgs }} \{{- end }}
+            {{- if .kvTransferConfig }}
             --kv-transfer-config '{{- include "vllm.kvTransferConfig.json" (dict "kvTransferConfig" .kvTransferConfig "service" . "nodeType" "aggregated") }}'{{- if .aggregated.extraArgs }} \{{- end }}
+            {{- end }}
             {{- if .aggregated.extraArgs }}
             {{- $extraArgs := .aggregated.extraArgs }}
             {{- range $index, $arg := $extraArgs }}
