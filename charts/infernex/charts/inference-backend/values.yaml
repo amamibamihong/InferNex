@@ -11,6 +11,8 @@ global:
       value: "0"
 
   modelName: "Qwen/Qwen3-8B" # 推理模型名称
+  modelPath: "" # 推理模型本地路径（可选）。若配置，则 vLLM 使用该路径启动模型，否则使用 modelName。
+  autoDownloadModel: true # 是否自动通过 huggingface (hf download) 下载模型
   cachePath: "/home/llm_cache" # 推理侧缓存目录（如 HuggingFace / vLLM 的下载与编译缓存）
 
 images:
