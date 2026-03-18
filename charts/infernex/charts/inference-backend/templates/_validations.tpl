@@ -64,6 +64,10 @@ Validate required configuration values
 {{- else }}
 {{- $errors = append $errors (printf "services[%s].mode is required" (.name | default "unknown")) }}
 {{- end }}
+{{/* kvTransferConfig is required for pd services */}}
+{{- if and .enabled (eq .mode "pd") (not .kvTransferConfig) }}
+{{- $errors = append $errors (printf "services[%s].kvTransferConfig is required when mode is 'pd'" (.name | default "unknown")) }}
+{{- end }}
 {{- end }}
 
 {{/* At least one service must be enabled */}}

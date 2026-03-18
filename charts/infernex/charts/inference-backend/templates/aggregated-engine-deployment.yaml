@@ -48,9 +48,9 @@ spec:
       imagePullSecrets:
         {{- $.Values.global.imagePullSecrets | toYaml | nindent 8 }}
       {{- end }}
-      {{- if or .kvTransferConfig.mooncake (and $.Values.global.autoDownloadModel $.Values.images.modelDownloader) }}
+      {{- if or (and .kvTransferConfig .kvTransferConfig.mooncake) (and $.Values.global.autoDownloadModel $.Values.images.modelDownloader) }}
       initContainers:
-      {{- if .kvTransferConfig.mooncake }}
+      {{- if and .kvTransferConfig .kvTransferConfig.mooncake }}
       - name: mooncake-config-init
         image: {{ $.Values.global.yamlToolImage | default "mikefarah/yq:4" | quote }}
         command: ["/bin/sh", "-c"]
@@ -133,7 +133,7 @@ spec:
         resources:
           {{- include "vllm.aggregated.resources" (dict "service" . "Values" $.Values) | nindent 10 }}
         volumeMounts:
-        {{- if .kvTransferConfig.mooncake }}
+        {{- if and .kvTransferConfig .kvTransferConfig.mooncake }}
         - name: mooncake-config
           mountPath: {{ dir (.kvTransferConfig.mooncake.configPath | default "/app/mooncake.json") }}
           readOnly: true
@@ -165,7 +165,7 @@ spec:
           timeoutSeconds: 5
           failureThreshold: 3
       volumes:
-      {{- if .kvTransferConfig.mooncake }}
+      {{- if and .kvTransferConfig .kvTransferConfig.mooncake }}
       - name: mooncake-config
         emptyDir: {}
       {{- end }}
