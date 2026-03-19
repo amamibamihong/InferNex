@@ -31,6 +31,9 @@ spec:
       {{- if .pd.prefill.dataParallelSize }}
       openfuyao.com/dpSize: {{ .pd.prefill.dataParallelSize | quote }}
       {{- end }}
+      {{- if .pd.prefill.pipelineParallelSize }}
+      openfuyao.com/ppSize: {{ .pd.prefill.pipelineParallelSize | quote }}
+      {{- end }}
       {{- include "vllm.instance.selectorLabels" (dict "service" . "Values" $.Values "Chart" $.Chart "Release" $.Release) | nindent 6 }}
   template:
     metadata:
@@ -50,6 +53,9 @@ spec:
         {{- end }}
         {{- if .pd.prefill.dataParallelSize }}
         openfuyao.com/dpSize: {{ .pd.prefill.dataParallelSize | quote }}
+        {{- end }}
+        {{- if .pd.prefill.pipelineParallelSize }}
+        openfuyao.com/ppSize: {{ .pd.prefill.pipelineParallelSize | quote }}
         {{- end }}
         {{- include "vllm.instance.selectorLabels" (dict "service" . "Values" $.Values "Chart" $.Chart "Release" $.Release) | nindent 8 }}
     spec:
@@ -118,6 +124,9 @@ spec:
             --max-model-len {{ .pd.prefill.maxModelLen | default 10000 }} \
             --max-num-batched-tokens {{ .pd.prefill.maxNumBatchedTokens | default 40960 }} \
             --data-parallel-size {{ .pd.prefill.dataParallelSize }} \
+            {{- if .pd.prefill.pipelineParallelSize }}
+            --pipeline-parallel-size {{ .pd.prefill.pipelineParallelSize }} \
+            {{- end }}
             --gpu-memory-utilization {{ .pd.prefill.gpuMemoryUtilization | default 0.8 }} \
             --block-size {{ .pd.prefill.blockSize | default 128 }} \
             --kv-events-config '{"enable_kv_cache_events": true, "publisher":"zmq", "topic":"kv-events"}'{{- if or .kvTransferConfig .pd.prefill.extraArgs }} \{{- end }}

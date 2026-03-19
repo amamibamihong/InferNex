@@ -25,6 +25,9 @@ spec:
       {{- if .aggregated.dataParallelSize }}
       openfuyao.com/dpSize: {{ .aggregated.dataParallelSize | quote }}
       {{- end }}
+      {{- if .aggregated.pipelineParallelSize }}
+      openfuyao.com/ppSize: {{ .aggregated.pipelineParallelSize | quote }}
+      {{- end }}
       {{- include "vllm.instance.selectorLabels" (dict "service" . "Values" $.Values "Chart" $.Chart "Release" $.Release) | nindent 6 }}
   template:
     metadata:
@@ -41,6 +44,9 @@ spec:
         {{- end }}
         {{- if .aggregated.dataParallelSize }}
         openfuyao.com/dpSize: {{ .aggregated.dataParallelSize | quote }}
+        {{- end }}
+        {{- if .aggregated.pipelineParallelSize }}
+        openfuyao.com/ppSize: {{ .aggregated.pipelineParallelSize | quote }}
         {{- end }}
         {{- include "vllm.instance.selectorLabels" (dict "service" . "Values" $.Values "Chart" $.Chart "Release" $.Release) | nindent 8 }}
     spec:
@@ -109,6 +115,9 @@ spec:
             --max-model-len {{ .aggregated.maxModelLen | default 10000 }} \
             --max-num-batched-tokens {{ .aggregated.maxNumBatchedTokens | default 40960 }} \
             --data-parallel-size {{ .aggregated.dataParallelSize }} \
+            {{- if .aggregated.pipelineParallelSize }}
+            --pipeline-parallel-size {{ .aggregated.pipelineParallelSize }} \
+            {{- end }}
             --gpu-memory-utilization {{ .aggregated.gpuMemoryUtilization | default 0.8 }} \
             --block-size {{ .aggregated.blockSize | default 128 }} \
             --kv-events-config '{"enable_kv_cache_events": true, "publisher":"zmq", "topic":"kv-events"}'{{- if or .kvTransferConfig .aggregated.extraArgs }} \{{- end }}

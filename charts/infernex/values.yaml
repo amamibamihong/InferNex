@@ -149,6 +149,7 @@ inference-backend:
         enablePrefixCaching: true
         tensorParallelSize: 2
         dataParallelSize: 1
+        pipelineParallelSize: 1
         maxModelLen: 10000
         maxNumBatchedTokens: 40960
         gpuMemoryUtilization: 0.8
@@ -157,12 +158,13 @@ inference-backend:
         volumeMounts: []
         volumes: []
         extraArgs: []
-      
+
       decode:
         replicas: 1
         enablePrefixCaching: false
         tensorParallelSize: 1
         dataParallelSize: 1
+        pipelineParallelSize: 1
         maxModelLen: 10000
         maxNumBatchedTokens: 40960
         gpuMemoryUtilization: 0.8
