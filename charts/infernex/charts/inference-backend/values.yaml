@@ -150,6 +150,7 @@ services:
         enablePrefixCaching: true
         tensorParallelSize: 2
         dataParallelSize: 1
+        pipelineParallelSize: 1
         maxModelLen: 10000
         maxNumBatchedTokens: 40960
         gpuMemoryUtilization: 0.8
@@ -162,12 +163,13 @@ services:
         volumeMounts: [] # prefill 节点特定的 volumeMounts
         volumes: [] # prefill 节点特定的 volumes
         extraArgs: [] # prefill 节点额外的 vLLM 启动参数，例如: ["--dtype float16", "--max-num-seqs 256"]
-      
+
       decode:
         replicas: 1
         enablePrefixCaching: false
         tensorParallelSize: 1
         dataParallelSize: 1
+        pipelineParallelSize: 1
         maxModelLen: 10000
         maxNumBatchedTokens: 40960
         gpuMemoryUtilization: 0.8
@@ -218,6 +220,7 @@ services:
       enablePrefixCaching: true
       tensorParallelSize: 2
       dataParallelSize: 1
+      pipelineParallelSize: 1
       gpuMemoryUtilization: 0.8
       blockSize: 128
       maxModelLen: 10000
