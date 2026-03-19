@@ -31,6 +31,9 @@ spec:
       {{- if .pd.decode.dataParallelSize }}
       openfuyao.com/dpSize: {{ .pd.decode.dataParallelSize | quote }}
       {{- end }}
+      {{- if .pd.decode.pipelineParallelSize }}
+      openfuyao.com/ppSize: {{ .pd.decode.pipelineParallelSize | quote }}
+      {{- end }}
       {{- include "vllm.instance.selectorLabels" (dict "service" . "Values" $.Values "Chart" $.Chart "Release" $.Release) | nindent 6 }}
   template:
     metadata:
@@ -50,6 +53,9 @@ spec:
         {{- end }}
         {{- if .pd.decode.dataParallelSize }}
         openfuyao.com/dpSize: {{ .pd.decode.dataParallelSize | quote }}
+        {{- end }}
+        {{- if .pd.decode.pipelineParallelSize }}
+        openfuyao.com/ppSize: {{ .pd.decode.pipelineParallelSize | quote }}
         {{- end }}
         {{- include "vllm.instance.selectorLabels" (dict "service" . "Values" $.Values "Chart" $.Chart "Release" $.Release) | nindent 8 }}
     spec:
@@ -118,6 +124,9 @@ spec:
             --max-model-len {{ .pd.decode.maxModelLen | default 10000 }} \
             --max-num-batched-tokens {{ .pd.decode.maxNumBatchedTokens | default 40960 }} \
             --data-parallel-size {{ .pd.decode.dataParallelSize }} \
+            {{- if .pd.decode.pipelineParallelSize }}
+            --pipeline-parallel-size {{ .pd.decode.pipelineParallelSize }} \
+            {{- end }}
             --gpu-memory-utilization {{ .pd.decode.gpuMemoryUtilization | default 0.8 }}{{- if or .kvTransferConfig .pd.decode.extraArgs }} \{{- end }}
             {{- if .kvTransferConfig }}
             --kv-transfer-config '{{- include "vllm.kvTransferConfig.json" (dict "kvTransferConfig" .kvTransferConfig "service" . "nodeType" "decode") }}'{{- if .pd.decode.extraArgs }} \{{- end }}
