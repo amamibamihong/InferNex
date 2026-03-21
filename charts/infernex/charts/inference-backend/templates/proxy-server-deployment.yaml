@@ -1,6 +1,7 @@
 {{- include "vllm.validate" $ }}
 {{- range .Values.services }}
-{{- if and .enabled (eq .mode "pd") }}
+{{- $proxyCfg := default (dict "enabled" true "discoveryInterval" 10) .pd.proxyServer }}
+{{- if and .enabled (eq .mode "pd") (index $proxyCfg "enabled") }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -54,7 +55,7 @@ spec:
             --decoder-port-name decode-port \
             --namespace {{ $.Release.Namespace }} \
             --port 8000 \
-            --discovery-interval {{ index (default (dict "discoveryInterval" 10) .pd.proxyServer) "discoveryInterval" }}
+            --discovery-interval {{ index $proxyCfg "discoveryInterval" }}
         ports:
         - name: proxy-port
           containerPort: 8000
