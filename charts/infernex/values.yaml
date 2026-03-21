@@ -183,6 +183,8 @@ inference-backend:
             value: "141.61.39.105"
           - name: VLLM_ASCEND_ENABLE_FLASHCOMM1
             value: "1"
+        nodeSelector:
+          kubernetes.io/hostname: master-node
         volumeMounts: []
         volumes: []
         extraArgs:
@@ -213,6 +215,8 @@ inference-backend:
             value: "1"
           - name: VLLM_ASCEND_ENABLE_MLAPO
             value: "1"
+        nodeSelector:
+          kubernetes.io/hostname: worker-2
         volumeMounts: []
         volumes: []
         extraArgs:
@@ -278,6 +282,8 @@ inference-backend:
             value: "141.61.39.113"
           - name: VLLM_ASCEND_ENABLE_FLASHCOMM1
             value: "1"
+        nodeSelector:
+          kubernetes.io/hostname: worker-1
         volumeMounts: []
         volumes: []
         extraArgs:
@@ -308,6 +314,8 @@ inference-backend:
             value: "1"
           - name: VLLM_ASCEND_ENABLE_MLAPO
             value: "1"
+        nodeSelector:
+          kubernetes.io/hostname: worker-2
         volumeMounts: []
         volumes: []
         extraArgs:
@@ -389,6 +397,8 @@ inference-backend:
             value: "1"
           - name: VLLM_ASCEND_ENABLE_MLAPO
             value: "1"
+        nodeSelector:
+          kubernetes.io/hostname: worker-3
         volumeMounts: []
         volumes: []
         extraArgs:
@@ -470,6 +480,8 @@ inference-backend:
             value: "1"
           - name: VLLM_ASCEND_ENABLE_MLAPO
             value: "1"
+        nodeSelector:
+          kubernetes.io/hostname: worker-3
         volumeMounts: []
         volumes: []
         extraArgs:
