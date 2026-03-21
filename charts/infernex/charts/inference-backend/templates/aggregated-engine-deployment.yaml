@@ -11,6 +11,9 @@ metadata:
     openfuyao.com/engine: vllm
     openfuyao.com/model: {{ include "vllm.modelName.label" (dict "Values" $.Values) }}
     openfuyao.com/pdRole: {{ include "vllm.pdRole.label" (dict "role" "aggregate" "Values" $.Values) }}
+    {{- if .aggregated.dpMaster }}
+    openfuyao.com/dpMaster: "true"
+    {{- end }}
     {{- include "vllm.instance.labels" (dict "service" . "Values" $.Values "Chart" $.Chart "Release" $.Release) | nindent 4 }}
 spec:
   replicas: {{ .aggregated.replicas | default 1 }}
@@ -36,6 +39,9 @@ spec:
         openfuyao.com/engine: vllm
         openfuyao.com/pdRole: {{ include "vllm.pdRole.label" (dict "role" "aggregate" "Values" $.Values) }}
         openfuyao.com/model: {{ include "vllm.modelName.label" (dict "Values" $.Values) }}
+        {{- if .aggregated.dpMaster }}
+        openfuyao.com/dpMaster: "true"
+        {{- end }}
         {{- if .aggregated.tensorParallelSize }}
         openfuyao.com/tpSize: {{ .aggregated.tensorParallelSize | quote }}
         {{- end }}

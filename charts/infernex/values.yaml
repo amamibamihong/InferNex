@@ -169,6 +169,7 @@ inference-backend:
     pd:
       prefill:
         replicas: 1
+        dpMaster: true
         cardCount: 8
         enablePrefixCaching: false
         tensorParallelSize: 8
@@ -187,7 +188,7 @@ inference-backend:
         extraArgs:
         - "--enable-expert-parallel"
         - "--data-parallel-rank 0"
-        - "--data-parallel-address 141.61.39.105"
+        - "--data-parallel-address dsv32-a2-svc-1-prefill-master"
         - "--data-parallel-rpc-port 12890"
         - "--speculative-config '{\"num_speculative_tokens\":2,\"method\":\"deepseek_mtp\"}'"
         - "--additional-config '{\"layer_sharding\":[\"q_b_proj\",\"o_proj\"]}'"
@@ -197,6 +198,7 @@ inference-backend:
         - "--max-num-seqs 64"
       decode:
         replicas: 1
+        dpMaster: true
         cardCount: 4
         enablePrefixCaching: false
         tensorParallelSize: 4
@@ -216,7 +218,7 @@ inference-backend:
         extraArgs:
         - "--enable-expert-parallel"
         - "--data-parallel-rank 0"
-        - "--data-parallel-address 141.61.39.117"
+        - "--data-parallel-address dsv32-a2-svc-1-decode-master"
         - "--data-parallel-rpc-port 12777"
         - "--speculative-config '{\"num_speculative_tokens\":2,\"method\":\"deepseek_mtp\"}'"
         - "--compilation-config '{\"cudagraph_mode\":\"FULL_DECODE_ONLY\",\"cudagraph_capture_sizes\":[3,6,9,12]}'"
@@ -262,6 +264,7 @@ inference-backend:
     pd:
       prefill:
         replicas: 1
+        dpMaster: false
         cardCount: 8
         enablePrefixCaching: false
         tensorParallelSize: 8
@@ -280,7 +283,7 @@ inference-backend:
         extraArgs:
         - "--enable-expert-parallel"
         - "--data-parallel-rank 1"
-        - "--data-parallel-address 141.61.39.105"
+        - "--data-parallel-address dsv32-a2-svc-1-prefill-master"
         - "--data-parallel-rpc-port 12890"
         - "--speculative-config '{\"num_speculative_tokens\":2,\"method\":\"deepseek_mtp\"}'"
         - "--additional-config '{\"layer_sharding\":[\"q_b_proj\",\"o_proj\"]}'"
@@ -290,6 +293,7 @@ inference-backend:
         - "--max-num-seqs 64"
       decode:
         replicas: 1
+        dpMaster: false
         cardCount: 4
         enablePrefixCaching: false
         tensorParallelSize: 4
@@ -309,7 +313,7 @@ inference-backend:
         extraArgs:
         - "--enable-expert-parallel"
         - "--data-parallel-rank 1"
-        - "--data-parallel-address 141.61.39.117"
+        - "--data-parallel-address dsv32-a2-svc-1-decode-master"
         - "--data-parallel-rpc-port 12777"
         - "--speculative-config '{\"num_speculative_tokens\":2,\"method\":\"deepseek_mtp\"}'"
         - "--compilation-config '{\"cudagraph_mode\":\"FULL_DECODE_ONLY\",\"cudagraph_capture_sizes\":[3,6,9,12]}'"
@@ -355,6 +359,7 @@ inference-backend:
     pd:
       prefill:
         replicas: 0
+        dpMaster: false
         cardCount: 0
         enablePrefixCaching: false
         tensorParallelSize: 8
@@ -369,6 +374,7 @@ inference-backend:
         extraArgs: []
       decode:
         replicas: 1
+        dpMaster: false
         cardCount: 4
         enablePrefixCaching: false
         tensorParallelSize: 4
@@ -388,7 +394,7 @@ inference-backend:
         extraArgs:
         - "--enable-expert-parallel"
         - "--data-parallel-rank 2"
-        - "--data-parallel-address 141.61.39.117"
+        - "--data-parallel-address dsv32-a2-svc-1-decode-master"
         - "--data-parallel-rpc-port 12777"
         - "--speculative-config '{\"num_speculative_tokens\":2,\"method\":\"deepseek_mtp\"}'"
         - "--compilation-config '{\"cudagraph_mode\":\"FULL_DECODE_ONLY\",\"cudagraph_capture_sizes\":[3,6,9,12]}'"
@@ -434,6 +440,7 @@ inference-backend:
     pd:
       prefill:
         replicas: 0
+        dpMaster: false
         cardCount: 0
         enablePrefixCaching: false
         tensorParallelSize: 8
@@ -448,6 +455,7 @@ inference-backend:
         extraArgs: []
       decode:
         replicas: 1
+        dpMaster: false
         cardCount: 4
         enablePrefixCaching: false
         tensorParallelSize: 4
@@ -467,7 +475,7 @@ inference-backend:
         extraArgs:
         - "--enable-expert-parallel"
         - "--data-parallel-rank 3"
-        - "--data-parallel-address 141.61.39.117"
+        - "--data-parallel-address dsv32-a2-svc-1-decode-master"
         - "--data-parallel-rpc-port 12777"
         - "--speculative-config '{\"num_speculative_tokens\":2,\"method\":\"deepseek_mtp\"}'"
         - "--compilation-config '{\"cudagraph_mode\":\"FULL_DECODE_ONLY\",\"cudagraph_capture_sizes\":[3,6,9,12]}'"

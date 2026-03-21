@@ -1,0 +1,88 @@
+{{- include "vllm.validate" $ }}
+{{- range .Values.services }}
+{{- if .enabled }}
+{{- $instanceName := include "vllm.instance.serviceName" (dict "service" . "Values" $.Values "Chart" $.Chart "Release" $.Release) }}
+{{- $selectorLabels := include "vllm.instance.selectorLabels" (dict "service" . "Values" $.Values "Chart" $.Chart "Release" $.Release) }}
+{{- if and (eq .mode "pd") .pd.prefill.dpMaster }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  namespace: {{ $.Release.Namespace }}
+  name: {{ $instanceName }}-prefill-master
+  labels:
+    {{- include "vllm.service.labels" (dict "service" . "Values" $.Values "Chart" $.Chart "Release" $.Release) | nindent 4 }}
+    app.kubernetes.io/component: dp-master-service
+    openfuyao.com/pdRole: {{ include "vllm.pdRole.label" (dict "role" "prefill" "Values" $.Values) }}
+spec:
+  type: ClusterIP
+  ports:
+  - port: {{ .service.port | default 8000 }}
+    targetPort: prefill-port
+    protocol: TCP
+    name: http-api
+  selector:
+    openfuyao.com/engine: vllm
+    openfuyao.com/model: {{ include "vllm.modelName.label" (dict "Values" $.Values) }}
+    openfuyao.com/pdRole: {{ include "vllm.pdRole.label" (dict "role" "prefill" "Values" $.Values) }}
+    openfuyao.com/dpMaster: "true"
+    {{- if .pdGroupID }}
+    openfuyao.com/pdGroupID: {{ .pdGroupID }}
+    {{- end }}
+    {{- $selectorLabels | nindent 4 }}
+{{- end }}
+{{- if and (eq .mode "pd") .pd.decode.dpMaster }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  namespace: {{ $.Release.Namespace }}
+  name: {{ $instanceName }}-decode-master
+  labels:
+    {{- include "vllm.service.labels" (dict "service" . "Values" $.Values "Chart" $.Chart "Release" $.Release) | nindent 4 }}
+    app.kubernetes.io/component: dp-master-service
+    openfuyao.com/pdRole: {{ include "vllm.pdRole.label" (dict "role" "decode" "Values" $.Values) }}
+spec:
+  type: ClusterIP
+  ports:
+  - port: {{ .service.port | default 8000 }}
+    targetPort: decode-port
+    protocol: TCP
+    name: http-api
+  selector:
+    openfuyao.com/engine: vllm
+    openfuyao.com/model: {{ include "vllm.modelName.label" (dict "Values" $.Values) }}
+    openfuyao.com/pdRole: {{ include "vllm.pdRole.label" (dict "role" "decode" "Values" $.Values) }}
+    openfuyao.com/dpMaster: "true"
+    {{- if .pdGroupID }}
+    openfuyao.com/pdGroupID: {{ .pdGroupID }}
+    {{- end }}
+    {{- $selectorLabels | nindent 4 }}
+{{- end }}
+{{- if and (eq .mode "aggregated") .aggregated.dpMaster }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  namespace: {{ $.Release.Namespace }}
+  name: {{ $instanceName }}-aggregated-master
+  labels:
+    {{- include "vllm.service.labels" (dict "service" . "Values" $.Values "Chart" $.Chart "Release" $.Release) | nindent 4 }}
+    app.kubernetes.io/component: dp-master-service
+    openfuyao.com/pdRole: {{ include "vllm.pdRole.label" (dict "role" "aggregate" "Values" $.Values) }}
+spec:
+  type: ClusterIP
+  ports:
+  - port: {{ .service.port | default 8000 }}
+    targetPort: aggregated-port
+    protocol: TCP
+    name: http-api
+  selector:
+    openfuyao.com/engine: vllm
+    openfuyao.com/model: {{ include "vllm.modelName.label" (dict "Values" $.Values) }}
+    openfuyao.com/pdRole: {{ include "vllm.pdRole.label" (dict "role" "aggregate" "Values" $.Values) }}
+    openfuyao.com/dpMaster: "true"
+    {{- $selectorLabels | nindent 4 }}
+{{- end }}
+{{- end }}
+{{- end }}
