@@ -147,6 +147,7 @@ services:
     pd:      
       prefill:
         replicas: 1
+        dpMaster: false
         enablePrefixCaching: true
         tensorParallelSize: 2
         dataParallelSize: 1
@@ -165,6 +166,7 @@ services:
       
       decode:
         replicas: 1
+        dpMaster: false
         enablePrefixCaching: false
         tensorParallelSize: 1
         dataParallelSize: 1
@@ -215,6 +217,7 @@ services:
 
     aggregated:
       replicas: 1
+      dpMaster: false
       enablePrefixCaching: true
       tensorParallelSize: 2
       dataParallelSize: 1
