@@ -189,7 +189,13 @@ Adds NPU card resource based on tensorParallelSize and dataParallelSize
 {{- $nodeResources := .nodeResources }}
 {{- $tensorParallelSize := .tensorParallelSize | default 1 | int }}
 {{- $dataParallelSize := .dataParallelSize | default 1 | int }}
-{{- $cardCount := mul $tensorParallelSize $dataParallelSize }}
+{{- $cardCount := 0 }}
+{{- /* Allow overriding physical card count independent of logical tp/dp. */ -}}
+{{- if .cardCount }}
+{{- $cardCount = .cardCount | int }}
+{{- else }}
+{{- $cardCount = mul $tensorParallelSize $dataParallelSize }}
+{{- end }}
 {{- $cardResourceName := "huawei.com/Ascend910" }}
 {{- if and .Values .Values.inferenceDevice }}
 {{- $cardResourceName = .Values.inferenceDevice }}
@@ -219,7 +225,7 @@ Calculate resources for prefill node
 */}}
 {{- define "vllm.prefill.resources" -}}
 {{- $baseResources := .service.resources | default (dict "requests" dict "limits" dict) }}
-{{- include "vllm.node.resources" (dict "baseResources" $baseResources "nodeResources" .service.pd.prefill.resources "tensorParallelSize" .service.pd.prefill.tensorParallelSize "dataParallelSize" .service.pd.prefill.dataParallelSize "Values" .Values) }}
+{{- include "vllm.node.resources" (dict "baseResources" $baseResources "nodeResources" .service.pd.prefill.resources "tensorParallelSize" .service.pd.prefill.tensorParallelSize "dataParallelSize" .service.pd.prefill.dataParallelSize "cardCount" .service.pd.prefill.cardCount "Values" .Values) }}
 {{- end }}
 
 {{/*
@@ -227,7 +233,7 @@ Calculate resources for decode node
 */}}
 {{- define "vllm.decode.resources" -}}
 {{- $baseResources := .service.resources | default (dict "requests" dict "limits" dict) }}
-{{- include "vllm.node.resources" (dict "baseResources" $baseResources "nodeResources" .service.pd.decode.resources "tensorParallelSize" .service.pd.decode.tensorParallelSize "dataParallelSize" .service.pd.decode.dataParallelSize "Values" .Values) }}
+{{- include "vllm.node.resources" (dict "baseResources" $baseResources "nodeResources" .service.pd.decode.resources "tensorParallelSize" .service.pd.decode.tensorParallelSize "dataParallelSize" .service.pd.decode.dataParallelSize "cardCount" .service.pd.decode.cardCount "Values" .Values) }}
 {{- end }}
 
 {{/*
@@ -235,7 +241,7 @@ Calculate resources for aggregated node
 */}}
 {{- define "vllm.aggregated.resources" -}}
 {{- $baseResources := .service.resources | default (dict "requests" dict "limits" dict) }}
-{{- include "vllm.node.resources" (dict "baseResources" $baseResources "nodeResources" .service.aggregated.resources "tensorParallelSize" .service.aggregated.tensorParallelSize "dataParallelSize" .service.aggregated.dataParallelSize "Values" .Values) }}
+{{- include "vllm.node.resources" (dict "baseResources" $baseResources "nodeResources" .service.aggregated.resources "tensorParallelSize" .service.aggregated.tensorParallelSize "dataParallelSize" .service.aggregated.dataParallelSize "cardCount" .service.aggregated.cardCount "Values" .Values) }}
 {{- end }}
 
 {{/*
