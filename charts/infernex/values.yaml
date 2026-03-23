@@ -180,7 +180,9 @@ inference-backend:
         blockSize: 128
         env:
           - name: HCCL_IF_IP
-            value: "141.61.39.105"
+            valueFrom:
+              fieldRef:
+                fieldPath: status.hostIP
           - name: VLLM_ASCEND_ENABLE_FLASHCOMM1
             value: "1"
         nodeSelector:
@@ -210,7 +212,9 @@ inference-backend:
         gpuMemoryUtilization: 0.95
         env:
           - name: HCCL_IF_IP
-            value: "141.61.39.117"
+            valueFrom:
+              fieldRef:
+                fieldPath: status.hostIP
           - name: TASK_QUEUE_ENABLE
             value: "1"
           - name: VLLM_ASCEND_ENABLE_MLAPO
@@ -279,7 +283,9 @@ inference-backend:
         blockSize: 128
         env:
           - name: HCCL_IF_IP
-            value: "141.61.39.113"
+            valueFrom:
+              fieldRef:
+                fieldPath: status.hostIP
           - name: VLLM_ASCEND_ENABLE_FLASHCOMM1
             value: "1"
         nodeSelector:
@@ -309,7 +315,9 @@ inference-backend:
         gpuMemoryUtilization: 0.95
         env:
           - name: HCCL_IF_IP
-            value: "141.61.39.117"
+            valueFrom:
+              fieldRef:
+                fieldPath: status.hostIP
           - name: TASK_QUEUE_ENABLE
             value: "1"
           - name: VLLM_ASCEND_ENABLE_MLAPO
@@ -392,7 +400,9 @@ inference-backend:
         gpuMemoryUtilization: 0.95
         env:
           - name: HCCL_IF_IP
-            value: "141.61.39.181"
+            valueFrom:
+              fieldRef:
+                fieldPath: status.hostIP
           - name: TASK_QUEUE_ENABLE
             value: "1"
           - name: VLLM_ASCEND_ENABLE_MLAPO
@@ -475,7 +485,9 @@ inference-backend:
         gpuMemoryUtilization: 0.95
         env:
           - name: HCCL_IF_IP
-            value: "141.61.39.181"
+            valueFrom:
+              fieldRef:
+                fieldPath: status.hostIP
           - name: TASK_QUEUE_ENABLE
             value: "1"
           - name: VLLM_ASCEND_ENABLE_MLAPO
