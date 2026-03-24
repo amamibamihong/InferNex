@@ -273,7 +273,7 @@ inference-backend:
       prefill:
         replicas: 1
         dpMaster: false
-        cardCount: 8
+        cardCount: 0
         enablePrefixCaching: false
         tensorParallelSize: 8
         dataParallelSize: 1
@@ -288,6 +288,8 @@ inference-backend:
                 fieldPath: status.hostIP
           - name: VLLM_ASCEND_ENABLE_FLASHCOMM1
             value: "1"
+          - name: ASCEND_VISIBLE_DEVICES
+            value: "0,1,2,3,4,5,6,7"
         nodeSelector:
           kubernetes.io/hostname: worker-1
         volumeMounts: []
