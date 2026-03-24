@@ -27,6 +27,20 @@ vLLM instance service name
 {{- end }}
 
 {{/*
+Deployment replicas: Sprig default() treats 0 as empty, so replicas: 0 must not use | default N.
+Pass dict "node" (e.g. .pd.prefill) and optional "default" (default 1).
+*/}}
+{{- define "vllm.deploymentReplicas" -}}
+{{- $node := index . "node" -}}
+{{- $def := index . "default" | default 1 -}}
+{{- if hasKey $node "replicas" -}}
+{{- index $node "replicas" -}}
+{{- else -}}
+{{- $def -}}
+{{- end -}}
+{{- end }}
+
+{{/*
 Common labels for a vllm service instance
 Used for Deployment metadata.labels
 */}}
