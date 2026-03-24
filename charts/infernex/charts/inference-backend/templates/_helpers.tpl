@@ -228,8 +228,10 @@ Adds NPU card resource based on tensorParallelSize and dataParallelSize
 {{- $limits = set $limits $key $value }}
 {{- end }}
 {{- end }}
+{{- if gt $cardCount 0 }}
 {{- $requests = set $requests $cardResourceName (toString $cardCount) }}
 {{- $limits = set $limits $cardResourceName (toString $cardCount) }}
+{{- end }}
 {{- $result := dict "requests" $requests "limits" $limits }}
 {{- $result | toYaml }}
 {{- end }}
