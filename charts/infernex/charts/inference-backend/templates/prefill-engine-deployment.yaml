@@ -19,7 +19,7 @@ metadata:
     {{- end }}
     {{- include "vllm.instance.labels" (dict "service" . "Values" $.Values "Chart" $.Chart "Release" $.Release) | nindent 4 }}
 spec:
-  replicas: {{ .pd.prefill.replicas | default 1 }}
+  replicas: {{ include "vllm.deploymentReplicas" (dict "node" .pd.prefill "default" 1) }}
   selector:
     matchLabels:
       openfuyao.com/engine: vllm
