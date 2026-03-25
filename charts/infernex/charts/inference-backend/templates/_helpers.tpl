@@ -201,8 +201,8 @@ Semantics:
 - If cardCount is not configured (invalid / no value), fall back to tp*dp*pp.
 - If cardCount is configured (including 0), it will be used as-is.
 */}}
-{{- if not (kindIs "invalid" .cardCount) }}
-{{- $cardCount = .cardCount | int }}
+{{- if hasKey . "cardCount" }}
+{{- $cardCount = index . "cardCount" | int }}
 {{- else }}
 {{- $cardCount = mul (mul $tensorParallelSize $dataParallelSize) $pipelineParallelSize }}
 {{- end }}
@@ -212,8 +212,15 @@ Semantics:
 {{- end }}
 {{- $baseRequests := $baseResources.requests | default dict }}
 {{- $baseLimits := $baseResources.limits | default dict }}
-{{- $requests := $baseRequests }}
-{{- $limits := $baseLimits }}
+{{- /* Clone base maps to avoid cross-node mutation (prefill -> decode). */}}
+{{- $requests := dict }}
+{{- $limits := dict }}
+{{- range $key, $value := $baseRequests }}
+{{- $requests = set $requests $key $value }}
+{{- end }}
+{{- range $key, $value := $baseLimits }}
+{{- $limits = set $limits $key $value }}
+{{- end }}
 {{- if $nodeResources }}
 {{- $nodeRequests := $nodeResources.requests | default dict }}
 {{- $nodeLimits := $nodeResources.limits | default dict }}
@@ -224,8 +231,10 @@ Semantics:
 {{- $limits = set $limits $key $value }}
 {{- end }}
 {{- end }}
+{{- if gt $cardCount 0 }}
 {{- $requests = set $requests $cardResourceName (toString $cardCount) }}
 {{- $limits = set $limits $cardResourceName (toString $cardCount) }}
+{{- end }}
 {{- $result := dict "requests" $requests "limits" $limits }}
 {{- $result | toYaml }}
 {{- end }}
@@ -235,7 +244,11 @@ Calculate resources for prefill node
 */}}
 {{- define "vllm.prefill.resources" -}}
 {{- $baseResources := .service.resources | default (dict "requests" dict "limits" dict) }}
-{{- include "vllm.node.resources" (dict "baseResources" $baseResources "nodeResources" .service.pd.prefill.resources "tensorParallelSize" .service.pd.prefill.tensorParallelSize "dataParallelSize" .service.pd.prefill.dataParallelSize "pipelineParallelSize" .service.pd.prefill.pipelineParallelSize "cardCount" .service.pd.prefill.cardCount "Values" .Values) }}
+{{- $opts := dict "baseResources" $baseResources "nodeResources" .service.pd.prefill.resources "tensorParallelSize" .service.pd.prefill.tensorParallelSize "dataParallelSize" .service.pd.prefill.dataParallelSize "pipelineParallelSize" .service.pd.prefill.pipelineParallelSize "Values" .Values }}
+{{- if hasKey .service.pd.prefill "cardCount" }}
+{{- $_ := set $opts "cardCount" .service.pd.prefill.cardCount }}
+{{- end }}
+{{- include "vllm.node.resources" $opts }}
 {{- end }}
 
 {{/*
@@ -243,7 +256,11 @@ Calculate resources for decode node
 */}}
 {{- define "vllm.decode.resources" -}}
 {{- $baseResources := .service.resources | default (dict "requests" dict "limits" dict) }}
-{{- include "vllm.node.resources" (dict "baseResources" $baseResources "nodeResources" .service.pd.decode.resources "tensorParallelSize" .service.pd.decode.tensorParallelSize "dataParallelSize" .service.pd.decode.dataParallelSize "pipelineParallelSize" .service.pd.decode.pipelineParallelSize "cardCount" .service.pd.decode.cardCount "Values" .Values) }}
+{{- $opts := dict "baseResources" $baseResources "nodeResources" .service.pd.decode.resources "tensorParallelSize" .service.pd.decode.tensorParallelSize "dataParallelSize" .service.pd.decode.dataParallelSize "pipelineParallelSize" .service.pd.decode.pipelineParallelSize "Values" .Values }}
+{{- if hasKey .service.pd.decode "cardCount" }}
+{{- $_ := set $opts "cardCount" .service.pd.decode.cardCount }}
+{{- end }}
+{{- include "vllm.node.resources" $opts }}
 {{- end }}
 
 {{/*
@@ -251,7 +268,11 @@ Calculate resources for aggregated node
 */}}
 {{- define "vllm.aggregated.resources" -}}
 {{- $baseResources := .service.resources | default (dict "requests" dict "limits" dict) }}
-{{- include "vllm.node.resources" (dict "baseResources" $baseResources "nodeResources" .service.aggregated.resources "tensorParallelSize" .service.aggregated.tensorParallelSize "dataParallelSize" .service.aggregated.dataParallelSize "pipelineParallelSize" .service.aggregated.pipelineParallelSize "cardCount" .service.aggregated.cardCount "Values" .Values) }}
+{{- $opts := dict "baseResources" $baseResources "nodeResources" .service.aggregated.resources "tensorParallelSize" .service.aggregated.tensorParallelSize "dataParallelSize" .service.aggregated.dataParallelSize "pipelineParallelSize" .service.aggregated.pipelineParallelSize "Values" .Values }}
+{{- if hasKey .service.aggregated "cardCount" }}
+{{- $_ := set $opts "cardCount" .service.aggregated.cardCount }}
+{{- end }}
+{{- include "vllm.node.resources" $opts }}
 {{- end }}
 
 {{/*
