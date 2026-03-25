@@ -323,7 +323,7 @@ Merges ascend, model (auto-generated from global.cachePath), and service-level v
 {{- if and .Values.volumeMounts.ascend .Values.volumeMounts.ascend.enable }}
 {{- $ascendMounts = .Values.volumeMounts.ascend.mounts | default list }}
 {{- end }}
-{{- $modelMounts := list (dict "name" "rootcache" "mountPath" "/root/.cache") }}
+{{- $modelMounts := list (dict "name" "rootcache" "mountPath" "/root/.cache" "readOnly" false) }}
 {{- $serviceMounts := .service.volumeMounts | default list }}
 {{- $allMounts := concat $ascendMounts $modelMounts $serviceMounts }}
 {{- if $allMounts }}

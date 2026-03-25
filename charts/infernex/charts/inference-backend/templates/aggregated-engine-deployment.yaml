@@ -89,6 +89,7 @@ spec:
         volumeMounts:
         - name: rootcache
           mountPath: /root/.cache
+          readOnly: false
       {{- end }}
       {{- end }}
       containers:
