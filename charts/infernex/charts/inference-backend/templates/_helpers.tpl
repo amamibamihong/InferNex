@@ -182,7 +182,12 @@ Get model name for labels (formatted)
 {{/*
 Calculate resources for vLLM inference node
 Merges service-level and node-level resources, with node-level overriding service-level
-Adds NPU card resource based on tensorParallelSize, dataParallelSize and pipelineParallelSize
+Adds NPU card resource for each vLLM node.
+
+By default, physical card count is calculated from logical parallel sizes:
+tensorParallelSize * dataParallelSize * pipelineParallelSize
+
+You can also override the physical card count via cardCount.
 */}}
 {{- define "vllm.node.resources" -}}
 {{- $baseResources := .baseResources | default (dict "requests" dict "limits" dict) }}
@@ -190,7 +195,17 @@ Adds NPU card resource based on tensorParallelSize, dataParallelSize and pipelin
 {{- $tensorParallelSize := .tensorParallelSize | default 1 | int }}
 {{- $dataParallelSize := .dataParallelSize | default 1 | int }}
 {{- $pipelineParallelSize := .pipelineParallelSize | default 1 | int }}
-{{- $cardCount := mul (mul $tensorParallelSize $dataParallelSize) $pipelineParallelSize }}
+{{- $cardCount := 0 }}
+{{- /*
+Semantics:
+- If cardCount is not configured (invalid / no value), fall back to tp*dp*pp.
+- If cardCount is configured (including 0), it will be used as-is.
+*/}}
+{{- if not (kindIs "invalid" .cardCount) }}
+{{- $cardCount = .cardCount | int }}
+{{- else }}
+{{- $cardCount = mul (mul $tensorParallelSize $dataParallelSize) $pipelineParallelSize }}
+{{- end }}
 {{- $cardResourceName := "huawei.com/Ascend910" }}
 {{- if and .Values .Values.inferenceDevice }}
 {{- $cardResourceName = .Values.inferenceDevice }}
@@ -220,7 +235,7 @@ Calculate resources for prefill node
 */}}
 {{- define "vllm.prefill.resources" -}}
 {{- $baseResources := .service.resources | default (dict "requests" dict "limits" dict) }}
-{{- include "vllm.node.resources" (dict "baseResources" $baseResources "nodeResources" .service.pd.prefill.resources "tensorParallelSize" .service.pd.prefill.tensorParallelSize "dataParallelSize" .service.pd.prefill.dataParallelSize "pipelineParallelSize" .service.pd.prefill.pipelineParallelSize "Values" .Values) }}
+{{- include "vllm.node.resources" (dict "baseResources" $baseResources "nodeResources" .service.pd.prefill.resources "tensorParallelSize" .service.pd.prefill.tensorParallelSize "dataParallelSize" .service.pd.prefill.dataParallelSize "pipelineParallelSize" .service.pd.prefill.pipelineParallelSize "cardCount" .service.pd.prefill.cardCount "Values" .Values) }}
 {{- end }}
 
 {{/*
@@ -228,7 +243,7 @@ Calculate resources for decode node
 */}}
 {{- define "vllm.decode.resources" -}}
 {{- $baseResources := .service.resources | default (dict "requests" dict "limits" dict) }}
-{{- include "vllm.node.resources" (dict "baseResources" $baseResources "nodeResources" .service.pd.decode.resources "tensorParallelSize" .service.pd.decode.tensorParallelSize "dataParallelSize" .service.pd.decode.dataParallelSize "pipelineParallelSize" .service.pd.decode.pipelineParallelSize "Values" .Values) }}
+{{- include "vllm.node.resources" (dict "baseResources" $baseResources "nodeResources" .service.pd.decode.resources "tensorParallelSize" .service.pd.decode.tensorParallelSize "dataParallelSize" .service.pd.decode.dataParallelSize "pipelineParallelSize" .service.pd.decode.pipelineParallelSize "cardCount" .service.pd.decode.cardCount "Values" .Values) }}
 {{- end }}
 
 {{/*
@@ -236,7 +251,7 @@ Calculate resources for aggregated node
 */}}
 {{- define "vllm.aggregated.resources" -}}
 {{- $baseResources := .service.resources | default (dict "requests" dict "limits" dict) }}
-{{- include "vllm.node.resources" (dict "baseResources" $baseResources "nodeResources" .service.aggregated.resources "tensorParallelSize" .service.aggregated.tensorParallelSize "dataParallelSize" .service.aggregated.dataParallelSize "pipelineParallelSize" .service.aggregated.pipelineParallelSize "Values" .Values) }}
+{{- include "vllm.node.resources" (dict "baseResources" $baseResources "nodeResources" .service.aggregated.resources "tensorParallelSize" .service.aggregated.tensorParallelSize "dataParallelSize" .service.aggregated.dataParallelSize "pipelineParallelSize" .service.aggregated.pipelineParallelSize "cardCount" .service.aggregated.cardCount "Values" .Values) }}
 {{- end }}
 
 {{/*
