@@ -92,7 +92,7 @@ inference-backend:
       tag: "v0.13.0"
     proxyServer:
       repository: "cr.openfuyao.cn/openfuyao/proxy-server"
-      tag: "0.22.1"
+      tag: "0.22.2"
 
   inferenceDevice: "huawei.com/Ascend910"
 
@@ -222,7 +222,7 @@ pd-orchestrator:
     enabled: true # elastic-scaler 组件部署开关
     image:
       repository: cr.openfuyao.cn/openfuyao/elastic-scaler
-      tag: "0.21.0"
+      tag: "0.21.1"
 
     elasticScaler:
       enabled: true # chart包中默认提供的 elastic-scaler CR 实例开关，开启后会默认安装 elastic-scaler CR
