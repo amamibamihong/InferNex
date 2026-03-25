@@ -101,7 +101,7 @@ inference-backend:
     - name: VLLM_USE_V1
       value: "1"
     - name: VLLM_CACHE_ROOT
-      value: "/root/.cache/"
+      value: "/root/.cache/vllm"
     - name: HCCL_OP_EXPANSION_MODE
       value: "AIV"
     - name: GLOO_SOCKET_IFNAME
