@@ -196,7 +196,7 @@ inference-backend:
         extraArgs:
         - "--enable-expert-parallel"
         - "--data-parallel-rank 0"
-        - "--data-parallel-address dsv32-a2-svc-1-prefill-master"
+        - "--data-parallel-address ${POD_IP}"
         - "--data-parallel-rpc-port 12890"
         - "--speculative-config '{\"num_speculative_tokens\":2,\"method\":\"deepseek_mtp\"}'"
         - "--additional-config '{\"layer_sharding\":[\"q_b_proj\",\"o_proj\"]}'"
@@ -230,7 +230,7 @@ inference-backend:
         extraArgs:
         - "--enable-expert-parallel"
         - "--data-parallel-rank 0"
-        - "--data-parallel-address dsv32-a2-svc-1-decode-master"
+        - "--data-parallel-address ${POD_IP}"
         - "--data-parallel-rpc-port 12777"
         - "--speculative-config '{\"num_speculative_tokens\":2,\"method\":\"deepseek_mtp\"}'"
         - "--compilation-config '{\"cudagraph_mode\":\"FULL_DECODE_ONLY\",\"cudagraph_capture_sizes\":[3,6,9,12]}'"
