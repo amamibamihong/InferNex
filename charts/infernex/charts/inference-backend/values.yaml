@@ -147,6 +147,9 @@ services:
     pd:      
       prefill:
         replicas: 1
+        # cardCount: 用户指定物理卡数（允许填 0）。
+        # 不填或填 null 时，默认按 tensorParallelSize * dataParallelSize * pipelineParallelSize 计算
+        cardCount: null
         enablePrefixCaching: true
         tensorParallelSize: 2
         dataParallelSize: 1
