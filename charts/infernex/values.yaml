@@ -101,15 +101,15 @@ inference-backend:
     - name: VLLM_USE_V1
       value: "1"
     - name: VLLM_CACHE_ROOT
-      value: "/root/.cache/vllm"
+      value: "/vllm-workspace"
     - name: HCCL_OP_EXPANSION_MODE
       value: "AIV"
     - name: GLOO_SOCKET_IFNAME
-      value: "enp48s3u1u1"
+      value: "eth0"
     - name: TP_SOCKET_IFNAME
-      value: "enp48s3u1u1"
+      value: "eth0"
     - name: HCCL_SOCKET_IFNAME
-      value: "enp48s3u1u1"
+      value: "eth0"
     - name: OMP_PROC_BIND
       value: "false"
     - name: OMP_NUM_THREADS
@@ -277,10 +277,10 @@ inference-backend:
       prefill:
         replicas: 1
         dpMaster: false
-        cardCount: 0
+        cardCount: 8
         enablePrefixCaching: false
         tensorParallelSize: 8
-        dataParallelSize: 1
+        dataParallelSize: 2
         maxModelLen: 68000
         maxNumBatchedTokens: 32550
         gpuMemoryUtilization: 0.82
@@ -292,8 +292,8 @@ inference-backend:
                 fieldPath: status.hostIP
           - name: VLLM_ASCEND_ENABLE_FLASHCOMM1
             value: "1"
-          - name: ASCEND_VISIBLE_DEVICES
-            value: "0,1,2,3,4,5,6,7"
+          # - name: ASCEND_VISIBLE_DEVICES
+          #   value: "0,1,2,3,4,5,6,7"
         nodeSelector:
           kubernetes.io/hostname: worker-1
         tolerations:
@@ -301,6 +301,7 @@ inference-backend:
         volumeMounts: []
         volumes: []
         extraArgs:
+        - "--headless"
         - "--enable-expert-parallel"
         - "--data-parallel-rank 1"
         - "--data-parallel-address dsv32-a2-svc-1-prefill-master"
@@ -335,6 +336,7 @@ inference-backend:
         volumeMounts: []
         volumes: []
         extraArgs:
+        - "--headless"
         - "--enable-expert-parallel"
         - "--data-parallel-rank 1"
         - "--data-parallel-address dsv32-a2-svc-1-decode-master"
@@ -395,7 +397,8 @@ inference-backend:
         env: []
         volumeMounts: []
         volumes: []
-        extraArgs: []
+        extraArgs:
+        - "--headless"
       decode:
         replicas: 1
         dpMaster: false
@@ -420,6 +423,7 @@ inference-backend:
         volumeMounts: []
         volumes: []
         extraArgs:
+        - "--headless"
         - "--enable-expert-parallel"
         - "--data-parallel-rank 2"
         - "--data-parallel-address dsv32-a2-svc-1-decode-master"
@@ -480,7 +484,8 @@ inference-backend:
         env: []
         volumeMounts: []
         volumes: []
-        extraArgs: []
+        extraArgs:
+        - "--headless"
       decode:
         replicas: 1
         dpMaster: false
@@ -505,6 +510,7 @@ inference-backend:
         volumeMounts: []
         volumes: []
         extraArgs:
+        - "--headless"
         - "--enable-expert-parallel"
         - "--data-parallel-rank 3"
         - "--data-parallel-address dsv32-a2-svc-1-decode-master"
