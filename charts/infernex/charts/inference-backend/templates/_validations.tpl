@@ -1,4 +1,23 @@
 {{/*
+Validate dpMaster node requires data parallel config.
+Returns joined error lines (or empty string).
+*/}}
+{{- define "vllm.validate.dpMasterDataParallel" -}}
+{{- $service := .service -}}
+{{- $node := .node -}}
+{{- $nodePath := .nodePath -}}
+{{- $errors := list -}}
+{{- $serviceName := $service.name | default "unknown" -}}
+{{- if not $node.dataParallelAddress -}}
+{{- $errors = append $errors (printf "services[%s].%s.dataParallelAddress is required when %s.dpMaster=true" $serviceName $nodePath $nodePath) -}}
+{{- end -}}
+{{- if not $node.dataParallelRpcPort -}}
+{{- $errors = append $errors (printf "services[%s].%s.dataParallelRpcPort is required when %s.dpMaster=true" $serviceName $nodePath $nodePath) -}}
+{{- end -}}
+{{- join "\n" $errors -}}
+{{- end }}
+
+{{/*
 Validate required configuration values
 */}}
 {{- define "vllm.validate" -}}
@@ -67,6 +86,25 @@ Validate required configuration values
 {{/* kvTransferConfig is required for pd services */}}
 {{- if and .enabled (eq .mode "pd") (not .kvTransferConfig) }}
 {{- $errors = append $errors (printf "services[%s].kvTransferConfig is required when mode is 'pd'" (.name | default "unknown")) }}
+{{- end }}
+{{/* dpMaster nodes require explicit data parallel address/rpc port */}}
+{{- if and .enabled (eq .mode "pd") .pd.prefill.dpMaster }}
+{{- $err := include "vllm.validate.dpMasterDataParallel" (dict "service" . "node" .pd.prefill "nodePath" "pd.prefill") }}
+{{- if $err }}
+{{- $errors = append $errors $err }}
+{{- end }}
+{{- end }}
+{{- if and .enabled (eq .mode "pd") .pd.decode.dpMaster }}
+{{- $err := include "vllm.validate.dpMasterDataParallel" (dict "service" . "node" .pd.decode "nodePath" "pd.decode") }}
+{{- if $err }}
+{{- $errors = append $errors $err }}
+{{- end }}
+{{- end }}
+{{- if and .enabled (eq .mode "aggregated") .aggregated.dpMaster }}
+{{- $err := include "vllm.validate.dpMasterDataParallel" (dict "service" . "node" .aggregated "nodePath" "aggregated") }}
+{{- if $err }}
+{{- $errors = append $errors $err }}
+{{- end }}
 {{- end }}
 {{- end }}
 
