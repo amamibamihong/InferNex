@@ -116,6 +116,12 @@ spec:
             --max-model-len {{ .aggregated.maxModelLen | default 10000 }} \
             --max-num-batched-tokens {{ .aggregated.maxNumBatchedTokens | default 40960 }} \
             --data-parallel-size {{ .aggregated.dataParallelSize }} \
+            {{- if .aggregated.dataParallelAddress }}
+            --data-parallel-address {{ .aggregated.dataParallelAddress }} \
+            {{- end }}
+            {{- if .aggregated.dataParallelRpcPort }}
+            --data-parallel-rpc-port {{ .aggregated.dataParallelRpcPort }} \
+            {{- end }}
             --gpu-memory-utilization {{ .aggregated.gpuMemoryUtilization | default 0.8 }} \
             --block-size {{ .aggregated.blockSize | default 128 }} \
             --kv-events-config '{"enable_kv_cache_events": true, "publisher":"zmq", "topic":"kv-events"}'{{- if or .kvTransferConfig .aggregated.extraArgs }} \{{- end }}
@@ -133,6 +139,10 @@ spec:
           containerPort: 8000
         - name: zmq-pub
           containerPort: 5557
+        {{- if .aggregated.dataParallelRpcPort }}
+        - name: dp-parallel-port
+          containerPort: {{ .aggregated.dataParallelRpcPort }}
+        {{- end }}
         env:
         {{- include "vllm.baseEnv" (dict "service" . "Values" $.Values) | nindent 8 }}
         {{- include "vllm.nodeEnv" (dict "nodeEnv" .aggregated.env) | nindent 8 }}
