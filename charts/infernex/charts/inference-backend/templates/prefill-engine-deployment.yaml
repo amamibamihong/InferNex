@@ -127,6 +127,12 @@ spec:
             {{- if .pd.prefill.pipelineParallelSize }}
             --pipeline-parallel-size {{ .pd.prefill.pipelineParallelSize }} \
             {{- end }}
+            {{- if .pd.prefill.dataParallelAddress }}
+            --data-parallel-address {{ .pd.prefill.dataParallelAddress }} \
+            {{- end }}
+            {{- if .pd.prefill.dataParallelRpcPort }}
+            --data-parallel-rpc-port {{ .pd.prefill.dataParallelRpcPort }} \
+            {{- end }}
             --gpu-memory-utilization {{ .pd.prefill.gpuMemoryUtilization | default 0.8 }} \
             --block-size {{ .pd.prefill.blockSize | default 128 }} \
             --kv-events-config '{"enable_kv_cache_events": true, "publisher":"zmq", "topic":"kv-events"}'{{- if or .kvTransferConfig .pd.prefill.extraArgs }} \{{- end }}
@@ -144,6 +150,10 @@ spec:
           containerPort: 8000
         - name: zmq-pub
           containerPort: 5557
+        {{- if .pd.prefill.dataParallelRpcPort }}
+        - name: dp-rpc-port
+          containerPort: {{ .pd.prefill.dataParallelRpcPort }}
+        {{- end }}
         env:
         {{- include "vllm.baseEnv" (dict "service" . "Values" $.Values) | nindent 8 }}
         {{- include "vllm.nodeEnv" (dict "nodeEnv" .pd.prefill.env) | nindent 8 }}

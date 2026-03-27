@@ -173,6 +173,8 @@ services:
             value: "4294967296"
           - name: UB_SHARE_MEMORY
             value: "true"
+        dataParallelAddress: "localhost" 
+        dataParallelRpcPort: 12890 
         volumeMounts: [] # prefill 节点特定的 volumeMounts
         volumes: [] # prefill 节点特定的 volumes
         extraArgs: [] # prefill 节点额外的 vLLM 启动参数，例如: ["--dtype float16", "--max-num-seqs 256"]
@@ -189,6 +191,8 @@ services:
         env:
           - name: UB_SHARE_MEMORY
             value: "true"
+        dataParallelAddress: "localhost" 
+        dataParallelRpcPort: 12777 
         volumeMounts: [] # decode 节点特定的 volumeMounts
         volumes: [] # decode 节点特定的 volumes
         extraArgs: [] # decode 节点额外的 vLLM 启动参数，例如: ["--dtype float16", "--max-num-seqs 256"]
@@ -264,6 +268,8 @@ services:
       env:
         - name: UB_SHARE_MEMORY
           value: "true"
+      dataParallelAddress: "localhost" 
+      dataParallelRpcPort: 12777
       volumeMounts: [] # aggregated 节点特定的 volumeMounts
       volumes: [] # aggregated 节点特定的 volumes
       extraArgs: [] # aggregated 节点额外的 vLLM 启动参数，例如: ["--dtype float16", "--max-num-seqs 256"]

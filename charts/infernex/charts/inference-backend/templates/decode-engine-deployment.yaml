@@ -127,6 +127,12 @@ spec:
             {{- if .pd.decode.pipelineParallelSize }}
             --pipeline-parallel-size {{ .pd.decode.pipelineParallelSize }} \
             {{- end }}
+            {{- if .pd.decode.dataParallelAddress }}
+            --data-parallel-address {{ .pd.decode.dataParallelAddress }} \
+            {{- end }}
+            {{- if .pd.decode.dataParallelRpcPort }}
+            --data-parallel-rpc-port {{ .pd.decode.dataParallelRpcPort }} \
+            {{- end }}
             --gpu-memory-utilization {{ .pd.decode.gpuMemoryUtilization | default 0.8 }}{{- if or .kvTransferConfig .pd.decode.extraArgs }} \{{- end }}
             {{- if .kvTransferConfig }}
             --kv-transfer-config '{{- include "vllm.kvTransferConfig.json" (dict "kvTransferConfig" .kvTransferConfig "service" . "nodeType" "decode") }}'{{- if .pd.decode.extraArgs }} \{{- end }}
@@ -140,6 +146,10 @@ spec:
         ports:
         - name: decode-port
           containerPort: 8000
+        {{- if .pd.decode.dataParallelRpcPort }}
+        - name: dp-rpc-port
+          containerPort: {{ .pd.decode.dataParallelRpcPort }}
+        {{- end }}
         env:
         {{- include "vllm.baseEnv" (dict "service" . "Values" $.Values) | nindent 8 }}
         {{- include "vllm.nodeEnv" (dict "nodeEnv" .pd.decode.env) | nindent 8 }}
