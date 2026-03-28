@@ -40,13 +40,14 @@
 
 本集成部署方案包含以下子组件及其版本信息：
 
-| 组件名称 | 版本 | 说明 |
-|---------|------|------|
-| Hermes-router | 0.20.1 | 智能路由系统 |
-| cache-indexer | 0.20.1 | 分布式全局KVCache元数据管理组件 |
-| vLLM-ascend |0.11.0-rc3.of.1 | 推理引擎后端 |
-| eagle-eye | 0.20.0 | 可观测体系（可选） |
-| Mooncake |0.3.7.post2 | 分布式KVCache管理 |
+| 组件名称 | 版本 | 可选 | 说明 |
+|---------|------|------|------|
+| inference-backend | 0.22.2 | 必选 | 基于vllm/vllm-ascend的推理引擎后端 |
+| pd-orchestrator | 0.21.1 | 必选 | PD动态扩缩容组件 |
+| Hermes-router | 0.21.0 | 可选 | 智能路由系统 |
+| cache-indexer | 0.21.1 | 可选 |分布式全局KVCache元数据管理组件 |
+| eagle-eye | 0.22.0 | 可选 |可观测体系 |
+| Mooncake |0.3.7.post2 | 可选 | 分布式KVCache管理 |
 
 > 注：部分组件为可选组件，需通过配置启用。详细配置请参考[详细配置](#详细配置)章节。
 
