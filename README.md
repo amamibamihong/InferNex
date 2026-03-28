@@ -17,6 +17,7 @@
 
 ## Updates
 
+ - [26-03] 新增PD-Orchestrator组件，支持动态PD组扩缩容；智能路由新增容灾能力，包含自动切流、故障感知以及请求重试；推理后端组件重构更新，支持配置不同版本vLLM推理引擎、非huggingface模型。
  - [25-12] 新增推理可观测子组件；智能路由基于GIE基础框架实现网关插件。
  - [25-09] 发布AI推理集成部署alpha版本！支持KVCache aware等策略的智能路由Hermes-router、xPyD分离模式推理引擎、全局KVCache元数据管理、Mooncake分布式KVCache管理体系集成等特性。
 
@@ -26,6 +27,8 @@
 **智能路由系统（Hermes-router）**：基于GIE基础框架实现的网关插件，具备动态请求分发与负载均衡能力；支持多样化算力负载感知、KV命中感知、请求压力感知、请求长度感知、语义感知等多维度感知能力，用户可利用内置的策略扩展（KVCache aware策略、PD长短请求分桶策略）实现推理请求的最佳节点路由。
 
 **xPyD分离推理引擎**：基于vLLM高性能推理引擎构建的AI推理后端，支持xPyD架构、推理节点自动发现（Proxy Server）、Mooncake KVCache存储及多实例灵活部署。
+
+**PD-Orchestrator**：面向PD分离场景的弹性编排组件，集成潮汐算法、扩缩容决策框架与动态PD组扩缩容能力，支持指标与事件驱动的资源伸缩、成组及组内按比例或自定义策略伸缩，并开放用户自定义决策与资源管理逻辑扩展。
 
 **分布式KVCache管理**：利用Mooncake Hccl Transfer Engine实现PD节点间KVCache的高速传输。
 
@@ -114,6 +117,9 @@
 > 详细可见[AI推理可观测性能测试报告](https://gitcode.com/openFuyao/sig-ai-inference/blob/main/reports/performance/AI%E6%8E%A8%E7%90%86%E5%8F%AF%E8%A7%82%E6%B5%8B%E6%80%A7%E8%83%BD%E6%B5%8B%E8%AF%95%E6%8A%A5%E5%91%8Av25.12/AI%E6%8E%A8%E7%90%86%E5%8F%AF%E8%A7%82%E6%B5%8B%E6%80%A7%E8%83%BD%E6%B5%8B%E8%AF%95%E6%8A%A5%E5%91%8Av25.12.md)。
 
 ## Roadmap
-- [26-03] Mooncake Store分布式高可用多级KVCache缓存池集成
-- [26-03] Cache Indexer重构优化，实现高可用能力
-- [26-X] 基于RBG基础资源抽象和开放决策框架的xPyD弹性调度框架子组件，实现兼容K8s生态的P/D实例精细化资源配比与自动伸缩
+ - [26-06] Hermes-router 智能路由支持基于实例资源饱和状态的感知与调度、PD 分离架构下的实例间二级调度。
+ - [26-06] InferNex-Deployer 完善持续集成链路，增加强大模型 PD 分离与多实例部署的生产级验证。
+ - [26-06] Elastic-scaler 侧重作业分发加速（权重、镜像、进程启动），支撑高性能弹性场景，同时补齐事件信号驱动的伸缩与算力感知策略。
+ - [26-X] Eagle-Eye 近实时可观测将扩展动态网络资源指标，延伸硬件健康与亚健康感知，适配 A5 代际规格并推进错误码标准化。
+ - [26-X] KVCacheX 覆盖 Cache-indexer / conductor 与灵衢使能等相关方向；规划纳入 DSA 与 Hybrid Attention KV offloading 等能力的迭代增强。
+ - [26-X] 规划 KServe 对接适配，便于统一管理 predictive、LLM 等不同类型推理 Serving 及 InferNex、llm-d 等算力栈流量；并与 vLLM-ascend 社区协同发布基于 InferNex 的推荐部署案例。
