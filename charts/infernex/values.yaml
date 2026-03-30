@@ -188,7 +188,7 @@ inference-backend:
           - name: VLLM_ASCEND_ENABLE_FLASHCOMM1
             value: "1"
         nodeSelector:
-          kubernetes.io/hostname: master-node
+          kubernetes.io/hostname: master
         tolerations:
           - operator: Exists
         volumeMounts: []

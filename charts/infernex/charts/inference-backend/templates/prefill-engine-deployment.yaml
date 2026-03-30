@@ -149,7 +149,7 @@ spec:
         - name: zmq-pub
           containerPort: 5557
         {{- if .pd.prefill.dataParallelRpcPort }}
-        - name: dp-parallel-port
+        - name: dp-rpc-port
           containerPort: {{ .pd.prefill.dataParallelRpcPort }}
         {{- end }}
         env:
