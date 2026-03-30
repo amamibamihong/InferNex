@@ -145,7 +145,7 @@ spec:
         - name: decode-port
           containerPort: 8000
         {{- if .pd.decode.dataParallelRpcPort }}
-        - name: dp-parallel-port
+        - name: dp-rpc-port
           containerPort: {{ .pd.decode.dataParallelRpcPort }}
         {{- end }}
         env:

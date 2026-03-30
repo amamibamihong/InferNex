@@ -18,7 +18,7 @@ spec:
   type: ClusterIP
   ports:
   - port: {{ .pd.prefill.dataParallelRpcPort }}
-    targetPort: dp-parallel-port
+    targetPort: dp-rpc-port
     protocol: TCP
     name: dp-rpc
   selector:
@@ -46,7 +46,7 @@ spec:
   type: ClusterIP
   ports:
   - port: {{ .pd.decode.dataParallelRpcPort }}
-    targetPort: dp-parallel-port
+    targetPort: dp-rpc-port
     protocol: TCP
     name: dp-rpc
   selector:
@@ -74,7 +74,7 @@ spec:
   type: ClusterIP
   ports:
   - port: {{ .aggregated.dataParallelRpcPort }}
-    targetPort: dp-parallel-port
+    targetPort: dp-rpc-port
     protocol: TCP
     name: dp-rpc
   selector:
