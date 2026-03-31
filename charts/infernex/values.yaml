@@ -132,6 +132,8 @@ inference-backend:
       value: "1"
     - name: VLLM_NIXL_ABORT_REQUEST_TIMEOUT
       value: "300000"
+    - name: HCCL_INTRA_ROCE_ENABLE
+      value: "1"
     # - name: ASCEND_A3_ENABLE
     #   value: "1"
 
@@ -186,7 +188,7 @@ inference-backend:
           - name: HCCL_IF_IP
             valueFrom:
               fieldRef:
-                fieldPath: status.hostIP
+                fieldPath: status.podIP
           - name: VLLM_ASCEND_ENABLE_FLASHCOMM1
             value: "1"
         nodeSelector:
@@ -220,7 +222,7 @@ inference-backend:
           - name: HCCL_IF_IP
             valueFrom:
               fieldRef:
-                fieldPath: status.hostIP
+                fieldPath: status.podIP
           - name: TASK_QUEUE_ENABLE
             value: "1"
           - name: VLLM_ASCEND_ENABLE_MLAPO
@@ -291,7 +293,7 @@ inference-backend:
           - name: HCCL_IF_IP
             valueFrom:
               fieldRef:
-                fieldPath: status.hostIP
+                fieldPath: status.podIP
           - name: VLLM_ASCEND_ENABLE_FLASHCOMM1
             value: "1"
           # - name: ASCEND_VISIBLE_DEVICES
@@ -327,7 +329,7 @@ inference-backend:
           - name: HCCL_IF_IP
             valueFrom:
               fieldRef:
-                fieldPath: status.hostIP
+                fieldPath: status.podIP
           - name: TASK_QUEUE_ENABLE
             value: "1"
           - name: VLLM_ASCEND_ENABLE_MLAPO
@@ -412,7 +414,7 @@ inference-backend:
           - name: HCCL_IF_IP
             valueFrom:
               fieldRef:
-                fieldPath: status.hostIP
+                fieldPath: status.podIP
           - name: TASK_QUEUE_ENABLE
             value: "1"
           - name: VLLM_ASCEND_ENABLE_MLAPO
@@ -497,7 +499,7 @@ inference-backend:
           - name: HCCL_IF_IP
             valueFrom:
               fieldRef:
-                fieldPath: status.hostIP
+                fieldPath: status.podIP
           - name: TASK_QUEUE_ENABLE
             value: "1"
           - name: VLLM_ASCEND_ENABLE_MLAPO
