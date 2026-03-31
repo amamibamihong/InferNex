@@ -15,6 +15,7 @@ metadata:
     app.kubernetes.io/component: dp-master-service
     openfuyao.com/pdRole: {{ include "vllm.pdRole.label" (dict "role" "prefill" "Values" $.Values) }}
 spec:
+  publishNotReadyAddresses: true
   type: ClusterIP
   ports:
   - port: {{ .pd.prefill.dataParallelRpcPort }}
@@ -43,6 +44,7 @@ metadata:
     app.kubernetes.io/component: dp-master-service
     openfuyao.com/pdRole: {{ include "vllm.pdRole.label" (dict "role" "decode" "Values" $.Values) }}
 spec:
+  publishNotReadyAddresses: true
   type: ClusterIP
   ports:
   - port: {{ .pd.decode.dataParallelRpcPort }}
@@ -71,6 +73,7 @@ metadata:
     app.kubernetes.io/component: dp-master-service
     openfuyao.com/pdRole: {{ include "vllm.pdRole.label" (dict "role" "aggregate" "Values" $.Values) }}
 spec:
+  publishNotReadyAddresses: true
   type: ClusterIP
   ports:
   - port: {{ .aggregated.dataParallelRpcPort }}
@@ -82,6 +85,9 @@ spec:
     openfuyao.com/model: {{ include "vllm.modelName.label" (dict "Values" $.Values) }}
     openfuyao.com/pdRole: {{ include "vllm.pdRole.label" (dict "role" "aggregate" "Values" $.Values) }}
     openfuyao.com/dpMaster: "true"
+    {{- if .pdGroupID }}
+    openfuyao.com/pdGroupID: {{ .pdGroupID }}
+    {{- end }}
     {{- $selectorLabels | nindent 4 }}
 {{- end }}
 {{- end }}
