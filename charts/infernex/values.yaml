@@ -14,7 +14,7 @@ global:
 
   env:
     - name: HF_HUB_OFFLINE # HuggingFace Hub 离线开关（1=离线；0=在线）
-      value: "0"
+      value: "1"
 
   modelName: "DeepSeek-V3.2-Exp-w8a8" # 推理模型名称（用于 served-model-name 和标签）
   modelPath: "" # 推理模型本地路径（可选）。若配置，则 vLLM 使用该路径启动模型，否则使用 modelName。
@@ -102,6 +102,8 @@ inference-backend:
       value: "1"
     - name: VLLM_CACHE_ROOT
       value: "/vllm-workspace"
+    - name: HF_HOME
+      value: "/vllm-workspace/huggingface"
     - name: HCCL_OP_EXPANSION_MODE
       value: "AIV"
     - name: GLOO_SOCKET_IFNAME
@@ -303,7 +305,6 @@ inference-backend:
         dataParallelAddress: "dsv32-a2-svc-1-prefill-master"
         dataParallelRpcPort: 12890
         extraArgs:
-        - "--headless"
         - "--enable-expert-parallel"
         - "--data-parallel-rank 1"
         - "--speculative-config '{\"num_speculative_tokens\":2,\"method\":\"deepseek_mtp\"}'"
@@ -338,7 +339,6 @@ inference-backend:
         dataParallelAddress: "dsv32-a2-svc-1-decode-master"
         dataParallelRpcPort: 12777
         extraArgs:
-        - "--headless"
         - "--enable-expert-parallel"
         - "--data-parallel-rank 1"
         - "--speculative-config '{\"num_speculative_tokens\":2,\"method\":\"deepseek_mtp\"}'"
@@ -397,8 +397,7 @@ inference-backend:
         env: []
         volumeMounts: []
         volumes: []
-        extraArgs:
-        - "--headless"
+        extraArgs: []
       decode:
         replicas: 1
         dpMaster: false
@@ -425,7 +424,6 @@ inference-backend:
         dataParallelAddress: "dsv32-a2-svc-1-decode-master"
         dataParallelRpcPort: 12777
         extraArgs:
-        - "--headless"
         - "--enable-expert-parallel"
         - "--data-parallel-rank 2"
         - "--speculative-config '{\"num_speculative_tokens\":2,\"method\":\"deepseek_mtp\"}'"
@@ -484,8 +482,7 @@ inference-backend:
         env: []
         volumeMounts: []
         volumes: []
-        extraArgs:
-        - "--headless"
+        extraArgs: []
       decode:
         replicas: 1
         dpMaster: false
@@ -512,7 +509,6 @@ inference-backend:
         dataParallelAddress: "dsv32-a2-svc-1-decode-master"
         dataParallelRpcPort: 12777
         extraArgs:
-        - "--headless"
         - "--enable-expert-parallel"
         - "--data-parallel-rank 3"
         - "--speculative-config '{\"num_speculative_tokens\":2,\"method\":\"deepseek_mtp\"}'"
