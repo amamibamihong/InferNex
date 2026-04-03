@@ -134,6 +134,8 @@ inference-backend:
       value: "300000"
     - name: HCCL_INTRA_ROCE_ENABLE
       value: "1"
+    - name: HCCL_CONNECT_TIMEOUT
+      value: "120"
     # - name: ASCEND_A3_ENABLE
     #   value: "1"
 
@@ -181,7 +183,7 @@ inference-backend:
         tensorParallelSize: 8
         dataParallelSize: 2
         maxModelLen: 68000
-        maxNumBatchedTokens: 32550
+        maxNumBatchedTokens: 32552
         gpuMemoryUtilization: 0.82
         blockSize: 128
         env:
