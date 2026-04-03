@@ -182,9 +182,9 @@ inference-backend:
         enablePrefixCaching: false
         tensorParallelSize: 8
         dataParallelSize: 2
-        maxModelLen: 68000
-        maxNumBatchedTokens: 32552
-        gpuMemoryUtilization: 0.82
+        maxModelLen: 40000
+        maxNumBatchedTokens: 16384
+        gpuMemoryUtilization: 0.9
         blockSize: 128
         env:
           - name: HCCL_IF_IP
@@ -217,9 +217,9 @@ inference-backend:
         enablePrefixCaching: false
         tensorParallelSize: 4
         dataParallelSize: 4
-        maxModelLen: 68000
+        maxModelLen: 40000
         maxNumBatchedTokens: 12
-        gpuMemoryUtilization: 0.95
+        gpuMemoryUtilization: 0.92
         env:
           - name: HCCL_IF_IP
             valueFrom:
@@ -287,9 +287,9 @@ inference-backend:
         enablePrefixCaching: false
         tensorParallelSize: 8
         dataParallelSize: 2
-        maxModelLen: 68000
-        maxNumBatchedTokens: 32550
-        gpuMemoryUtilization: 0.82
+        maxModelLen: 40000
+        maxNumBatchedTokens: 16384
+        gpuMemoryUtilization: 0.9
         blockSize: 128
         env:
           - name: HCCL_IF_IP
@@ -324,9 +324,9 @@ inference-backend:
         enablePrefixCaching: false
         tensorParallelSize: 4
         dataParallelSize: 4
-        maxModelLen: 68000
+        maxModelLen: 40000
         maxNumBatchedTokens: 12
-        gpuMemoryUtilization: 0.95
+        gpuMemoryUtilization: 0.92
         env:
           - name: HCCL_IF_IP
             valueFrom:
@@ -394,9 +394,9 @@ inference-backend:
         enablePrefixCaching: false
         tensorParallelSize: 8
         dataParallelSize: 2
-        maxModelLen: 68000
-        maxNumBatchedTokens: 32550
-        gpuMemoryUtilization: 0.82
+        maxModelLen: 40000
+        maxNumBatchedTokens: 16384
+        gpuMemoryUtilization: 0.9
         blockSize: 128
         env: []
         volumeMounts: []
@@ -409,9 +409,9 @@ inference-backend:
         enablePrefixCaching: false
         tensorParallelSize: 4
         dataParallelSize: 4
-        maxModelLen: 68000
+        maxModelLen: 40000
         maxNumBatchedTokens: 12
-        gpuMemoryUtilization: 0.95
+        gpuMemoryUtilization: 0.92
         env:
           - name: HCCL_IF_IP
             valueFrom:
@@ -479,9 +479,9 @@ inference-backend:
         enablePrefixCaching: false
         tensorParallelSize: 8
         dataParallelSize: 2
-        maxModelLen: 68000
-        maxNumBatchedTokens: 32550
-        gpuMemoryUtilization: 0.82
+        maxModelLen: 40000
+        maxNumBatchedTokens: 16384
+        gpuMemoryUtilization: 0.9
         blockSize: 128
         env: []
         volumeMounts: []
@@ -494,9 +494,9 @@ inference-backend:
         enablePrefixCaching: false
         tensorParallelSize: 4
         dataParallelSize: 4
-        maxModelLen: 68000
+        maxModelLen: 40000
         maxNumBatchedTokens: 12
-        gpuMemoryUtilization: 0.95
+        gpuMemoryUtilization: 0.92
         env:
           - name: HCCL_IF_IP
             valueFrom:
