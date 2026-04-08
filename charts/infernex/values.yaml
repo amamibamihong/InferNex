@@ -16,10 +16,11 @@ global:
     - name: HF_HUB_OFFLINE # HuggingFace Hub 离线开关（1=离线；0=在线）
       value: "1"
 
+  # 本地模型权重路径: /mnt/public/models/huggingface/vllm-ascend/DeepSeek-V3.2-Exp-W8A8/
   modelName: "DeepSeek-V3.2-Exp-w8a8" # 推理模型名称（用于 served-model-name 和标签）
-  modelPath: "" # 推理模型本地路径（可选）。若配置，则 vLLM 使用该路径启动模型，否则使用 modelName。
+  modelPath: "/root/.cache/DeepSeek-V3.2-Exp-W8A8" # 推理模型本地路径（可选）。若配置，则 vLLM 使用该路径启动模型，否则使用 modelName。
+  cachePath: "/mnt/public/models/huggingface/vllm-ascend/" # 推理侧缓存目录（如 HuggingFace / vLLM 的下载与编译缓存）
   autoDownloadModel: false # 本地已有模型时建议关闭自动下载
-  cachePath: "/home/llm_cache" # 推理侧缓存目录（如 HuggingFace / vLLM 的下载与编译缓存）
 
 hermes-router: 
   enabled: false
@@ -182,9 +183,9 @@ inference-backend:
         enablePrefixCaching: false
         tensorParallelSize: 8
         dataParallelSize: 2
-        maxModelLen: 40000
-        maxNumBatchedTokens: 16384
-        gpuMemoryUtilization: 0.9
+        maxModelLen: 10000
+        maxNumBatchedTokens: 8192
+        gpuMemoryUtilization: 0.92
         blockSize: 128
         env:
           - name: HCCL_IF_IP
@@ -217,7 +218,7 @@ inference-backend:
         enablePrefixCaching: false
         tensorParallelSize: 4
         dataParallelSize: 4
-        maxModelLen: 40000
+        maxModelLen: 10000
         maxNumBatchedTokens: 12
         gpuMemoryUtilization: 0.92
         env:
@@ -287,9 +288,9 @@ inference-backend:
         enablePrefixCaching: false
         tensorParallelSize: 8
         dataParallelSize: 2
-        maxModelLen: 40000
-        maxNumBatchedTokens: 16384
-        gpuMemoryUtilization: 0.9
+        maxModelLen: 10000
+        maxNumBatchedTokens: 8192
+        gpuMemoryUtilization: 0.92
         blockSize: 128
         env:
           - name: HCCL_IF_IP
@@ -324,7 +325,7 @@ inference-backend:
         enablePrefixCaching: false
         tensorParallelSize: 4
         dataParallelSize: 4
-        maxModelLen: 40000
+        maxModelLen: 10000
         maxNumBatchedTokens: 12
         gpuMemoryUtilization: 0.92
         env:
@@ -394,9 +395,9 @@ inference-backend:
         enablePrefixCaching: false
         tensorParallelSize: 8
         dataParallelSize: 2
-        maxModelLen: 40000
-        maxNumBatchedTokens: 16384
-        gpuMemoryUtilization: 0.9
+        maxModelLen: 10000
+        maxNumBatchedTokens: 8192
+        gpuMemoryUtilization: 0.92
         blockSize: 128
         env: []
         volumeMounts: []
@@ -409,7 +410,7 @@ inference-backend:
         enablePrefixCaching: false
         tensorParallelSize: 4
         dataParallelSize: 4
-        maxModelLen: 40000
+        maxModelLen: 10000
         maxNumBatchedTokens: 12
         gpuMemoryUtilization: 0.92
         env:
@@ -479,8 +480,8 @@ inference-backend:
         enablePrefixCaching: false
         tensorParallelSize: 8
         dataParallelSize: 2
-        maxModelLen: 40000
-        maxNumBatchedTokens: 16384
+        maxModelLen: 10000
+        maxNumBatchedTokens: 8192
         gpuMemoryUtilization: 0.9
         blockSize: 128
         env: []
@@ -494,7 +495,7 @@ inference-backend:
         enablePrefixCaching: false
         tensorParallelSize: 4
         dataParallelSize: 4
-        maxModelLen: 40000
+        maxModelLen: 10000
         maxNumBatchedTokens: 12
         gpuMemoryUtilization: 0.92
         env:
