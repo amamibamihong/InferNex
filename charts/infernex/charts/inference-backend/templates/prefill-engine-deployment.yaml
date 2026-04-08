@@ -11,12 +11,15 @@ metadata:
     openfuyao.com/engine: vllm
     openfuyao.com/model: {{ include "vllm.modelName.label" (dict "Values" $.Values) }}
     openfuyao.com/pdRole: {{ include "vllm.pdRole.label" (dict "role" "prefill" "Values" $.Values) }}
+    {{- if .pd.prefill.dpMaster }}
+    openfuyao.com/dpMaster: "true"
+    {{- end }}
     {{- if .pdGroupID }}
     openfuyao.com/pdGroupID: {{ .pdGroupID }}
     {{- end }}
     {{- include "vllm.instance.labels" (dict "service" . "Values" $.Values "Chart" $.Chart "Release" $.Release) | nindent 4 }}
 spec:
-  replicas: {{ .pd.prefill.replicas | default 1 }}
+  replicas: {{ include "vllm.deploymentReplicas" (dict "node" .pd.prefill "default" 1) }}
   selector:
     matchLabels:
       openfuyao.com/engine: vllm
@@ -42,6 +45,9 @@ spec:
         openfuyao.com/engine: vllm
         openfuyao.com/pdRole: {{ include "vllm.pdRole.label" (dict "role" "prefill" "Values" $.Values) }}
         openfuyao.com/model: {{ include "vllm.modelName.label" (dict "Values" $.Values) }}
+        {{- if .pd.prefill.dpMaster }}
+        openfuyao.com/dpMaster: "true"
+        {{- end }}
         {{- if .pdGroupID }}
         openfuyao.com/pdGroupID: {{ .pdGroupID }}
         {{- end }}
@@ -57,9 +63,9 @@ spec:
       imagePullSecrets:
         {{- $.Values.global.imagePullSecrets | toYaml | nindent 8 }}
       {{- end }}
-      {{- if or .kvTransferConfig.mooncake $.Values.images.modelDownloader }}
+      {{- if or (and .kvTransferConfig .kvTransferConfig.mooncake) (and $.Values.global.autoDownloadModel $.Values.images.modelDownloader) }}
       initContainers:
-      {{- if .kvTransferConfig.mooncake }}
+      {{- if and .kvTransferConfig .kvTransferConfig.mooncake }}
       - name: mooncake-config-init
         image: {{ $.Values.global.yamlToolImage | default "mikefarah/yq:4" | quote }}
         command: ["/bin/sh", "-c"]
@@ -79,7 +85,7 @@ spec:
         - name: mooncake-config
           mountPath: {{ dir (.kvTransferConfig.mooncake.configPath | default "/app/mooncake.json") }}
       {{- end }}
-      {{- if $.Values.images.modelDownloader }}
+      {{- if and $.Values.global.autoDownloadModel $.Values.images.modelDownloader }}
       - name: huggingface-download
         image: {{ include "vllm.modelDownloader.image" (dict "Values" $.Values) | quote }}
         imagePullPolicy: {{ include "vllm.image.pullPolicy" (dict "Values" $.Values) }}
@@ -92,6 +98,7 @@ spec:
         volumeMounts:
         - name: rootcache
           mountPath: /root/.cache
+          readOnly: false
       {{- end }}
       {{- end }}
       containers:
@@ -105,8 +112,8 @@ spec:
           export PHYSICAL_DEVICES=$(ls /dev/davinci* 2>/dev/null | grep -o '[0-9]\+' | sort -n | paste -sd',' -)
 
           # start vllm service
-          python3 -m vllm.entrypoints.openai.api_server \
-            --model {{ $.Values.global.modelName }} \
+          vllm serve {{ default $.Values.global.modelName $.Values.global.modelPath }} \
+            --served-model-name {{ $.Values.global.modelName }} \
             --trust-remote-code \
             {{- if .pd.prefill.enablePrefixCaching }}
             --enable-prefix-caching \
@@ -118,10 +125,18 @@ spec:
             --max-model-len {{ .pd.prefill.maxModelLen | default 10000 }} \
             --max-num-batched-tokens {{ .pd.prefill.maxNumBatchedTokens | default 40960 }} \
             --data-parallel-size {{ .pd.prefill.dataParallelSize }} \
+            {{- if .pd.prefill.dataParallelAddress }}
+            --data-parallel-address {{ .pd.prefill.dataParallelAddress }} \
+            {{- end }}
+            {{- if .pd.prefill.dataParallelRpcPort }}
+            --data-parallel-rpc-port {{ .pd.prefill.dataParallelRpcPort }} \
+            {{- end }}
             --gpu-memory-utilization {{ .pd.prefill.gpuMemoryUtilization | default 0.8 }} \
             --block-size {{ .pd.prefill.blockSize | default 128 }} \
-            --kv-events-config '{"enable_kv_cache_events": true, "publisher":"zmq", "topic":"kv-events"}' \
+            --kv-events-config '{"enable_kv_cache_events": true, "publisher":"zmq", "topic":"kv-events"}'{{- if or .kvTransferConfig .pd.prefill.extraArgs }} \{{- end }}
+            {{- if .kvTransferConfig }}
             --kv-transfer-config '{{- include "vllm.kvTransferConfig.json" (dict "kvTransferConfig" .kvTransferConfig "service" . "nodeType" "prefill") }}'{{- if .pd.prefill.extraArgs }} \{{- end }}
+            {{- end }}
             {{- if .pd.prefill.extraArgs }}
             {{- $extraArgs := .pd.prefill.extraArgs }}
             {{- range $index, $arg := $extraArgs }}
@@ -133,6 +148,10 @@ spec:
           containerPort: 8000
         - name: zmq-pub
           containerPort: 5557
+        {{- if .pd.prefill.dataParallelRpcPort }}
+        - name: dp-rpc-port
+          containerPort: {{ .pd.prefill.dataParallelRpcPort }}
+        {{- end }}
         env:
         {{- include "vllm.baseEnv" (dict "service" . "Values" $.Values) | nindent 8 }}
         {{- include "vllm.nodeEnv" (dict "nodeEnv" .pd.prefill.env) | nindent 8 }}
@@ -140,7 +159,7 @@ spec:
         resources:
           {{- include "vllm.prefill.resources" (dict "service" . "Values" $.Values) | nindent 10 }}
         volumeMounts:
-        {{- if .kvTransferConfig.mooncake }}
+        {{- if and .kvTransferConfig .kvTransferConfig.mooncake }}
         - name: mooncake-config
           mountPath: {{ dir (.kvTransferConfig.mooncake.configPath | default "/app/mooncake.json") }}
           readOnly: true
@@ -172,7 +191,7 @@ spec:
           timeoutSeconds: 5
           failureThreshold: 3
       volumes:
-      {{- if .kvTransferConfig.mooncake }}
+      {{- if and .kvTransferConfig .kvTransferConfig.mooncake }}
       - name: mooncake-config
         emptyDir: {}
       {{- end }}
@@ -180,8 +199,13 @@ spec:
       {{- if .pd.prefill.volumes }}
       {{- .pd.prefill.volumes | toYaml | nindent 6 }}
       {{- end }}
-      {{- with .nodeSelector }}
+      {{- $nodeSelector := .pd.prefill.nodeSelector }}
+      {{- with $nodeSelector }}
       nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .pd.prefill.tolerations }}
+      tolerations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       {{- with .affinity }}

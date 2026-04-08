@@ -11,6 +11,8 @@ global:
       value: "0"
 
   modelName: "Qwen/Qwen3-8B" # 推理模型名称
+  modelPath: "" # 推理模型本地路径（可选）。若配置，则 vLLM 使用该路径启动模型，否则使用 modelName。
+  autoDownloadModel: true # 是否自动通过 huggingface (hf download) 下载模型
   cachePath: "/home/llm_cache" # 推理侧缓存目录（如 HuggingFace / vLLM 的下载与编译缓存）
 
 images:
@@ -19,13 +21,13 @@ images:
     tag: "v0.13.0"
   proxyServer:
     repository: "cr.openfuyao.cn/proxy-server"
-    tag: "0.22.0"
+    tag: "latest"
   redis:  # mooncake store 依赖的 metadata server 镜像
     repository: "hub.oepkgs.net/openfuyao/redis"
     tag: "8.6.1"
   modelDownloader: # HuggingFace 模型下载 initContainer 使用的镜像
     repository: "cr.openfuyao.cn/openfuyao/huggingface-download"
-    tag: "0.22.0"
+    tag: "latest"
 
 inferenceDevice: "huawei.com/Ascend910" # NPU operator 所使用的推理设备资源名称
 
@@ -145,6 +147,7 @@ services:
     pd:      
       prefill:
         replicas: 1
+        dpMaster: false
         enablePrefixCaching: true
         tensorParallelSize: 2
         dataParallelSize: 1
@@ -157,12 +160,15 @@ services:
             value: "4294967296"
           - name: UB_SHARE_MEMORY
             value: "true"
+        dataParallelAddress: "localhost" 
+        dataParallelRpcPort: 12890 
         volumeMounts: [] # prefill 节点特定的 volumeMounts
         volumes: [] # prefill 节点特定的 volumes
         extraArgs: [] # prefill 节点额外的 vLLM 启动参数，例如: ["--dtype float16", "--max-num-seqs 256"]
       
       decode:
         replicas: 1
+        dpMaster: false
         enablePrefixCaching: false
         tensorParallelSize: 1
         dataParallelSize: 1
@@ -172,6 +178,8 @@ services:
         env:
           - name: UB_SHARE_MEMORY
             value: "true"
+        dataParallelAddress: "localhost" 
+        dataParallelRpcPort: 12777 
         volumeMounts: [] # decode 节点特定的 volumeMounts
         volumes: [] # decode 节点特定的 volumes
         extraArgs: [] # decode 节点额外的 vLLM 启动参数，例如: ["--dtype float16", "--max-num-seqs 256"]
@@ -213,6 +221,7 @@ services:
 
     aggregated:
       replicas: 1
+      dpMaster: false
       enablePrefixCaching: true
       tensorParallelSize: 2
       dataParallelSize: 1
@@ -223,6 +232,8 @@ services:
       env:
         - name: UB_SHARE_MEMORY
           value: "true"
+      dataParallelAddress: "localhost" 
+      dataParallelRpcPort: 12777
       volumeMounts: [] # aggregated 节点特定的 volumeMounts
       volumes: [] # aggregated 节点特定的 volumes
       extraArgs: [] # aggregated 节点额外的 vLLM 启动参数，例如: ["--dtype float16", "--max-num-seqs 256"]

@@ -1,4 +1,11 @@
-{{- if not .Values.isPDAggregated }}
+{{- $ctx := dict "hasPdService" false }}
+{{- range .Values.services }}
+  {{- $proxyCfg := default (dict "enabled" true) .pd.proxyServer }}
+  {{- if and .enabled (eq .mode "pd") (index $proxyCfg "enabled") }}
+    {{- $_ := set $ctx "hasPdService" true }}
+  {{- end }}
+{{- end }}
+{{- if $ctx.hasPdService }}
 apiVersion: v1
 kind: ServiceAccount
 metadata:

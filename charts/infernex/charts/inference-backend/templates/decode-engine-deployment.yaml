@@ -11,12 +11,15 @@ metadata:
     openfuyao.com/engine: vllm
     openfuyao.com/model: {{ include "vllm.modelName.label" (dict "Values" $.Values) }}
     openfuyao.com/pdRole: {{ include "vllm.pdRole.label" (dict "role" "decode" "Values" $.Values) }}
+    {{- if .pd.decode.dpMaster }}
+    openfuyao.com/dpMaster: "true"
+    {{- end }}
     {{- if .pdGroupID }}
     openfuyao.com/pdGroupID: {{ .pdGroupID }}
     {{- end }}
     {{- include "vllm.instance.labels" (dict "service" . "Values" $.Values "Chart" $.Chart "Release" $.Release) | nindent 4 }}
 spec:
-  replicas: {{ .pd.decode.replicas | default 1 }}
+  replicas: {{ include "vllm.deploymentReplicas" (dict "node" .pd.decode "default" 1) }}
   selector:
     matchLabels:
       openfuyao.com/engine: vllm
@@ -42,6 +45,9 @@ spec:
         openfuyao.com/engine: vllm
         openfuyao.com/pdRole: {{ include "vllm.pdRole.label" (dict "role" "decode" "Values" $.Values) }}
         openfuyao.com/model: {{ include "vllm.modelName.label" (dict "Values" $.Values) }}
+        {{- if .pd.decode.dpMaster }}
+        openfuyao.com/dpMaster: "true"
+        {{- end }}
         {{- if .pdGroupID }}
         openfuyao.com/pdGroupID: {{ .pdGroupID }}
         {{- end }}
@@ -57,9 +63,9 @@ spec:
       imagePullSecrets:
         {{- $.Values.global.imagePullSecrets | toYaml | nindent 8 }}
       {{- end }}
-      {{- if or .kvTransferConfig.mooncake $.Values.images.modelDownloader }}
+      {{- if or (and .kvTransferConfig .kvTransferConfig.mooncake) (and $.Values.global.autoDownloadModel $.Values.images.modelDownloader) }}
       initContainers:
-      {{- if .kvTransferConfig.mooncake }}
+      {{- if and .kvTransferConfig .kvTransferConfig.mooncake }}
       - name: mooncake-config-init
         image: {{ $.Values.global.yamlToolImage | default "mikefarah/yq:4" | quote }}
         command: ["/bin/sh", "-c"]
@@ -79,7 +85,7 @@ spec:
         - name: mooncake-config
           mountPath: {{ dir (.kvTransferConfig.mooncake.configPath | default "/app/mooncake.json") }}
       {{- end }}
-      {{- if $.Values.images.modelDownloader }}
+      {{- if and $.Values.global.autoDownloadModel $.Values.images.modelDownloader }}
       - name: huggingface-download
         image: {{ include "vllm.modelDownloader.image" (dict "Values" $.Values) | quote }}
         imagePullPolicy: {{ include "vllm.image.pullPolicy" (dict "Values" $.Values) }}
@@ -92,6 +98,7 @@ spec:
         volumeMounts:
         - name: rootcache
           mountPath: /root/.cache
+          readOnly: false
       {{- end }}
       {{- end }}
       containers:
@@ -105,8 +112,8 @@ spec:
           export PHYSICAL_DEVICES=$(ls /dev/davinci* 2>/dev/null | grep -o '[0-9]\+' | sort -n | paste -sd',' -)
 
           # start vllm service
-          python3 -m vllm.entrypoints.openai.api_server \
-            --model {{ $.Values.global.modelName }} \
+          vllm serve {{ default $.Values.global.modelName $.Values.global.modelPath }} \
+            --served-model-name {{ $.Values.global.modelName }} \
             --trust-remote-code \
             {{- if .pd.decode.enablePrefixCaching }}
             --enable-prefix-caching \
@@ -118,8 +125,16 @@ spec:
             --max-model-len {{ .pd.decode.maxModelLen | default 10000 }} \
             --max-num-batched-tokens {{ .pd.decode.maxNumBatchedTokens | default 40960 }} \
             --data-parallel-size {{ .pd.decode.dataParallelSize }} \
-            --gpu-memory-utilization {{ .pd.decode.gpuMemoryUtilization | default 0.8 }} \
+            {{- if .pd.decode.dataParallelAddress }}
+            --data-parallel-address {{ .pd.decode.dataParallelAddress }} \
+            {{- end }}
+            {{- if .pd.decode.dataParallelRpcPort }}
+            --data-parallel-rpc-port {{ .pd.decode.dataParallelRpcPort }} \
+            {{- end }}
+            --gpu-memory-utilization {{ .pd.decode.gpuMemoryUtilization | default 0.8 }}{{- if or .kvTransferConfig .pd.decode.extraArgs }} \{{- end }}
+            {{- if .kvTransferConfig }}
             --kv-transfer-config '{{- include "vllm.kvTransferConfig.json" (dict "kvTransferConfig" .kvTransferConfig "service" . "nodeType" "decode") }}'{{- if .pd.decode.extraArgs }} \{{- end }}
+            {{- end }}
             {{- if .pd.decode.extraArgs }}
             {{- $extraArgs := .pd.decode.extraArgs }}
             {{- range $index, $arg := $extraArgs }}
@@ -129,6 +144,10 @@ spec:
         ports:
         - name: decode-port
           containerPort: 8000
+        {{- if .pd.decode.dataParallelRpcPort }}
+        - name: dp-rpc-port
+          containerPort: {{ .pd.decode.dataParallelRpcPort }}
+        {{- end }}
         env:
         {{- include "vllm.baseEnv" (dict "service" . "Values" $.Values) | nindent 8 }}
         {{- include "vllm.nodeEnv" (dict "nodeEnv" .pd.decode.env) | nindent 8 }}
@@ -136,7 +155,7 @@ spec:
         resources:
           {{- include "vllm.decode.resources" (dict "service" . "Values" $.Values) | nindent 10 }}
         volumeMounts:
-        {{- if .kvTransferConfig.mooncake }}
+        {{- if and .kvTransferConfig .kvTransferConfig.mooncake }}
         - name: mooncake-config
           mountPath: {{ dir (.kvTransferConfig.mooncake.configPath | default "/app/mooncake.json") }}
           readOnly: true
@@ -168,7 +187,7 @@ spec:
           timeoutSeconds: 5
           failureThreshold: 3
       volumes:
-      {{- if .kvTransferConfig.mooncake }}
+      {{- if and .kvTransferConfig .kvTransferConfig.mooncake }}
       - name: mooncake-config
         emptyDir: {}
       {{- end }}
@@ -176,8 +195,13 @@ spec:
       {{- if .pd.decode.volumes }}
       {{- .pd.decode.volumes | toYaml | nindent 6 }}
       {{- end }}
-      {{- with .nodeSelector }}
+      {{- $nodeSelector := .pd.decode.nodeSelector }}
+      {{- with $nodeSelector }}
       nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .pd.decode.tolerations }}
+      tolerations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       {{- with .affinity }}

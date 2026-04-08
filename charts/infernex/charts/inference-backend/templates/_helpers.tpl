@@ -27,6 +27,20 @@ vLLM instance service name
 {{- end }}
 
 {{/*
+Deployment replicas: Sprig default() treats 0 as empty, so replicas: 0 must not use | default N.
+Pass dict "node" (e.g. .pd.prefill) and optional "default" (default 1).
+*/}}
+{{- define "vllm.deploymentReplicas" -}}
+{{- $node := index . "node" -}}
+{{- $def := index . "default" | default 1 -}}
+{{- if hasKey $node "replicas" -}}
+{{- index $node "replicas" -}}
+{{- else -}}
+{{- $def -}}
+{{- end -}}
+{{- end }}
+
+{{/*
 Common labels for a vllm service instance
 Used for Deployment metadata.labels
 */}}
@@ -189,7 +203,13 @@ Adds NPU card resource based on tensorParallelSize and dataParallelSize
 {{- $nodeResources := .nodeResources }}
 {{- $tensorParallelSize := .tensorParallelSize | default 1 | int }}
 {{- $dataParallelSize := .dataParallelSize | default 1 | int }}
-{{- $cardCount := mul $tensorParallelSize $dataParallelSize }}
+{{- /* cardCount may be 0 (no extended resource); if if .cardCount is used, 0 falls through to tp*dp wrongly. */ -}}
+{{- $cardCount := 0 }}
+{{- if hasKey . "cardCount" }}
+{{- $cardCount = index . "cardCount" | int }}
+{{- else }}
+{{- $cardCount = mul $tensorParallelSize $dataParallelSize }}
+{{- end }}
 {{- $cardResourceName := "huawei.com/Ascend910" }}
 {{- if and .Values .Values.inferenceDevice }}
 {{- $cardResourceName = .Values.inferenceDevice }}
@@ -208,8 +228,10 @@ Adds NPU card resource based on tensorParallelSize and dataParallelSize
 {{- $limits = set $limits $key $value }}
 {{- end }}
 {{- end }}
+{{- if gt $cardCount 0 }}
 {{- $requests = set $requests $cardResourceName (toString $cardCount) }}
 {{- $limits = set $limits $cardResourceName (toString $cardCount) }}
+{{- end }}
 {{- $result := dict "requests" $requests "limits" $limits }}
 {{- $result | toYaml }}
 {{- end }}
@@ -219,7 +241,11 @@ Calculate resources for prefill node
 */}}
 {{- define "vllm.prefill.resources" -}}
 {{- $baseResources := .service.resources | default (dict "requests" dict "limits" dict) }}
-{{- include "vllm.node.resources" (dict "baseResources" $baseResources "nodeResources" .service.pd.prefill.resources "tensorParallelSize" .service.pd.prefill.tensorParallelSize "dataParallelSize" .service.pd.prefill.dataParallelSize "Values" .Values) }}
+{{- $opts := dict "baseResources" $baseResources "nodeResources" .service.pd.prefill.resources "tensorParallelSize" .service.pd.prefill.tensorParallelSize "dataParallelSize" .service.pd.prefill.dataParallelSize "Values" .Values }}
+{{- if hasKey .service.pd.prefill "cardCount" }}
+{{- $_ := set $opts "cardCount" .service.pd.prefill.cardCount }}
+{{- end }}
+{{- include "vllm.node.resources" $opts }}
 {{- end }}
 
 {{/*
@@ -227,7 +253,11 @@ Calculate resources for decode node
 */}}
 {{- define "vllm.decode.resources" -}}
 {{- $baseResources := .service.resources | default (dict "requests" dict "limits" dict) }}
-{{- include "vllm.node.resources" (dict "baseResources" $baseResources "nodeResources" .service.pd.decode.resources "tensorParallelSize" .service.pd.decode.tensorParallelSize "dataParallelSize" .service.pd.decode.dataParallelSize "Values" .Values) }}
+{{- $opts := dict "baseResources" $baseResources "nodeResources" .service.pd.decode.resources "tensorParallelSize" .service.pd.decode.tensorParallelSize "dataParallelSize" .service.pd.decode.dataParallelSize "Values" .Values }}
+{{- if hasKey .service.pd.decode "cardCount" }}
+{{- $_ := set $opts "cardCount" .service.pd.decode.cardCount }}
+{{- end }}
+{{- include "vllm.node.resources" $opts }}
 {{- end }}
 
 {{/*
@@ -235,7 +265,11 @@ Calculate resources for aggregated node
 */}}
 {{- define "vllm.aggregated.resources" -}}
 {{- $baseResources := .service.resources | default (dict "requests" dict "limits" dict) }}
-{{- include "vllm.node.resources" (dict "baseResources" $baseResources "nodeResources" .service.aggregated.resources "tensorParallelSize" .service.aggregated.tensorParallelSize "dataParallelSize" .service.aggregated.dataParallelSize "Values" .Values) }}
+{{- $opts := dict "baseResources" $baseResources "nodeResources" .service.aggregated.resources "tensorParallelSize" .service.aggregated.tensorParallelSize "dataParallelSize" .service.aggregated.dataParallelSize "Values" .Values }}
+{{- if hasKey .service.aggregated "cardCount" }}
+{{- $_ := set $opts "cardCount" .service.aggregated.cardCount }}
+{{- end }}
+{{- include "vllm.node.resources" $opts }}
 {{- end }}
 
 {{/*
@@ -289,7 +323,7 @@ Merges ascend, model (auto-generated from global.cachePath), and service-level v
 {{- if and .Values.volumeMounts.ascend .Values.volumeMounts.ascend.enable }}
 {{- $ascendMounts = .Values.volumeMounts.ascend.mounts | default list }}
 {{- end }}
-{{- $modelMounts := list (dict "name" "rootcache" "mountPath" "/root/.cache") }}
+{{- $modelMounts := list (dict "name" "rootcache" "mountPath" "/root/.cache" "readOnly" false) }}
 {{- $serviceMounts := .service.volumeMounts | default list }}
 {{- $allMounts := concat $ascendMounts $modelMounts $serviceMounts }}
 {{- if $allMounts }}
@@ -333,7 +367,7 @@ Returns "true" if at least one enabled service has kvTransferConfig.mooncake.use
 {{- define "vllm.hasMooncake" -}}
 {{- $hasMooncake := false }}
 {{- range .Values.services }}
-{{- if and .enabled .kvTransferConfig.mooncake .kvTransferConfig.mooncake.use_store }}
+{{- if and .enabled .kvTransferConfig .kvTransferConfig.mooncake .kvTransferConfig.mooncake.use_store }}
 {{- $hasMooncake = true }}
 {{- end }}
 {{- end }}
