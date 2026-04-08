@@ -19,13 +19,13 @@ images:
     tag: "v0.13.0"
   proxyServer:
     repository: "cr.openfuyao.cn/proxy-server"
-    tag: "0.22.0"
+    tag: "latest"
   redis:  # mooncake store 依赖的 metadata server 镜像
     repository: "hub.oepkgs.net/openfuyao/redis"
     tag: "8.6.1"
   modelDownloader: # HuggingFace 模型下载 initContainer 使用的镜像
     repository: "cr.openfuyao.cn/openfuyao/huggingface-download"
-    tag: "0.22.0"
+    tag: "latest"
 
 inferenceDevice: "huawei.com/Ascend910" # NPU operator 所使用的推理设备资源名称
 
