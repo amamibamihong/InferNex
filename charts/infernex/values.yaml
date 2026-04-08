@@ -70,7 +70,7 @@ inference-backend:
       tag: "v0.13.0"
     proxyServer:
       repository: "cr.openfuyao.cn/openfuyao/proxy-server"
-      tag: "0.22.0"
+      tag: "latest"
 
   inferenceDevice: "huawei.com/Ascend910"
 
@@ -525,7 +525,7 @@ cache-indexer:
   
   image:
     repository: cr.openfuyao.cn/openfuyao/cache-indexer
-    tag: "0.21.0"
+    tag: "0.21.1"
 
 
 eagle-eye:
@@ -549,7 +549,7 @@ pd-orchestrator:
     enabled: false # elastic-scaler 组件部署开关
     image:
       repository: cr.openfuyao.cn/openfuyao/elastic-scaler
-      tag: "0.20.0"
+      tag: "0.21.1"
 
     elasticScaler:
       enabled: true # chart包中默认提供的 elastic-scaler CR 实例开关，开启后会默认安装 elastic-scaler CR
@@ -575,7 +575,7 @@ pd-orchestrator:
     enabled: false # resourcescalinggroup 组件的部署开关
     image:
       repository: cr.openfuyao.cn/openfuyao/resource-scaling-group
-      tag: "0.20.0"
+      tag: "0.21.0"
 
     instanceConfig:
       enabled: true # chart包中默认提供的 resource scaling group CR 实例开关，开启后会默认安装 CR 实例
@@ -607,4 +607,4 @@ pd-orchestrator:
     enabled: false # tidal 组件的部署开关
     image:
       repository: cr.openfuyao.cn/openfuyao/tidal
-      tag: "0.20.0"
+      tag: "0.21.0"
