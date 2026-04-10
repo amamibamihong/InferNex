@@ -110,6 +110,7 @@ spec:
         - |
           # PHYSICAL_DEVICES stands for the physical devices assigned to the container, use for vllm ascend 0.10.x
           export PHYSICAL_DEVICES=$(ls /dev/davinci* 2>/dev/null | grep -o '[0-9]\+' | sort -n | paste -sd',' -)
+          export LD_LIBRARY_PATH=/usr/local/lib:$LD_LIBRARY_PATH
 
           # start vllm service
           vllm serve {{ default $.Values.global.modelName $.Values.global.modelPath }} \
