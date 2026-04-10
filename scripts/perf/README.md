@@ -2,9 +2,9 @@
 
 `scripts/perf` 提供一套围绕 **`aiperf`** 的自动化压测脚本，用于在 Kubernetes 环境中完成 InferNex 的部署重建、就绪等待、指标采集、压测执行与结果归档。
 
-**压测工具说明：** 压测命令由开源项目 [**aiperf**](https://github.com/ai-dynamo/aiperf) 提供。安装方式、`aiperf profile` 的完整参数、数据集格式、端点类型等，请以该仓库文档为准；若有其他的压测需求，请先到上游仓库查阅，再在 `auto_aiperf.conf` 的 `AIPERF_CMD` 中按需拼接参数。
+**压测工具说明：** 本仓库通过开源工具 [**aiperf**](https://github.com/ai-dynamo/aiperf) 发起压测。`aiperf` 的安装步骤、`aiperf profile` 完整参数、数据集格式和端点类型，请以其官方文档为准。本文档仅说明本目录脚本的编排方式与配置项；如需新增压测参数，请在 `auto_aiperf.conf` 的 `AIPERF_CMD` 中按需调整。
 
-当前目录下，核心入口是：
+本目录的核心入口文件如下：
 
 - `auto_aiperf.sh`
 - `auto_aiperf.conf`
@@ -28,26 +28,23 @@
 
 ## 依赖要求
 
-运行前请确认以下依赖可用：
+运行前请先确认下面这些依赖已经就绪：
 
-- `bash`
-  脚本使用了 bash 数组和严格模式，必须使用 `bash` 执行。
 - `kubectl`
-  用于查询 Pod、Service 状态。
+  用于查询和检查 Pod、Service 状态。
 - `helm`
   用于安装和卸载目标 release。
 - `python3`
-  用于执行指标采集脚本。
+  用于运行指标采集脚本。
 - [**aiperf**](https://github.com/ai-dynamo/aiperf)
-  用于实际压测。安装与 CLI 说明见上游仓库；本 README 不重复列举全部子命令与参数。
-- 可访问的 Kubernetes 集群
-  且当前上下文对目标命名空间具备足够权限。
+  用于发起实际压测；安装方式与 CLI 参数请参考上游仓库文档。
+- 可访问的 Kubernetes 集群，并且对目标命名空间具备足够权限。
 
-同时还需要保证：
+运行前还需确认以下检查项：
 
-- `collect_kv_transfer_metrics.py` 可访问；
-- `AIPERF_CMD` 中引用的数据文件、trace 文件等路径相对于 `PROJECT_DIR` 是有效的；
-- `GATEWAY_SERVICE_NAME` 与 `GATEWAY_SERVICE_PORT` 能定位到真实的压测入口。
+- `collect_kv_transfer_metrics.py` 文件存在，且可由 `python3` 正常执行；
+- `AIPERF_CMD` 中引用的数据文件（如 trace）路径在 `PROJECT_DIR` 下有效；
+- `GATEWAY_SERVICE_NAME` 和 `GATEWAY_SERVICE_PORT` 对应实际可访问的压测入口。
 
 ## 快速开始
 
@@ -94,34 +91,13 @@ AUTO_AIPERF_CONFIG=/path/to/your_auto_aiperf.conf bash auto_aiperf.sh
 
 所有运行参数都集中在 `auto_aiperf.conf` 中。通常只需要优先关注下面几项。
 
-### `NAMESPACE`
-
-目标 Kubernetes 命名空间，`kubectl`、`helm`、Pod 就绪检查和安装均在该命名空间中。
-
-### `RELEASE_NAME`
-
-目标 Helm release 名称，脚本会对这个 release 执行卸载和安装。
-
-### `CHART_DIR`
-
-Helm chart 的本地路径，脚本通过它执行 `helm install "${RELEASE_NAME}" "${CHART_DIR}"`。
-
-### `PROJECT_DIR`
-
-项目根目录，如果仓库布局变化或脚本路径变化，需要显式改成真实项目根。
-
-### `ARTIFACTS_DIR`
-
-每轮压测结果的归档根目录。  
-默认使用 `${PROJECT_DIR}/artifacts`。
-
-### `BASE_RESULT_DIR_NAME`
-
-本轮 `aiperf` 输出结果的基础目录名，脚本会在 `ARTIFACTS_DIR` 下查找该目录，并在每轮结束后加时间戳归档，这个名字必须与 `aiperf` 实际输出目录一致，否则归档阶段会提示找不到目录。
-
-### `AIPERF_CMD`
-
-`aiperf profile` 的命令主体，例如：
+- **`NAMESPACE`**：目标 Kubernetes 命名空间，`kubectl`、`helm`、Pod 就绪检查和安装均在该命名空间中。
+- **`RELEASE_NAME`**：目标 Helm release 名称，脚本会对这个 release 执行卸载和安装。
+- **`CHART_DIR`**：Helm chart 的本地路径，脚本通过它执行 `helm install "${RELEASE_NAME}" "${CHART_DIR}"`。
+- **`PROJECT_DIR`**：项目根目录；如果仓库布局变化或脚本路径变化，需要显式改成真实项目根。
+- **`ARTIFACTS_DIR`**：每轮压测结果的归档根目录，默认 `${PROJECT_DIR}/artifacts`。
+- **`BASE_RESULT_DIR_NAME`**：`aiperf` 输出结果目录名。脚本会在 `ARTIFACTS_DIR` 下查找该目录并在每轮结束后加时间戳归档。该值必须与 `aiperf` 实际输出目录一致。
+- **`AIPERF_CMD`**：`aiperf profile` 的命令主体，例如：
 
 ```bash
 AIPERF_CMD=(
@@ -132,20 +108,20 @@ AIPERF_CMD=(
 )
 ```
 
-注意：
+  使用说明：
 
-- 不要使用单行字符串；
-- 不要在这里手动加 `--url`，脚本会在运行时自动获取网关`url`；
-- `--input-file` 等路径相对于 `PROJECT_DIR` 解析。
+  - 不要使用单行字符串；
+  - 不要在这里手动加 `--url`，脚本会在运行时自动获取网关 `url`；
+  - `--input-file` 等路径相对于 `PROJECT_DIR` 解析。
 
 ## 日志采集说明
 
 ### 功能
 
 - 在压测期间持续采集 `decode/prefill` Pod 日志
-- 统计 decode 的 KV 传输耗时（`cost: ... us`）
+- 统计 decode 的 KV 传输耗时
 - 统计 vLLM 引擎状态（如 `GPU KV cache usage`、吞吐、队列等）
-- 实时跟踪目标 Pod 日志（自动按 Pod 分类统计）
+- 实时跟踪目标 Pod 日志
 - 长时间压测场景下持续采集，支持空闲超时自动退出（默认 10 秒）
 - Pod 重启时自动尝试拉取 `--previous` 日志并落盘，便于排错
 
