@@ -42,12 +42,13 @@
 
 | 组件名称 | 版本 | 可选 | 说明 |
 |---------|------|------|------|
-| inference-backend | 0.22.2 | 必选 | 基于vllm/vllm-ascend的推理引擎后端 |
-| pd-orchestrator | 0.21.1 | 必选 | PD动态扩缩容组件 |
-| Hermes-router | 0.21.0 | 可选 | 智能路由系统 |
-| cache-indexer | 0.21.1 | 可选 |分布式全局KVCache元数据管理组件 |
-| eagle-eye | 0.22.0 | 可选 |可观测体系 |
-| Mooncake |0.3.7.post2 | 可选 | 分布式KVCache管理 |
+| inference-backend | latest | 必选 | 基于vllm/vllm-ascend的推理引擎后端 |
+| pd-orchestrator | latest | 必选 | PD动态扩缩容组件 |
+| Hermes-router | latest | 可选 | 智能路由系统 |
+| cache-indexer | latest | 可选 |分布式全局KVCache元数据管理组件 |
+| eagle-eye | latest | 可选 |可观测体系 |
+| vLLM-Ascend |0.13.0 | 可选 | 推理引擎框架。用户可配置其他版本vLLM-Ascend镜像。 |
+| Mooncake |0.3.7.post2 | 可选 | 分布式KVCache管理。随vLLM-Ascend镜像版本变动。 |
 
 > 注：部分组件为可选组件，需通过配置启用。详细配置请参考[详细配置](#详细配置)章节。
 
