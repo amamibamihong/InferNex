@@ -1,0 +1,15 @@
+# Fast packaging image: expects manager binary prebuilt on host.
+# Typical usage for arm64 from x86 host:
+#   CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o bin/manager-arm64 cmd/main.go
+#   docker buildx build --platform linux/arm64 \
+#     --build-arg BIN_PATH=bin/manager-arm64 \
+#     -t <repo>/infernex-bridge:<tag> --push -f Dockerfile.fast .
+
+FROM gcr.io/distroless/static:nonroot
+
+ARG BIN_PATH=bin/manager
+WORKDIR /
+COPY ${BIN_PATH} /manager
+USER 65532:65532
+
+ENTRYPOINT ["/manager"]

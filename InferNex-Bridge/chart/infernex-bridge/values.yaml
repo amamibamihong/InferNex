@@ -1,0 +1,53 @@
+replicaCount: 1
+
+image:
+  repository: controller
+  tag: latest
+  pullPolicy: IfNotPresent
+
+serviceAccount:
+  create: true
+  name: ""
+
+resources:
+  limits:
+    cpu: 500m
+    memory: 128Mi
+  requests:
+    cpu: 10m
+    memory: 64Mi
+
+webhooks:
+  enabled: false
+  # Base64-encoded PEM of the CA (no newlines). Only used when certGenerator.enabled=false and certManager.enabled=false.
+  caBundle: ""
+  tls:
+    secretName: webhook-server-cert
+    certPath: /tmp/k8s-webhook-server/serving-certs
+  # Pre-install Job (openssl + kubectl apply) generates TLS Secret + Mutating/ValidatingWebhookConfiguration in-cluster.
+  # Set false to supply your own Secret and set webhooks.caBundle, or use certManager.
+  certGenerator:
+    enabled: true
+    images:
+      openssl:
+        repository: alpine/openssl
+        tag: "3.5.0"
+        pullPolicy: IfNotPresent
+      kubectl:
+        repository: bitnami/kubectl
+        tag: "1.31"
+        pullPolicy: IfNotPresent
+
+# Optional: requires cert-manager. When true, certGenerator is ignored for TLS; chart renders Issuer/Certificate + webhook configs with CA injection.
+certManager:
+  enabled: false
+  issuerName: selfsigned-issuer
+  certificateName: serving-cert
+  secretName: webhook-server-cert
+
+templates:
+  installDefaultConfigs: true
+  aggregate:
+    name: infernex-default-aggregate
+  pd:
+    name: infernex-default-pd

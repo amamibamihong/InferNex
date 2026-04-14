@@ -1,0 +1,109 @@
+{{- if .Values.templates.installDefaultConfigs }}
+apiVersion: infernex.infernex.io/v1alpha1
+kind: InferNexServiceConfig
+metadata:
+  name: {{ .Values.templates.aggregate.name }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  components:
+    cacheIndexer:
+      enabled: true
+      replicas: 1
+      template:
+        metadata:
+          labels:
+            infernex.io/component: cache-indexer
+        spec:
+          containers:
+            - name: cache-indexer
+              image: cr.openfuyao.cn/openfuyao/cache-indexer:latest
+              imagePullPolicy: IfNotPresent
+    mooncake:
+      enabled: true
+      master:
+        enabled: true
+        replicas: 1
+        template:
+          metadata:
+            labels:
+              infernex.io/component: mooncake-master
+          spec:
+            containers:
+              - name: mooncake-master
+                image: cr.openfuyao.cn/openfuyao/mooncake-master:latest
+                imagePullPolicy: IfNotPresent
+      metadataServer:
+        enabled: true
+        replicas: 1
+        template:
+          metadata:
+            labels:
+              infernex.io/component: mooncake-metadata
+          spec:
+            containers:
+              - name: mooncake-metadata
+                image: docker.io/library/redis:7-alpine
+                imagePullPolicy: IfNotPresent
+    pdOrchestrator:
+      elasticScaler:
+        enabled: true
+        replicas: 1
+        template:
+          metadata:
+            labels:
+              infernex.io/component: elastic-scaler
+          spec:
+            containers:
+              - name: elastic-scaler
+                image: cr.openfuyao.cn/openfuyao/elastic-scaler:latest
+                imagePullPolicy: IfNotPresent
+      tidal:
+        enabled: true
+        replicas: 1
+        template:
+          metadata:
+            labels:
+              infernex.io/component: tidal
+          spec:
+            containers:
+              - name: tidal
+                image: cr.openfuyao.cn/openfuyao/tidal:latest
+                imagePullPolicy: IfNotPresent
+      resourceScalingGroup:
+        enabled: true
+        replicas: 1
+        template:
+          metadata:
+            labels:
+              infernex.io/component: resource-scaling-group
+          spec:
+            containers:
+              - name: resource-scaling-group
+                image: cr.openfuyao.cn/openfuyao/resource-scaling-group:latest
+                imagePullPolicy: IfNotPresent
+    eagleEye:
+      hardwareMonitor:
+        enabled: true
+        replicas: 1
+        template:
+          metadata:
+            labels:
+              infernex.io/component: eagle-eye-hardware-monitor
+          spec:
+            containers:
+              - name: eagle-eye-hardware-monitor
+                image: cr.openfuyao.cn/openfuyao/eagle-eye-hardware-monitor:latest
+                imagePullPolicy: IfNotPresent
+      hardwareDiagnosis:
+        enabled: true
+        replicas: 1
+        template:
+          metadata:
+            labels:
+              infernex.io/component: eagle-eye-hardware-diagnosis
+          spec:
+            containers:
+              - name: eagle-eye-hardware-diagnosis
+                image: cr.openfuyao.cn/openfuyao/eagle-eye-hardware-diagnosis:latest
+                imagePullPolicy: IfNotPresent
+{{- end }}

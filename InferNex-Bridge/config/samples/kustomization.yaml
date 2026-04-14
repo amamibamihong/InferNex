@@ -1,0 +1,6 @@
+## Append samples of your project ##
+resources:
+- infernex_v1alpha1_infernexservice.yaml
+- infernex_v1alpha1_infernexserviceconfig.yaml
+- infernex_v1alpha1_infernexserviceconfig_pd.yaml
+# +kubebuilder:scaffold:manifestskustomizesamples
