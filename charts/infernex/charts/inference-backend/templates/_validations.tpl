@@ -110,6 +110,32 @@ Validate required configuration values
 {{- $errors = append $errors (printf "services[%s].aggregated.dataParallelRpcPort is required when aggregated.dataParallelSize>1 (LWS)" (.name | default "unknown")) }}
 {{- end }}
 {{- end }}
+{{/* maxNumBatchedTokens must be a multiple of tensorParallelSize when both are set (vLLM / TP scheduling). */}}
+{{- if and .enabled (eq .mode "pd") }}
+{{- $tpP := int (.pd.prefill.tensorParallelSize | default 1) }}
+{{- if and (hasKey .pd.prefill "maxNumBatchedTokens") (gt $tpP 0) }}
+{{- $mbp := int .pd.prefill.maxNumBatchedTokens }}
+{{- if ne (mod $mbp $tpP) 0 }}
+{{- $errors = append $errors (printf "services[%s].pd.prefill.maxNumBatchedTokens (%d) must be a multiple of tensorParallelSize (%d)" (.name | default "unknown") $mbp $tpP) }}
+{{- end }}
+{{- end }}
+{{- $tpD := int (.pd.decode.tensorParallelSize | default 1) }}
+{{- if and (hasKey .pd.decode "maxNumBatchedTokens") (gt $tpD 0) }}
+{{- $mbd := int .pd.decode.maxNumBatchedTokens }}
+{{- if ne (mod $mbd $tpD) 0 }}
+{{- $errors = append $errors (printf "services[%s].pd.decode.maxNumBatchedTokens (%d) must be a multiple of tensorParallelSize (%d)" (.name | default "unknown") $mbd $tpD) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- if and .enabled (eq .mode "aggregated") }}
+{{- $tpA := int (.aggregated.tensorParallelSize | default 1) }}
+{{- if and (hasKey .aggregated "maxNumBatchedTokens") (gt $tpA 0) }}
+{{- $mba := int .aggregated.maxNumBatchedTokens }}
+{{- if ne (mod $mba $tpA) 0 }}
+{{- $errors = append $errors (printf "services[%s].aggregated.maxNumBatchedTokens (%d) must be a multiple of tensorParallelSize (%d)" (.name | default "unknown") $mba $tpA) }}
+{{- end }}
+{{- end }}
+{{- end }}
 {{- end }}
 
 {{/* At least one service must be enabled */}}
