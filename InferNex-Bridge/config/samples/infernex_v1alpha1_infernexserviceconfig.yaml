@@ -11,9 +11,6 @@ spec:
       enabled: true
       replicas: 1
       template:
-        metadata:
-          labels:
-            infernex.io/component: cache-indexer
         spec:
           containers:
             - name: cache-indexer
@@ -25,9 +22,6 @@ spec:
         enabled: true
         replicas: 1
         template:
-          metadata:
-            labels:
-              infernex.io/component: mooncake-master
           spec:
             containers:
               - name: mooncake-master
@@ -37,9 +31,6 @@ spec:
         enabled: true
         replicas: 1
         template:
-          metadata:
-            labels:
-              infernex.io/component: mooncake-metadata
           spec:
             containers:
               - name: mooncake-metadata
@@ -50,9 +41,6 @@ spec:
         enabled: true
         replicas: 1
         template:
-          metadata:
-            labels:
-              infernex.io/component: elastic-scaler
           spec:
             containers:
               - name: elastic-scaler
@@ -62,9 +50,6 @@ spec:
         enabled: true
         replicas: 1
         template:
-          metadata:
-            labels:
-              infernex.io/component: tidal
           spec:
             containers:
               - name: tidal
@@ -74,9 +59,6 @@ spec:
         enabled: true
         replicas: 1
         template:
-          metadata:
-            labels:
-              infernex.io/component: resource-scaling-group
           spec:
             containers:
               - name: resource-scaling-group
@@ -87,9 +69,6 @@ spec:
         enabled: true
         replicas: 1
         template:
-          metadata:
-            labels:
-              infernex.io/component: eagle-eye-hardware-monitor
           spec:
             containers:
               - name: eagle-eye-hardware-monitor
@@ -99,9 +78,6 @@ spec:
         enabled: true
         replicas: 1
         template:
-          metadata:
-            labels:
-              infernex.io/component: eagle-eye-hardware-diagnosis
           spec:
             containers:
               - name: eagle-eye-hardware-diagnosis
