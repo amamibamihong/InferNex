@@ -1,0 +1,215 @@
+/*
+Copyright 2026.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package controller
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
+	rbacv1 "k8s.io/api/rbac/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/types"
+	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/handler"
+	logf "sigs.k8s.io/controller-runtime/pkg/log"
+	"sigs.k8s.io/controller-runtime/pkg/reconcile"
+
+	infernexv1alpha1 "gitcode.com/openFuyao/InferNex/api/v1alpha1"
+)
+
+const (
+	infernexRuntimeLabel  = "infernex.io/runtime"
+	infernexRuntimeValue  = "true"
+	defaultAggregateTemplateName = "infernex-default-aggregate"
+	defaultPDTemplateName        = "infernex-default-pd"
+)
+
+// InferNexServiceReconciler reconciles a InferNexService object
+type InferNexServiceReconciler struct {
+	client.Client
+	Scheme *runtime.Scheme
+}
+
+// +kubebuilder:rbac:groups=infernex.infernex.io,resources=infernexservices,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups=infernex.infernex.io,resources=infernexservices/status,verbs=get;update;patch
+// +kubebuilder:rbac:groups=infernex.infernex.io,resources=infernexservices/finalizers,verbs=update
+// +kubebuilder:rbac:groups=infernex.infernex.io,resources=infernexserviceconfigs,verbs=get;list;watch
+// +kubebuilder:rbac:groups=apps,resources=deployments,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups="",resources=services,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups="",resources=serviceaccounts,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups=rbac.authorization.k8s.io,resources=roles,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups=rbac.authorization.k8s.io,resources=rolebindings,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups=serving.kserve.io,resources=llminferenceservices,verbs=get;list;watch
+
+// Reconcile is part of the main kubernetes reconciliation loop which aims to
+// move the current state of the cluster closer to the desired state.
+func (r *InferNexServiceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
+	log := logf.FromContext(ctx)
+	infsvc := &infernexv1alpha1.InferNexService{}
+	if err := r.Get(ctx, req.NamespacedName, infsvc); err != nil {
+		if apierrors.IsNotFound(err) {
+			if ensureErr := r.buildInferNexServiceFromLLMInferenceService(ctx, req.NamespacedName); ensureErr != nil {
+				return ctrl.Result{}, ensureErr
+			}
+			return ctrl.Result{}, nil
+		}
+		return ctrl.Result{}, client.IgnoreNotFound(err)
+	}
+
+	effectiveSpec, mode, err := r.buildEffectiveSpec(ctx, infsvc)
+	if err != nil {
+		return ctrl.Result{}, err
+	}
+
+	desired, err := r.buildDesiredComponents(ctx, infsvc, effectiveSpec)
+	if err != nil {
+		return ctrl.Result{}, err
+	}
+	for name, comp := range desired {
+		if err := r.reconcileComponentDeployment(ctx, infsvc, name, comp); err != nil {
+			return ctrl.Result{}, err
+		}
+		if err := r.reconcileComponentService(ctx, infsvc, name, comp); err != nil {
+			return ctrl.Result{}, err
+		}
+	}
+	if err := r.pruneComponentDeployments(ctx, infsvc, desired); err != nil {
+		return ctrl.Result{}, err
+	}
+	if err := r.pruneComponentServices(ctx, infsvc, desired); err != nil {
+		return ctrl.Result{}, err
+	}
+	if err := r.syncProxyRBACCleanup(ctx, infsvc, desired); err != nil {
+		return ctrl.Result{}, err
+	}
+
+	fresh := &infernexv1alpha1.InferNexService{}
+	if err := r.Get(ctx, req.NamespacedName, fresh); err != nil {
+		return ctrl.Result{}, client.IgnoreNotFound(err)
+	}
+	st, err := r.computeInferNexServiceStatus(ctx, fresh, desired, mode)
+	if err != nil {
+		return ctrl.Result{}, err
+	}
+	fresh.Status = st
+	if err := r.Status().Update(ctx, fresh); err != nil {
+		if apierrors.IsConflict(err) {
+			return ctrl.Result{Requeue: true}, nil
+		}
+		log.Error(err, "failed to update status")
+		return ctrl.Result{}, err
+	}
+
+	return ctrl.Result{}, nil
+}
+
+func (r *InferNexServiceReconciler) buildEffectiveSpec(ctx context.Context, infsvc *infernexv1alpha1.InferNexService) (infernexv1alpha1.InferNexServiceSpec, string, error) {
+	effective := infsvc.Spec.DeepCopy()
+	mode, err := r.computeServingMode(ctx, infsvc)
+	if err != nil {
+		return *effective, "", err
+	}
+
+	baseRefs := effective.BaseRefs
+	// Backward compatible path: no explicit baseRefs => use mode-based default template.
+	if len(baseRefs) == 0 {
+		templateName := defaultAggregateTemplateName
+		if mode == "pd" {
+			templateName = defaultPDTemplateName
+		}
+		baseRefs = []infernexv1alpha1.NamedRef{{Name: templateName}}
+	}
+
+	for _, ref := range baseRefs {
+		name := strings.TrimSpace(ref.Name)
+		if name == "" {
+			continue
+		}
+		cfg := &infernexv1alpha1.InferNexServiceConfig{}
+		if err := r.Get(ctx, types.NamespacedName{Namespace: infsvc.Namespace, Name: name}, cfg); err != nil {
+			return *effective, mode, fmt.Errorf("load InferNexServiceConfig template %q: %w", name, err)
+		}
+		mergeSpecFromTemplate(effective, cfg.Spec.InferNexServiceSpec)
+	}
+	return *effective, mode, nil
+}
+
+func (r *InferNexServiceReconciler) computeServingMode(ctx context.Context, infsvc *infernexv1alpha1.InferNexService) (string, error) {
+	// If linked to llmisvc, mode follows llmisvc: prefill present => pd, otherwise aggregate.
+	if infsvc.Spec.SourceRef != nil {
+		sourceNS := infsvc.Spec.SourceRef.Namespace
+		if sourceNS == "" {
+			sourceNS = infsvc.Namespace
+		}
+		llm := &unstructured.Unstructured{}
+		llm.SetAPIVersion("serving.kserve.io/v1alpha1")
+		llm.SetKind("LLMInferenceService")
+		if err := r.Get(ctx, types.NamespacedName{
+			Namespace: sourceNS,
+			Name:      infsvc.Spec.SourceRef.Name,
+		}, llm); err != nil {
+			return "", err
+		}
+		_, hasPrefill, err := unstructured.NestedFieldNoCopy(llm.Object, "spec", "prefill")
+		if err != nil {
+			return "", err
+		}
+		if hasPrefill {
+			return "pd", nil
+		}
+		return "aggregate", nil
+	}
+
+	// Direct InferNexService mode derives from its own engine block.
+	if infsvc.Spec.Engine != nil && infsvc.Spec.Engine.PD != nil {
+		return "pd", nil
+	}
+	return "aggregate", nil
+}
+
+// SetupWithManager sets up the controller with the Manager.F
+func (r *InferNexServiceReconciler) SetupWithManager(mgr ctrl.Manager) error {
+	llm := &unstructured.Unstructured{}
+	llm.SetAPIVersion("serving.kserve.io/v1alpha1")
+	llm.SetKind("LLMInferenceService")
+
+	return ctrl.NewControllerManagedBy(mgr).
+		For(&infernexv1alpha1.InferNexService{}).
+		Watches(llm, handler.EnqueueRequestsFromMapFunc(
+			func(_ context.Context, obj client.Object) []reconcile.Request {
+				return []reconcile.Request{{
+					NamespacedName: types.NamespacedName{
+						Name:      obj.GetName(),
+						Namespace: obj.GetNamespace(),
+					},
+				}}
+			},
+		)).
+		Owns(&appsv1.Deployment{}).
+		Owns(&corev1.Service{}).
+		Owns(&corev1.ServiceAccount{}).
+		Owns(&rbacv1.Role{}).
+		Owns(&rbacv1.RoleBinding{}).
+		Named("infernexservice").
+		Complete(r)
+}
