@@ -251,6 +251,9 @@ func (r *InferNexServiceReconciler) reconcileComponentDeployment(ctx context.Con
 			return err
 		}
 	}
+	if err := r.ensureComponentControllerRBAC(ctx, owner, component); err != nil {
+		return err
+	}
 	name := fmt.Sprintf("%s-%s", owner.Name, component)
 	managerLabels := deploymentSelectorLabels(owner.Name, component, plan.AppKubernetesIOName)
 	dep := &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: owner.Namespace}}
@@ -273,6 +276,10 @@ func (r *InferNexServiceReconciler) reconcileComponentDeployment(ctx context.Con
 			mergeProxyPDLabelsAndEnv(tpl, plan.ProxyPDWorkloadName, plan.ProxyPDWorkloadNS, 10)
 			if strings.TrimSpace(tpl.Spec.ServiceAccountName) == "" && plan.ProxyPDWorkloadNS == owner.Namespace {
 				tpl.Spec.ServiceAccountName = proxySANamespacedName(owner.Name)
+			}
+		} else if strings.TrimSpace(tpl.Spec.ServiceAccountName) == "" {
+			if saName := componentControllerSAName(component); saName != "" {
+				tpl.Spec.ServiceAccountName = saName
 			}
 		}
 		dep.Spec.Template = *tpl
