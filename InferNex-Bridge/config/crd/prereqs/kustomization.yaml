@@ -1,0 +1,4 @@
+resources:
+  - ../../../../elastic-scaler/config/crd/bases/autoscaling.openfuyao.com_resourcescalinggroups.yaml
+  - ../../../../elastic-scaler/config/crd/bases/tidal.io_tidals.yaml
+  - ../../../../elastic-scaler/config/crd/bases/elasticscaler.io_elasticscalers.yaml

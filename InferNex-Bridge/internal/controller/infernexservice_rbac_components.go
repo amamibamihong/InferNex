@@ -1,0 +1,331 @@
+/*
+Copyright 2026.
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.
+*/
+
+package controller
+
+import (
+	"context"
+	"fmt"
+
+	corev1 "k8s.io/api/core/v1"
+	rbacv1 "k8s.io/api/rbac/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
+
+	infernexv1alpha1 "gitcode.com/openFuyao/InferNex/api/v1alpha1"
+)
+
+const (
+	elasticScalerComponent = "pd-orchestrator-elastic-scaler"
+	tidalComponent         = "pd-orchestrator-tidal"
+	rsgComponent           = "pd-orchestrator-rsg"
+)
+
+func componentControllerSAName(component string) string {
+	switch component {
+	case elasticScalerComponent:
+		return "elastic-scaler-sa"
+	case tidalComponent:
+		return "tidal-sa"
+	case rsgComponent:
+		return "rsg-sa"
+	default:
+		return ""
+	}
+}
+
+func (r *InferNexServiceReconciler) ensureComponentControllerRBAC(ctx context.Context, owner *infernexv1alpha1.InferNexService, component string) error {
+	switch component {
+	case elasticScalerComponent:
+		return r.ensureElasticScalerRBAC(ctx, owner)
+	case tidalComponent:
+		return r.ensureTidalRBAC(ctx, owner)
+	case rsgComponent:
+		return r.ensureRSGRBAC(ctx, owner)
+	default:
+		return nil
+	}
+}
+
+func (r *InferNexServiceReconciler) syncComponentControllerRBACCleanup(ctx context.Context, owner *infernexv1alpha1.InferNexService, desired map[string]componentPlan) error {
+	for _, component := range []string{elasticScalerComponent, tidalComponent, rsgComponent} {
+		if _, ok := desired[component]; ok {
+			continue
+		}
+		if err := r.deleteComponentControllerRBAC(ctx, owner, component); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (r *InferNexServiceReconciler) ensureElasticScalerRBAC(ctx context.Context, owner *infernexv1alpha1.InferNexService) error {
+	return r.ensureControllerRBAC(ctx, owner, elasticScalerComponent, []rbacv1.PolicyRule{
+		{
+			APIGroups: []string{"*"},
+			Resources: []string{"*"},
+			Verbs:     []string{"get", "list", "patch", "update", "watch"},
+		},
+		{
+			APIGroups: []string{"apps"},
+			Resources: []string{"deployments/scale", "statefulsets/scale"},
+			Verbs:     []string{"get", "patch", "update"},
+		},
+		{
+			APIGroups: []string{"autoscaling"},
+			Resources: []string{"horizontalpodautoscalers"},
+			Verbs:     []string{"create", "delete", "get", "list", "patch", "update", "watch"},
+		},
+		{
+			APIGroups: []string{"autoscaling.openfuyao.com"},
+			Resources: []string{"resourcescalinggroups/scale"},
+			Verbs:     []string{"get", "patch", "update"},
+		},
+		{
+			APIGroups: []string{"elasticscaler.io"},
+			Resources: []string{"elasticscalers"},
+			Verbs:     []string{"create", "delete", "get", "list", "patch", "update", "watch"},
+		},
+		{
+			APIGroups: []string{"elasticscaler.io"},
+			Resources: []string{"elasticscalers/finalizers"},
+			Verbs:     []string{"update"},
+		},
+		{
+			APIGroups: []string{"elasticscaler.io"},
+			Resources: []string{"elasticscalers/status"},
+			Verbs:     []string{"get", "patch", "update"},
+		},
+	})
+}
+
+func (r *InferNexServiceReconciler) ensureTidalRBAC(ctx context.Context, owner *infernexv1alpha1.InferNexService) error {
+	return r.ensureControllerRBAC(ctx, owner, tidalComponent, []rbacv1.PolicyRule{
+		{
+			APIGroups: []string{"*"},
+			Resources: []string{"*"},
+			Verbs:     []string{"get"},
+		},
+		{
+			APIGroups: []string{"tidal.io"},
+			Resources: []string{"tidals"},
+			Verbs:     []string{"get", "list", "watch"},
+		},
+		{
+			APIGroups: []string{"tidal.io"},
+			Resources: []string{"tidals/status"},
+			Verbs:     []string{"get", "update"},
+		},
+		{
+			APIGroups: []string{"tidal.io"},
+			Resources: []string{"tidals/finalizers"},
+			Verbs:     []string{"update"},
+		},
+	})
+}
+
+func (r *InferNexServiceReconciler) ensureRSGRBAC(ctx context.Context, owner *infernexv1alpha1.InferNexService) error {
+	return r.ensureControllerRBAC(ctx, owner, rsgComponent, []rbacv1.PolicyRule{
+		{
+			APIGroups: []string{"autoscaling.openfuyao.com"},
+			Resources: []string{"resourcescalinggroups"},
+			Verbs:     []string{"create", "delete", "get", "list", "patch", "update", "watch"},
+		},
+		{
+			APIGroups: []string{"autoscaling.openfuyao.com"},
+			Resources: []string{"resourcescalinggroups/finalizers"},
+			Verbs:     []string{"update"},
+		},
+		{
+			APIGroups: []string{"autoscaling.openfuyao.com"},
+			Resources: []string{"resourcescalinggroups/status"},
+			Verbs:     []string{"get", "patch", "update"},
+		},
+		{
+			APIGroups: []string{"apps"},
+			Resources: []string{"deployments", "statefulsets", "replicasets", "controllerrevisions"},
+			Verbs:     []string{"get", "list", "watch", "create", "update", "patch", "delete"},
+		},
+		{
+			APIGroups: []string{""},
+			Resources: []string{"services", "configmaps"},
+			Verbs:     []string{"get", "list", "watch", "create", "update", "patch", "delete"},
+		},
+		{
+			APIGroups: []string{"scheduling.k8s.io"},
+			Resources: []string{"leaderworkersets"},
+			Verbs:     []string{"get", "list", "watch", "create", "update", "patch", "delete"},
+		},
+		{
+			APIGroups: []string{"leaderworkerset.x-k8s.io"},
+			Resources: []string{"leaderworkersets"},
+			Verbs:     []string{"get", "list", "watch", "create", "update", "patch", "delete"},
+		},
+		{
+			APIGroups: []string{"workloads.x-k8s.io"},
+			Resources: []string{"rolebasedgroups"},
+			Verbs:     []string{"get", "list", "watch"},
+		},
+	})
+}
+
+func (r *InferNexServiceReconciler) ensureControllerRBAC(
+	ctx context.Context,
+	owner *infernexv1alpha1.InferNexService,
+	component string,
+	clusterRules []rbacv1.PolicyRule,
+) error {
+	ns := owner.Namespace
+	saName := componentControllerSAName(component)
+	if saName == "" {
+		return nil
+	}
+	clusterRoleName := fmt.Sprintf("%s-%s-controller-role", owner.Name, component)
+	clusterRoleBindingName := fmt.Sprintf("%s-%s-controller-rolebinding", owner.Name, component)
+	leaderRoleName := fmt.Sprintf("%s-%s-leader-election-role", owner.Name, component)
+	leaderRoleBindingName := fmt.Sprintf("%s-%s-leader-election-rolebinding", owner.Name, component)
+
+	sa := &corev1.ServiceAccount{ObjectMeta: metav1.ObjectMeta{Name: saName, Namespace: ns}}
+	_, err := controllerutil.CreateOrUpdate(ctx, r.Client, sa, func() error {
+		if sa.Labels == nil {
+			sa.Labels = map[string]string{}
+		}
+		sa.Labels["infernex.io/owner"] = owner.Name
+		sa.Labels["infernex.io/component"] = component
+		return controllerutil.SetControllerReference(owner, sa, r.Scheme)
+	})
+	if err != nil {
+		return err
+	}
+
+	clusterRole := &rbacv1.ClusterRole{ObjectMeta: metav1.ObjectMeta{Name: clusterRoleName}}
+	_, err = controllerutil.CreateOrUpdate(ctx, r.Client, clusterRole, func() error {
+		if clusterRole.Labels == nil {
+			clusterRole.Labels = map[string]string{}
+		}
+		clusterRole.Labels["infernex.io/owner"] = owner.Name
+		clusterRole.Labels["infernex.io/component"] = component
+		clusterRole.Labels["infernex.io/managed-cluster-rbac"] = "true"
+		clusterRole.Rules = clusterRules
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+
+	clusterRoleBinding := &rbacv1.ClusterRoleBinding{ObjectMeta: metav1.ObjectMeta{Name: clusterRoleBindingName}}
+	_, err = controllerutil.CreateOrUpdate(ctx, r.Client, clusterRoleBinding, func() error {
+		if clusterRoleBinding.Labels == nil {
+			clusterRoleBinding.Labels = map[string]string{}
+		}
+		clusterRoleBinding.Labels["infernex.io/owner"] = owner.Name
+		clusterRoleBinding.Labels["infernex.io/component"] = component
+		clusterRoleBinding.Labels["infernex.io/managed-cluster-rbac"] = "true"
+		clusterRoleBinding.RoleRef = rbacv1.RoleRef{
+			APIGroup: rbacv1.GroupName,
+			Kind:     "ClusterRole",
+			Name:     clusterRoleName,
+		}
+		clusterRoleBinding.Subjects = []rbacv1.Subject{{
+			Kind:      rbacv1.ServiceAccountKind,
+			Name:      saName,
+			Namespace: ns,
+		}}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+
+	leaderRole := &rbacv1.Role{ObjectMeta: metav1.ObjectMeta{Name: leaderRoleName, Namespace: ns}}
+	_, err = controllerutil.CreateOrUpdate(ctx, r.Client, leaderRole, func() error {
+		if leaderRole.Labels == nil {
+			leaderRole.Labels = map[string]string{}
+		}
+		leaderRole.Labels["infernex.io/owner"] = owner.Name
+		leaderRole.Labels["infernex.io/component"] = component
+		leaderRole.Rules = []rbacv1.PolicyRule{
+			{
+				APIGroups: []string{""},
+				Resources: []string{"configmaps"},
+				Verbs:     []string{"get", "list", "watch", "create", "update", "patch", "delete"},
+			},
+			{
+				APIGroups: []string{"coordination.k8s.io"},
+				Resources: []string{"leases"},
+				Verbs:     []string{"get", "list", "watch", "create", "update", "patch", "delete"},
+			},
+			{
+				APIGroups: []string{""},
+				Resources: []string{"events"},
+				Verbs:     []string{"create", "patch"},
+			},
+		}
+		return controllerutil.SetControllerReference(owner, leaderRole, r.Scheme)
+	})
+	if err != nil {
+		return err
+	}
+
+	leaderRoleBinding := &rbacv1.RoleBinding{ObjectMeta: metav1.ObjectMeta{Name: leaderRoleBindingName, Namespace: ns}}
+	_, err = controllerutil.CreateOrUpdate(ctx, r.Client, leaderRoleBinding, func() error {
+		if leaderRoleBinding.Labels == nil {
+			leaderRoleBinding.Labels = map[string]string{}
+		}
+		leaderRoleBinding.Labels["infernex.io/owner"] = owner.Name
+		leaderRoleBinding.Labels["infernex.io/component"] = component
+		leaderRoleBinding.RoleRef = rbacv1.RoleRef{
+			APIGroup: rbacv1.GroupName,
+			Kind:     "Role",
+			Name:     leaderRoleName,
+		}
+		leaderRoleBinding.Subjects = []rbacv1.Subject{{
+			Kind:      rbacv1.ServiceAccountKind,
+			Name:      saName,
+			Namespace: ns,
+		}}
+		return controllerutil.SetControllerReference(owner, leaderRoleBinding, r.Scheme)
+	})
+	return err
+}
+
+func (r *InferNexServiceReconciler) deleteComponentControllerRBAC(ctx context.Context, owner *infernexv1alpha1.InferNexService, component string) error {
+	ns := owner.Namespace
+	saName := componentControllerSAName(component)
+	if saName == "" {
+		return nil
+	}
+	clusterRoleName := fmt.Sprintf("%s-%s-controller-role", owner.Name, component)
+	clusterRoleBindingName := fmt.Sprintf("%s-%s-controller-rolebinding", owner.Name, component)
+	leaderRoleName := fmt.Sprintf("%s-%s-leader-election-role", owner.Name, component)
+	leaderRoleBindingName := fmt.Sprintf("%s-%s-leader-election-rolebinding", owner.Name, component)
+
+	for _, obj := range []client.Object{
+		&rbacv1.RoleBinding{ObjectMeta: metav1.ObjectMeta{Name: leaderRoleBindingName, Namespace: ns}},
+		&rbacv1.Role{ObjectMeta: metav1.ObjectMeta{Name: leaderRoleName, Namespace: ns}},
+		&rbacv1.ClusterRoleBinding{ObjectMeta: metav1.ObjectMeta{Name: clusterRoleBindingName}},
+		&rbacv1.ClusterRole{ObjectMeta: metav1.ObjectMeta{Name: clusterRoleName}},
+		&corev1.ServiceAccount{ObjectMeta: metav1.ObjectMeta{Name: saName, Namespace: ns}},
+	} {
+		if err := r.Delete(ctx, obj); err != nil && !apierrors.IsNotFound(err) {
+			return err
+		}
+	}
+	return nil
+}
+

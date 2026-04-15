@@ -17,6 +17,23 @@ spec:
               - name: proxy-server
                 image: cr.openfuyao.cn/openfuyao/proxy-server:latest
                 imagePullPolicy: IfNotPresent
+                command: ["/bin/bash", "-c"]
+                args:
+                  - |
+                    python3 k8s_proxy_server_example.py \
+                      --host 0.0.0.0 \
+                      --prefiller-label "${INFERNEX_PROXY_PREFILLER_LABEL}" \
+                      --decoder-label "${INFERNEX_PROXY_DECODER_LABEL}" \
+                      --prefiller-container prefill-engine \
+                      --decoder-container decode-engine \
+                      --prefiller-port-name prefill-port \
+                      --decoder-port-name decode-port \
+                      --namespace "${INFERNEX_PROXY_WORKLOAD_NAMESPACE}" \
+                      --port 8000 \
+                      --discovery-interval "${INFERNEX_PROXY_DISCOVERY_INTERVAL_SEC}"
+                ports:
+                  - name: proxy-port
+                    containerPort: 8000
   components:
     cacheIndexer:
       enabled: true
@@ -32,27 +49,42 @@ spec:
       master:
         enabled: true
         replicas: 1
+        servicePort: 30089
         template:
           spec:
             containers:
               - name: mooncake-master
-                image: cr.openfuyao.cn/openfuyao/mooncake-master:latest
+                image: hub.oepkgs.net/openfuyao/ascend/vllm-ascend:v0.13.0
                 imagePullPolicy: IfNotPresent
+                ports:
+                  - containerPort: 50001
+                command: ["/bin/bash", "-c"]
+                args:
+                  - |
+                    if [ -f /usr/local/Ascend/ascend-toolkit/set_env.sh ]; then
+                      echo 'export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:/usr/local/Ascend/ascend-toolkit/latest/$(uname -i)-linux/devlib' >> /usr/local/Ascend/ascend-toolkit/set_env.sh
+                      source /usr/local/Ascend/ascend-toolkit/set_env.sh
+                    fi
+                    mooncake_master --rpc-port 50001 --eviction_high_watermark_ratio 0.9 --eviction_ratio 0.1
       metadataServer:
         enabled: true
         replicas: 1
+        servicePort: 6379
         template:
           spec:
             containers:
               - name: mooncake-metadata
                 image: docker.io/library/redis:7-alpine
                 imagePullPolicy: IfNotPresent
+                ports:
+                  - containerPort: 6379
     pdOrchestrator:
       elasticScaler:
         enabled: true
         replicas: 1
         template:
           spec:
+            serviceAccountName: elastic-scaler-sa
             containers:
               - name: elastic-scaler
                 image: cr.openfuyao.cn/openfuyao/elastic-scaler:latest
@@ -62,6 +94,7 @@ spec:
         replicas: 1
         template:
           spec:
+            serviceAccountName: tidal-sa
             containers:
               - name: tidal
                 image: cr.openfuyao.cn/openfuyao/tidal:latest
@@ -71,6 +104,7 @@ spec:
         replicas: 1
         template:
           spec:
+            serviceAccountName: rsg-sa
             containers:
               - name: resource-scaling-group
                 image: cr.openfuyao.cn/openfuyao/resource-scaling-group:latest
