@@ -1,5 +1,9 @@
 {{- range .Values.services }}
-{{- if and .enabled (eq .mode "pd") }}
+{{- $proxyCfg := dict "enabled" true "discoveryInterval" 10 }}
+{{- if and (eq .mode "pd") (hasKey . "pd") }}
+{{- $proxyCfg = default (dict "enabled" true "discoveryInterval" 10) .pd.proxyServer }}
+{{- end }}
+{{- if and .enabled (eq .mode "pd") (index $proxyCfg "enabled") }}
 ---
 apiVersion: apps/v1
 kind: Deployment
