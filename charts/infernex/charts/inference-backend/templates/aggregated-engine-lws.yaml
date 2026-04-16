@@ -9,7 +9,7 @@ apiVersion: leaderworkerset.x-k8s.io/v1
 kind: LeaderWorkerSet
 metadata:
   namespace: {{ $.Release.Namespace }}
-  name: {{ include "vllm.instance.deploymentName" (dict "service" . "Values" $.Values "Chart" $.Chart "Release" $.Release) }}
+  name: {{ include "vllm.instance.deploymentName" (dict "service" . "Values" $.Values "Chart" $.Chart "Release" $.Release) }}-aggregated
   labels:
     openfuyao.com/engine: vllm
     openfuyao.com/model: {{ include "vllm.modelName.label" (dict "Values" $.Values) }}
