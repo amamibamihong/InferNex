@@ -7,6 +7,7 @@ rules:
 - apiGroups:
   - ""
   resources:
+  - configmaps
   - serviceaccounts
   - services
   verbs:
@@ -18,9 +19,29 @@ rules:
   - update
   - watch
 - apiGroups:
+  - ""
+  resources:
+  - events
+  verbs:
+  - create
+  - patch
+- apiGroups:
+  - '*'
+  resources:
+  - '*'
+  verbs:
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
   - apps
   resources:
+  - controllerrevisions
   - deployments
+  - replicasets
+  - statefulsets
   verbs:
   - create
   - delete
@@ -29,6 +50,92 @@ rules:
   - patch
   - update
   - watch
+- apiGroups:
+  - apps
+  resources:
+  - deployments/scale
+  - statefulsets/scale
+  verbs:
+  - get
+  - patch
+  - update
+- apiGroups:
+  - autoscaling
+  resources:
+  - horizontalpodautoscalers
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
+  - autoscaling.openfuyao.com
+  resources:
+  - resourcescalinggroups
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
+  - autoscaling.openfuyao.com
+  resources:
+  - resourcescalinggroups/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - autoscaling.openfuyao.com
+  resources:
+  - resourcescalinggroups/scale
+  - resourcescalinggroups/status
+  verbs:
+  - get
+  - patch
+  - update
+- apiGroups:
+  - coordination.k8s.io
+  resources:
+  - leases
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
+  - elasticscaler.io
+  resources:
+  - elasticscalers
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
+  - elasticscaler.io
+  resources:
+  - elasticscalers/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - elasticscaler.io
+  resources:
+  - elasticscalers/status
+  verbs:
+  - get
+  - patch
+  - update
 - apiGroups:
   - infernex.infernex.io
   resources:
@@ -64,6 +171,19 @@ rules:
   - patch
   - update
 - apiGroups:
+  - leaderworkerset.x-k8s.io
+  - scheduling.k8s.io
+  resources:
+  - leaderworkersets
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
   - rbac.authorization.k8s.io
   resources:
   - clusterrolebindings
@@ -92,6 +212,35 @@ rules:
   - serving.kserve.io
   resources:
   - llminferenceservices
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - tidal.io
+  resources:
+  - tidals
+  verbs:
+  - get
+  - list
+  - watch
+- apiGroups:
+  - tidal.io
+  resources:
+  - tidals/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - tidal.io
+  resources:
+  - tidals/status
+  verbs:
+  - get
+  - update
+- apiGroups:
+  - workloads.x-k8s.io
+  resources:
+  - rolebasedgroups
   verbs:
   - get
   - list

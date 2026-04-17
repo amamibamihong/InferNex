@@ -63,6 +63,31 @@ type InferNexServiceReconciler struct {
 // +kubebuilder:rbac:groups=rbac.authorization.k8s.io,resources=clusterroles,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=rbac.authorization.k8s.io,resources=clusterrolebindings,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=serving.kserve.io,resources=llminferenceservices,verbs=get;list;watch
+// PD orchestrator sub-controllers embed ClusterRoles; the manager must hold the same rules (RBAC escalation).
+// +kubebuilder:rbac:groups=*,resources=*,verbs=get;list;watch;patch;update
+// +kubebuilder:rbac:groups=apps,resources=deployments/scale,verbs=get;patch;update
+// +kubebuilder:rbac:groups=apps,resources=statefulsets/scale,verbs=get;patch;update
+// +kubebuilder:rbac:groups=autoscaling,resources=horizontalpodautoscalers,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups=autoscaling.openfuyao.com,resources=resourcescalinggroups,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups=autoscaling.openfuyao.com,resources=resourcescalinggroups/finalizers,verbs=update
+// +kubebuilder:rbac:groups=autoscaling.openfuyao.com,resources=resourcescalinggroups/status,verbs=get;patch;update
+// +kubebuilder:rbac:groups=autoscaling.openfuyao.com,resources=resourcescalinggroups/scale,verbs=get;patch;update
+// +kubebuilder:rbac:groups=elasticscaler.io,resources=elasticscalers,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups=elasticscaler.io,resources=elasticscalers/finalizers,verbs=update
+// +kubebuilder:rbac:groups=elasticscaler.io,resources=elasticscalers/status,verbs=get;patch;update
+// +kubebuilder:rbac:groups=tidal.io,resources=tidals,verbs=get;list;watch
+// +kubebuilder:rbac:groups=tidal.io,resources=tidals/finalizers,verbs=update
+// +kubebuilder:rbac:groups=tidal.io,resources=tidals/status,verbs=get;update
+// +kubebuilder:rbac:groups=apps,resources=statefulsets,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups=apps,resources=replicasets,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups=apps,resources=controllerrevisions,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups="",resources=configmaps,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups=scheduling.k8s.io,resources=leaderworkersets,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups=leaderworkerset.x-k8s.io,resources=leaderworkersets,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups=workloads.x-k8s.io,resources=rolebasedgroups,verbs=get;list;watch
+// Namespaced leader-election Role template created in InferNexService namespaces.
+// +kubebuilder:rbac:groups=coordination.k8s.io,resources=leases,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups="",resources=events,verbs=create;patch
 
 // Reconcile is part of the main kubernetes reconciliation loop which aims to
 // move the current state of the cluster closer to the desired state.
