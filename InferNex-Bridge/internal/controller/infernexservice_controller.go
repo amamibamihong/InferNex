@@ -230,10 +230,27 @@ func (r *InferNexServiceReconciler) buildEffectiveSpec(ctx context.Context, infs
 		cfg := &infernexv1alpha1.InferNexServiceConfig{}
 		templateNS := strings.TrimSpace(r.TemplateNamespace)
 		if templateNS == "" {
-			return *effective, mode, fmt.Errorf("template namespace is empty: set INFERNEX_TEMPLATE_NAMESPACE or POD_NAMESPACE for controller")
+			return *effective, mode, fmt.Errorf("template namespace is empty: set INFERNEX_TEMPLATE_NAMESPACE for controller")
 		}
-		if err := r.Get(ctx, types.NamespacedName{Namespace: templateNS, Name: name}, cfg); err != nil {
-			return *effective, mode, fmt.Errorf("load InferNexServiceConfig template %q: %w", name, err)
+		candidates := []string{templateNS}
+		if infsvc.Namespace != "" && infsvc.Namespace != templateNS {
+			candidates = append(candidates, infsvc.Namespace)
+		}
+		var got bool
+		var lastErr error
+		for _, ns := range candidates {
+			if err := r.Get(ctx, types.NamespacedName{Namespace: ns, Name: name}, cfg); err != nil {
+				lastErr = err
+				if apierrors.IsNotFound(err) {
+					continue
+				}
+				return *effective, mode, fmt.Errorf("load InferNexServiceConfig template %q from namespace %q: %w", name, ns, err)
+			}
+			got = true
+			break
+		}
+		if !got {
+			return *effective, mode, fmt.Errorf("load InferNexServiceConfig template %q from namespaces %v: %w", name, candidates, lastErr)
 		}
 		mergeSpecFromTemplate(effective, cfg.Spec.InferNexServiceSpec)
 	}
