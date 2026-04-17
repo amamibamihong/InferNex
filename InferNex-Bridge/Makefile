@@ -148,6 +148,9 @@ build-installer: manifests generate kustomize ## Generate a consolidated YAML wi
 
 ##@ Deployment
 
+# Namespace for controller + default InferNexServiceConfig templates (must match config/default/kustomization.yaml).
+DEPLOY_NAMESPACE ?= infernex-bridge-system
+
 ifndef ignore-not-found
   ignore-not-found = false
 endif
@@ -171,9 +174,12 @@ uninstall: manifests kustomize ## Uninstall CRDs from the K8s cluster specified 
 deploy: manifests kustomize ## Deploy controller to the K8s cluster specified in ~/.kube/config.
 	cd config/manager && "$(KUSTOMIZE)" edit set image controller=${IMG}
 	"$(KUSTOMIZE)" build config/default | "$(KUBECTL)" apply --server-side --force-conflicts -f -
+	"$(KUBECTL)" apply --server-side --force-conflicts -n "$(DEPLOY_NAMESPACE)" -f config/samples/infernex_v1alpha1_infernexserviceconfig_aggregate_template.yaml
+	"$(KUBECTL)" apply --server-side --force-conflicts -n "$(DEPLOY_NAMESPACE)" -f config/samples/infernex_v1alpha1_infernexserviceconfig_pd.yaml
 
 .PHONY: undeploy
 undeploy: kustomize ## Undeploy controller from the K8s cluster specified in ~/.kube/config. Call with ignore-not-found=true to ignore resource not found errors during deletion.
+	"$(KUBECTL)" delete --ignore-not-found=$(ignore-not-found) -n "$(DEPLOY_NAMESPACE)" infernexserviceconfig infernex-default-aggregate infernex-default-pd
 	"$(KUSTOMIZE)" build config/default | "$(KUBECTL)" delete --ignore-not-found=$(ignore-not-found) -f -
 
 ##@ Dependencies
