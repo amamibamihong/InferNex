@@ -70,6 +70,9 @@ func (r *InferNexServiceReconciler) syncComponentControllerRBACCleanup(ctx conte
 		if err := r.deleteComponentControllerRBAC(ctx, owner, component); err != nil {
 			return err
 		}
+		if err := r.deleteComponentWebhookCertSecret(ctx, owner, component); err != nil {
+			return err
+		}
 	}
 	return nil
 }
