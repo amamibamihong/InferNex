@@ -38,8 +38,8 @@ import (
 )
 
 const (
-	infernexRuntimeLabel  = "infernex.io/runtime"
-	infernexRuntimeValue  = "true"
+	infernexRuntimeLabel         = "infernex.io/runtime"
+	infernexRuntimeValue         = "true"
 	defaultAggregateTemplateName = "infernex-default-aggregate"
 	defaultPDTemplateName        = "infernex-default-pd"
 )
@@ -47,7 +47,8 @@ const (
 // InferNexServiceReconciler reconciles a InferNexService object
 type InferNexServiceReconciler struct {
 	client.Client
-	Scheme *runtime.Scheme
+	Scheme            *runtime.Scheme
+	TemplateNamespace string
 }
 
 // +kubebuilder:rbac:groups=infernex.infernex.io,resources=infernexservices,verbs=get;list;watch;create;update;patch;delete
@@ -76,6 +77,14 @@ func (r *InferNexServiceReconciler) Reconcile(ctx context.Context, req ctrl.Requ
 			return ctrl.Result{}, nil
 		}
 		return ctrl.Result{}, client.IgnoreNotFound(err)
+	}
+
+	deleted, err := r.syncSourceRefLifecycle(ctx, infsvc)
+	if err != nil {
+		return ctrl.Result{}, err
+	}
+	if deleted {
+		return ctrl.Result{}, nil
 	}
 
 	effectiveSpec, mode, err := r.buildEffectiveSpec(ctx, infsvc)
@@ -128,6 +137,49 @@ func (r *InferNexServiceReconciler) Reconcile(ctx context.Context, req ctrl.Requ
 	return ctrl.Result{}, nil
 }
 
+func (r *InferNexServiceReconciler) syncSourceRefLifecycle(ctx context.Context, infsvc *infernexv1alpha1.InferNexService) (bool, error) {
+	if infsvc.Spec.SourceRef == nil {
+		return false, nil
+	}
+	if strings.TrimSpace(infsvc.Spec.SourceRef.Kind) != "LLMInferenceService" {
+		return false, nil
+	}
+
+	sourceNS := strings.TrimSpace(infsvc.Spec.SourceRef.Namespace)
+	if sourceNS == "" {
+		sourceNS = infsvc.Namespace
+	}
+	sourceName := strings.TrimSpace(infsvc.Spec.SourceRef.Name)
+	if sourceName == "" {
+		sourceName = infsvc.Name
+	}
+
+	llm := &unstructured.Unstructured{}
+	llm.SetAPIVersion("serving.kserve.io/v1alpha1")
+	llm.SetKind("LLMInferenceService")
+	if err := r.Get(ctx, types.NamespacedName{
+		Namespace: sourceNS,
+		Name:      sourceName,
+	}, llm); err != nil {
+		if apierrors.IsNotFound(err) {
+			if delErr := r.Delete(ctx, infsvc); delErr != nil && !apierrors.IsNotFound(delErr) {
+				return false, delErr
+			}
+			return true, nil
+		}
+		return false, err
+	}
+
+	if llm.GetLabels()[infernexRuntimeLabel] != infernexRuntimeValue {
+		if err := r.Delete(ctx, infsvc); err != nil && !apierrors.IsNotFound(err) {
+			return false, err
+		}
+		return true, nil
+	}
+
+	return false, nil
+}
+
 func (r *InferNexServiceReconciler) buildEffectiveSpec(ctx context.Context, infsvc *infernexv1alpha1.InferNexService) (infernexv1alpha1.InferNexServiceSpec, string, error) {
 	effective := infsvc.Spec.DeepCopy()
 	mode, err := r.computeServingMode(ctx, infsvc)
@@ -151,7 +203,11 @@ func (r *InferNexServiceReconciler) buildEffectiveSpec(ctx context.Context, infs
 			continue
 		}
 		cfg := &infernexv1alpha1.InferNexServiceConfig{}
-		if err := r.Get(ctx, types.NamespacedName{Namespace: infsvc.Namespace, Name: name}, cfg); err != nil {
+		templateNS := strings.TrimSpace(r.TemplateNamespace)
+		if templateNS == "" {
+			return *effective, mode, fmt.Errorf("template namespace is empty: set INFERNEX_TEMPLATE_NAMESPACE or POD_NAMESPACE for controller")
+		}
+		if err := r.Get(ctx, types.NamespacedName{Namespace: templateNS, Name: name}, cfg); err != nil {
 			return *effective, mode, fmt.Errorf("load InferNexServiceConfig template %q: %w", name, err)
 		}
 		mergeSpecFromTemplate(effective, cfg.Spec.InferNexServiceSpec)

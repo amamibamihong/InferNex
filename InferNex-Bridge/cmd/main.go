@@ -35,10 +35,10 @@ import (
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 	"sigs.k8s.io/controller-runtime/pkg/webhook"
 
-	servingv1alpha1 "github.com/kserve/kserve/pkg/apis/serving/v1alpha1"
 	infernexv1alpha1 "gitcode.com/openFuyao/InferNex/api/v1alpha1"
 	"gitcode.com/openFuyao/InferNex/internal/controller"
 	webhookv1alpha1 "gitcode.com/openFuyao/InferNex/internal/webhook/v1alpha1"
+	servingv1alpha1 "github.com/kserve/kserve/pkg/apis/serving/v1alpha1"
 	// +kubebuilder:scaffold:imports
 )
 
@@ -182,8 +182,9 @@ func main() {
 	}
 
 	if err := (&controller.InferNexServiceReconciler{
-		Client: mgr.GetClient(),
-		Scheme: mgr.GetScheme(),
+		Client:            mgr.GetClient(),
+		Scheme:            mgr.GetScheme(),
+		TemplateNamespace: controllerTemplateNamespace(),
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "InferNexService")
 		os.Exit(1)
@@ -208,4 +209,11 @@ func main() {
 		setupLog.Error(err, "problem running manager")
 		os.Exit(1)
 	}
+}
+
+func controllerTemplateNamespace() string {
+	if ns := os.Getenv("INFERNEX_TEMPLATE_NAMESPACE"); ns != "" {
+		return ns
+	}
+	return os.Getenv("POD_NAMESPACE")
 }
