@@ -1,0 +1,1 @@
+InferNex-Bridge/chart/infernex-bridge/crds/infernex.infernex.io_infernexservices.yaml filter=lfs diff=lfs merge=lfs -text

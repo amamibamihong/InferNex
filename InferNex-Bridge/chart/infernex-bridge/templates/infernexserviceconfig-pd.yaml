@@ -91,10 +91,19 @@ spec:
             labels:
               infernex.io/component: resource-scaling-group
           spec:
+            serviceAccountName: rsg-sa
+            volumes:
+              - name: webhook-certs
+                secret:
+                  secretName: webhook-server-cert
             containers:
               - name: resource-scaling-group
                 image: cr.openfuyao.cn/openfuyao/resource-scaling-group:latest
                 imagePullPolicy: IfNotPresent
+                volumeMounts:
+                  - name: webhook-certs
+                    mountPath: /tmp/k8s-webhook-server/serving-certs
+                    readOnly: true
     eagleEye:
       hardwareMonitor:
         enabled: true

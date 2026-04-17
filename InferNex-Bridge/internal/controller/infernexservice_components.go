@@ -282,6 +282,13 @@ func (r *InferNexServiceReconciler) reconcileComponentDeployment(ctx context.Con
 				tpl.Spec.ServiceAccountName = saName
 			}
 		}
+		if componentNeedsWebhookCert(component) {
+			secretName, certErr := r.ensureComponentWebhookCertSecret(ctx, owner, component)
+			if certErr != nil {
+				return certErr
+			}
+			ensureWebhookCertVolumeAndMount(tpl, secretName)
+		}
 		dep.Spec.Template = *tpl
 		return controllerutil.SetControllerReference(owner, dep, r.Scheme)
 	})
