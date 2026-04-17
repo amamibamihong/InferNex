@@ -171,6 +171,8 @@ uninstall: manifests kustomize ## Uninstall CRDs from the K8s cluster specified 
 deploy: manifests kustomize ## Deploy controller to the K8s cluster specified in ~/.kube/config.
 	cd config/manager && "$(KUSTOMIZE)" edit set image controller=${IMG}
 	"$(KUSTOMIZE)" build --load-restrictor=LoadRestrictionsNone config/default | "$(KUBECTL)" apply --server-side --force-conflicts -f -
+	"$(KUBECTL)" apply -n infernex-bridge-system -f config/samples/infernex_v1alpha1_infernexserviceconfig_aggregate_template.yaml
+	"$(KUBECTL)" apply -n infernex-bridge-system -f config/samples/infernex_v1alpha1_infernexserviceconfig_pd_template.yaml
 
 .PHONY: undeploy
 undeploy: kustomize ## Undeploy controller from the K8s cluster specified in ~/.kube/config. Call with ignore-not-found=true to ignore resource not found errors during deletion.
