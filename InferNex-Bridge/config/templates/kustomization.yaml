@@ -1,3 +1,0 @@
-resources:
-- ../samples/infernex_v1alpha1_infernexserviceconfig_aggregate_template.yaml
-- ../samples/infernex_v1alpha1_infernexserviceconfig_pd.yaml
