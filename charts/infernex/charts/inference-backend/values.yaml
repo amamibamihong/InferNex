@@ -55,8 +55,6 @@ volumeMounts:
         mountPath: /usr/local/Ascend/driver/version.info
       - name: installinfo
         mountPath: /etc/ascend_install.info
-      - name: hccntool
-        mountPath: /usr/bin/hccn_tool
       - name: hccnconf
         mountPath: /etc/hccn.conf
 
@@ -86,10 +84,6 @@ volumes:
       - name: installinfo
         hostPath:
           path: /etc/ascend_install.info
-          type: File
-      - name: hccntool
-        hostPath:
-          path: /usr/bin/hccn_tool
           type: File
       - name: hccnconf
         hostPath:
