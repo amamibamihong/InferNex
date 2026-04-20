@@ -98,25 +98,12 @@
 
 ## Performance
 
-### KVCache aware路由策略
-> 以下场景性能基线均为random路由策略
-- **多用户多轮对话场景**：20个用户各自在对话中发送10轮请求，每个用户请求的结构为[prefix=4096 token][suffix=0/128/256 token]，其中单用户对话过程中prefix不变，suffix为随机生成的个性化问题。实验表明在多用户多轮对话场景下，平均TTFT降低39.9%，TPS提升28.9%，性能显著提升。
-- **部分请求重复场景**：该场景中30%请求的prefix相同，suffix为个性化问题，结构为[preifx=4096 token][suffix=256 token]；剩余是长度为4352 token的随机请求。实验表明在30%请求重复场景下，平均TTFT降低4.7%，TPS提升4.1%，性能提升幅度较小。
-- **完全随机请求场景**：该场景中使用长度为 4224 token的随机请求，实验表明在无kv cache可复用的极端场景下，平均TTFT增加3.6%，TPS提升0.8%，性能无明显差异。
-
-> 详细可见[AI推理优化性能测试报告](https://gitcode.com/openFuyao/sig-ai-inference/blob/main/reports/performance/AI%E6%8E%A8%E7%90%86%E4%BC%98%E5%8C%96%E6%80%A7%E8%83%BD%E6%B5%8B%E8%AF%95%E6%8A%A5%E5%91%8Av25.12/AI%E6%8E%A8%E7%90%86%E4%BC%98%E5%8C%96%E6%80%A7%E8%83%BD%E6%B5%8B%E8%AF%95%E6%8A%A5%E5%91%8Av25.12.md)。
-
-### PD长短请求分桶策略
+- **工具&智能体应用场景**：典型负载为预先设计、篇幅较长且在不同请求间高度重复的系统提示词。使用 Mooncake toolagent trace 验证，共 23608 条请求，理论前缀命中率约 63%，输入/输出均值约 8596/182 token。以随机路由为性能基线，开启 KVCache 感知路由后，聚合侧 TTFT 平均降幅约 37%、E2EL 平均降幅约 9%，PD 侧 TTFT 平均降幅约 24%、E2EL 平均降幅约 19%，性能显著提升。
+- **多轮对话系统提示词复用场景**：多用户多轮、每用户独立长规则（系统提示复用），960 条请求 / 32 用户，系统提示 4096 token、问题 128 token，并发 16 条/秒。以随机路由为性能基线，开启 KVCache 感知路由后，聚合侧 TTFT 平均降幅约 46%、E2EL 平均降幅约 17%，PD 侧 TTFT 平均降幅约 27%、E2EL 平均降幅约 20%，其中聚合场景性能显著提升，PD 场景平均延迟亦有明显改善。
 - **长短文本请求场景**：在覆盖博客文章、报告撰写等场景等4种数据集测试中，保持总NPU卡数一致的情况下，以使用同构配置（4组1P1D）的Random策略为性能基线，采用异构配置（2个PD组，资源配比差异化）的PD Bucket策略TPS提升幅度为16%~28%，性能显著提升。
+- **推理可观测体系**：Pod资源占用CPU <20m，MEM 3000~3500M；秒级上报功能发布方平均**采集时长<10ms**，订阅方平均日志**接收时延<1ms**。详细可见[eagle-eye性能测试报告](https://gitcode.com/openFuyao/sig-ai-inference/blob/main/reports/performance/eagle-eye%E6%80%A7%E8%83%BD%E6%B5%8B%E8%AF%95%E6%8A%A5%E5%91%8A-v26.03.md).
 
-> 详细可见[AI推理优化性能测试报告](https://gitcode.com/openFuyao/sig-ai-inference/blob/main/reports/performance/AI%E6%8E%A8%E7%90%86%E4%BC%98%E5%8C%96%E6%80%A7%E8%83%BD%E6%B5%8B%E8%AF%95%E6%8A%A5%E5%91%8Av25.12/AI%E6%8E%A8%E7%90%86%E4%BC%98%E5%8C%96%E6%80%A7%E8%83%BD%E6%B5%8B%E8%AF%95%E6%8A%A5%E5%91%8Av25.12.md)。
-
-### 推理可观测体系
-
-- Pod资源占用CPU <20m，MEM 3000~3500M。
-- 秒级上报功能发布方平均**采集时长<10ms**，订阅方平均日志**接收时延<1ms**。
-
-> 详细可见[AI推理可观测性能测试报告](https://gitcode.com/openFuyao/sig-ai-inference/blob/main/reports/performance/AI%E6%8E%A8%E7%90%86%E5%8F%AF%E8%A7%82%E6%B5%8B%E6%80%A7%E8%83%BD%E6%B5%8B%E8%AF%95%E6%8A%A5%E5%91%8Av25.12/AI%E6%8E%A8%E7%90%86%E5%8F%AF%E8%A7%82%E6%B5%8B%E6%80%A7%E8%83%BD%E6%B5%8B%E8%AF%95%E6%8A%A5%E5%91%8Av25.12.md)。
+> 详细可见[InferNex性能测试报告](https://gitcode.com/openFuyao/sig-ai-inference/blob/main/reports/performance/InferNex%E6%95%B4%E4%BD%93%E6%80%A7%E8%83%BD%E6%B5%8B%E8%AF%95%E6%8A%A5%E5%91%8A-v26.03.md)。
 
 ## Roadmap
  - [26-06] Hermes-router 智能路由支持基于实例资源饱和状态的感知与调度、PD 分离架构下的实例间二级调度。
