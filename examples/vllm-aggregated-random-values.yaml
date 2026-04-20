@@ -84,7 +84,7 @@ inference-backend:
       enable: true
 
   services:
-  - name: vllm-aggregated-tp2-01
+  - name: qwen3-8b-aggregated-0
     enabled: true
     mode: aggregated
     service:
@@ -205,20 +205,15 @@ pd-orchestrator:
       enabled: true # chart包中默认提供的 resource scaling group CR 实例开关，开启后会默认安装 CR 实例
       name: rsg
       targetResources:
-      - name: prefill
+      - name: aggregated
         resourceRef:
           apiVersion: apps/v1
           kind: Deployment
-          name: vllm-pd-2p1d-01-prefill # 该 name 需要和 inference backend 的 prefill deployment name 对应
-      - name: decode
-        resourceRef:
-          apiVersion: apps/v1
-          kind: Deployment
-          name: vllm-pd-2p1d-01-decode # 该 name 需要和 inference backend 的 decode deployment name 对应
+          name: qwen3-8b-aggregated-0-aggregated # 该 name 需要和 inference backend 的 aggregated deployment name 对应
       scalingStrategy:
         type: GroupReplication
         groupConfig: 
-          groupName: pd 
+          groupName: aggregated 
           scaleDown: 
             metric: 
               expr: "vllm:num_requests_running" 
