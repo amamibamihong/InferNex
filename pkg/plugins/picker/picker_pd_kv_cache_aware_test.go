@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/backend"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/plugins"
 	"sigs.k8s.io/gateway-api-inference-extension/pkg/epp/scheduling/types"
 
@@ -121,11 +122,9 @@ const (
 	testGroup2DecodeScore        = 0.3
 	testGroup3PrefillScore       = 0.35
 	testGroup3DecodeScore        = 0.35
-	testExpectedTargetPods       = 3
+	testExpectedTargetPods       = 1
 	testGroupIndex1              = 1
 	testPodIndex0                = 0
-	testPodIndex1                = 1
-	testPodIndex2                = 2
 )
 
 func TestPickMultipleGroups(t *testing.T) {
@@ -335,33 +334,36 @@ func createStateWithGroups(groups []common.PDGroup) *types.CycleState {
 
 func verifySelectedGroup(t *testing.T, result *types.ProfileRunResult, expectedGroup common.PDGroup) {
 	expectedLeaderPod := expectedGroup.LeaderPod.Pod
-	expectedPrefillPod := expectedGroup.SelectedPrefillPod.Pod
-	expectedDecodePod := expectedGroup.SelectedDecodePod.Pod
 
-	if result.TargetPods[testPodIndex0] != expectedLeaderPod {
+	if !sameBackendPodInKVTest(expectedLeaderPod, result.TargetPods[testPodIndex0].GetPod()) {
 		t.Errorf("expected leader pod %v, got %v", expectedLeaderPod, result.TargetPods[testPodIndex0])
-	}
-	if result.TargetPods[testPodIndex1] != expectedPrefillPod {
-		t.Errorf("expected prefill pod %v, got %v", expectedPrefillPod, result.TargetPods[testPodIndex1])
-	}
-	if result.TargetPods[testPodIndex2] != expectedDecodePod {
-		t.Errorf("expected decode pod %v, got %v", expectedDecodePod, result.TargetPods[testPodIndex2])
 	}
 
 	leaderPod := result.TargetPods[testPodIndex0].GetPod()
-	prefillPod := result.TargetPods[testPodIndex1].GetPod()
-	decodePod := result.TargetPods[testPodIndex2].GetPod()
+	route := common.ReadPDRoute(result.TargetPods[testPodIndex0])
 
-	if leaderPod == nil || prefillPod == nil || decodePod == nil {
-		t.Fatal("expected all pods to have valid backend pod")
+	if leaderPod == nil {
+		t.Fatal("expected leader pod to have valid backend pod")
+	}
+	if route == nil || route.Prefill == nil || route.Decode == nil {
+		t.Fatal("expected leader pod to carry PD route metadata")
 	}
 	if leaderPod.Address != g2LeadIP {
 		t.Errorf("expected leader pod address %s, got %s", g2LeadIP, leaderPod.Address)
 	}
-	if prefillPod.Address != g2Pre0IP {
-		t.Errorf("expected prefill pod address %s, got %s", g2Pre0IP, prefillPod.Address)
+	if route.Prefill.Address != g2Pre0IP {
+		t.Errorf("expected prefill pod address %s, got %s", g2Pre0IP, route.Prefill.Address)
 	}
-	if decodePod.Address != g2Dec0IP {
-		t.Errorf("expected decode pod address %s, got %s", g2Dec0IP, decodePod.Address)
+	if route.Decode.Address != g2Dec0IP {
+		t.Errorf("expected decode pod address %s, got %s", g2Dec0IP, route.Decode.Address)
 	}
+}
+
+func sameBackendPodInKVTest(target types.Pod, actual *backend.Pod) bool {
+	if target == nil || target.GetPod() == nil || actual == nil {
+		return false
+	}
+	return target.GetPod().PodName == actual.PodName &&
+		target.GetPod().Address == actual.Address &&
+		target.GetPod().Port == actual.Port
 }

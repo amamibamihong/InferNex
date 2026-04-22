@@ -21,7 +21,7 @@ ISTIOCTL          ?= istioctl
 PLATFORMS         ?= linux/arm64
 COMMIT            := $(shell git rev-parse HEAD)
 BUILD_REF         := $(shell git rev-parse --abbrev-ref HEAD)-$(shell date +%Y%m%d%H%M%S)
-EPP_IMAGE         := hermes-router/epp:dev
+EPP_IMAGE         := hermes-router:latest
 # EPP image components for deployment (split from EPP_IMAGE)
 EPP_IMAGE_NAME    := hermes-router/epp
 EPP_IMAGE_TAG     := dev

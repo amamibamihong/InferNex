@@ -550,13 +550,11 @@ func (pdb *PDBucket) constructProfileResult(
 		"decodePod", minDecodePod.GetPod().PodName,
 		"decodeTokens", minDecodeTokens)
 
-	return &types.ProfileRunResult{
-		TargetPods: []types.Pod{
-			group.LeaderPod.Pod,
-			minPrefillPod.Pod,
-			minDecodePod.Pod,
-		},
-	}
+	return common.NewPDProfileRunResult(
+		group.LeaderPod.Pod,
+		minPrefillPod.Pod,
+		minDecodePod.Pod,
+	)
 }
 
 func (pdb *PDBucket) pickMinActiveTokenPod(pods []types.ScoredPod) (*types.ScoredPod, float64) {

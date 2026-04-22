@@ -91,7 +91,7 @@ func TestRandomPDWithName(t *testing.T) {
 const (
 	testGroupCount         = 3
 	testPodsPerGroup       = 2
-	testExpectedResultPods = 3 // leader + prefill + decode
+	testExpectedResultPods = 1 // leader only
 )
 
 func TestPickRandomSelection(t *testing.T) {
@@ -114,14 +114,18 @@ func TestPickRandomSelection(t *testing.T) {
 		t.Errorf("expected %d target pods, got %d", testExpectedResultPods, len(result.TargetPods))
 	}
 
-	// Verify selected pods belong to one of the valid groups
+	// Verify selected leader belongs to one of the valid groups and carries PD route metadata.
 	leader := result.TargetPods[0]
-	prefill := result.TargetPods[1]
-	decode := result.TargetPods[2]
+	route := common.ReadPDRoute(leader)
+	if route == nil || route.Prefill == nil || route.Decode == nil {
+		t.Fatal("expected leader pod to carry PD route metadata")
+	}
 
 	found := false
 	for _, g := range groups {
-		if g.LeaderPod.Pod == leader && containsPod(g.PrefillPods, prefill) && containsPod(g.DecodePods, decode) {
+		if sameBackendPod(g.LeaderPod.Pod, leader.GetPod()) &&
+			containsBackendPod(g.PrefillPods, route.Prefill) &&
+			containsBackendPod(g.DecodePods, route.Decode) {
 			found = true
 			break
 		}
@@ -201,11 +205,25 @@ func newTestPod(name string) types.Pod {
 	}
 }
 
-func containsPod(list []types.ScoredPod, target types.Pod) bool {
+func containsBackendPod(list []types.ScoredPod, target *backend.Pod) bool {
 	for _, sp := range list {
-		if sp.Pod == target {
+		if sp.Pod == nil || sp.GetPod() == nil || target == nil {
+			continue
+		}
+		if sp.GetPod().PodName == target.PodName &&
+			sp.GetPod().Address == target.Address &&
+			sp.GetPod().Port == target.Port {
 			return true
 		}
 	}
 	return false
+}
+
+func sameBackendPod(target types.Pod, actual *backend.Pod) bool {
+	if target == nil || target.GetPod() == nil || actual == nil {
+		return false
+	}
+	return target.GetPod().PodName == actual.PodName &&
+		target.GetPod().Address == actual.Address &&
+		target.GetPod().Port == actual.Port
 }

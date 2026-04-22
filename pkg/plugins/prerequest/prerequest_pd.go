@@ -77,7 +77,8 @@ type Route struct {
 }
 
 // ExtractPrimaryRoute 根据 schedulingResult.PrimaryProfileName 解析出 primary profile 的
-// (leader, prefill, decode) 三元组。若数据不完整或存在 nil，则记录日志并返回 nil。
+// (leader, prefill, decode) 三元组。优先从 leader 携带的 PD 路由元数据恢复；
+// 为兼容旧结果格式，也保留从 TargetPods[leader,prefill,decode] 回退解析的逻辑。
 func ExtractPrimaryRoute(ctx context.Context, schedulingResult *types.SchedulingResult,
 ) *Route {
 	logger := log.FromContext(ctx)
@@ -98,14 +99,27 @@ func ExtractPrimaryRoute(ctx context.Context, schedulingResult *types.Scheduling
 
 	logger.V(logging.DEBUG).Info("prerequest_pd: Read scheduling result successfully")
 
-	// 约定顺序：(leader, prefill, decode)。若数量不足，视为配置错误。
+	leaderPod := primaryProfileResult.TargetPods[0]
+	if leaderPod == nil {
+		logger.Error(fmt.Errorf("nil leader pod in primaryProfileResult"), "primaryProfileResult", primaryProfileResult)
+		return nil
+	}
+	leader := leaderPod.GetPod()
+	if route := common.ReadPDRoute(leaderPod); route != nil && route.Prefill != nil && route.Decode != nil {
+		if route.Leader == nil {
+			route.Leader = leader
+		}
+		return &Route{Leader: route.Leader, Prefill: route.Prefill, Decode: route.Decode}
+	}
+
+	// 兼容旧格式：TargetPods 顺序为 (leader, prefill, decode)。
 	prefillIdx, decodeIdx := 1, 2
 	if len(primaryProfileResult.TargetPods) <= decodeIdx ||
 		primaryProfileResult.TargetPods[prefillIdx] == nil ||
 		primaryProfileResult.TargetPods[decodeIdx] == nil {
 		logger.Error(
-			fmt.Errorf("nil target pod in primaryProfileResult"),
-			"prefillIdx", prefillIdx, "decodeIdx", decodeIdx,
+			fmt.Errorf("missing PD route metadata and legacy target pods"),
+			"targetPodCount", len(primaryProfileResult.TargetPods),
 		)
 		return nil
 	}
@@ -114,12 +128,6 @@ func ExtractPrimaryRoute(ctx context.Context, schedulingResult *types.Scheduling
 	decode := primaryProfileResult.TargetPods[decodeIdx].GetPod()
 	if prefill == nil || decode == nil {
 		return nil
-	}
-
-	var leader *backend.Pod
-	if len(primaryProfileResult.TargetPods) > 0 &&
-		primaryProfileResult.TargetPods[0] != nil {
-		leader = primaryProfileResult.TargetPods[0].GetPod()
 	}
 
 	return &Route{Leader: leader, Prefill: prefill, Decode: decode}
