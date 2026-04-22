@@ -27,7 +27,7 @@ const (
 
 func componentNeedsWebhookCert(component string) bool {
 	switch component {
-	case rsgComponent:
+	case elasticScalerComponent, rsgComponent:
 		return true
 	default:
 		return false
