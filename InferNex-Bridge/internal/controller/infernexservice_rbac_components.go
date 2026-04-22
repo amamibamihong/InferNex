@@ -31,6 +31,7 @@ import (
 )
 
 const (
+	cacheIndexerComponent  = "cache-indexer"
 	elasticScalerComponent = "pd-orchestrator-elastic-scaler"
 	tidalComponent         = "pd-orchestrator-tidal"
 	rsgComponent           = "pd-orchestrator-rsg"
@@ -38,6 +39,8 @@ const (
 
 func componentControllerSAName(component string) string {
 	switch component {
+	case cacheIndexerComponent:
+		return "cache-indexer-sa"
 	case elasticScalerComponent:
 		return "elastic-scaler-sa"
 	case tidalComponent:
@@ -51,6 +54,8 @@ func componentControllerSAName(component string) string {
 
 func (r *InferNexServiceReconciler) ensureComponentControllerRBAC(ctx context.Context, owner *infernexv1alpha1.InferNexService, component string) error {
 	switch component {
+	case cacheIndexerComponent:
+		return r.ensureCacheIndexerRBAC(ctx, owner)
 	case elasticScalerComponent:
 		return r.ensureElasticScalerRBAC(ctx, owner)
 	case tidalComponent:
@@ -63,7 +68,7 @@ func (r *InferNexServiceReconciler) ensureComponentControllerRBAC(ctx context.Co
 }
 
 func (r *InferNexServiceReconciler) syncComponentControllerRBACCleanup(ctx context.Context, owner *infernexv1alpha1.InferNexService, desired map[string]componentPlan) error {
-	for _, component := range []string{elasticScalerComponent, tidalComponent, rsgComponent} {
+	for _, component := range []string{cacheIndexerComponent, elasticScalerComponent, tidalComponent, rsgComponent} {
 		if _, ok := desired[component]; ok {
 			continue
 		}
@@ -75,6 +80,21 @@ func (r *InferNexServiceReconciler) syncComponentControllerRBACCleanup(ctx conte
 		}
 	}
 	return nil
+}
+
+func (r *InferNexServiceReconciler) ensureCacheIndexerRBAC(ctx context.Context, owner *infernexv1alpha1.InferNexService) error {
+	return r.ensureControllerRBAC(ctx, owner, cacheIndexerComponent, []rbacv1.PolicyRule{
+		{
+			APIGroups: []string{""},
+			Resources: []string{"pods"},
+			Verbs:     []string{"get", "list", "watch"},
+		},
+		{
+			APIGroups: []string{""},
+			Resources: []string{"pods/status"},
+			Verbs:     []string{"get"},
+		},
+	})
 }
 
 func (r *InferNexServiceReconciler) ensureElasticScalerRBAC(ctx context.Context, owner *infernexv1alpha1.InferNexService) error {

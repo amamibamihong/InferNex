@@ -10,6 +10,7 @@ spec:
     cacheIndexer:
       enabled: true
       replicas: 1
+      servicePort: 8080
       template:
         spec:
           containers:
