@@ -34,15 +34,14 @@ const (
 	labelAppKubernetesIOComponent  = "app.kubernetes.io/component"
 	labelAppKubernetesIOPartOf     = "app.kubernetes.io/part-of"
 	labelKServeComponent           = "kserve.io/component"
-	labelLLMDRole                  = "llm-d.ai/role"
 	labelProxyService              = "proxy-service"
 
-	rolePrefill = "prefill"
-	roleDecode  = "decode"
 	roleLeader  = "leader"
 
 	envCacheIndexerLabelSelector   = "INFERNEX_CACHE_INDEXER_LABEL_SELECTOR"
 	envCacheIndexerRefreshInterval = "INFERNEX_CACHE_INDEXER_REFRESH_INTERVAL_SEC"
+	envServiceDiscoveryNamespace   = "SERVICE_DISCOVERY_NAMESPACE"
+	envServiceDiscoveryLabel       = "SERVICE_DISCOVERY_LABEL_SELECTOR"
 
 	envProxyPrefillLabel        = "INFERNEX_PROXY_PREFILLER_LABEL"
 	envProxyDecoderLabel        = "INFERNEX_PROXY_DECODER_LABEL"
@@ -53,18 +52,16 @@ const (
 )
 
 func kservePrefillPodSelectorString(workloadName string) string {
-	return fmt.Sprintf("%s=%s,%s=%s,%s=%s",
+	return fmt.Sprintf("%s=%s,%s=%s",
 		labelAppKubernetesIOComponent, kserveWorkloadComponentPrefill,
 		labelAppKubernetesIOName, workloadName,
-		labelLLMDRole, rolePrefill,
 	)
 }
 
 func kserveDecodePodSelectorString(workloadName string) string {
-	return fmt.Sprintf("%s=%s,%s=%s,%s=%s",
+	return fmt.Sprintf("%s=%s,%s=%s",
 		labelAppKubernetesIOComponent, kserveWorkloadComponentDecode,
 		labelAppKubernetesIOName, workloadName,
-		labelLLMDRole, roleDecode,
 	)
 }
 
@@ -81,9 +78,27 @@ func mergeCacheIndexerDiscoveryEnv(tpl *corev1.PodTemplateSpec, disc *infernexv1
 	}
 	c := &tpl.Spec.Containers[idx]
 	mergeEnvVar(c, envCacheIndexerLabelSelector, strings.TrimSpace(disc.LabelSelector))
+	mergeEnvVar(c, envServiceDiscoveryLabel, strings.TrimSpace(disc.LabelSelector))
 	if disc.RefreshInterval > 0 {
 		mergeEnvVar(c, envCacheIndexerRefreshInterval, strconv.Itoa(int(disc.RefreshInterval)))
 	}
+}
+
+func mergeCacheIndexerDefaultDiscoveryEnv(tpl *corev1.PodTemplateSpec, workloadName, workloadNS string) {
+	if tpl == nil {
+		return
+	}
+	idx := 0
+	for i := range tpl.Spec.Containers {
+		if tpl.Spec.Containers[i].Name == "cache-indexer" || tpl.Spec.Containers[i].Name == "main" {
+			idx = i
+			break
+		}
+	}
+	c := &tpl.Spec.Containers[idx]
+	mergeEnvVar(c, envServiceDiscoveryNamespace, strings.TrimSpace(workloadNS))
+	// Keep a single key=value selector to match cache-indexer parser semantics.
+	mergeEnvVar(c, envServiceDiscoveryLabel, fmt.Sprintf("%s=workload", labelKServeComponent))
 }
 
 func mergeProxyPDLabelsAndEnv(tpl *corev1.PodTemplateSpec, workloadName, workloadNS string, discoveryIntervalSec int32) {
@@ -97,7 +112,6 @@ func mergeProxyPDLabelsAndEnv(tpl *corev1.PodTemplateSpec, workloadName, workloa
 	tpl.Labels[labelAppKubernetesIOPartOf] = "llminferenceservice"
 	tpl.Labels[labelAppKubernetesIOComponent] = "pd-proxy"
 	tpl.Labels[labelKServeComponent] = "workload"
-	tpl.Labels[labelLLMDRole] = roleLeader
 	tpl.Labels[labelProxyService] = "true"
 	tpl.Labels[labelAppKubernetesIOName] = workloadName
 

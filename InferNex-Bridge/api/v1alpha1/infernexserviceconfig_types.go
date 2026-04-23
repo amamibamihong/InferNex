@@ -30,6 +30,7 @@ type InferNexServiceConfigSpec struct {
 }
 
 // +kubebuilder:object:root=true
+// +kubebuilder:resource:shortName=insvccfg
 
 // InferNexServiceConfig is the Schema for the infernexserviceconfigs API
 type InferNexServiceConfig struct {
