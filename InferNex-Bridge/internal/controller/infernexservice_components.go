@@ -269,6 +269,10 @@ func (r *InferNexServiceReconciler) reconcileComponentDeployment(ctx context.Con
 		for k, v := range managerLabels {
 			tpl.Labels[k] = v
 		}
+		if component == cacheIndexerComponent {
+			workloadName, workloadNS := pdWorkloadIdentity(owner)
+			mergeCacheIndexerDefaultDiscoveryEnv(tpl, workloadName, workloadNS)
+		}
 		if plan.CacheDiscovery != nil {
 			mergeCacheIndexerDiscoveryEnv(tpl, plan.CacheDiscovery)
 		}

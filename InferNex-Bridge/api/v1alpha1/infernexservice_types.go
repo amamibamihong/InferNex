@@ -202,7 +202,11 @@ type InferNexServiceStatus struct {
 }
 
 // +kubebuilder:object:root=true
+// +kubebuilder:resource:shortName=insvc
 // +kubebuilder:subresource:status
+// +kubebuilder:printcolumn:name="Ready",type=boolean,JSONPath=".status.ready"
+// +kubebuilder:printcolumn:name="Reason",type=string,JSONPath=".status.conditions[?(@.type=='Ready')].reason"
+// +kubebuilder:printcolumn:name="Mode",type=string,JSONPath=".status.mode"
 
 // InferNexService is the Schema for the infernexservices API
 type InferNexService struct {
