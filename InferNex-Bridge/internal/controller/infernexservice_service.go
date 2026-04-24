@@ -40,7 +40,7 @@ func (r *InferNexServiceReconciler) reconcileComponentService(
 		return nil
 	}
 	sel := deploymentSelectorLabels(owner.Name, component, plan.AppKubernetesIOName)
-	target := firstContainerTargetPort(plan.Template)
+	target := firstContainerTargetPort(component, plan.Template)
 	for _, name := range componentServiceNames(owner.Name, component) {
 		svc := &corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: owner.Namespace}}
 		if _, err := controllerutil.CreateOrUpdate(ctx, r.Client, svc, func() error {
@@ -117,13 +117,17 @@ func shouldKeepComponentService(ownerName, component, serviceName string) bool {
 	return false
 }
 
-func firstContainerTargetPort(tpl *corev1.PodTemplateSpec) intstr.IntOrString {
+func firstContainerTargetPort(component string, tpl *corev1.PodTemplateSpec) intstr.IntOrString {
+	defaultPort := 8000
+	if component == "cache-indexer" {
+		defaultPort = 28080
+	}
 	if tpl == nil || len(tpl.Spec.Containers) == 0 {
-		return intstr.FromInt(8000)
+		return intstr.FromInt(defaultPort)
 	}
 	ports := tpl.Spec.Containers[0].Ports
 	if len(ports) == 0 {
-		return intstr.FromInt(8000)
+		return intstr.FromInt(defaultPort)
 	}
 	p := ports[0]
 	if p.Name != "" {
@@ -132,5 +136,5 @@ func firstContainerTargetPort(tpl *corev1.PodTemplateSpec) intstr.IntOrString {
 	if p.ContainerPort > 0 {
 		return intstr.FromInt(int(p.ContainerPort))
 	}
-	return intstr.FromInt(8000)
+	return intstr.FromInt(defaultPort)
 }
