@@ -23,6 +23,7 @@ spec:
     cacheIndexer:
       enabled: true
       replicas: 1
+      servicePort: 8080
       template:
         metadata:
           labels:
@@ -32,6 +33,9 @@ spec:
             - name: cache-indexer
               image: cr.openfuyao.cn/openfuyao/cache-indexer:latest
               imagePullPolicy: IfNotPresent
+              ports:
+                - name: http
+                  containerPort: 28080
     mooncake:
       enabled: true
       master:

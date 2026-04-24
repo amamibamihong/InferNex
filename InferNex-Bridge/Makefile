@@ -169,6 +169,9 @@ uninstall: manifests kustomize ## Uninstall CRDs from the K8s cluster specified 
 
 .PHONY: deploy
 deploy: manifests kustomize ## Deploy controller to the K8s cluster specified in ~/.kube/config.
+	$(MAKE) install
+	"$(KUBECTL)" wait --for=condition=Established crd/infernexserviceconfigs.infernex.infernex.io --timeout=60s
+	"$(KUBECTL)" wait --for=condition=Established crd/infernexservices.infernex.infernex.io --timeout=60s
 	cd config/manager && "$(KUSTOMIZE)" edit set image controller=${IMG}
 	"$(KUSTOMIZE)" build --load-restrictor=LoadRestrictionsNone config/default | "$(KUBECTL)" apply --server-side --force-conflicts -f -
 	"$(KUBECTL)" apply -n infernex-bridge-system -f config/samples/infernex_v1alpha1_infernexserviceconfig_aggregate_template.yaml

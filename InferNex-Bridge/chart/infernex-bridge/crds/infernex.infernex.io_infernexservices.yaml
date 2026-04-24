@@ -11,10 +11,22 @@ spec:
     kind: InferNexService
     listKind: InferNexServiceList
     plural: infernexservices
+    shortNames:
+    - insvc
     singular: infernexservice
   scope: Namespaced
   versions:
-  - name: v1alpha1
+  - additionalPrinterColumns:
+    - jsonPath: .status.ready
+      name: Ready
+      type: boolean
+    - jsonPath: .status.conditions[?(@.type=='Ready')].reason
+      name: Reason
+      type: string
+    - jsonPath: .status.mode
+      name: Mode
+      type: string
+    name: v1alpha1
     schema:
       openAPIV3Schema:
         properties:
