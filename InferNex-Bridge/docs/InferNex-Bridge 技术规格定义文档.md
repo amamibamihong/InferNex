@@ -11,7 +11,7 @@ InferNex-Bridge为用户提供了两种接口部署InferNex，分别是 KServe �
 
 **`LLMInferenceService` 兼容入口**
 
-- **触发条件**：用户创建或更新 `LLMInferenceService`，且其 `metadata.labels` 包含 **`infernex.io/runtime: "true"`**（实现上对值做去首尾空白、大小写不敏感比较，仅接受表示为真的取值）。未带该标签的 `LLMInferenceService` 不进入 InferNex 校验与变更链路。
+- **触发条件**：用户创建或更新 `LLMInferenceService`，且其 `metadata.labels` 包含 **`infernex.io/runtime: "true"`**。未带该标签的 `LLMInferenceService` 不进入 InferNex 校验与变更链路。
 - **职责划分**：KServe 负责推理引擎与 Router 的编排；InferNex-Bridge 对增强组件按需创建/更新/清理，并与工作负载身份（名称、命名空间、标签）对齐以便发现。
 - 本规格中 **`LLMInferenceService` / `LLMInferenceServiceConfig` 兼容入口**依赖 **KServe 0.17.0**（含对应 API 与行为）；其它 KServe 版本不在本规格保证范围内。
 
@@ -20,7 +20,6 @@ InferNex-Bridge为用户提供了两种接口部署InferNex，分别是 KServe �
 - **触发条件**：用户创建 `InferNexService`（可引用 `InferNexServiceConfig` / 默认模板）。
 - **职责划分**：InferNex-Bridge 负责增强组件全生命周期；推理与路由仍由用户在 KServe 侧声明时，通过 `sourceRef` 等与 KServe 对象对齐。
 
-读 §2 组件表时，可对照本章：**谁发起入口**，决定表中「拉起侧」对应哪条能力链。
 
 KServe 路径下，推理引擎与路由面由 `LLMInferenceService` 及其配置模板驱动；增强类工作负载由 InferNex-Bridge 按 `InferNexService` / `InferNexServiceConfig` 调和。另可存在由 `InferNexService` 承担 InferNex 完整部署，与前者互斥、由部署模式选定。网关、网格、节点驱动与 NPU 等为集群既有前提，InferNex-Bridge 与 Kserve 侧不负责生命周期管理。
 
@@ -32,8 +31,8 @@ KServe 路径下，推理引擎与路由面由 `LLMInferenceService` 及其配�
 
 | 组件名称 | 拉起侧 | 规格状态 |
 |----------|--------|----------|
-| vLLM-Ascend（推理引擎） | **KServe**（`LLMInferenceService` / 配置模板）或 **InferNex 原生**（`InferNexService`，二选一，由部署模式决定） | 目前由 KServe 侧负责，KServe 侧功能已验证；InferNex 原生路径开发中 |
-| Hermes-Router | **KServe**（`LLMInferenceService` / 配置模板）或 **InferNex 原生**（`InferNexService`，二选一，由部署模式决定） | 目前由 KServe 侧负责，KServe 侧功能已验证；InferNex 原生路径开发中 |
+| vLLM-Ascend（推理引擎） | **KServe**（`LLMInferenceService` / 配置模板）或 **InferNex 原生**（`InferNexService`，二选一，由部署模式决定） | 目前由 KServe 侧负责，KServe 侧功能已验证；InferNex-Bridge 侧路径开发中 |
+| Hermes-Router | **KServe**（`LLMInferenceService` / 配置模板）或 **InferNex 原生**（`InferNexService`，二选一，由部署模式决定） | 目前由 KServe 侧负责，KServe 侧功能已验证；InferNex-Bridge 侧路径开发中 |
 | Proxy-Server（PD） | **InferNex-Bridge** | 功能已实现（PD模式下触发） |
 | Cache-Indexer | **InferNex-Bridge** | 功能已实现 |
 | Mooncake Master / Metadata（Redis） | **InferNex-Bridge** | 功能已实现 |
@@ -84,7 +83,7 @@ KServe 路径下，推理引擎与路由面由 `LLMInferenceService` 及其配�
 
 **在已走 InferNex 补丁后仍要使用 LLM-D（GPU decode Sidecar）时**
 
-集群内上述 `LLMInferenceServiceConfig` 可能已带 `infernex.io/llm-inference-service-config-mutated=infernex` 且 **`spec.template.initContainers` 已被清空**。若业务要在同一条 KServe 链路上恢复 LLM-D 所需 init Sidecar，**不要**把规格简化为「仅手工把集群里安装的那份 `LLMInferenceServiceConfig` 文件原样覆盖回去」作为唯一手段；应在 **`LLMInferenceService` 自身 spec** 或 **`LLMInferenceService` 所引用/覆盖的 `LLMInferenceServiceConfig` 片段**中 **显式补回** decode 侧所需的 **`initContainers`**（Sidecar）定义，使最终渲染到 Pod 的模板包含 LLM-D 依赖。
+集群内上述 `LLMInferenceServiceConfig` 已带 `infernex.io/llm-inference-service-config-mutated=infernex` 且 **`spec.template.initContainers` 已被清空**。若业务要在同一条 KServe 链路上恢复 LLM-D 所需 init Sidecar，**不要**把规格简化为「仅手工把集群里安装的那份 `LLMInferenceServiceConfig` 文件原样覆盖回去」作为唯一手段；应在 **`LLMInferenceService` 自身 spec** 或 **`LLMInferenceService` 所引用/覆盖的 `LLMInferenceServiceConfig` 片段**中 **显式补回** decode 侧所需的 **`initContainers`**（Sidecar）定义，使最终渲染到 Pod 的模板包含 LLM-D 依赖。
 
 
 ---
