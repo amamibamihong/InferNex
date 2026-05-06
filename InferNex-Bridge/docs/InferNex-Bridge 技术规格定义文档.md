@@ -90,8 +90,6 @@ KServe 路径下，推理引擎与路由面由 `LLMInferenceService` 及其配�
 
 ## 4. 组件默认版本与镜像地址
 
-- **核心推理与路由**：`vLLM-Ascend`、`Hermes-Router` 的镜像约定来自 **KServe `LLMInferenceServiceConfig` 渲染结果**及 **InferNex 主 chart**（`charts/infernex/values.yaml` 中 `hermes-router.image`；推理引擎与仓库中 `inference-backend` 默认一致），**不**写在 `InferNex-Bridge` 的 `InferNexServiceConfig` sample 里。
-- **InferNex 增强组件**：取自 `InferNex-Bridge` 默认 `InferNexServiceConfig`（`make deploy` 所用 sample；Mooncake Master 在 **Helm 安装的默认 InsSvcCfg** 与 **sample** 之间镜像不同，分两行）。
 
 | 组件 | 默认版本 | 镜像地址 |
 |------|----------|----------|
