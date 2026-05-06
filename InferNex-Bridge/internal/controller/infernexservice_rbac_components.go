@@ -1,18 +1,14 @@
 /*
-Copyright 2026.
-
-Licensed under the Apache License, Version 2.0 (the "License");
-you may not use this file except in compliance with the License.
-You may obtain a copy of the License at
-
-    http://www.apache.org/licenses/LICENSE-2.0
-
-Unless required by applicable law or agreed to in writing, software
-distributed under the License is distributed on an "AS IS" BASIS,
-WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-See the License for the specific language governing permissions and
-limitations under the License.
-*/
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * openFuyao is licensed under Mulan PSL v2.
+ * You can use this software according to the terms and conditions of the Mulan PSL v2.
+ * You may obtain a copy of Mulan PSL v2 at:
+ *          http://license.coscl.org.cn/MulanPSL2
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
+ * EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
+ * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
+ * See the Mulan PSL v2 for more details.
+ */
 
 package controller
 
@@ -52,7 +48,11 @@ func componentControllerSAName(component string) string {
 	}
 }
 
-func (r *InferNexServiceReconciler) ensureComponentControllerRBAC(ctx context.Context, owner *infernexv1alpha1.InferNexService, component string) error {
+func (r *InferNexServiceReconciler) ensureComponentControllerRBAC(
+	ctx context.Context,
+	owner *infernexv1alpha1.InferNexService,
+	component string,
+) error {
 	switch component {
 	case cacheIndexerComponent:
 		return r.ensureCacheIndexerRBAC(ctx, owner)
@@ -67,7 +67,11 @@ func (r *InferNexServiceReconciler) ensureComponentControllerRBAC(ctx context.Co
 	}
 }
 
-func (r *InferNexServiceReconciler) syncComponentControllerRBACCleanup(ctx context.Context, owner *infernexv1alpha1.InferNexService, desired map[string]componentPlan) error {
+func (r *InferNexServiceReconciler) syncComponentControllerRBACCleanup(
+	ctx context.Context,
+	owner *infernexv1alpha1.InferNexService,
+	desired map[string]componentPlan,
+) error {
 	for _, component := range []string{cacheIndexerComponent, elasticScalerComponent, tidalComponent, rsgComponent} {
 		if _, ok := desired[component]; ok {
 			continue
@@ -82,7 +86,10 @@ func (r *InferNexServiceReconciler) syncComponentControllerRBACCleanup(ctx conte
 	return nil
 }
 
-func (r *InferNexServiceReconciler) ensureCacheIndexerRBAC(ctx context.Context, owner *infernexv1alpha1.InferNexService) error {
+func (r *InferNexServiceReconciler) ensureCacheIndexerRBAC(
+	ctx context.Context,
+	owner *infernexv1alpha1.InferNexService,
+) error {
 	return r.ensureControllerRBAC(ctx, owner, cacheIndexerComponent, []rbacv1.PolicyRule{
 		{
 			APIGroups: []string{""},
@@ -97,7 +104,10 @@ func (r *InferNexServiceReconciler) ensureCacheIndexerRBAC(ctx context.Context, 
 	})
 }
 
-func (r *InferNexServiceReconciler) ensureElasticScalerRBAC(ctx context.Context, owner *infernexv1alpha1.InferNexService) error {
+func (r *InferNexServiceReconciler) ensureElasticScalerRBAC(
+	ctx context.Context,
+	owner *infernexv1alpha1.InferNexService,
+) error {
 	return r.ensureControllerRBAC(ctx, owner, elasticScalerComponent, []rbacv1.PolicyRule{
 		{
 			APIGroups: []string{"*"},
@@ -137,7 +147,10 @@ func (r *InferNexServiceReconciler) ensureElasticScalerRBAC(ctx context.Context,
 	})
 }
 
-func (r *InferNexServiceReconciler) ensureTidalRBAC(ctx context.Context, owner *infernexv1alpha1.InferNexService) error {
+func (r *InferNexServiceReconciler) ensureTidalRBAC(
+	ctx context.Context,
+	owner *infernexv1alpha1.InferNexService,
+) error {
 	return r.ensureControllerRBAC(ctx, owner, tidalComponent, []rbacv1.PolicyRule{
 		{
 			APIGroups: []string{"*"},
@@ -162,7 +175,10 @@ func (r *InferNexServiceReconciler) ensureTidalRBAC(ctx context.Context, owner *
 	})
 }
 
-func (r *InferNexServiceReconciler) ensureRSGRBAC(ctx context.Context, owner *infernexv1alpha1.InferNexService) error {
+func (r *InferNexServiceReconciler) ensureRSGRBAC(
+	ctx context.Context,
+	owner *infernexv1alpha1.InferNexService,
+) error {
 	return r.ensureControllerRBAC(ctx, owner, rsgComponent, []rbacv1.PolicyRule{
 		{
 			APIGroups: []string{"autoscaling.openfuyao.com"},
@@ -327,7 +343,11 @@ func (r *InferNexServiceReconciler) ensureControllerRBAC(
 	return err
 }
 
-func (r *InferNexServiceReconciler) deleteComponentControllerRBAC(ctx context.Context, owner *infernexv1alpha1.InferNexService, component string) error {
+func (r *InferNexServiceReconciler) deleteComponentControllerRBAC(
+	ctx context.Context,
+	owner *infernexv1alpha1.InferNexService,
+	component string,
+) error {
 	ns := owner.Namespace
 	saName := componentControllerSAName(component)
 	if saName == "" {
@@ -351,4 +371,3 @@ func (r *InferNexServiceReconciler) deleteComponentControllerRBAC(ctx context.Co
 	}
 	return nil
 }
-

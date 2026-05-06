@@ -1,18 +1,14 @@
 /*
-Copyright 2026.
-
-Licensed under the Apache License, Version 2.0 (the "License");
-you may not use this file except in compliance with the License.
-You may obtain a copy of the License at
-
-    http://www.apache.org/licenses/LICENSE-2.0
-
-Unless required by applicable law or agreed to in writing, software
-distributed under the License is distributed on an "AS IS" BASIS,
-WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-See the License for the specific language governing permissions and
-limitations under the License.
-*/
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * openFuyao is licensed under Mulan PSL v2.
+ * You can use this software according to the terms and conditions of the Mulan PSL v2.
+ * You may obtain a copy of Mulan PSL v2 at:
+ *          http://license.coscl.org.cn/MulanPSL2
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
+ * EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
+ * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
+ * See the Mulan PSL v2 for more details.
+ */
 
 package controller
 
@@ -34,10 +30,11 @@ import (
 )
 
 type componentPlan struct {
-	Replicas            int32
-	Template            *corev1.PodTemplateSpec
-	ServicePort         int32
-	AppKubernetesIOName string // empty => default infernex-component; PD proxy uses llmisvc name for KServe label alignment
+	Replicas    int32
+	Template    *corev1.PodTemplateSpec
+	ServicePort int32
+	// Empty means default infernex-component; PD proxy uses llmisvc name for KServe label alignment.
+	AppKubernetesIOName string
 
 	CacheDiscovery *infernexv1alpha1.CacheIndexerServiceDiscovery
 
@@ -75,14 +72,22 @@ func (r *InferNexServiceReconciler) buildDesiredComponents(
 				if err != nil {
 					return nil, err
 				}
-				out["mooncake-master"] = componentPlan{Replicas: replicas(c.Master.Replicas), Template: tpl, ServicePort: c.Master.ServicePort}
+				out["mooncake-master"] = componentPlan{
+					Replicas:    replicas(c.Master.Replicas),
+					Template:    tpl,
+					ServicePort: c.Master.ServicePort,
+				}
 			}
 			if c.MetadataServer != nil && enabled(c.MetadataServer.Enabled) {
 				tpl, err := buildComponentPodTemplate("mooncake-metadata", c.MetadataServer)
 				if err != nil {
 					return nil, err
 				}
-				out["mooncake-metadata"] = componentPlan{Replicas: replicas(c.MetadataServer.Replicas), Template: tpl, ServicePort: c.MetadataServer.ServicePort}
+				out["mooncake-metadata"] = componentPlan{
+					Replicas:    replicas(c.MetadataServer.Replicas),
+					Template:    tpl,
+					ServicePort: c.MetadataServer.ServicePort,
+				}
 			}
 		}
 		if c := spec.Components.PDOrchestrator; c != nil {
@@ -91,21 +96,33 @@ func (r *InferNexServiceReconciler) buildDesiredComponents(
 				if err != nil {
 					return nil, err
 				}
-				out["pd-orchestrator-elastic-scaler"] = componentPlan{Replicas: replicas(c.ElasticScaler.Replicas), Template: tpl, ServicePort: c.ElasticScaler.ServicePort}
+				out["pd-orchestrator-elastic-scaler"] = componentPlan{
+					Replicas:    replicas(c.ElasticScaler.Replicas),
+					Template:    tpl,
+					ServicePort: c.ElasticScaler.ServicePort,
+				}
 			}
 			if c.Tidal != nil && enabled(c.Tidal.Enabled) {
 				tpl, err := buildComponentPodTemplate("pd-orchestrator-tidal", c.Tidal)
 				if err != nil {
 					return nil, err
 				}
-				out["pd-orchestrator-tidal"] = componentPlan{Replicas: replicas(c.Tidal.Replicas), Template: tpl, ServicePort: c.Tidal.ServicePort}
+				out["pd-orchestrator-tidal"] = componentPlan{
+					Replicas:    replicas(c.Tidal.Replicas),
+					Template:    tpl,
+					ServicePort: c.Tidal.ServicePort,
+				}
 			}
 			if c.ResourceScalingGroup != nil && enabled(c.ResourceScalingGroup.Enabled) {
 				tpl, err := buildComponentPodTemplate("pd-orchestrator-rsg", c.ResourceScalingGroup)
 				if err != nil {
 					return nil, err
 				}
-				out["pd-orchestrator-rsg"] = componentPlan{Replicas: replicas(c.ResourceScalingGroup.Replicas), Template: tpl, ServicePort: c.ResourceScalingGroup.ServicePort}
+				out["pd-orchestrator-rsg"] = componentPlan{
+					Replicas:    replicas(c.ResourceScalingGroup.Replicas),
+					Template:    tpl,
+					ServicePort: c.ResourceScalingGroup.ServicePort,
+				}
 			}
 		}
 		if c := spec.Components.EagleEye; c != nil {
@@ -114,14 +131,22 @@ func (r *InferNexServiceReconciler) buildDesiredComponents(
 				if err != nil {
 					return nil, err
 				}
-				out["eagle-eye-hardware-monitor"] = componentPlan{Replicas: replicas(c.HardwareMonitor.Replicas), Template: tpl, ServicePort: c.HardwareMonitor.ServicePort}
+				out["eagle-eye-hardware-monitor"] = componentPlan{
+					Replicas:    replicas(c.HardwareMonitor.Replicas),
+					Template:    tpl,
+					ServicePort: c.HardwareMonitor.ServicePort,
+				}
 			}
 			if c.HardwareDiagnosis != nil && enabled(c.HardwareDiagnosis.Enabled) {
 				tpl, err := buildComponentPodTemplate("eagle-eye-hardware-diagnosis", c.HardwareDiagnosis)
 				if err != nil {
 					return nil, err
 				}
-				out["eagle-eye-hardware-diagnosis"] = componentPlan{Replicas: replicas(c.HardwareDiagnosis.Replicas), Template: tpl, ServicePort: c.HardwareDiagnosis.ServicePort}
+				out["eagle-eye-hardware-diagnosis"] = componentPlan{
+					Replicas:    replicas(c.HardwareDiagnosis.Replicas),
+					Template:    tpl,
+					ServicePort: c.HardwareDiagnosis.ServicePort,
+				}
 			}
 		}
 	}
@@ -130,7 +155,12 @@ func (r *InferNexServiceReconciler) buildDesiredComponents(
 	if err != nil {
 		return nil, err
 	}
-	if launchProxy && spec.Engine != nil && spec.Engine.PD != nil && spec.Engine.PD.ProxyServer != nil && enabled(spec.Engine.PD.ProxyServer.Enabled) {
+	proxyEnabled := launchProxy &&
+		spec.Engine != nil &&
+		spec.Engine.PD != nil &&
+		spec.Engine.PD.ProxyServer != nil &&
+		enabled(spec.Engine.PD.ProxyServer.Enabled)
+	if proxyEnabled {
 		tpl, err := buildComponentPodTemplate("proxy-server", spec.Engine.PD.ProxyServer)
 		if err != nil {
 			return nil, err
@@ -245,7 +275,12 @@ func replicas(v int32) int32 {
 	return 1
 }
 
-func (r *InferNexServiceReconciler) reconcileComponentDeployment(ctx context.Context, owner *infernexv1alpha1.InferNexService, component string, plan componentPlan) error {
+func (r *InferNexServiceReconciler) reconcileComponentDeployment(
+	ctx context.Context,
+	owner *infernexv1alpha1.InferNexService,
+	component string,
+	plan componentPlan,
+) error {
 	if plan.IsProxyServer && plan.ProxyPDWorkloadNS == owner.Namespace {
 		if err := r.ensureProxyPodRBAC(ctx, owner); err != nil {
 			return err
@@ -281,7 +316,8 @@ func (r *InferNexServiceReconciler) reconcileComponentDeployment(ctx context.Con
 			if strings.TrimSpace(tpl.Spec.ServiceAccountName) == "" && plan.ProxyPDWorkloadNS == owner.Namespace {
 				tpl.Spec.ServiceAccountName = proxySANamespacedName(owner.Name)
 			}
-		} else if strings.TrimSpace(tpl.Spec.ServiceAccountName) == "" {
+		}
+		if !plan.IsProxyServer && strings.TrimSpace(tpl.Spec.ServiceAccountName) == "" {
 			if saName := componentControllerSAName(component); saName != "" {
 				tpl.Spec.ServiceAccountName = saName
 			}
@@ -311,9 +347,18 @@ func deploymentSelectorLabels(ownerName, component, appKubernetesIONameOverride 
 	}
 }
 
-func (r *InferNexServiceReconciler) pruneComponentDeployments(ctx context.Context, owner *infernexv1alpha1.InferNexService, desired map[string]componentPlan) error {
+func (r *InferNexServiceReconciler) pruneComponentDeployments(
+	ctx context.Context,
+	owner *infernexv1alpha1.InferNexService,
+	desired map[string]componentPlan,
+) error {
 	var deps appsv1.DeploymentList
-	if err := r.List(ctx, &deps, client.InNamespace(owner.Namespace), client.MatchingLabels{"infernex.io/owner": owner.Name}); err != nil {
+	if err := r.List(
+		ctx,
+		&deps,
+		client.InNamespace(owner.Namespace),
+		client.MatchingLabels{"infernex.io/owner": owner.Name},
+	); err != nil {
 		return err
 	}
 	for i := range deps.Items {

@@ -1,18 +1,14 @@
 /*
-Copyright 2026.
-
-Licensed under the Apache License, Version 2.0 (the "License");
-you may not use this file except in compliance with the License.
-You may obtain a copy of the License at
-
-    http://www.apache.org/licenses/LICENSE-2.0
-
-Unless required by applicable law or agreed to in writing, software
-distributed under the License is distributed on an "AS IS" BASIS,
-WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-See the License for the specific language governing permissions and
-limitations under the License.
-*/
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * openFuyao is licensed under Mulan PSL v2.
+ * You can use this software according to the terms and conditions of the Mulan PSL v2.
+ * You may obtain a copy of Mulan PSL v2 at:
+ *          http://license.coscl.org.cn/MulanPSL2
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
+ * EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
+ * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
+ * See the Mulan PSL v2 for more details.
+ */
 
 package controller
 
@@ -163,7 +159,10 @@ func (r *InferNexServiceReconciler) Reconcile(ctx context.Context, req ctrl.Requ
 	return ctrl.Result{}, nil
 }
 
-func (r *InferNexServiceReconciler) syncSourceRefLifecycle(ctx context.Context, infsvc *infernexv1alpha1.InferNexService) (bool, error) {
+func (r *InferNexServiceReconciler) syncSourceRefLifecycle(
+	ctx context.Context,
+	infsvc *infernexv1alpha1.InferNexService,
+) (bool, error) {
 	if infsvc.Spec.SourceRef == nil {
 		return false, nil
 	}
@@ -206,7 +205,10 @@ func (r *InferNexServiceReconciler) syncSourceRefLifecycle(ctx context.Context, 
 	return false, nil
 }
 
-func (r *InferNexServiceReconciler) buildEffectiveSpec(ctx context.Context, infsvc *infernexv1alpha1.InferNexService) (infernexv1alpha1.InferNexServiceSpec, string, error) {
+func (r *InferNexServiceReconciler) buildEffectiveSpec(
+	ctx context.Context,
+	infsvc *infernexv1alpha1.InferNexService,
+) (infernexv1alpha1.InferNexServiceSpec, string, error) {
 	effective := infsvc.Spec.DeepCopy()
 	mode, err := r.computeServingMode(ctx, infsvc)
 	if err != nil {
@@ -251,14 +253,22 @@ func (r *InferNexServiceReconciler) buildEffectiveSpec(ctx context.Context, infs
 			break
 		}
 		if !got {
-			return *effective, mode, fmt.Errorf("load InferNexServiceConfig template %q from namespaces %v: %w", name, candidates, lastErr)
+			return *effective, mode, fmt.Errorf(
+				"load InferNexServiceConfig template %q from namespaces %v: %w",
+				name,
+				candidates,
+				lastErr,
+			)
 		}
 		mergeSpecFromTemplate(effective, cfg.Spec.InferNexServiceSpec)
 	}
 	return *effective, mode, nil
 }
 
-func (r *InferNexServiceReconciler) computeServingMode(ctx context.Context, infsvc *infernexv1alpha1.InferNexService) (string, error) {
+func (r *InferNexServiceReconciler) computeServingMode(
+	ctx context.Context,
+	infsvc *infernexv1alpha1.InferNexService,
+) (string, error) {
 	// If linked to llmisvc, mode follows llmisvc: prefill present => pd, otherwise aggregate.
 	if infsvc.Spec.SourceRef != nil {
 		sourceNS := infsvc.Spec.SourceRef.Namespace

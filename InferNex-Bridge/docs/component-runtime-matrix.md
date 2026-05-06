@@ -44,7 +44,7 @@
 - selector：与该组件 Deployment selector 一致
 - 端口：
   - `spec.ports[0].port = servicePort`
-  - `targetPort` 取首容器首端口（优先端口名，其次 containerPort），取不到时默认 `8000`
+  - `targetPort` 取首容器首端口（优先端口名，其次 containerPort）；未声明端口时 **`cache-indexer` 默认 `28080`，其余组件默认 `8000`**
 - 协议：`TCP`
 
 ## 特殊注入与参数

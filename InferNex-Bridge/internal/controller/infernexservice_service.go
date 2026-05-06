@@ -1,18 +1,14 @@
 /*
-Copyright 2026.
-
-Licensed under the Apache License, Version 2.0 (the "License");
-you may not use this file except in compliance with the License.
-You may obtain a copy of the License at
-
-    http://www.apache.org/licenses/LICENSE-2.0
-
-Unless required by applicable law or agreed to in writing, software
-distributed under the License is distributed on an "AS IS" BASIS,
-WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-See the License for the specific language governing permissions and
-limitations under the License.
-*/
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * openFuyao is licensed under Mulan PSL v2.
+ * You can use this software according to the terms and conditions of the Mulan PSL v2.
+ * You may obtain a copy of Mulan PSL v2 at:
+ *          http://license.coscl.org.cn/MulanPSL2
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
+ * EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
+ * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
+ * See the Mulan PSL v2 for more details.
+ */
 
 package controller
 
@@ -28,6 +24,13 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
 	infernexv1alpha1 "gitcode.com/openFuyao/InferNex/api/v1alpha1"
+)
+
+const (
+	defaultComponentServicePort  = 8000
+	cacheIndexerServicePort      = 28080
+	managedServiceLabelKey       = "infernex.io/managed-service"
+	managedServiceLabelValueTrue = "true"
 )
 
 func (r *InferNexServiceReconciler) reconcileComponentService(
@@ -61,14 +64,23 @@ func (r *InferNexServiceReconciler) reconcileComponentService(
 	return nil
 }
 
-func (r *InferNexServiceReconciler) pruneComponentServices(ctx context.Context, owner *infernexv1alpha1.InferNexService, desired map[string]componentPlan) error {
+func (r *InferNexServiceReconciler) pruneComponentServices(
+	ctx context.Context,
+	owner *infernexv1alpha1.InferNexService,
+	desired map[string]componentPlan,
+) error {
 	var list corev1.ServiceList
-	if err := r.List(ctx, &list, client.InNamespace(owner.Namespace), client.MatchingLabels{"infernex.io/owner": owner.Name}); err != nil {
+	if err := r.List(
+		ctx,
+		&list,
+		client.InNamespace(owner.Namespace),
+		client.MatchingLabels{"infernex.io/owner": owner.Name},
+	); err != nil {
 		return err
 	}
 	for i := range list.Items {
 		s := &list.Items[i]
-		if s.Labels["infernex.io/managed-service"] != "true" {
+		if s.Labels[managedServiceLabelKey] != managedServiceLabelValueTrue {
 			continue
 		}
 		component := s.Labels["infernex.io/component"]
@@ -88,9 +100,9 @@ func (r *InferNexServiceReconciler) pruneComponentServices(ctx context.Context, 
 
 func serviceManagerLabels(ownerName, component string) map[string]string {
 	return map[string]string{
-		"app.kubernetes.io/name":       "infernex-component",
-		"infernex.io/owner":            ownerName,
-		"infernex.io/component":        component,
+		"app.kubernetes.io/name":      "infernex-component",
+		"infernex.io/owner":           ownerName,
+		"infernex.io/component":       component,
 		"infernex.io/managed-service": "true",
 	}
 }
@@ -118,9 +130,9 @@ func shouldKeepComponentService(ownerName, component, serviceName string) bool {
 }
 
 func firstContainerTargetPort(component string, tpl *corev1.PodTemplateSpec) intstr.IntOrString {
-	defaultPort := 8000
+	defaultPort := defaultComponentServicePort
 	if component == "cache-indexer" {
-		defaultPort = 28080
+		defaultPort = cacheIndexerServicePort
 	}
 	if tpl == nil || len(tpl.Spec.Containers) == 0 {
 		return intstr.FromInt(defaultPort)

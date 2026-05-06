@@ -1,3 +1,16 @@
+/*
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * openFuyao is licensed under Mulan PSL v2.
+ * You can use this software according to the terms and conditions of the Mulan PSL v2.
+ * You may obtain a copy of Mulan PSL v2 at:
+ *          http://license.coscl.org.cn/MulanPSL2
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
+ * EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
+ * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
+ * See the Mulan PSL v2 for more details.
+ */
+
+// Package controller contains the InferNexService reconciler helpers.
 package controller
 
 import (
@@ -39,20 +52,22 @@ func componentWebhookCertSecretName(ownerName, component string) string {
 }
 
 func ensureWebhookCertVolumeAndMount(tpl *corev1.PodTemplateSpec, secretName string) {
+	volumeFound := false
 	for i := range tpl.Spec.Volumes {
 		if tpl.Spec.Volumes[i].Name == webhookCertVolumeName {
 			tpl.Spec.Volumes[i].Secret = &corev1.SecretVolumeSource{SecretName: secretName}
-			goto mounts
+			volumeFound = true
+			break
 		}
 	}
-	tpl.Spec.Volumes = append(tpl.Spec.Volumes, corev1.Volume{
-		Name: webhookCertVolumeName,
-		VolumeSource: corev1.VolumeSource{
-			Secret: &corev1.SecretVolumeSource{SecretName: secretName},
-		},
-	})
-
-mounts:
+	if !volumeFound {
+		tpl.Spec.Volumes = append(tpl.Spec.Volumes, corev1.Volume{
+			Name: webhookCertVolumeName,
+			VolumeSource: corev1.VolumeSource{
+				Secret: &corev1.SecretVolumeSource{SecretName: secretName},
+			},
+		})
+	}
 	for i := range tpl.Spec.Containers {
 		found := false
 		for j := range tpl.Spec.Containers[i].VolumeMounts {
@@ -74,7 +89,11 @@ mounts:
 	}
 }
 
-func (r *InferNexServiceReconciler) ensureComponentWebhookCertSecret(ctx context.Context, owner *infernexv1alpha1.InferNexService, component string) (string, error) {
+func (r *InferNexServiceReconciler) ensureComponentWebhookCertSecret(
+	ctx context.Context,
+	owner *infernexv1alpha1.InferNexService,
+	component string,
+) (string, error) {
 	secretName := componentWebhookCertSecretName(owner.Name, component)
 	secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: secretName, Namespace: owner.Namespace}}
 	_, err := controllerutil.CreateOrUpdate(ctx, r.Client, secret, func() error {
@@ -135,7 +154,11 @@ func generateSelfSignedCert() ([]byte, []byte, error) {
 	return certPEM, keyPEM, nil
 }
 
-func (r *InferNexServiceReconciler) deleteComponentWebhookCertSecret(ctx context.Context, owner *infernexv1alpha1.InferNexService, component string) error {
+func (r *InferNexServiceReconciler) deleteComponentWebhookCertSecret(
+	ctx context.Context,
+	owner *infernexv1alpha1.InferNexService,
+	component string,
+) error {
 	if !componentNeedsWebhookCert(component) {
 		return nil
 	}
