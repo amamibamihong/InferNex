@@ -1,19 +1,16 @@
 /*
-Copyright 2026.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * openFuyao is licensed under Mulan PSL v2.
+ * You can use this software according to the terms and conditions of the Mulan PSL v2.
+ * You may obtain a copy of Mulan PSL v2 at:
+ *          http://license.coscl.org.cn/MulanPSL2
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
+ * EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
+ * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
+ * See the Mulan PSL v2 for more details.
+ */
 
-Licensed under the Apache License, Version 2.0 (the "License");
-you may not use this file except in compliance with the License.
-You may obtain a copy of the License at
-
-    http://www.apache.org/licenses/LICENSE-2.0
-
-Unless required by applicable law or agreed to in writing, software
-distributed under the License is distributed on an "AS IS" BASIS,
-WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-See the License for the specific language governing permissions and
-limitations under the License.
-*/
-
+// Package v1alpha1 provides webhooks for KServe v1alpha1 resources.
 package v1alpha1
 
 import (
@@ -116,7 +113,10 @@ func (h *llmInferenceServiceMutatingHandler) mutateInstalledConfigs(ctx context.
 	return nil
 }
 
-func (h *llmInferenceServiceMutatingHandler) mutateKnownConfigsInNamespace(ctx context.Context, namespace string) error {
+func (h *llmInferenceServiceMutatingHandler) mutateKnownConfigsInNamespace(
+	ctx context.Context,
+	namespace string,
+) error {
 	for _, name := range infernexMutateTargetLLMInferenceServiceConfigNames {
 		if strings.TrimSpace(name) == "" {
 			continue
@@ -128,7 +128,11 @@ func (h *llmInferenceServiceMutatingHandler) mutateKnownConfigsInNamespace(ctx c
 	return nil
 }
 
-func (h *llmInferenceServiceMutatingHandler) tryMutateConfigInNamespace(ctx context.Context, namespace, configName string) (bool, error) {
+func (h *llmInferenceServiceMutatingHandler) tryMutateConfigInNamespace(
+	ctx context.Context,
+	namespace,
+	configName string,
+) (bool, error) {
 	cfg := &unstructured.Unstructured{}
 	cfg.SetAPIVersion("serving.kserve.io/v1alpha1")
 	cfg.SetKind("LLMInferenceServiceConfig")

@@ -1,18 +1,14 @@
 /*
-Copyright 2026.
-
-Licensed under the Apache License, Version 2.0 (the "License");
-you may not use this file except in compliance with the License.
-You may obtain a copy of the License at
-
-    http://www.apache.org/licenses/LICENSE-2.0
-
-Unless required by applicable law or agreed to in writing, software
-distributed under the License is distributed on an "AS IS" BASIS,
-WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-See the License for the specific language governing permissions and
-limitations under the License.
-*/
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * openFuyao is licensed under Mulan PSL v2.
+ * You can use this software according to the terms and conditions of the Mulan PSL v2.
+ * You may obtain a copy of Mulan PSL v2 at:
+ *          http://license.coscl.org.cn/MulanPSL2
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
+ * EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
+ * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
+ * See the Mulan PSL v2 for more details.
+ */
 
 package controller
 
@@ -27,13 +23,15 @@ import (
 func mergeSpecFromTemplate(dst *infernexv1alpha1.InferNexServiceSpec, src infernexv1alpha1.InferNexServiceSpec) {
 	if dst.Components == nil && src.Components != nil {
 		dst.Components = src.Components.DeepCopy()
-	} else if dst.Components != nil && src.Components != nil {
+	}
+	if dst.Components != nil && src.Components != nil {
 		mergeComponents(dst.Components, src.Components)
 	}
 
 	if dst.Engine == nil && src.Engine != nil {
 		dst.Engine = src.Engine.DeepCopy()
-	} else if dst.Engine != nil && src.Engine != nil {
+	}
+	if dst.Engine != nil && src.Engine != nil {
 		mergeEngine(dst.Engine, src.Engine)
 	}
 }
@@ -41,25 +39,29 @@ func mergeSpecFromTemplate(dst *infernexv1alpha1.InferNexServiceSpec, src infern
 func mergeComponents(dst, src *infernexv1alpha1.InfernexComponentsSpec) {
 	if dst.CacheIndexer == nil && src.CacheIndexer != nil {
 		dst.CacheIndexer = src.CacheIndexer.DeepCopy()
-	} else if dst.CacheIndexer != nil && src.CacheIndexer != nil {
+	}
+	if dst.CacheIndexer != nil && src.CacheIndexer != nil {
 		mergeCacheIndexer(dst.CacheIndexer, src.CacheIndexer)
 	}
 
 	if dst.Mooncake == nil && src.Mooncake != nil {
 		dst.Mooncake = src.Mooncake.DeepCopy()
-	} else if dst.Mooncake != nil && src.Mooncake != nil {
+	}
+	if dst.Mooncake != nil && src.Mooncake != nil {
 		mergeMooncake(dst.Mooncake, src.Mooncake)
 	}
 
 	if dst.PDOrchestrator == nil && src.PDOrchestrator != nil {
 		dst.PDOrchestrator = src.PDOrchestrator.DeepCopy()
-	} else if dst.PDOrchestrator != nil && src.PDOrchestrator != nil {
+	}
+	if dst.PDOrchestrator != nil && src.PDOrchestrator != nil {
 		mergePDOrchestrator(dst.PDOrchestrator, src.PDOrchestrator)
 	}
 
 	if dst.EagleEye == nil && src.EagleEye != nil {
 		dst.EagleEye = src.EagleEye.DeepCopy()
-	} else if dst.EagleEye != nil && src.EagleEye != nil {
+	}
+	if dst.EagleEye != nil && src.EagleEye != nil {
 		mergeEagleEye(dst.EagleEye, src.EagleEye)
 	}
 }
@@ -111,12 +113,14 @@ func mergePtrComponentSpec(dst **infernexv1alpha1.ComponentSpec, src *infernexv1
 func mergeEngine(dst, src *infernexv1alpha1.InferenceEngineSpec) {
 	if dst.Aggregate == nil && src.Aggregate != nil {
 		dst.Aggregate = src.Aggregate.DeepCopy()
-	} else if dst.Aggregate != nil && src.Aggregate != nil {
+	}
+	if dst.Aggregate != nil && src.Aggregate != nil {
 		mergeInferenceEngineWorkloadSpec(dst.Aggregate, src.Aggregate)
 	}
 	if dst.PD == nil && src.PD != nil {
 		dst.PD = src.PD.DeepCopy()
-	} else if dst.PD != nil && src.PD != nil {
+	}
+	if dst.PD != nil && src.PD != nil {
 		mergePD(dst.PD, src.PD)
 	}
 }
@@ -130,12 +134,14 @@ func mergeInferenceEngineWorkloadSpec(dst, src *infernexv1alpha1.InferenceEngine
 	}
 	if dst.Template == nil && src.Template != nil {
 		dst.Template = src.Template.DeepCopy()
-	} else if dst.Template != nil && src.Template != nil {
+	}
+	if dst.Template != nil && src.Template != nil {
 		mergePodTemplateSpecs(dst.Template, src.Template)
 	}
 	if dst.Worker == nil && src.Worker != nil {
 		dst.Worker = src.Worker.DeepCopy()
-	} else if dst.Worker != nil && src.Worker != nil {
+	}
+	if dst.Worker != nil && src.Worker != nil {
 		mergePodTemplateSpecs(dst.Worker, src.Worker)
 	}
 }
@@ -143,17 +149,20 @@ func mergeInferenceEngineWorkloadSpec(dst, src *infernexv1alpha1.InferenceEngine
 func mergePD(dst, src *infernexv1alpha1.PDModeServingSpec) {
 	if dst.Prefill == nil && src.Prefill != nil {
 		dst.Prefill = src.Prefill.DeepCopy()
-	} else if dst.Prefill != nil && src.Prefill != nil {
+	}
+	if dst.Prefill != nil && src.Prefill != nil {
 		mergeInferenceEngineWorkloadSpec(dst.Prefill, src.Prefill)
 	}
 	if dst.Decode == nil && src.Decode != nil {
 		dst.Decode = src.Decode.DeepCopy()
-	} else if dst.Decode != nil && src.Decode != nil {
+	}
+	if dst.Decode != nil && src.Decode != nil {
 		mergeInferenceEngineWorkloadSpec(dst.Decode, src.Decode)
 	}
 	if dst.ProxyServer == nil && src.ProxyServer != nil {
 		dst.ProxyServer = src.ProxyServer.DeepCopy()
-	} else if dst.ProxyServer != nil && src.ProxyServer != nil {
+	}
+	if dst.ProxyServer != nil && src.ProxyServer != nil {
 		mergeComponentSpecFields(dst.ProxyServer, src.ProxyServer)
 	}
 }
@@ -170,7 +179,8 @@ func mergeComponentSpecFields(dst, src *infernexv1alpha1.ComponentSpec) {
 	}
 	if dst.Template == nil && src.Template != nil {
 		dst.Template = src.Template.DeepCopy()
-	} else if dst.Template != nil && src.Template != nil {
+	}
+	if dst.Template != nil && src.Template != nil {
 		mergePodTemplateSpecs(dst.Template, src.Template)
 	}
 }

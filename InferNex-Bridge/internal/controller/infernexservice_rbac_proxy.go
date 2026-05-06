@@ -1,18 +1,14 @@
 /*
-Copyright 2026.
-
-Licensed under the Apache License, Version 2.0 (the "License");
-you may not use this file except in compliance with the License.
-You may obtain a copy of the License at
-
-    http://www.apache.org/licenses/LICENSE-2.0
-
-Unless required by applicable law or agreed to in writing, software
-distributed under the License is distributed on an "AS IS" BASIS,
-WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-See the License for the specific language governing permissions and
-limitations under the License.
-*/
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * openFuyao is licensed under Mulan PSL v2.
+ * You can use this software according to the terms and conditions of the Mulan PSL v2.
+ * You may obtain a copy of Mulan PSL v2 at:
+ *          http://license.coscl.org.cn/MulanPSL2
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
+ * EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
+ * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
+ * See the Mulan PSL v2 for more details.
+ */
 
 package controller
 
@@ -34,11 +30,15 @@ const (
 	proxyServiceAccountSuffix = "infernex-pd-proxy"
 	proxyRoleSuffix           = "infernex-pd-proxy-pods"
 	proxyRoleBindingSuffix    = "infernex-pd-proxy-binding"
+	maxProxySANameBaseLen     = 40
 )
 
 // ensureProxyPodRBAC creates namespaced ServiceAccount, Role (pods get/list/watch), RoleBinding
 // so an independent PD proxy can discover prefill/decode Pods via the API.
-func (r *InferNexServiceReconciler) ensureProxyPodRBAC(ctx context.Context, owner *infernexv1alpha1.InferNexService) error {
+func (r *InferNexServiceReconciler) ensureProxyPodRBAC(
+	ctx context.Context,
+	owner *infernexv1alpha1.InferNexService,
+) error {
 	ns := owner.Namespace
 	saName := proxySANamespacedName(owner.Name)
 	roleName := fmt.Sprintf("%s-%s", owner.Name, proxyRoleSuffix)
@@ -103,15 +103,19 @@ func (r *InferNexServiceReconciler) ensureProxyPodRBAC(ctx context.Context, owne
 
 func proxySANamespacedName(infsvcName string) string {
 	base := infsvcName
-	if len(base) > 40 {
-		base = base[:40]
+	if len(base) > maxProxySANameBaseLen {
+		base = base[:maxProxySANameBaseLen]
 	}
 	return fmt.Sprintf("%s-%s", base, proxyServiceAccountSuffix)
 }
 
 // syncProxyRBACCleanup removes namespaced proxy RBAC when there is no proxy workload or when PD
 // discovery targets another namespace (Role in InferNexService NS cannot list pods elsewhere).
-func (r *InferNexServiceReconciler) syncProxyRBACCleanup(ctx context.Context, owner *infernexv1alpha1.InferNexService, desired map[string]componentPlan) error {
+func (r *InferNexServiceReconciler) syncProxyRBACCleanup(
+	ctx context.Context,
+	owner *infernexv1alpha1.InferNexService,
+	desired map[string]componentPlan,
+) error {
 	var proxy *componentPlan
 	for k := range desired {
 		if !desired[k].IsProxyServer {
@@ -127,7 +131,10 @@ func (r *InferNexServiceReconciler) syncProxyRBACCleanup(ctx context.Context, ow
 	return r.deleteProxyRBAC(ctx, owner)
 }
 
-func (r *InferNexServiceReconciler) deleteProxyRBAC(ctx context.Context, owner *infernexv1alpha1.InferNexService) error {
+func (r *InferNexServiceReconciler) deleteProxyRBAC(
+	ctx context.Context,
+	owner *infernexv1alpha1.InferNexService,
+) error {
 	ns := owner.Namespace
 	saName := proxySANamespacedName(owner.Name)
 	roleName := fmt.Sprintf("%s-%s", owner.Name, proxyRoleSuffix)
@@ -143,4 +150,3 @@ func (r *InferNexServiceReconciler) deleteProxyRBAC(ctx context.Context, owner *
 	}
 	return nil
 }
-
