@@ -43,12 +43,61 @@ type componentPlan struct {
 	ProxyPDWorkloadNS   string
 }
 
+const (
+	defaultWorkloadServicePort = 8000
+)
+
 func (r *InferNexServiceReconciler) buildDesiredComponents(
 	ctx context.Context,
 	infsvc *infernexv1alpha1.InferNexService,
 	spec infernexv1alpha1.InferNexServiceSpec,
 ) (map[string]componentPlan, error) {
 	out := map[string]componentPlan{}
+	manageInferenceRuntime := infsvc.Spec.SourceRef == nil
+	if manageInferenceRuntime && spec.Engine != nil {
+		if spec.Engine.Aggregate != nil {
+			plan, err := buildEngineWorkloadPlan("engine-aggregate", spec.Engine.Aggregate)
+			if err != nil {
+				return nil, err
+			}
+			out["engine-aggregate"] = plan
+		}
+		if spec.Engine.PD != nil {
+			if spec.Engine.PD.Prefill != nil {
+				plan, err := buildEngineWorkloadPlan("engine-pd-prefill", spec.Engine.PD.Prefill)
+				if err != nil {
+					return nil, err
+				}
+				out["engine-pd-prefill"] = plan
+			}
+			if spec.Engine.PD.Decode != nil {
+				plan, err := buildEngineWorkloadPlan("engine-pd-decode", spec.Engine.PD.Decode)
+				if err != nil {
+					return nil, err
+				}
+				out["engine-pd-decode"] = plan
+			}
+		}
+	}
+	if manageInferenceRuntime &&
+		spec.IntelligentGatewayRouting != nil &&
+		spec.IntelligentGatewayRouting.Router != nil &&
+		enabled(spec.IntelligentGatewayRouting.Router.Enabled) {
+		router := spec.IntelligentGatewayRouting.Router
+		tpl, err := buildComponentPodTemplate("router", router)
+		if err != nil {
+			return nil, err
+		}
+		routerPort := router.ServicePort
+		if routerPort <= 0 {
+			routerPort = defaultWorkloadServicePort
+		}
+		out["router"] = componentPlan{
+			Replicas:    replicas(router.Replicas),
+			Template:    tpl,
+			ServicePort: routerPort,
+		}
+	}
 	if spec.Components != nil {
 		if c := spec.Components.CacheIndexer; c != nil && enabled(c.Enabled) {
 			tpl, err := buildComponentPodTemplate("cache-indexer", &c.ComponentSpec)
@@ -151,7 +200,11 @@ func (r *InferNexServiceReconciler) buildDesiredComponents(
 		}
 	}
 
-	launchProxy, err := r.shouldLaunchProxyServer(ctx, infsvc, spec)
+	launchProxy := false
+	var err error
+	if manageInferenceRuntime {
+		launchProxy, err = r.shouldLaunchProxyServer(ctx, infsvc, spec)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -182,6 +235,46 @@ func (r *InferNexServiceReconciler) buildDesiredComponents(
 	}
 
 	return out, nil
+}
+
+func buildEngineWorkloadPlan(component string, w *infernexv1alpha1.InferenceEngineWorkloadSpec) (componentPlan, error) {
+	if w == nil {
+		return componentPlan{}, fmt.Errorf("component %q: workload is nil", component)
+	}
+	if w.Template == nil {
+		return componentPlan{}, fmt.Errorf("component %q: spec.template is required", component)
+	}
+	tpl := w.Template.DeepCopy()
+	if len(tpl.Spec.Containers) == 0 {
+		return componentPlan{}, fmt.Errorf("component %q: spec.template.spec.containers must not be empty", component)
+	}
+	for i := range tpl.Spec.Containers {
+		if strings.TrimSpace(tpl.Spec.Containers[i].Image) == "" {
+			return componentPlan{}, fmt.Errorf("component %q: container %d must set image", component, i)
+		}
+		if strings.TrimSpace(tpl.Spec.Containers[i].Name) == "" {
+			if len(tpl.Spec.Containers) == 1 {
+				tpl.Spec.Containers[i].Name = component
+			} else {
+				tpl.Spec.Containers[i].Name = fmt.Sprintf("%s-%d", component, i)
+			}
+		}
+	}
+	return componentPlan{
+		Replicas:    replicas(w.Replicas),
+		Template:    tpl,
+		ServicePort: firstContainerServicePort(tpl, defaultWorkloadServicePort),
+	}, nil
+}
+
+func firstContainerServicePort(tpl *corev1.PodTemplateSpec, defaultPort int32) int32 {
+	if tpl == nil || len(tpl.Spec.Containers) == 0 || len(tpl.Spec.Containers[0].Ports) == 0 {
+		return defaultPort
+	}
+	if p := tpl.Spec.Containers[0].Ports[0].ContainerPort; p > 0 {
+		return p
+	}
+	return defaultPort
 }
 
 // buildComponentPodTemplate validates and normalizes PodTemplateSpec from the component spec.

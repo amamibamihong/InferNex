@@ -15,7 +15,8 @@ package v1alpha1
 import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime"
+	igwapiv1 "sigs.k8s.io/gateway-api-inference-extension/api/v1"
+	gwapiv1 "sigs.k8s.io/gateway-api/apis/v1"
 )
 
 // EDIT THIS FILE!  THIS IS SCAFFOLDING FOR YOU TO OWN!
@@ -84,19 +85,33 @@ type NamedRef struct {
 	Name string `json:"name"`
 }
 
-// GatewayAPIRefSpec defines refs plus optional embedded spec overlays.
-type GatewayAPIRefSpec struct {
-	Refs []NamedRef `json:"refs,omitempty"`
+// HTTPRouteRefSpec defines BYO HTTPRoute refs and optional managed HTTPRoute spec.
+type HTTPRouteRefSpec struct {
+	Ref *NamedRef `json:"ref,omitempty"`
 	// +optional
-	Spec runtime.RawExtension `json:"spec,omitempty"`
+	Spec *gwapiv1.HTTPRouteSpec `json:"spec,omitempty"`
+}
+
+// GatewayRefSpec defines BYO Gateway refs and optional managed Gateway spec.
+type GatewayRefSpec struct {
+	Ref *NamedRef `json:"ref,omitempty"`
+	// +optional
+	Spec *gwapiv1.GatewaySpec `json:"spec,omitempty"`
+}
+
+// InferencePoolRefSpec defines BYO InferencePool refs and optional managed InferencePool spec.
+type InferencePoolRefSpec struct {
+	Ref *NamedRef `json:"ref,omitempty"`
+	// +optional
+	Spec *igwapiv1.InferencePoolSpec `json:"spec,omitempty"`
 }
 
 // IntelligentGatewayRoutingSpec defines router and gateway-api relation.
 type IntelligentGatewayRoutingSpec struct {
-	Router        *ComponentSpec     `json:"router,omitempty"`
-	HTTPRoute     *GatewayAPIRefSpec `json:"httpRoute,omitempty"`
-	Gateway       *GatewayAPIRefSpec `json:"gateway,omitempty"`
-	InferencePool *GatewayAPIRefSpec `json:"inferencePool,omitempty"`
+	Router        *ComponentSpec        `json:"router,omitempty"`
+	HTTPRoute     *HTTPRouteRefSpec     `json:"httpRoute,omitempty"`
+	Gateway       *GatewayRefSpec       `json:"gateway,omitempty"`
+	InferencePool *InferencePoolRefSpec `json:"inferencePool,omitempty"`
 }
 
 // CacheIndexerServiceDiscovery defines cache-indexer discovery behavior.
