@@ -41,18 +41,36 @@ func TestApplyInferNexPatchesToLLMInferenceServiceConfig_decodeTemplate(t *testi
 	}
 	applyInferNexPatchesToLLMInferenceServiceConfig(obj)
 
-	spec := obj["spec"].(map[string]interface{})
-	tpl := spec["template"].(map[string]interface{})
-	containers := tpl["containers"].([]interface{})
-	main := containers[0].(map[string]interface{})
-	sc := main["securityContext"].(map[string]interface{})
+	spec, ok := obj["spec"].(map[string]interface{})
+	if !ok {
+		t.Fatalf("spec should be an object, got %T", obj["spec"])
+	}
+	tpl, ok := spec["template"].(map[string]interface{})
+	if !ok {
+		t.Fatalf("template should be an object, got %T", spec["template"])
+	}
+	containers, ok := tpl["containers"].([]interface{})
+	if !ok || len(containers) == 0 {
+		t.Fatalf("containers should be non-empty array, got %T", tpl["containers"])
+	}
+	main, ok := containers[0].(map[string]interface{})
+	if !ok {
+		t.Fatalf("containers[0] should be object, got %T", containers[0])
+	}
+	sc, ok := main["securityContext"].(map[string]interface{})
+	if !ok {
+		t.Fatalf("securityContext should be object, got %T", main["securityContext"])
+	}
 	if caps, ok := sc["capabilities"].(map[string]interface{}); ok {
 		if drop, ok := caps["drop"].([]interface{}); ok && len(drop) != 0 {
 			t.Fatalf("expected drop ALL removed or field cleared, got %v", drop)
 		}
 	}
 
-	inits := tpl["initContainers"].([]interface{})
+	inits, ok := tpl["initContainers"].([]interface{})
+	if !ok {
+		t.Fatalf("initContainers should be array, got %T", tpl["initContainers"])
+	}
 	if len(inits) != 0 {
 		t.Fatalf("expected initContainers cleared, got len %d", len(inits))
 	}
