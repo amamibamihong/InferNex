@@ -93,13 +93,13 @@ func (r *InferNexServiceReconciler) ensureCacheIndexerRBAC(
 	return r.ensureControllerRBAC(ctx, owner, cacheIndexerComponent, []rbacv1.PolicyRule{
 		{
 			APIGroups: []string{""},
-			Resources: []string{"pods"},
-			Verbs:     []string{"get", "list", "watch"},
+			Resources: []string{"pods/status"},
+			Verbs:     []string{"get"},
 		},
 		{
 			APIGroups: []string{""},
-			Resources: []string{"pods/status"},
-			Verbs:     []string{"get"},
+			Resources: []string{"pods"},
+			Verbs:     []string{"get", "list", "watch"},
 		},
 	})
 }

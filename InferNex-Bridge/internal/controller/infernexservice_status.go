@@ -185,11 +185,28 @@ func (r *InferNexServiceReconciler) computeInferNexServiceStatus(
 		ObservedGeneration: infsvc.Generation,
 		Conditions:         conditions,
 	}
-	if comp.ProxyServer != nil || comp.CacheIndexer != nil || comp.Mooncake != nil ||
-		comp.PDOrchestrator != nil || comp.EagleEye != nil {
+	if hasAnyComponentStatus(comp) {
 		st.Components = comp
 	}
 	return st, nil
+}
+
+func hasAnyComponentStatus(comp *infernexv1alpha1.InferNexComponentStatuses) bool {
+	if comp == nil {
+		return false
+	}
+	for _, st := range []*infernexv1alpha1.ComponentStatus{
+		comp.ProxyServer,
+		comp.CacheIndexer,
+		comp.Mooncake,
+		comp.PDOrchestrator,
+		comp.EagleEye,
+	} {
+		if st != nil {
+			return true
+		}
+	}
+	return false
 }
 
 func statusSummaryFromComponents(comp *infernexv1alpha1.InferNexComponentStatuses, overall bool, nDesired int) string {
