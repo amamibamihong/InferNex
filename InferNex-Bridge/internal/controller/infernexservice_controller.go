@@ -89,18 +89,13 @@ type InferNexServiceReconciler struct {
 // Reconcile is part of the main kubernetes reconciliation loop which aims to
 // move the current state of the cluster closer to the desired state.
 func (r *InferNexServiceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
-	log := logf.FromContext(ctx)
-	infsvc := &infernexv1alpha1.InferNexService{}
-	if err := r.Get(ctx, req.NamespacedName, infsvc); err != nil {
-		if apierrors.IsNotFound(err) {
-			if ensureErr := r.buildInferNexServiceFromLLMInferenceService(ctx, req.NamespacedName); ensureErr != nil {
-				return ctrl.Result{}, ensureErr
-			}
-			return ctrl.Result{}, nil
-		}
-		return ctrl.Result{}, client.IgnoreNotFound(err)
+	infsvc, err := r.reconcileFetchInferNexService(ctx, req)
+	if err != nil {
+		return ctrl.Result{}, err
 	}
-
+	if infsvc == nil {
+		return ctrl.Result{}, nil
+	}
 	deleted, err := r.syncSourceRefLifecycle(ctx, infsvc)
 	if err != nil {
 		return ctrl.Result{}, err
@@ -108,37 +103,74 @@ func (r *InferNexServiceReconciler) Reconcile(ctx context.Context, req ctrl.Requ
 	if deleted {
 		return ctrl.Result{}, nil
 	}
-
-	effectiveSpec, mode, err := r.buildEffectiveSpec(ctx, infsvc)
+	desired, mode, err := r.reconcileWorkloadsAndRBAC(ctx, infsvc)
 	if err != nil {
 		return ctrl.Result{}, err
 	}
+	return r.reconcilePersistStatus(ctx, req, desired, mode)
+}
 
+// reconcileFetchInferNexService loads the InferNexService or ensures one from a linked LLMInferenceService when missing.
+func (r *InferNexServiceReconciler) reconcileFetchInferNexService(
+	ctx context.Context,
+	req ctrl.Request,
+) (*infernexv1alpha1.InferNexService, error) {
+	infsvc := &infernexv1alpha1.InferNexService{}
+	if err := r.Get(ctx, req.NamespacedName, infsvc); err != nil {
+		if apierrors.IsNotFound(err) {
+			if ensureErr := r.buildInferNexServiceFromLLMInferenceService(ctx, req.NamespacedName); ensureErr != nil {
+				return nil, ensureErr
+			}
+			return nil, nil
+		}
+		return nil, client.IgnoreNotFound(err)
+	}
+	return infsvc, nil
+}
+
+// reconcileWorkloadsAndRBAC applies spec templates, reconciles Deployments/Services, prunes extras, and syncs controller RBAC.
+func (r *InferNexServiceReconciler) reconcileWorkloadsAndRBAC(
+	ctx context.Context,
+	infsvc *infernexv1alpha1.InferNexService,
+) (map[string]componentPlan, string, error) {
+	effectiveSpec, mode, err := r.buildEffectiveSpec(ctx, infsvc)
+	if err != nil {
+		return nil, "", err
+	}
 	desired, err := r.buildDesiredComponents(ctx, infsvc, effectiveSpec)
 	if err != nil {
-		return ctrl.Result{}, err
+		return nil, "", err
 	}
 	for name, comp := range desired {
 		if err := r.reconcileComponentDeployment(ctx, infsvc, name, comp); err != nil {
-			return ctrl.Result{}, err
+			return nil, "", err
 		}
 		if err := r.reconcileComponentService(ctx, infsvc, name, comp); err != nil {
-			return ctrl.Result{}, err
+			return nil, "", err
 		}
 	}
 	if err := r.pruneComponentDeployments(ctx, infsvc, desired); err != nil {
-		return ctrl.Result{}, err
+		return nil, "", err
 	}
 	if err := r.pruneComponentServices(ctx, infsvc, desired); err != nil {
-		return ctrl.Result{}, err
+		return nil, "", err
 	}
 	if err := r.syncProxyRBACCleanup(ctx, infsvc, desired); err != nil {
-		return ctrl.Result{}, err
+		return nil, "", err
 	}
 	if err := r.syncComponentControllerRBACCleanup(ctx, infsvc, desired); err != nil {
-		return ctrl.Result{}, err
+		return nil, "", err
 	}
+	return desired, mode, nil
+}
 
+func (r *InferNexServiceReconciler) reconcilePersistStatus(
+	ctx context.Context,
+	req ctrl.Request,
+	desired map[string]componentPlan,
+	mode string,
+) (ctrl.Result, error) {
+	log := logf.FromContext(ctx)
 	fresh := &infernexv1alpha1.InferNexService{}
 	if err := r.Get(ctx, req.NamespacedName, fresh); err != nil {
 		return ctrl.Result{}, client.IgnoreNotFound(err)
@@ -155,7 +187,6 @@ func (r *InferNexServiceReconciler) Reconcile(ctx context.Context, req ctrl.Requ
 		log.Error(err, "failed to update status")
 		return ctrl.Result{}, err
 	}
-
 	return ctrl.Result{}, nil
 }
 

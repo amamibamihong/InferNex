@@ -255,18 +255,7 @@ func removeDropAllInTemplate(obj map[string]interface{}, path ...string) {
 	if err != nil || !found {
 		return
 	}
-	filtered := make([]interface{}, 0, len(drop))
-	for _, v := range drop {
-		s, ok := v.(string)
-		if !ok {
-			filtered = append(filtered, v)
-			continue
-		}
-		if strings.EqualFold(strings.TrimSpace(s), "ALL") {
-			continue
-		}
-		filtered = append(filtered, s)
-	}
+	filtered := filterDropAllValues(drop)
 	if len(filtered) == 0 {
 		unstructured.RemoveNestedField(obj, capsPath...)
 		return
@@ -308,18 +297,7 @@ func stripDropAllFromContainerSecurityContext(container map[string]interface{}) 
 	if !ok || len(drop) == 0 {
 		return
 	}
-	filtered := make([]interface{}, 0, len(drop))
-	for _, v := range drop {
-		s, ok := v.(string)
-		if !ok {
-			filtered = append(filtered, v)
-			continue
-		}
-		if strings.EqualFold(strings.TrimSpace(s), "ALL") {
-			continue
-		}
-		filtered = append(filtered, v)
-	}
+	filtered := filterDropAllValues(drop)
 	if len(filtered) == 0 {
 		delete(caps, "drop")
 		if len(caps) == 0 {
@@ -328,6 +306,18 @@ func stripDropAllFromContainerSecurityContext(container map[string]interface{}) 
 	} else {
 		caps["drop"] = filtered
 	}
+}
+
+func filterDropAllValues(drop []interface{}) []interface{} {
+	filtered := make([]interface{}, 0, len(drop))
+	for _, v := range drop {
+		s, ok := v.(string)
+		if ok && strings.EqualFold(strings.TrimSpace(s), "ALL") {
+			continue
+		}
+		filtered = append(filtered, v)
+	}
+	return filtered
 }
 
 func clearInitContainers(obj map[string]interface{}, path ...string) {

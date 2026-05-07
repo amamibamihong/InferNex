@@ -155,11 +155,11 @@ func (r *InferNexServiceReconciler) buildDesiredComponents(
 	if err != nil {
 		return nil, err
 	}
-	proxyEnabled := launchProxy &&
-		spec.Engine != nil &&
-		spec.Engine.PD != nil &&
-		spec.Engine.PD.ProxyServer != nil &&
-		enabled(spec.Engine.PD.ProxyServer.Enabled)
+	proxyEnabled := false
+	if launchProxy && spec.Engine != nil && spec.Engine.PD != nil {
+		ps := spec.Engine.PD.ProxyServer
+		proxyEnabled = ps != nil && enabled(ps.Enabled)
+	}
 	if proxyEnabled {
 		tpl, err := buildComponentPodTemplate("proxy-server", spec.Engine.PD.ProxyServer)
 		if err != nil {
