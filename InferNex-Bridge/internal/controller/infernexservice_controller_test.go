@@ -15,8 +15,8 @@ package controller
 import (
 	"context"
 
-	. "github.com/onsi/ginkgo/v2"
-	. "github.com/onsi/gomega"
+	ginkgo "github.com/onsi/ginkgo/v2"
+	gomega "github.com/onsi/gomega"
 	"k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
@@ -26,8 +26,8 @@ import (
 	infernexv1alpha1 "gitcode.com/openFuyao/InferNex/api/v1alpha1"
 )
 
-var _ = Describe("InferNexService Controller", func() {
-	Context("When reconciling a resource", func() {
+var _ = ginkgo.Describe("InferNexService Controller", func() {
+	ginkgo.Context("When reconciling a resource", func() {
 		const resourceName = "test-resource"
 
 		ctx := context.Background()
@@ -38,20 +38,20 @@ var _ = Describe("InferNexService Controller", func() {
 		}
 		infernexservice := &infernexv1alpha1.InferNexService{}
 
-		BeforeEach(func() {
-			By("ensuring default InferNexServiceConfig template exists (required for reconcile)")
+		ginkgo.BeforeEach(func() {
+			ginkgo.By("ensuring default InferNexServiceConfig template exists (required for reconcile)")
 			cfgNN := types.NamespacedName{Name: defaultAggregateTemplateName, Namespace: "default"}
 			cfg := &infernexv1alpha1.InferNexServiceConfig{}
 			if err := k8sClient.Get(ctx, cfgNN, cfg); err != nil && errors.IsNotFound(err) {
-				Expect(k8sClient.Create(ctx, &infernexv1alpha1.InferNexServiceConfig{
+				gomega.Expect(k8sClient.Create(ctx, &infernexv1alpha1.InferNexServiceConfig{
 					ObjectMeta: metav1.ObjectMeta{Name: defaultAggregateTemplateName, Namespace: "default"},
 					Spec:       infernexv1alpha1.InferNexServiceConfigSpec{},
-				})).To(Succeed())
+				})).To(gomega.Succeed())
 			} else {
-				Expect(err).NotTo(HaveOccurred())
+				gomega.Expect(err).NotTo(gomega.HaveOccurred())
 			}
 
-			By("creating the custom resource for the Kind InferNexService")
+			ginkgo.By("creating the custom resource for the Kind InferNexService")
 			err := k8sClient.Get(ctx, typeNamespacedName, infernexservice)
 			if err != nil && errors.IsNotFound(err) {
 				resource := &infernexv1alpha1.InferNexService{
@@ -61,27 +61,27 @@ var _ = Describe("InferNexService Controller", func() {
 					},
 					// TODO(user): Specify other spec details if needed.
 				}
-				Expect(k8sClient.Create(ctx, resource)).To(Succeed())
+				gomega.Expect(k8sClient.Create(ctx, resource)).To(gomega.Succeed())
 			}
 		})
 
-		AfterEach(func() {
+		ginkgo.AfterEach(func() {
 			// TODO(user): Cleanup logic after each test, like removing the resource instance.
 			resource := &infernexv1alpha1.InferNexService{}
 			err := k8sClient.Get(ctx, typeNamespacedName, resource)
-			Expect(err).NotTo(HaveOccurred())
+			gomega.Expect(err).NotTo(gomega.HaveOccurred())
 
-			By("Cleanup the specific resource instance InferNexService")
-			Expect(k8sClient.Delete(ctx, resource)).To(Succeed())
+			ginkgo.By("Cleanup the specific resource instance InferNexService")
+			gomega.Expect(k8sClient.Delete(ctx, resource)).To(gomega.Succeed())
 
 			cfg := &infernexv1alpha1.InferNexServiceConfig{}
 			cfgNN := types.NamespacedName{Name: defaultAggregateTemplateName, Namespace: "default"}
 			if err := k8sClient.Get(ctx, cfgNN, cfg); err == nil {
-				Expect(k8sClient.Delete(ctx, cfg)).To(Succeed())
+				gomega.Expect(k8sClient.Delete(ctx, cfg)).To(gomega.Succeed())
 			}
 		})
-		It("should successfully reconcile the resource", func() {
-			By("Reconciling the created resource")
+		ginkgo.It("should successfully reconcile the resource", func() {
+			ginkgo.By("Reconciling the created resource")
 			controllerReconciler := &InferNexServiceReconciler{
 				Client: k8sClient,
 				Scheme: k8sClient.Scheme(),
@@ -90,7 +90,7 @@ var _ = Describe("InferNexService Controller", func() {
 			_, err := controllerReconciler.Reconcile(ctx, reconcile.Request{
 				NamespacedName: typeNamespacedName,
 			})
-			Expect(err).NotTo(HaveOccurred())
+			gomega.Expect(err).NotTo(gomega.HaveOccurred())
 			// TODO(user): Add more specific assertions depending on your controller's reconciliation logic.
 			// Example: If you expect a certain status condition after reconciliation, verify it here.
 		})

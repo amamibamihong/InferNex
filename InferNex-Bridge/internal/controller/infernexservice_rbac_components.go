@@ -48,6 +48,14 @@ func componentControllerSAName(component string) string {
 	}
 }
 
+func componentControllerRBACNames(ownerName, component string) (string, string, string, string) {
+	clusterRoleName := fmt.Sprintf("%s-%s-controller-role", ownerName, component)
+	clusterRoleBindingName := fmt.Sprintf("%s-%s-controller-rolebinding", ownerName, component)
+	leaderRoleName := fmt.Sprintf("%s-%s-leader-election-role", ownerName, component)
+	leaderRoleBindingName := fmt.Sprintf("%s-%s-leader-election-rolebinding", ownerName, component)
+	return clusterRoleName, clusterRoleBindingName, leaderRoleName, leaderRoleBindingName
+}
+
 func (r *InferNexServiceReconciler) ensureComponentControllerRBAC(
 	ctx context.Context,
 	owner *infernexv1alpha1.InferNexService,
@@ -234,10 +242,8 @@ func (r *InferNexServiceReconciler) ensureControllerRBAC(
 	if saName == "" {
 		return nil
 	}
-	clusterRoleName := fmt.Sprintf("%s-%s-controller-role", owner.Name, component)
-	clusterRoleBindingName := fmt.Sprintf("%s-%s-controller-rolebinding", owner.Name, component)
-	leaderRoleName := fmt.Sprintf("%s-%s-leader-election-role", owner.Name, component)
-	leaderRoleBindingName := fmt.Sprintf("%s-%s-leader-election-rolebinding", owner.Name, component)
+	clusterRoleName, clusterRoleBindingName, leaderRoleName, leaderRoleBindingName :=
+		componentControllerRBACNames(owner.Name, component)
 
 	sa := &corev1.ServiceAccount{ObjectMeta: metav1.ObjectMeta{Name: saName, Namespace: ns}}
 	_, err := controllerutil.CreateOrUpdate(ctx, r.Client, sa, func() error {
@@ -353,10 +359,8 @@ func (r *InferNexServiceReconciler) deleteComponentControllerRBAC(
 	if saName == "" {
 		return nil
 	}
-	clusterRoleName := fmt.Sprintf("%s-%s-controller-role", owner.Name, component)
-	clusterRoleBindingName := fmt.Sprintf("%s-%s-controller-rolebinding", owner.Name, component)
-	leaderRoleName := fmt.Sprintf("%s-%s-leader-election-role", owner.Name, component)
-	leaderRoleBindingName := fmt.Sprintf("%s-%s-leader-election-rolebinding", owner.Name, component)
+	clusterRoleName, clusterRoleBindingName, leaderRoleName, leaderRoleBindingName :=
+		componentControllerRBACNames(owner.Name, component)
 
 	for _, obj := range []client.Object{
 		&rbacv1.RoleBinding{ObjectMeta: metav1.ObjectMeta{Name: leaderRoleBindingName, Namespace: ns}},
