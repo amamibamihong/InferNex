@@ -235,8 +235,8 @@ func (r *InferNexServiceReconciler) shouldLaunchProxyServer(
 		sourceNS = infsvc.Namespace
 	}
 	llm := &unstructured.Unstructured{}
-	llm.SetAPIVersion("serving.kserve.io/v1alpha1")
 	llm.SetKind("LLMInferenceService")
+	llm.SetAPIVersion("serving.kserve.io/v1alpha1")
 	if err := r.Get(ctx, types.NamespacedName{
 		Namespace: sourceNS,
 		Name:      infsvc.Spec.SourceRef.Name,

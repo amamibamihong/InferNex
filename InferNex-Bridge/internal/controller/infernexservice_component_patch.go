@@ -68,7 +68,7 @@ func mergeCacheIndexerDiscoveryEnv(tpl *corev1.PodTemplateSpec, disc *infernexv1
 	}
 	idx := 0
 	for i := range tpl.Spec.Containers {
-		if tpl.Spec.Containers[i].Name == "cache-indexer" || tpl.Spec.Containers[i].Name == "main" {
+		if tpl.Spec.Containers[i].Name == "main" || tpl.Spec.Containers[i].Name == "cache-indexer" {
 			idx = i
 			break
 		}
