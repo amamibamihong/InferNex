@@ -165,6 +165,7 @@ func registerControllersAndWebhooks(mgr ctrl.Manager) error {
 	// nolint:goconst
 	if os.Getenv("ENABLE_WEBHOOKS") != "false" {
 		webhookv1alpha1.SetupLLMInferenceServiceWebhooksWithManager(mgr)
+		webhookv1alpha1.SetupInferNexServiceValidationWebhookWithManager(mgr)
 	}
 	// +kubebuilder:scaffold:builder
 	return nil

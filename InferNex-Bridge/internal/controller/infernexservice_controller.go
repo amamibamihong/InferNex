@@ -21,9 +21,12 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	apimeta "k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/client-go/tools/record"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
@@ -45,6 +48,7 @@ type InferNexServiceReconciler struct {
 	client.Client
 	Scheme            *runtime.Scheme
 	TemplateNamespace string
+	Recorder          record.EventRecorder
 }
 
 // +kubebuilder:rbac:groups=infernex.infernex.io,resources=infernexservices,verbs=get;list;watch;create;update;patch;delete
@@ -103,11 +107,12 @@ func (r *InferNexServiceReconciler) Reconcile(ctx context.Context, req ctrl.Requ
 	if deleted {
 		return ctrl.Result{}, nil
 	}
-	desired, mode, err := r.reconcileWorkloadsAndRBAC(ctx, infsvc)
+	desired, effectiveSpec, mode, err := r.reconcileWorkloadsAndRBAC(ctx, infsvc)
 	if err != nil {
+		r.recordWarn(infsvc, "ReconcileFailed", "reconcile workloads and rbac failed: %v", err)
 		return ctrl.Result{}, err
 	}
-	return r.reconcilePersistStatus(ctx, req, desired, mode)
+	return r.reconcilePersistStatus(ctx, req, desired, effectiveSpec, mode)
 }
 
 // reconcileFetchInferNexService loads the InferNexService or ensures one from a linked LLMInferenceService when missing.
@@ -132,42 +137,49 @@ func (r *InferNexServiceReconciler) reconcileFetchInferNexService(
 func (r *InferNexServiceReconciler) reconcileWorkloadsAndRBAC(
 	ctx context.Context,
 	infsvc *infernexv1alpha1.InferNexService,
-) (map[string]componentPlan, string, error) {
+) (map[string]componentPlan, infernexv1alpha1.InferNexServiceSpec, string, error) {
 	effectiveSpec, mode, err := r.buildEffectiveSpec(ctx, infsvc)
 	if err != nil {
-		return nil, "", err
+		return nil, infernexv1alpha1.InferNexServiceSpec{}, "", err
 	}
 	desired, err := r.buildDesiredComponents(ctx, infsvc, effectiveSpec)
 	if err != nil {
-		return nil, "", err
+		return nil, infernexv1alpha1.InferNexServiceSpec{}, "", err
 	}
 	for name, comp := range desired {
 		if err := r.reconcileComponentDeployment(ctx, infsvc, name, comp); err != nil {
-			return nil, "", err
+			r.recordWarn(infsvc, "ComponentReconcileFailed", "deployment for component %q failed: %v", name, err)
+			return nil, infernexv1alpha1.InferNexServiceSpec{}, "", err
 		}
 		if err := r.reconcileComponentService(ctx, infsvc, name, comp); err != nil {
-			return nil, "", err
+			r.recordWarn(infsvc, "ComponentReconcileFailed", "service for component %q failed: %v", name, err)
+			return nil, infernexv1alpha1.InferNexServiceSpec{}, "", err
 		}
 	}
 	if err := r.pruneComponentDeployments(ctx, infsvc, desired); err != nil {
-		return nil, "", err
+		return nil, infernexv1alpha1.InferNexServiceSpec{}, "", err
 	}
 	if err := r.pruneComponentServices(ctx, infsvc, desired); err != nil {
-		return nil, "", err
+		return nil, infernexv1alpha1.InferNexServiceSpec{}, "", err
 	}
 	if err := r.syncProxyRBACCleanup(ctx, infsvc, desired); err != nil {
-		return nil, "", err
+		return nil, infernexv1alpha1.InferNexServiceSpec{}, "", err
 	}
 	if err := r.syncComponentControllerRBACCleanup(ctx, infsvc, desired); err != nil {
-		return nil, "", err
+		return nil, infernexv1alpha1.InferNexServiceSpec{}, "", err
 	}
-	return desired, mode, nil
+	if err := r.reconcileGatewayRouting(ctx, infsvc, effectiveSpec); err != nil {
+		r.recordWarn(infsvc, "GatewayRoutingFailed", "gateway routing reconcile failed: %v", err)
+		return nil, infernexv1alpha1.InferNexServiceSpec{}, "", err
+	}
+	return desired, effectiveSpec, mode, nil
 }
 
 func (r *InferNexServiceReconciler) reconcilePersistStatus(
 	ctx context.Context,
 	req ctrl.Request,
 	desired map[string]componentPlan,
+	effectiveSpec infernexv1alpha1.InferNexServiceSpec,
 	mode string,
 ) (ctrl.Result, error) {
 	log := logf.FromContext(ctx)
@@ -175,10 +187,11 @@ func (r *InferNexServiceReconciler) reconcilePersistStatus(
 	if err := r.Get(ctx, req.NamespacedName, fresh); err != nil {
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
-	st, err := r.computeInferNexServiceStatus(ctx, fresh, desired, mode)
+	st, err := r.computeInferNexServiceStatus(ctx, fresh, desired, effectiveSpec, mode)
 	if err != nil {
 		return ctrl.Result{}, err
 	}
+	oldConditions := append([]metav1.Condition(nil), fresh.Status.Conditions...)
 	fresh.Status = st
 	if err := r.Status().Update(ctx, fresh); err != nil {
 		if apierrors.IsConflict(err) {
@@ -187,6 +200,8 @@ func (r *InferNexServiceReconciler) reconcilePersistStatus(
 		log.Error(err, "failed to update status")
 		return ctrl.Result{}, err
 	}
+	r.emitGatewayRoutingConditionEvent(fresh, oldConditions, st.Conditions)
+	r.recordNormal(fresh, "ReconcileSucceeded", "reconcile completed: mode=%s ready=%t", mode, st.Ready)
 	return ctrl.Result{}, nil
 }
 
@@ -334,6 +349,9 @@ func (r *InferNexServiceReconciler) computeServingMode(
 
 // SetupWithManager sets up the controller with the Manager.F
 func (r *InferNexServiceReconciler) SetupWithManager(mgr ctrl.Manager) error {
+	if r.Recorder == nil {
+		r.Recorder = mgr.GetEventRecorderFor("infernexservice-controller")
+	}
 	llm := &unstructured.Unstructured{}
 	llm.SetAPIVersion("serving.kserve.io/v1alpha1")
 	llm.SetKind("LLMInferenceService")
@@ -357,4 +375,41 @@ func (r *InferNexServiceReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Owns(&rbacv1.RoleBinding{}).
 		Named("infernexservice").
 		Complete(r)
+}
+
+func (r *InferNexServiceReconciler) recordNormal(obj *infernexv1alpha1.InferNexService, reason, messageFmt string, args ...interface{}) {
+	if r.Recorder == nil || obj == nil {
+		return
+	}
+	r.Recorder.Eventf(obj, corev1.EventTypeNormal, reason, messageFmt, args...)
+}
+
+func (r *InferNexServiceReconciler) recordWarn(obj *infernexv1alpha1.InferNexService, reason, messageFmt string, args ...interface{}) {
+	if r.Recorder == nil || obj == nil {
+		return
+	}
+	r.Recorder.Eventf(obj, corev1.EventTypeWarning, reason, messageFmt, args...)
+}
+
+func (r *InferNexServiceReconciler) emitGatewayRoutingConditionEvent(
+	obj *infernexv1alpha1.InferNexService,
+	oldConds []metav1.Condition,
+	newConds []metav1.Condition,
+) {
+	newCond := apimeta.FindStatusCondition(newConds, "GatewayRoutingReady")
+	if newCond == nil {
+		return
+	}
+	oldCond := apimeta.FindStatusCondition(oldConds, "GatewayRoutingReady")
+	if oldCond != nil &&
+		oldCond.Status == newCond.Status &&
+		oldCond.Reason == newCond.Reason &&
+		oldCond.Message == newCond.Message {
+		return
+	}
+	if newCond.Status == metav1.ConditionTrue {
+		r.recordNormal(obj, "GatewayRoutingReady", "%s", newCond.Message)
+		return
+	}
+	r.recordWarn(obj, newCond.Reason, "%s", newCond.Message)
 }
