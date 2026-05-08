@@ -415,21 +415,30 @@ func (r *InferNexServiceReconciler) inferencePoolReady(
 	if acceptedByGateway {
 		return true, "", ""
 	}
-	selector := make(map[string]string, len(pool.Spec.Selector.MatchLabels))
+	labelQuery := make(map[string]string, len(pool.Spec.Selector.MatchLabels))
 	for k, v := range pool.Spec.Selector.MatchLabels {
-		selector[string(k)] = string(v)
+		labelQuery[string(k)] = string(v)
 	}
-	if len(selector) == 0 {
-		return false, fmt.Sprintf("inferencepool %s/%s selector is empty", pool.Namespace, pool.Name), "InferencePoolSelectorEmpty"
+	if len(labelQuery) == 0 {
+		return false, fmt.Sprintf("inferencepool %s/%s matchLabels is empty", pool.Namespace, pool.Name), "InferencePoolMatchLabelsEmpty"
 	}
 	var pods corev1.PodList
-	if err := r.List(ctx, &pods, client.InNamespace(pool.Namespace), client.MatchingLabels(selector)); err != nil {
-		return false, fmt.Sprintf("list pods for inferencepool %s/%s selector failed: %v", pool.Namespace, pool.Name, err), "InferencePoolSelectorCheckFailed"
+	if err := r.listPodsByMatchLabels(ctx, pool.Namespace, labelQuery, &pods); err != nil {
+		return false, fmt.Sprintf("list pods for inferencepool %s/%s with matchLabels failed: %v", pool.Namespace, pool.Name, err), "InferencePoolMatchLabelsCheckFailed"
 	}
 	if len(pods.Items) == 0 {
-		return false, fmt.Sprintf("inferencepool %s/%s selector matched 0 pods", pool.Namespace, pool.Name), "InferencePoolNoEndpoints"
+		return false, fmt.Sprintf("inferencepool %s/%s matchLabels matched 0 pods", pool.Namespace, pool.Name), "InferencePoolNoEndpoints"
 	}
 	return true, "", ""
+}
+
+func (r *InferNexServiceReconciler) listPodsByMatchLabels(
+	ctx context.Context,
+	namespace string,
+	matchLabels map[string]string,
+	pods *corev1.PodList,
+) error {
+	return r.List(ctx, pods, client.InNamespace(namespace), client.MatchingLabels(matchLabels))
 }
 
 func buildComponentsReadyCondition(

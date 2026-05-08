@@ -97,17 +97,19 @@ func parseCLI() cliFlags {
 	return f
 }
 
-func tlsOptsFromHTTP2(enableHTTP2 bool) []func(*tls.Config) {
-	var tlsOpts []func(*tls.Config)
-	if enableHTTP2 {
-		return tlsOpts
-	}
+func disableHTTP2TLSOpt() func(*tls.Config) {
 	// Disable HTTP/2 by default (Stream Cancellation / Rapid Reset); see GHSA-qppj-fm5r-hxr3, GHSA-4374-p667-p6c8.
-	disableHTTP2 := func(c *tls.Config) {
+	return func(c *tls.Config) {
 		setupLog.Info("disabling http/2")
 		c.NextProtos = []string{"http/1.1"}
 	}
-	return append(tlsOpts, disableHTTP2)
+}
+
+func tlsOptsFromHTTP2(enableHTTP2 bool) []func(*tls.Config) {
+	if enableHTTP2 {
+		return nil
+	}
+	return []func(*tls.Config){disableHTTP2TLSOpt()}
 }
 
 func newWebhookServer(f cliFlags, tlsOpts []func(*tls.Config)) webhook.Server {
