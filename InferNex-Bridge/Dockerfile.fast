@@ -17,7 +17,6 @@
 
 FROM gcr.io/distroless/static:nonroot
 
-
 ARG BIN_PATH=bin/manager
 WORKDIR /
 COPY ${BIN_PATH} /manager
