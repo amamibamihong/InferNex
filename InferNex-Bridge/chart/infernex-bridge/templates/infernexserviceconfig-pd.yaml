@@ -5,6 +5,9 @@ metadata:
   name: {{ .Values.templates.pd.name }}
   namespace: {{ .Release.Namespace }}
 spec:
+  intelligentGatewayRouting:
+    router:
+      enabled: false
   engine:
     pd:
       proxyServer:

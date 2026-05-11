@@ -189,19 +189,19 @@ spec:
                     service:
                       name: ${SERVICE_NAME}
                       namespace: ${NAMESPACE}
-                      path: /validate-serving-kserve-io-v1alpha1-llminferenceservice
+                      path: /validate-infernex-infernex-io-v1alpha1-infernexservice
                   failurePolicy: Fail
-                  name: vllminferenceservice-v1alpha1.kb.io
+                  name: vinfernexservice-v1alpha1.kb.io
                   rules:
                     - apiGroups:
-                        - serving.kserve.io
+                        - infernex.infernex.io
                       apiVersions:
                         - v1alpha1
                       operations:
                         - CREATE
                         - UPDATE
                       resources:
-                        - llminferenceservices
+                        - infernexservices
                   sideEffects: None
               VWCEOF
           env:

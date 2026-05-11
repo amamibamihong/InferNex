@@ -18,6 +18,7 @@ import (
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	igwapiv1 "sigs.k8s.io/gateway-api-inference-extension/api/v1"
@@ -42,9 +43,9 @@ func (r *InferNexServiceReconciler) reconcileGatewayRouting(
 	owner *infernexv1alpha1.InferNexService,
 	spec infernexv1alpha1.InferNexServiceSpec,
 ) error {
-	// Linked LLMInferenceService mode keeps gateway objects managed by KServe.
+	// Linked LLMInferenceService mode: KServe owns Gateway API objects; do not touch them during reconcile.
 	if owner.Spec.SourceRef != nil {
-		return r.deleteManagedGatewayRouting(ctx, owner)
+		return nil
 	}
 	if spec.IntelligentGatewayRouting == nil {
 		return r.deleteManagedGatewayRouting(ctx, owner)
@@ -61,7 +62,7 @@ func (r *InferNexServiceReconciler) reconcileGatewayRouting(
 	if err != nil {
 		return err
 	}
-	if err := r.reconcileHTTPRoute(ctx, owner, igr.HTTPRoute, parentRefs, poolName); err != nil {
+	if err := r.reconcileHTTPRoute(ctx, owner, spec, igr.HTTPRoute, parentRefs, poolName); err != nil {
 		return err
 	}
 	return nil
@@ -98,12 +99,7 @@ func (r *InferNexServiceReconciler) reconcileGateway(
 	if op != controllerutil.OperationResultNone {
 		r.recordNormal(owner, "GatewayReconciled", "gateway %s/%s %s", owner.Namespace, name, op)
 	}
-	return []gwapiv1.ParentReference{{
-		Name:      gwapiv1.ObjectName(name),
-		Namespace: ptr.To[gwapiv1.Namespace](gwapiv1.Namespace(owner.Namespace)),
-		Group:     ptr.To[gwapiv1.Group](gwapiv1.Group(gwapiv1.GroupName)),
-		Kind:      ptr.To[gwapiv1.Kind](gwapiv1.Kind("Gateway")),
-	}}, nil
+	return managedInfernexGatewayParentRefs(owner), nil
 }
 
 func (r *InferNexServiceReconciler) reconcileInferencePool(
@@ -124,7 +120,7 @@ func (r *InferNexServiceReconciler) reconcileInferencePool(
 	pool := &igwapiv1.InferencePool{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: owner.Namespace}}
 	op, err := controllerutil.CreateOrUpdate(ctx, r.Client, pool, func() error {
 		pool.Labels = managedGatewayLabels(owner.Name)
-		pool.Spec = defaultInferencePoolSpec(owner, spec)
+		pool.Spec = infernexManagedInferencePoolSpec(owner, spec)
 		if cfg != nil && cfg.Spec != nil {
 			pool.Spec = *cfg.Spec.DeepCopy()
 		}
@@ -143,6 +139,7 @@ func (r *InferNexServiceReconciler) reconcileInferencePool(
 func (r *InferNexServiceReconciler) reconcileHTTPRoute(
 	ctx context.Context,
 	owner *infernexv1alpha1.InferNexService,
+	spec infernexv1alpha1.InferNexServiceSpec,
 	cfg *infernexv1alpha1.HTTPRouteRefSpec,
 	parentRefs []gwapiv1.ParentReference,
 	poolName string,
@@ -155,7 +152,7 @@ func (r *InferNexServiceReconciler) reconcileHTTPRoute(
 	route := &gwapiv1.HTTPRoute{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: owner.Namespace}}
 	op, err := controllerutil.CreateOrUpdate(ctx, r.Client, route, func() error {
 		route.Labels = managedGatewayLabels(owner.Name)
-		route.Spec = defaultHTTPRouteSpec(owner, parentRefs, poolName)
+		route.Spec = infernexManagedHTTPRouteSpec(owner, spec, parentRefs, poolName)
 		if cfg != nil && cfg.Spec != nil {
 			route.Spec = *cfg.Spec.DeepCopy()
 			if len(route.Spec.ParentRefs) == 0 {
@@ -185,63 +182,6 @@ func defaultGatewaySpec() *gwapiv1.GatewaySpec {
 	}
 }
 
-func defaultInferencePoolSpec(owner *infernexv1alpha1.InferNexService, spec infernexv1alpha1.InferNexServiceSpec) igwapiv1.InferencePoolSpec {
-	backendComponent := inferBackendComponent(spec)
-	return igwapiv1.InferencePoolSpec{
-		Selector: igwapiv1.LabelSelector{
-			MatchLabels: map[igwapiv1.LabelKey]igwapiv1.LabelValue{
-				"infernex.io/owner":     igwapiv1.LabelValue(owner.Name),
-				"infernex.io/component": igwapiv1.LabelValue(backendComponent),
-			},
-		},
-		TargetPorts: []igwapiv1.Port{{
-			Number: igwapiv1.PortNumber(defaultWorkloadServicePort),
-		}},
-		EndpointPickerRef: igwapiv1.EndpointPickerRef{
-			Name: igwapiv1.ObjectName(defaultEndpointPickerName),
-			Port: &igwapiv1.Port{
-				Number: igwapiv1.PortNumber(defaultEndpointPickerPort),
-			},
-		},
-	}
-}
-
-func inferBackendComponent(spec infernexv1alpha1.InferNexServiceSpec) string {
-	if spec.Engine != nil && spec.Engine.PD != nil {
-		if spec.Engine.PD.Decode != nil {
-			return "engine-pd-decode"
-		}
-		if spec.Engine.PD.Prefill != nil {
-			return "engine-pd-prefill"
-		}
-	}
-	return "engine-aggregate"
-}
-
-func defaultHTTPRouteSpec(
-	owner *infernexv1alpha1.InferNexService,
-	parentRefs []gwapiv1.ParentReference,
-	poolName string,
-) gwapiv1.HTTPRouteSpec {
-	return gwapiv1.HTTPRouteSpec{
-		CommonRouteSpec: gwapiv1.CommonRouteSpec{
-			ParentRefs: parentRefs,
-		},
-		Rules: []gwapiv1.HTTPRouteRule{{
-			BackendRefs: []gwapiv1.HTTPBackendRef{{
-				BackendRef: gwapiv1.BackendRef{
-					BackendObjectReference: gwapiv1.BackendObjectReference{
-						Group:     ptr.To[gwapiv1.Group](gwapiv1.Group(igwapiv1.GroupName)),
-						Kind:      ptr.To[gwapiv1.Kind](gwapiv1.Kind("InferencePool")),
-						Name:      gwapiv1.ObjectName(poolName),
-						Namespace: ptr.To[gwapiv1.Namespace](gwapiv1.Namespace(owner.Namespace)),
-					},
-				},
-			}},
-		}},
-	}
-}
-
 func toHTTPRouteParentRef(defaultNS string, ref infernexv1alpha1.NamedRef) []gwapiv1.ParentReference {
 	return []gwapiv1.ParentReference{{
 		Name:      gwapiv1.ObjectName(ref.Name),
@@ -256,6 +196,22 @@ func managedGatewayLabels(ownerName string) map[string]string {
 		"infernex.io/owner":              ownerName,
 		"infernex.io/managed-gw-routing": "true",
 	}
+}
+
+// bridgeOwnsGatewayAPIObject returns true only for Gateway API objects created by this reconciler
+// (controller ref to this InferNexService, or infernex-managed labels). Avoids deleting KServe-owned routes.
+func bridgeOwnsGatewayAPIObject(owner *infernexv1alpha1.InferNexService, obj metav1.Object) bool {
+	if owner == nil || obj == nil {
+		return false
+	}
+	if metav1.IsControlledBy(obj, owner) {
+		return true
+	}
+	lab := obj.GetLabels()
+	if lab == nil {
+		return false
+	}
+	return lab["infernex.io/managed-gw-routing"] == "true" && lab["infernex.io/owner"] == owner.Name
 }
 
 func (r *InferNexServiceReconciler) deleteManagedGatewayRouting(
@@ -276,8 +232,17 @@ func (r *InferNexServiceReconciler) deleteManagedGatewayRouting(
 
 func (r *InferNexServiceReconciler) deleteManagedHTTPRoute(ctx context.Context, owner *infernexv1alpha1.InferNexService) error {
 	name := fmt.Sprintf("%s-%s", owner.Name, managedHTTPRouteSuffix)
-	obj := &gwapiv1.HTTPRoute{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: owner.Namespace}}
-	if err := r.Delete(ctx, obj); err != nil && !apierrors.IsNotFound(err) {
+	route := &gwapiv1.HTTPRoute{}
+	if err := r.Get(ctx, types.NamespacedName{Namespace: owner.Namespace, Name: name}, route); err != nil {
+		if apierrors.IsNotFound(err) {
+			return nil
+		}
+		return err
+	}
+	if !bridgeOwnsGatewayAPIObject(owner, route) {
+		return nil
+	}
+	if err := r.Delete(ctx, route); err != nil && !apierrors.IsNotFound(err) {
 		return err
 	}
 	return nil
@@ -285,8 +250,17 @@ func (r *InferNexServiceReconciler) deleteManagedHTTPRoute(ctx context.Context, 
 
 func (r *InferNexServiceReconciler) deleteManagedInferencePool(ctx context.Context, owner *infernexv1alpha1.InferNexService) error {
 	name := fmt.Sprintf("%s-%s", owner.Name, managedInferencePoolSuffix)
-	obj := &igwapiv1.InferencePool{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: owner.Namespace}}
-	if err := r.Delete(ctx, obj); err != nil && !apierrors.IsNotFound(err) {
+	pool := &igwapiv1.InferencePool{}
+	if err := r.Get(ctx, types.NamespacedName{Namespace: owner.Namespace, Name: name}, pool); err != nil {
+		if apierrors.IsNotFound(err) {
+			return nil
+		}
+		return err
+	}
+	if !bridgeOwnsGatewayAPIObject(owner, pool) {
+		return nil
+	}
+	if err := r.Delete(ctx, pool); err != nil && !apierrors.IsNotFound(err) {
 		return err
 	}
 	return nil
@@ -294,8 +268,17 @@ func (r *InferNexServiceReconciler) deleteManagedInferencePool(ctx context.Conte
 
 func (r *InferNexServiceReconciler) deleteManagedGateway(ctx context.Context, owner *infernexv1alpha1.InferNexService) error {
 	name := fmt.Sprintf("%s-%s", owner.Name, managedGatewaySuffix)
-	obj := &gwapiv1.Gateway{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: owner.Namespace}}
-	if err := r.Delete(ctx, obj); err != nil && !apierrors.IsNotFound(err) {
+	gw := &gwapiv1.Gateway{}
+	if err := r.Get(ctx, types.NamespacedName{Namespace: owner.Namespace, Name: name}, gw); err != nil {
+		if apierrors.IsNotFound(err) {
+			return nil
+		}
+		return err
+	}
+	if !bridgeOwnsGatewayAPIObject(owner, gw) {
+		return nil
+	}
+	if err := r.Delete(ctx, gw); err != nil && !apierrors.IsNotFound(err) {
 		return err
 	}
 	return nil

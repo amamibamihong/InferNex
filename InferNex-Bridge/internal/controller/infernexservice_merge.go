@@ -34,6 +34,62 @@ func mergeSpecFromTemplate(dst *infernexv1alpha1.InferNexServiceSpec, src infern
 	if dst.Engine != nil && src.Engine != nil {
 		mergeEngine(dst.Engine, src.Engine)
 	}
+
+	if dst.Model == nil && src.Model != nil {
+		dst.Model = src.Model.DeepCopy()
+	}
+
+	if dst.IntelligentGatewayRouting == nil && src.IntelligentGatewayRouting != nil {
+		dst.IntelligentGatewayRouting = src.IntelligentGatewayRouting.DeepCopy()
+	} else if dst.IntelligentGatewayRouting != nil && src.IntelligentGatewayRouting != nil {
+		mergeIntelligentGatewayRouting(dst.IntelligentGatewayRouting, src.IntelligentGatewayRouting)
+	}
+}
+
+func mergeIntelligentGatewayRouting(dst, src *infernexv1alpha1.IntelligentGatewayRoutingSpec) {
+	if src.Router != nil {
+		if dst.Router == nil {
+			dst.Router = src.Router.DeepCopy()
+		} else {
+			mergeComponentSpecFields(dst.Router, src.Router)
+		}
+	}
+	if src.Gateway != nil {
+		if dst.Gateway == nil {
+			dst.Gateway = src.Gateway.DeepCopy()
+		} else {
+			if dst.Gateway.Ref == nil && src.Gateway.Ref != nil {
+				dst.Gateway.Ref = src.Gateway.Ref.DeepCopy()
+			}
+			if dst.Gateway.Spec == nil && src.Gateway.Spec != nil {
+				dst.Gateway.Spec = src.Gateway.Spec.DeepCopy()
+			}
+		}
+	}
+	if src.InferencePool != nil {
+		if dst.InferencePool == nil {
+			dst.InferencePool = src.InferencePool.DeepCopy()
+		} else {
+			if dst.InferencePool.Ref == nil && src.InferencePool.Ref != nil {
+				dst.InferencePool.Ref = src.InferencePool.Ref.DeepCopy()
+			}
+			if dst.InferencePool.Spec == nil && src.InferencePool.Spec != nil {
+				dst.InferencePool.Spec = src.InferencePool.Spec.DeepCopy()
+			}
+		}
+	}
+	if src.HTTPRoute != nil {
+		if dst.HTTPRoute == nil {
+			dst.HTTPRoute = src.HTTPRoute.DeepCopy()
+		} else {
+			if dst.HTTPRoute.Ref == nil && src.HTTPRoute.Ref != nil {
+				dst.HTTPRoute.Ref = src.HTTPRoute.Ref.DeepCopy()
+			}
+			if dst.HTTPRoute.Spec == nil && src.HTTPRoute.Spec != nil {
+				dst.HTTPRoute.Spec = src.HTTPRoute.Spec.DeepCopy()
+			}
+		}
+	}
 }
 
 func mergeComponents(dst, src *infernexv1alpha1.InfernexComponentsSpec) {
@@ -126,9 +182,6 @@ func mergeEngine(dst, src *infernexv1alpha1.InferenceEngineSpec) {
 }
 
 func mergeInferenceEngineWorkloadSpec(dst, src *infernexv1alpha1.InferenceEngineWorkloadSpec) {
-	if dst.Parallelism == nil && src.Parallelism != nil {
-		dst.Parallelism = src.Parallelism.DeepCopy()
-	}
 	if dst.Replicas == 0 && src.Replicas != 0 {
 		dst.Replicas = src.Replicas
 	}
@@ -137,12 +190,6 @@ func mergeInferenceEngineWorkloadSpec(dst, src *infernexv1alpha1.InferenceEngine
 	}
 	if dst.Template != nil && src.Template != nil {
 		mergePodTemplateSpecs(dst.Template, src.Template)
-	}
-	if dst.Worker == nil && src.Worker != nil {
-		dst.Worker = src.Worker.DeepCopy()
-	}
-	if dst.Worker != nil && src.Worker != nil {
-		mergePodTemplateSpecs(dst.Worker, src.Worker)
 	}
 }
 

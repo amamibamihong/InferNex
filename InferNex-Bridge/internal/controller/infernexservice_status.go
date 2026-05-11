@@ -260,10 +260,8 @@ func (r *InferNexServiceReconciler) buildGatewayRoutingReadyCondition(
 		cond.Message = "router is disabled; gateway routing is not required"
 		return cond, nil
 	}
-	gwName := fmt.Sprintf("%s-%s", infsvc.Name, managedGatewaySuffix)
-	if igr.Gateway != nil && igr.Gateway.Ref != nil {
-		gwName = strings.TrimSpace(igr.Gateway.Ref.Name)
-	}
+	gwKey := r.resolvedGatewayNamespacedName(infsvc, igr)
+	gwName := gwKey.Name
 	if gwName == "" {
 		cond.Status = metav1.ConditionFalse
 		cond.Reason = "GatewayRefInvalid"
@@ -271,11 +269,11 @@ func (r *InferNexServiceReconciler) buildGatewayRoutingReadyCondition(
 		return cond, nil
 	}
 	gw := &gwapiv1.Gateway{}
-	if err := r.Get(ctx, types.NamespacedName{Namespace: infsvc.Namespace, Name: gwName}, gw); err != nil {
+	if err := r.Get(ctx, gwKey, gw); err != nil {
 		if apierrors.IsNotFound(err) {
 			cond.Status = metav1.ConditionFalse
 			cond.Reason = "GatewayNotFound"
-			cond.Message = fmt.Sprintf("gateway %s/%s not found", infsvc.Namespace, gwName)
+			cond.Message = fmt.Sprintf("gateway %s/%s not found", gwKey.Namespace, gwName)
 			return cond, nil
 		}
 		return metav1.Condition{}, err

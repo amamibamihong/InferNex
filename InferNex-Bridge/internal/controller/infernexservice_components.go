@@ -200,11 +200,9 @@ func (r *InferNexServiceReconciler) buildDesiredComponents(
 		}
 	}
 
-	launchProxy := false
-	var err error
-	if manageInferenceRuntime {
-		launchProxy, err = r.shouldLaunchProxyServer(ctx, infsvc, spec)
-	}
+	// Proxy-server is always reconciled by InferNex when enabled in effective spec, including
+	// LLMInferenceService-linked mode (sourceRef): KServe owns prefill/decode workloads, but not proxy-server.
+	launchProxy, err := r.shouldLaunchProxyServer(ctx, infsvc, spec)
 	if err != nil {
 		return nil, err
 	}
@@ -329,7 +327,11 @@ func (r *InferNexServiceReconciler) shouldLaunchProxyServer(
 	}
 	llm := &unstructured.Unstructured{}
 	llm.SetKind("LLMInferenceService")
-	llm.SetAPIVersion("serving.kserve.io/v1alpha1")
+	apiVersion := strings.TrimSpace(infsvc.Spec.SourceRef.APIVersion)
+	if apiVersion == "" {
+		apiVersion = "serving.kserve.io/v1alpha1"
+	}
+	llm.SetAPIVersion(apiVersion)
 	if err := r.Get(ctx, types.NamespacedName{
 		Namespace: sourceNS,
 		Name:      infsvc.Spec.SourceRef.Name,

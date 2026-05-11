@@ -29,6 +29,7 @@ import (
 	"k8s.io/client-go/tools/record"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
@@ -41,6 +42,7 @@ const (
 	infernexRuntimeValue         = "true"
 	defaultAggregateTemplateName = "infernex-default-aggregate"
 	defaultPDTemplateName        = "infernex-default-pd"
+	infernexServiceFinalizer     = "infernex.infernex.io/infernexservice"
 )
 
 // InferNexServiceReconciler reconciles a InferNexService object
@@ -89,6 +91,10 @@ type InferNexServiceReconciler struct {
 // Namespaced leader-election Role template created in InferNexService namespaces.
 // +kubebuilder:rbac:groups=coordination.k8s.io,resources=leases,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups="",resources=events,verbs=create;patch
+// Gateway API (managed Gateway / HTTPRoute / InferencePool; deletes ownership-gated).
+// +kubebuilder:rbac:groups=gateway.networking.k8s.io,resources=gateways,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups=gateway.networking.k8s.io,resources=httproutes,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups=inference.networking.k8s.io,resources=inferencepools,verbs=get;list;watch;create;update;patch;delete
 
 // Reconcile is part of the main kubernetes reconciliation loop which aims to
 // move the current state of the cluster closer to the desired state.
@@ -99,6 +105,19 @@ func (r *InferNexServiceReconciler) Reconcile(ctx context.Context, req ctrl.Requ
 	}
 	if infsvc == nil {
 		return ctrl.Result{}, nil
+	}
+	if !infsvc.DeletionTimestamp.IsZero() {
+		return r.reconcileInferNexServiceDeletion(ctx, infsvc)
+	}
+	if !controllerutil.ContainsFinalizer(infsvc, infernexServiceFinalizer) {
+		controllerutil.AddFinalizer(infsvc, infernexServiceFinalizer)
+		if err := r.Update(ctx, infsvc); err != nil {
+			if apierrors.IsConflict(err) {
+				return ctrl.Result{Requeue: true}, nil
+			}
+			return ctrl.Result{}, err
+		}
+		return ctrl.Result{Requeue: true}, nil
 	}
 	deleted, err := r.syncSourceRefLifecycle(ctx, infsvc)
 	if err != nil {
@@ -113,6 +132,28 @@ func (r *InferNexServiceReconciler) Reconcile(ctx context.Context, req ctrl.Requ
 		return ctrl.Result{}, err
 	}
 	return r.reconcilePersistStatus(ctx, req, desired, effectiveSpec, mode)
+}
+
+// reconcileInferNexServiceDeletion removes Gateway API objects created by this controller (ownership / infernex labels),
+// then drops the InferNexService finalizer so garbage collection can complete.
+func (r *InferNexServiceReconciler) reconcileInferNexServiceDeletion(
+	ctx context.Context,
+	infsvc *infernexv1alpha1.InferNexService,
+) (ctrl.Result, error) {
+	if err := r.deleteManagedGatewayRouting(ctx, infsvc); err != nil {
+		return ctrl.Result{}, err
+	}
+	if !controllerutil.ContainsFinalizer(infsvc, infernexServiceFinalizer) {
+		return ctrl.Result{}, nil
+	}
+	controllerutil.RemoveFinalizer(infsvc, infernexServiceFinalizer)
+	if err := r.Update(ctx, infsvc); err != nil {
+		if apierrors.IsConflict(err) {
+			return ctrl.Result{Requeue: true}, nil
+		}
+		return ctrl.Result{}, client.IgnoreNotFound(err)
+	}
+	return ctrl.Result{}, nil
 }
 
 // reconcileFetchInferNexService loads the InferNexService or ensures one from a linked LLMInferenceService when missing.
@@ -251,6 +292,26 @@ func (r *InferNexServiceReconciler) syncSourceRefLifecycle(
 	return false, nil
 }
 
+// getInferNexServiceConfig loads an InferNexServiceConfig by name from controller TemplateNamespace only.
+// Templates are control-plane assets and must be installed in controller namespace.
+func (r *InferNexServiceReconciler) getInferNexServiceConfig(
+	ctx context.Context,
+	name string,
+) (*infernexv1alpha1.InferNexServiceConfig, error) {
+	cfg := &infernexv1alpha1.InferNexServiceConfig{}
+	templateNS := strings.TrimSpace(r.TemplateNamespace)
+	if templateNS == "" {
+		return nil, fmt.Errorf("template namespace is empty: set INFERNEX_TEMPLATE_NAMESPACE for controller")
+	}
+	if err := r.Get(ctx, types.NamespacedName{Namespace: templateNS, Name: name}, cfg); err != nil {
+		if apierrors.IsNotFound(err) {
+			return nil, err
+		}
+		return nil, fmt.Errorf("load InferNexServiceConfig %q from namespace %q: %w", name, templateNS, err)
+	}
+	return cfg, nil
+}
+
 func (r *InferNexServiceReconciler) buildEffectiveSpec(
 	ctx context.Context,
 	infsvc *infernexv1alpha1.InferNexService,
@@ -276,37 +337,35 @@ func (r *InferNexServiceReconciler) buildEffectiveSpec(
 		if name == "" {
 			continue
 		}
-		cfg := &infernexv1alpha1.InferNexServiceConfig{}
-		templateNS := strings.TrimSpace(r.TemplateNamespace)
-		if templateNS == "" {
-			return *effective, mode, fmt.Errorf("template namespace is empty: set INFERNEX_TEMPLATE_NAMESPACE for controller")
-		}
-		candidates := []string{templateNS}
-		if infsvc.Namespace != "" && infsvc.Namespace != templateNS {
-			candidates = append(candidates, infsvc.Namespace)
-		}
-		var got bool
-		var lastErr error
-		for _, ns := range candidates {
-			if err := r.Get(ctx, types.NamespacedName{Namespace: ns, Name: name}, cfg); err != nil {
-				lastErr = err
-				if apierrors.IsNotFound(err) {
-					continue
-				}
-				return *effective, mode, fmt.Errorf("load InferNexServiceConfig template %q from namespace %q: %w", name, ns, err)
+		cfg, err := r.getInferNexServiceConfig(ctx, name)
+		if err != nil {
+			if apierrors.IsNotFound(err) {
+				templateNS := strings.TrimSpace(r.TemplateNamespace)
+				return *effective, mode, fmt.Errorf(
+					"load InferNexServiceConfig template %q from namespace %q: %w",
+					name,
+					templateNS,
+					err,
+				)
 			}
-			got = true
-			break
-		}
-		if !got {
-			return *effective, mode, fmt.Errorf(
-				"load InferNexServiceConfig template %q from namespaces %v: %w",
-				name,
-				candidates,
-				lastErr,
-			)
+			return *effective, mode, err
 		}
 		mergeSpecFromTemplate(effective, cfg.Spec.InferNexServiceSpec)
+	}
+	// Direct mode: mode was derived from infsvc.Spec before template merge; align with merged engine.
+	if infsvc.Spec.SourceRef == nil {
+		if effective.Engine != nil && effective.Engine.PD != nil {
+			mode = "pd"
+		} else {
+			mode = "aggregate"
+		}
+	}
+	platformName := defaultAggregateTemplateName
+	if mode == "pd" {
+		platformName = defaultPDTemplateName
+	}
+	if err := r.mergePlatformDefaultTemplates(ctx, infsvc, effective, platformName); err != nil {
+		return *effective, mode, err
 	}
 	return *effective, mode, nil
 }
