@@ -33,46 +33,21 @@ const (
 	mutatedAnnotationValue     = "infernex"
 )
 
-// +kubebuilder:webhook:path=/validate-serving-kserve-io-v1alpha1-llminferenceservice,mutating=false,failurePolicy=fail,sideEffects=None,groups=serving.kserve.io,resources=llminferenceservices,verbs=create;update,versions=v1alpha1,name=vllminferenceservice-v1alpha1.kb.io,admissionReviewVersions=v1
 // +kubebuilder:webhook:path=/mutate-serving-kserve-io-v1alpha1-llminferenceservice,mutating=true,failurePolicy=fail,sideEffects=NoneOnDryRun,groups=serving.kserve.io,resources=llminferenceservices,verbs=create;update,versions=v1alpha1,name=mllminferenceservice-v1alpha1.kb.io,admissionReviewVersions=v1
 // +kubebuilder:rbac:groups=serving.kserve.io,resources=llminferenceserviceconfigs,verbs=get;list;watch;update;patch
 
-// SetupLLMInferenceServiceWebhooksWithManager registers exactly two webhooks:
-// 1) validating on LLMInferenceService
-// 2) mutating on LLMInferenceService (which updates referenced LLMInferenceServiceConfig)
+// SetupLLMInferenceServiceWebhooksWithManager registers the mutating webhook on LLMInferenceService.
+// KServe / llmisvc field validation is left to upstream; this webhook only patches well-known
+// LLMInferenceServiceConfig objects when infernex.io/runtime=true.
 func SetupLLMInferenceServiceWebhooksWithManager(mgr ctrl.Manager) {
 	dec := admission.NewDecoder(mgr.GetScheme())
 	server := mgr.GetWebhookServer()
-	server.Register("/validate-serving-kserve-io-v1alpha1-llminferenceservice", &admission.Webhook{
-		Handler: &llmInferenceServiceValidatingHandler{decoder: dec},
-	})
 	server.Register("/mutate-serving-kserve-io-v1alpha1-llminferenceservice", &admission.Webhook{
 		Handler: &llmInferenceServiceMutatingHandler{
 			client:  mgr.GetClient(),
 			decoder: dec,
 		},
 	})
-}
-
-type llmInferenceServiceValidatingHandler struct {
-	decoder admission.Decoder
-}
-
-func (h *llmInferenceServiceValidatingHandler) Handle(_ context.Context, req admission.Request) admission.Response {
-	llm := &servingv1alpha1.LLMInferenceService{}
-	if err := h.decoder.Decode(req, llm); err != nil {
-		return admission.Errored(400, err)
-	}
-	if !infernexRuntimeLabels(llm.Labels) {
-		return admission.Allowed("skip validation for non-infernex runtime")
-	}
-
-	modelURI := strings.TrimSpace(llm.Spec.Model.URI.String())
-	if modelURI == "" {
-		return admission.Denied("spec.model.uri is required when infernex.io/runtime=true")
-	}
-
-	return admission.Allowed("validated infernex runtime llmisvc")
 }
 
 type llmInferenceServiceMutatingHandler struct {

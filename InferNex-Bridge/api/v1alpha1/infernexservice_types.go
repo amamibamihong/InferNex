@@ -36,24 +36,12 @@ type LLMModelSpec struct {
 	Name string `json:"name,omitempty"`
 }
 
-// ParallelismSpec defines parallel dimensions used by backend workers.
-type ParallelismSpec struct {
-	Tensor   int32 `json:"tensor,omitempty"`
-	Pipeline int32 `json:"pipeline,omitempty"`
-	Data     int32 `json:"data,omitempty"`
-	Expert   int32 `json:"expert,omitempty"`
-}
-
 // InferenceEngineWorkloadSpec describes a single backend workload template.
 type InferenceEngineWorkloadSpec struct {
-	Replicas    int32            `json:"replicas,omitempty"`
-	Parallelism *ParallelismSpec `json:"parallelism,omitempty"`
+	Replicas int32 `json:"replicas,omitempty"`
 	// Template is the Pod template for this inference workload (aggregate decode, or PD prefill/decode).
 	// +optional
 	Template *corev1.PodTemplateSpec `json:"template,omitempty"`
-	// Worker is the worker Pod template for multi-node / distributed setups when parallelism requires it.
-	// +optional
-	Worker *corev1.PodTemplateSpec `json:"worker,omitempty"`
 }
 
 // ComponentSpec describes a generic optional component.
@@ -218,6 +206,7 @@ type InferNexServiceStatus struct {
 // +kubebuilder:printcolumn:name="Ready",type=boolean,JSONPath=".status.ready"
 // +kubebuilder:printcolumn:name="Reason",type=string,JSONPath=".status.conditions[?(@.type=='Ready')].reason"
 // +kubebuilder:printcolumn:name="Mode",type=string,JSONPath=".status.mode"
+// +kubebuilder:printcolumn:name="Age",type=date,JSONPath=".metadata.creationTimestamp"
 
 // InferNexService is the Schema for the infernexservices API
 type InferNexService struct {

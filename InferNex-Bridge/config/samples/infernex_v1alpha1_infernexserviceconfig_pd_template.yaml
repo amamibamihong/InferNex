@@ -6,6 +6,9 @@ metadata:
     app.kubernetes.io/managed-by: kustomize
   name: infernex-default-pd
 spec:
+  intelligentGatewayRouting:
+    router:
+      enabled: false
   engine:
     pd:
       proxyServer:

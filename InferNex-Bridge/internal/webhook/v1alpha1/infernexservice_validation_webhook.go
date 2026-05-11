@@ -15,13 +15,16 @@ package v1alpha1
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 
 	corev1 "k8s.io/api/core/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 
 	infernexv1alpha1 "gitcode.com/openFuyao/InferNex/api/v1alpha1"
+	"gitcode.com/openFuyao/InferNex/internal/controller"
 )
 
 const llmInferenceServiceKind = "LLMInferenceService"
@@ -31,16 +34,31 @@ const llmInferenceServiceKind = "LLMInferenceService"
 func SetupInferNexServiceValidationWebhookWithManager(mgr ctrl.Manager) {
 	dec := admission.NewDecoder(mgr.GetScheme())
 	server := mgr.GetWebhookServer()
+	tmplNS := infernexTemplateNamespaceForWebhook()
 	server.Register("/validate-infernex-infernex-io-v1alpha1-infernexservice", &admission.Webhook{
-		Handler: &inferNexServiceValidatingHandler{decoder: dec},
+		Handler: &inferNexServiceValidatingHandler{
+			decoder:           dec,
+			apiClient:         mgr.GetClient(),
+			templateNamespace: tmplNS,
+		},
 	})
 }
 
-type inferNexServiceValidatingHandler struct {
-	decoder admission.Decoder
+func infernexTemplateNamespaceForWebhook() string {
+	// Keep in sync with cmd/main.go controllerTemplateNamespace().
+	if ns := strings.TrimSpace(os.Getenv("INFERNEX_TEMPLATE_NAMESPACE")); ns != "" {
+		return ns
+	}
+	return strings.TrimSpace(os.Getenv("POD_NAMESPACE"))
 }
 
-func (h *inferNexServiceValidatingHandler) Handle(_ context.Context, req admission.Request) admission.Response {
+type inferNexServiceValidatingHandler struct {
+	decoder           admission.Decoder
+	apiClient         client.Client
+	templateNamespace string
+}
+
+func (h *inferNexServiceValidatingHandler) Handle(ctx context.Context, req admission.Request) admission.Response {
 	insvc := &infernexv1alpha1.InferNexService{}
 	if err := h.decoder.Decode(req, insvc); err != nil {
 		return admission.Errored(400, err)
@@ -48,13 +66,30 @@ func (h *inferNexServiceValidatingHandler) Handle(_ context.Context, req admissi
 	if isLLMISourceMode(insvc) {
 		return admission.Allowed("sourceRef mode: skip infernexservice validation for LLMInferenceService-linked object")
 	}
-	if err := validateGatewayRefSpec(insvc); err != nil {
+	if err := validateRawRouterExplicitEnabledIfPresent(insvc); err != nil {
 		return admission.Denied(err.Error())
 	}
-	if err := validateDirectInferNexService(insvc); err != nil {
+	if err := validateDirectInferNexServiceExplicitComponents(insvc); err != nil {
+		return admission.Denied(err.Error())
+	}
+	effective, _, err := controller.BuildEffectiveSpecForWebhook(ctx, h.apiClient, h.templateNamespace, insvc)
+	if err != nil {
+		return admission.Denied(fmt.Sprintf("effective spec (merge baseRefs / defaults): %v", err))
+	}
+	if err := validateGatewayRefSpec(effective.IntelligentGatewayRouting); err != nil {
+		return admission.Denied(err.Error())
+	}
+	if err := validateMergedDirectInferNexService(effective); err != nil {
 		return admission.Denied(err.Error())
 	}
 	return admission.Allowed("validated direct infernexservice spec")
+}
+
+func validateRawRouterExplicitEnabledIfPresent(insvc *infernexv1alpha1.InferNexService) error {
+	if igr := insvc.Spec.IntelligentGatewayRouting; igr != nil && igr.Router != nil {
+		return requireExplicitEnabled("spec.intelligentGatewayRouting.router", igr.Router.Enabled)
+	}
+	return nil
 }
 
 func isLLMISourceMode(insvc *infernexv1alpha1.InferNexService) bool {
@@ -63,13 +98,15 @@ func isLLMISourceMode(insvc *infernexv1alpha1.InferNexService) bool {
 		strings.EqualFold(strings.TrimSpace(insvc.Spec.SourceRef.Kind), llmInferenceServiceKind)
 }
 
-func validateDirectInferNexService(insvc *infernexv1alpha1.InferNexService) error {
-	if insvc.Spec.Engine == nil {
-		return fmt.Errorf("spec.engine is required when sourceRef is not LLMInferenceService")
+// validateMergedDirectInferNexService validates engine and router on the reconcile-time effective spec
+// (after baseRefs and platform template merge), so engine may come only from InferNexServiceConfig.
+func validateMergedDirectInferNexService(effective infernexv1alpha1.InferNexServiceSpec) error {
+	if effective.Engine == nil {
+		return fmt.Errorf("merged spec must define spec.engine (set on InferNexService or supply it via baseRefs / InferNexServiceConfig)")
 	}
-	engine := insvc.Spec.Engine
+	engine := effective.Engine
 	if engine.Aggregate == nil && engine.PD == nil {
-		return fmt.Errorf("spec.engine.aggregate or spec.engine.pd must be provided")
+		return fmt.Errorf("merged spec.engine must set aggregate or pd")
 	}
 	if engine.Aggregate != nil {
 		if err := validateWorkloadTemplate("spec.engine.aggregate", engine.Aggregate.Template); err != nil {
@@ -78,7 +115,7 @@ func validateDirectInferNexService(insvc *infernexv1alpha1.InferNexService) erro
 	}
 	if engine.PD != nil {
 		if engine.PD.Prefill == nil && engine.PD.Decode == nil {
-			return fmt.Errorf("spec.engine.pd.prefill or spec.engine.pd.decode must be provided")
+			return fmt.Errorf("merged spec.engine.pd.prefill or spec.engine.pd.decode must be provided")
 		}
 		if engine.PD.Prefill != nil {
 			if err := validateWorkloadTemplate("spec.engine.pd.prefill", engine.PD.Prefill.Template); err != nil {
@@ -90,19 +127,98 @@ func validateDirectInferNexService(insvc *infernexv1alpha1.InferNexService) erro
 				return err
 			}
 		}
+		if engine.PD.ProxyServer != nil {
+			if err := requireExplicitEnabled("spec.engine.pd.proxyServer", engine.PD.ProxyServer.Enabled); err != nil {
+				return err
+			}
+			if isComponentEnabled(engine.PD.ProxyServer.Enabled) {
+				if err := validatePodTemplate("spec.engine.pd.proxyServer.template", engine.PD.ProxyServer.Template); err != nil {
+					return err
+				}
+			}
+		}
 	}
-	if insvc.Spec.IntelligentGatewayRouting != nil &&
-		insvc.Spec.IntelligentGatewayRouting.Router != nil &&
-		isComponentEnabled(insvc.Spec.IntelligentGatewayRouting.Router.Enabled) {
-		if err := validatePodTemplate("spec.intelligentGatewayRouting.router.template", insvc.Spec.IntelligentGatewayRouting.Router.Template); err != nil {
+	if igr := effective.IntelligentGatewayRouting; igr != nil && igr.Router != nil {
+		if err := requireExplicitEnabled("spec.intelligentGatewayRouting.router", igr.Router.Enabled); err != nil {
 			return err
+		}
+		if isComponentEnabled(igr.Router.Enabled) {
+			if err := validatePodTemplate("spec.intelligentGatewayRouting.router.template", igr.Router.Template); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
 }
 
-func validateGatewayRefSpec(insvc *infernexv1alpha1.InferNexService) error {
-	igr := insvc.Spec.IntelligentGatewayRouting
+// validateDirectInferNexServiceExplicitComponents requires every declared optional component block
+// to set enabled explicitly (true/false), so admission matches controller semantics (nil enabled
+// would otherwise mean "on") and avoids accidental sidecars.
+func validateDirectInferNexServiceExplicitComponents(insvc *infernexv1alpha1.InferNexService) error {
+	c := insvc.Spec.Components
+	if c == nil {
+		return nil
+	}
+	if c.CacheIndexer != nil {
+		if err := requireExplicitEnabled("spec.components.cacheIndexer", c.CacheIndexer.Enabled); err != nil {
+			return err
+		}
+	}
+	if c.Mooncake != nil {
+		if err := requireExplicitEnabled("spec.components.mooncake", c.Mooncake.Enabled); err != nil {
+			return err
+		}
+		if c.Mooncake.Master != nil {
+			if err := requireExplicitEnabled("spec.components.mooncake.master", c.Mooncake.Master.Enabled); err != nil {
+				return err
+			}
+		}
+		if c.Mooncake.MetadataServer != nil {
+			if err := requireExplicitEnabled("spec.components.mooncake.metadataServer", c.Mooncake.MetadataServer.Enabled); err != nil {
+				return err
+			}
+		}
+	}
+	if p := c.PDOrchestrator; p != nil {
+		if p.ElasticScaler != nil {
+			if err := requireExplicitEnabled("spec.components.pdOrchestrator.elasticScaler", p.ElasticScaler.Enabled); err != nil {
+				return err
+			}
+		}
+		if p.Tidal != nil {
+			if err := requireExplicitEnabled("spec.components.pdOrchestrator.tidal", p.Tidal.Enabled); err != nil {
+				return err
+			}
+		}
+		if p.ResourceScalingGroup != nil {
+			if err := requireExplicitEnabled("spec.components.pdOrchestrator.resourceScalingGroup", p.ResourceScalingGroup.Enabled); err != nil {
+				return err
+			}
+		}
+	}
+	if e := c.EagleEye; e != nil {
+		if e.HardwareMonitor != nil {
+			if err := requireExplicitEnabled("spec.components.eagleEye.hardwareMonitor", e.HardwareMonitor.Enabled); err != nil {
+				return err
+			}
+		}
+		if e.HardwareDiagnosis != nil {
+			if err := requireExplicitEnabled("spec.components.eagleEye.hardwareDiagnosis", e.HardwareDiagnosis.Enabled); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func requireExplicitEnabled(path string, enabled *bool) error {
+	if enabled == nil {
+		return fmt.Errorf("%s.enabled is required for direct InferNexService (set true or false explicitly)", path)
+	}
+	return nil
+}
+
+func validateGatewayRefSpec(igr *infernexv1alpha1.IntelligentGatewayRoutingSpec) error {
 	if igr == nil {
 		return nil
 	}
