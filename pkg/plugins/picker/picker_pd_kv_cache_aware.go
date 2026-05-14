@@ -69,7 +69,8 @@ func (p *PDKVCacheAware) WithName(name string) *PDKVCacheAware {
 }
 
 // Pick selects the PodGroup with the lowest score from podGroupList
-// as the routing target and writes its leader, prefill, and decode pods to ProfileRunResult.
+// and only returns the leader as the Envoy target. Prefill/decode are attached as
+// PD routing metadata on the leader for prerequest hooks.
 func (p *PDKVCacheAware) Pick(
 	ctx context.Context,
 	cycleState *types.CycleState,
@@ -141,11 +142,9 @@ func (p *PDKVCacheAware) logFinalSelection(ctx context.Context, bestPDGroup *com
 }
 
 func (p *PDKVCacheAware) buildResult(bestPDGroup *common.PDGroup) *types.ProfileRunResult {
-	return &types.ProfileRunResult{
-		TargetPods: []types.Pod{
-			bestPDGroup.LeaderPod.Pod,
-			bestPDGroup.SelectedPrefillPod.Pod,
-			bestPDGroup.SelectedDecodePod.Pod,
-		},
-	}
+	return common.NewPDProfileRunResult(
+		bestPDGroup.LeaderPod.Pod,
+		bestPDGroup.SelectedPrefillPod.Pod,
+		bestPDGroup.SelectedDecodePod.Pod,
+	)
 }
