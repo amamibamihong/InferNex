@@ -145,9 +145,8 @@ func mergeCacheIndexerDiscoveryEnv(tpl *corev1.PodTemplateSpec, disc *infernexv1
 	}
 }
 
-// mergeCacheIndexerDefaultDiscoveryEnv sets SERVICE_DISCOVERY_* when the user did not supply
-// spec.components.cacheIndexer.serviceDiscovery. Selectors align with Bridge pod labels: KServe-linked,
-// direct PD (infernex.io/pdEngineGroup), or direct aggregate (infernex.io/owner + infernex.io/component=engine-aggregate).
+// mergeCacheIndexerDefaultDiscoveryEnv fills default discovery envs for KServe-linked,
+// direct PD, or direct aggregate cache-indexer workloads.
 func mergeCacheIndexerDefaultDiscoveryEnv(tpl *corev1.PodTemplateSpec, workloadName, workloadNS string, owner *infernexv1alpha1.InferNexService) {
 	if tpl == nil || owner == nil {
 		return

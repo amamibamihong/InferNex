@@ -14,6 +14,8 @@ package controller
 
 import (
 	corev1 "k8s.io/api/core/v1"
+	igwapiv1 "sigs.k8s.io/gateway-api-inference-extension/api/v1"
+	gwapiv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	infernexv1alpha1 "gitcode.com/openFuyao/InferNex/api/v1alpha1"
 )
@@ -60,50 +62,40 @@ func mergeIntelligentGatewayRouting(dst, src *infernexv1alpha1.IntelligentGatewa
 }
 
 func mergeGatewayRefSpec(dst **infernexv1alpha1.GatewayRefSpec, src *infernexv1alpha1.GatewayRefSpec) {
-	if src == nil {
-		return
-	}
-	if *dst == nil {
-		*dst = src.DeepCopy()
-		return
-	}
-	if (*dst).Ref == nil && src.Ref != nil {
-		(*dst).Ref = src.Ref.DeepCopy()
-	}
-	if (*dst).Spec == nil && src.Spec != nil {
-		(*dst).Spec = src.Spec.DeepCopy()
-	}
+	mergeOptionalRefSpec(dst, src, (*infernexv1alpha1.GatewayRefSpec).DeepCopy, func(dst, src *infernexv1alpha1.GatewayRefSpec) {
+		mergeIfMissing(&dst.Ref, src.Ref, (*infernexv1alpha1.NamedRef).DeepCopy)
+		mergeIfMissing(&dst.Spec, src.Spec, (*gwapiv1.GatewaySpec).DeepCopy)
+	})
 }
 
 func mergeInferencePoolRefSpec(dst **infernexv1alpha1.InferencePoolRefSpec, src *infernexv1alpha1.InferencePoolRefSpec) {
-	if src == nil {
-		return
-	}
-	if *dst == nil {
-		*dst = src.DeepCopy()
-		return
-	}
-	if (*dst).Ref == nil && src.Ref != nil {
-		(*dst).Ref = src.Ref.DeepCopy()
-	}
-	if (*dst).Spec == nil && src.Spec != nil {
-		(*dst).Spec = src.Spec.DeepCopy()
-	}
+	mergeOptionalRefSpec(dst, src, (*infernexv1alpha1.InferencePoolRefSpec).DeepCopy, func(dst, src *infernexv1alpha1.InferencePoolRefSpec) {
+		mergeIfMissing(&dst.Ref, src.Ref, (*infernexv1alpha1.NamedRef).DeepCopy)
+		mergeIfMissing(&dst.Spec, src.Spec, (*igwapiv1.InferencePoolSpec).DeepCopy)
+	})
 }
 
 func mergeHTTPRouteRefSpec(dst **infernexv1alpha1.HTTPRouteRefSpec, src *infernexv1alpha1.HTTPRouteRefSpec) {
+	mergeOptionalRefSpec(dst, src, (*infernexv1alpha1.HTTPRouteRefSpec).DeepCopy, func(dst, src *infernexv1alpha1.HTTPRouteRefSpec) {
+		mergeIfMissing(&dst.Ref, src.Ref, (*infernexv1alpha1.NamedRef).DeepCopy)
+		mergeIfMissing(&dst.Spec, src.Spec, (*gwapiv1.HTTPRouteSpec).DeepCopy)
+	})
+}
+
+func mergeOptionalRefSpec[T any](dst **T, src *T, copy func(*T) *T, merge func(dst, src *T)) {
 	if src == nil {
 		return
 	}
 	if *dst == nil {
-		*dst = src.DeepCopy()
+		*dst = copy(src)
 		return
 	}
-	if (*dst).Ref == nil && src.Ref != nil {
-		(*dst).Ref = src.Ref.DeepCopy()
-	}
-	if (*dst).Spec == nil && src.Spec != nil {
-		(*dst).Spec = src.Spec.DeepCopy()
+	merge(*dst, src)
+}
+
+func mergeIfMissing[T any](dst **T, src *T, copy func(*T) *T) {
+	if *dst == nil && src != nil {
+		*dst = copy(src)
 	}
 }
 

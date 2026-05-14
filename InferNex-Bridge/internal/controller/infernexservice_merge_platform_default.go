@@ -83,11 +83,11 @@ func needsPlatformTemplateFill(spec *infernexv1alpha1.InferNexServiceSpec) bool 
 }
 
 func routerNeedsTemplate(spec *infernexv1alpha1.InferNexServiceSpec) bool {
-	return spec != nil &&
-		spec.IntelligentGatewayRouting != nil &&
-		spec.IntelligentGatewayRouting.Router != nil &&
-		enabled(spec.IntelligentGatewayRouting.Router.Enabled) &&
-		spec.IntelligentGatewayRouting.Router.Template == nil
+	if spec == nil || spec.IntelligentGatewayRouting == nil || spec.IntelligentGatewayRouting.Router == nil {
+		return false
+	}
+	router := spec.IntelligentGatewayRouting.Router
+	return enabled(router.Enabled) && router.Template == nil
 }
 
 func componentsNeedTemplate(spec *infernexv1alpha1.InferNexServiceSpec) bool {

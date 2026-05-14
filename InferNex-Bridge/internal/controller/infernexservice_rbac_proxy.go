@@ -16,10 +16,10 @@ import (
 	"context"
 	"fmt"
 
-	corev1 "k8s.io/api/core/v1"
-	rbacv1 "k8s.io/api/rbac/v1"
+	coreapi "k8s.io/api/core/v1"
+	rbacapi "k8s.io/api/rbac/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	metav1api "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
@@ -48,14 +48,14 @@ func (r *InferNexServiceReconciler) ensureProxyPodRBAC(
 		return err
 	}
 
-	role := &rbacv1.Role{ObjectMeta: metav1.ObjectMeta{Name: roleName, Namespace: ns}}
+	role := &rbacapi.Role{ObjectMeta: metav1api.ObjectMeta{Name: roleName, Namespace: ns}}
 	_, err := controllerutil.CreateOrUpdate(ctx, r.Client, role, func() error {
 		if role.Labels == nil {
 			role.Labels = map[string]string{}
 		}
 		role.Labels["infernex.io/owner"] = owner.Name
 		role.Labels["infernex.io/component"] = "proxy-server"
-		role.Rules = []rbacv1.PolicyRule{
+		role.Rules = []rbacapi.PolicyRule{
 			{
 				APIGroups: []string{""},
 				Resources: []string{"pods"},
@@ -115,9 +115,9 @@ func (r *InferNexServiceReconciler) deleteProxyRBAC(
 	roleName := fmt.Sprintf("%s-%s", owner.Name, proxyRoleSuffix)
 	rbName := fmt.Sprintf("%s-%s", owner.Name, proxyRoleBindingSuffix)
 	for _, obj := range []client.Object{
-		&rbacv1.RoleBinding{ObjectMeta: metav1.ObjectMeta{Name: rbName, Namespace: ns}},
-		&rbacv1.Role{ObjectMeta: metav1.ObjectMeta{Name: roleName, Namespace: ns}},
-		&corev1.ServiceAccount{ObjectMeta: metav1.ObjectMeta{Name: saName, Namespace: ns}},
+		&rbacapi.RoleBinding{ObjectMeta: metav1api.ObjectMeta{Name: rbName, Namespace: ns}},
+		&rbacapi.Role{ObjectMeta: metav1api.ObjectMeta{Name: roleName, Namespace: ns}},
+		&coreapi.ServiceAccount{ObjectMeta: metav1api.ObjectMeta{Name: saName, Namespace: ns}},
 	} {
 		if err := r.Delete(ctx, obj); err != nil && !apierrors.IsNotFound(err) {
 			return err
