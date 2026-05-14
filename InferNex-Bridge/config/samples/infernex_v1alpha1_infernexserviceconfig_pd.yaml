@@ -4,7 +4,7 @@ metadata:
   labels:
     app.kubernetes.io/name: infernex-bridge
     app.kubernetes.io/managed-by: kustomize
-  name: infernex-default-pd
+  name: infernex-default-pd-template
 spec:
   engine:
     pd:

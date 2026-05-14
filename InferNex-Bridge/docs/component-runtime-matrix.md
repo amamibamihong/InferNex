@@ -52,7 +52,7 @@
 
 - Deployment/Service 名：`<infsvc-name>-hermes-router`；Pod 使用专用 ServiceAccount **`<infsvc-name>-hermes-router-sa`**，并绑定命名空间 **Role**，授予 Hermes/EPP 对 **pods**、**inferencepools**（`inference.networking.k8s.io`）、**inferenceobjectives**（`inference.networking.x-k8s.io`）的 `get/list/watch`（与默认 `ServiceAccount` 无权限导致的 `forbidden: cannot list` 问题对应）。
 - 由 controller 托管的 **InferencePool** 的 `EndpointPickerRef` 指向 **`<infsvc-name>-hermes-router`** Service；**端口与 Bridge 为该 Service 声明的 `servicePort` 对齐（默认 8000）**，通过 `targetPort` 转发到 Pod 上的 Hermes gRPC（如 `grpc:9002`）。若 `endpointPickerRef` 仍指向不存在的 **`inference-gateway`** Service，或端口写成 **9002** 而 Service 仅暴露 **8000**，`ai-gateway-controller` / Envoy 会出现 **NotAccepted** 或 **`ext_proc ... no_healthy_upstream`**，经 Gateway 访问常为 **HTTP 500 且无响应体**。
-- Controller **不会**根据 PD 标签或其它运行时状态去生成、改写 router 容器参数（例如 `--pool-name`、`--config-text` 及其中的 `EndpointPickerConfig`）。这些 **全部由用户在 `router.template` 中编写**（与 `insvc_yaml/pd_infernexservice_mooncake.yaml`、`insvc_yaml/aggregate_infernexservice_mooncake.yaml` 及本仓库 `config/examples/*_infernexservice_mooncake.yaml` 一致：示例里手写 Hermes 配置）。
+- Controller **不会**根据 PD 标签或其它运行时状态去生成、改写 router 容器参数（例如 `--pool-name`、`--config-text` 及其中的 `EndpointPickerConfig`）。这些 **全部由用户在 `router.template` 中编写**（与 `insvc_yaml/pd_infernexservice_mooncake.yaml`、`insvc_yaml/aggregate_infernexservice_mooncake.yaml` 及本仓库 `config/examples/*_infernexservice_example.yaml` 一致：示例里手写 Hermes 配置）。
 - 直连 PD 时，若使用 `filter-by-pd-label` 的 `openfuyao.com/pdRole` / `openfuyao.com/pdGroupID`，需与 reconcile 注入的引擎、proxy Pod 标签一致；详见下方 `engine-pd-*` / `proxy-server` 与示例 YAML。
 
 ## 智能路由：托管资源命名与整条链路

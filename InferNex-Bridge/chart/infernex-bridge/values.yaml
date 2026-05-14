@@ -48,6 +48,6 @@ certManager:
 templates:
   installDefaultConfigs: true
   aggregate:
-    name: infernex-default-aggregate
+    name: infernex-default-aggregate-template
   pd:
-    name: infernex-default-pd
+    name: infernex-default-pd-template

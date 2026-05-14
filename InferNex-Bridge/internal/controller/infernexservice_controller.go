@@ -40,8 +40,8 @@ import (
 const (
 	infernexRuntimeLabel         = "infernex.io/runtime"
 	infernexRuntimeValue         = "true"
-	defaultAggregateTemplateName = "infernex-default-aggregate"
-	defaultPDTemplateName        = "infernex-default-pd"
+	defaultAggregateTemplateName = "infernex-default-aggregate-template"
+	defaultPDTemplateName        = "infernex-default-pd-template"
 	infernexServiceFinalizer     = "infernex.infernex.io/infernexservice"
 )
 

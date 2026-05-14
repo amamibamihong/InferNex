@@ -216,7 +216,8 @@ func mergeProxyPDLabelsAndEnv(
 		pref = llmisvcPDPodSelectorString(true, workloadName)
 		dec = llmisvcPDPodSelectorString(false, workloadName)
 	} else {
-		// Hermes filter-by-pd-label: openfuyao.com/pdRole + pdGroupID (see pd_infernexservice_mooncake example).
+		// Hermes filter-by-pd-label: openfuyao.com/pdRole + pdGroupID (see
+		// config/examples/pd_infernexservice_example.yaml).
 		mergePodTemplateLabelIfAbsent(tpl, labelAppKubernetesIOPartOf, valueInfernexAppPartOf)
 		mergePodTemplateLabelIfAbsent(tpl, labelAppKubernetesIOComponent, valueInfernexPDProxyComponent)
 		mergePodTemplateLabelIfAbsent(tpl, labelProxyService, "true")

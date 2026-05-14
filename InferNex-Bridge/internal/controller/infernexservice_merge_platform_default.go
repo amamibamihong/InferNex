@@ -21,7 +21,8 @@ import (
 //     config fills gaps in effective; where both sides set values, field-level rules apply
 //     (e.g. mergePodTemplateSpecs keeps user labels/annotations and fills empty container images from config).
 //  3. Direct mode: serving mode is re-derived from merged engine.pd (aggregate vs pd).
-//  4. mergePlatformDefaultTemplates: load infernex-default-aggregate or infernex-default-pd (from mode).
+//  4. mergePlatformDefaultTemplates: load infernex-default-aggregate-template or
+//     infernex-default-pd-template (from mode).
 //     - Linked LLMInferenceService (spec.sourceRef): merges platform spec.components into effective so sidecars
 //       follow the same chart defaults as KServe-adjacent flows; then fills any still-missing pod templates.
 //     - Direct InferNexService (no sourceRef): KServe-like well-known overlay — after user/baseRefs merge,
@@ -257,7 +258,8 @@ func fillWorkloadTemplate(dst, src *infernexv1alpha1.InferenceEngineWorkloadSpec
 }
 
 // ensureDirectPDProxyServer requires proxy-server for direct InferNexService PD workloads so inference
-// gateway schedulers (leader / PD group) always have a leader pod; fills from infernex-default-pd when missing.
+// gateway schedulers (leader / PD group) always have a leader pod; fills from
+// infernex-default-pd-template when missing.
 func (r *InferNexServiceReconciler) ensureDirectPDProxyServer(
 	ctx context.Context,
 	infsvc *infernexv1alpha1.InferNexService,

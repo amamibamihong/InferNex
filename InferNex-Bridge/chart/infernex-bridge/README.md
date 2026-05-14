@@ -4,7 +4,7 @@ This chart installs:
 
 - InferNex Bridge controller Deployment
 - RBAC and ServiceAccount
-- Default `InferNexServiceConfig` templates (`infernex-default-aggregate`, `infernex-default-pd`)
+- Default `InferNexServiceConfig` templates (`infernex-default-aggregate-template`, `infernex-default-pd-template`)
 
 ## Prerequisite
 
