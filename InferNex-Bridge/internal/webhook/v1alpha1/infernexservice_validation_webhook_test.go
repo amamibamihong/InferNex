@@ -36,7 +36,7 @@ func testScheme(t *testing.T) *runtime.Scheme {
 
 func defaultAggregateConfigNoEngine(ns string) *infernexv1alpha1.InferNexServiceConfig {
 	return &infernexv1alpha1.InferNexServiceConfig{
-		ObjectMeta: metav1.ObjectMeta{Name: "infernex-default-aggregate", Namespace: ns},
+		ObjectMeta: metav1.ObjectMeta{Name: "infernex-default-aggregate-template", Namespace: ns},
 		Spec: infernexv1alpha1.InferNexServiceConfigSpec{
 			InferNexServiceSpec: infernexv1alpha1.InferNexServiceSpec{
 				IntelligentGatewayRouting: &infernexv1alpha1.IntelligentGatewayRoutingSpec{
@@ -49,7 +49,7 @@ func defaultAggregateConfigNoEngine(ns string) *infernexv1alpha1.InferNexService
 
 func defaultPDConfigNoEngine(ns string) *infernexv1alpha1.InferNexServiceConfig {
 	return &infernexv1alpha1.InferNexServiceConfig{
-		ObjectMeta: metav1.ObjectMeta{Name: "infernex-default-pd", Namespace: ns},
+		ObjectMeta: metav1.ObjectMeta{Name: "infernex-default-pd-template", Namespace: ns},
 		Spec: infernexv1alpha1.InferNexServiceConfigSpec{
 			InferNexServiceSpec: infernexv1alpha1.InferNexServiceSpec{
 				IntelligentGatewayRouting: &infernexv1alpha1.IntelligentGatewayRoutingSpec{
@@ -153,7 +153,7 @@ func TestValidateDirectInferNexService_ExplicitEnabled(t *testing.T) {
 		ins.Spec.Components = &infernexv1alpha1.InfernexComponentsSpec{
 			CacheIndexer: &infernexv1alpha1.CacheIndexerComponentSpec{
 				ComponentSpec: infernexv1alpha1.ComponentSpec{
-					Enabled: ptr.To(true),
+					Enabled:  ptr.To(true),
 					Replicas: 1,
 					Template: &corev1.PodTemplateSpec{
 						Spec: corev1.PodSpec{

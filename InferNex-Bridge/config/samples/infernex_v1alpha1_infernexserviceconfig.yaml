@@ -4,7 +4,7 @@ metadata:
   labels:
     app.kubernetes.io/name: infernex-bridge
     app.kubernetes.io/managed-by: kustomize
-  name: infernex-default-aggregate
+  name: infernex-default-aggregate-template
 spec:
   components:
     cacheIndexer:
