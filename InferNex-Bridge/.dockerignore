@@ -10,7 +10,6 @@
 !go.mod
 !go.sum
 
-# Re-include fast package Dockerfile and prebuilt binaries
-!Dockerfile.fast
+# Re-include prebuilt binaries (optional local fast builds)
 !bin/manager
 !bin/manager-*
