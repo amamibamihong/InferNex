@@ -117,49 +117,61 @@ func validateMergedDirectInferNexService(effective infernexv1alpha1.InferNexServ
 	if effective.Engine == nil {
 		return fmt.Errorf("merged spec must define spec.engine (set on InferNexService or supply it via baseRefs / InferNexServiceConfig)")
 	}
-	engine := effective.Engine
-	if engine.Aggregate == nil && engine.PD == nil {
+	if effective.Engine.Aggregate == nil && effective.Engine.PD == nil {
 		return fmt.Errorf("merged spec.engine must set aggregate or pd")
+	}
+	if err := validateMergedEngineTemplates(effective.Engine); err != nil {
+		return err
+	}
+	return validateMergedRouterTemplate(effective.IntelligentGatewayRouting)
+}
+
+func validateMergedEngineTemplates(engine *infernexv1alpha1.InferenceEngineSpec) error {
+	if engine == nil {
+		return nil
 	}
 	if engine.Aggregate != nil {
 		if err := validateWorkloadTemplate("spec.engine.aggregate", engine.Aggregate.Template); err != nil {
 			return err
 		}
 	}
-	if engine.PD != nil {
-		if engine.PD.Prefill == nil && engine.PD.Decode == nil {
-			return fmt.Errorf("merged spec.engine.pd.prefill or spec.engine.pd.decode must be provided")
-		}
-		if engine.PD.Prefill != nil {
-			if err := validateWorkloadTemplate("spec.engine.pd.prefill", engine.PD.Prefill.Template); err != nil {
-				return err
-			}
-		}
-		if engine.PD.Decode != nil {
-			if err := validateWorkloadTemplate("spec.engine.pd.decode", engine.PD.Decode.Template); err != nil {
-				return err
-			}
-		}
-		if engine.PD.Prefill != nil || engine.PD.Decode != nil {
-			if engine.PD.ProxyServer == nil {
-				return fmt.Errorf("merged spec.engine.pd.proxyServer is required when prefill or decode workloads are defined (controller enables it from platform defaults when missing)")
-			}
-			if err := validatePodTemplate("spec.engine.pd.proxyServer.template", engine.PD.ProxyServer.Template); err != nil {
-				return err
-			}
-		}
+	return validateMergedPDEngine(engine.PD)
+}
+
+func validateMergedPDEngine(pd *infernexv1alpha1.PDModeServingSpec) error {
+	if pd == nil {
+		return nil
 	}
-	if igr := effective.IntelligentGatewayRouting; igr != nil && igr.Router != nil {
-		if err := requireExplicitEnabled("spec.intelligentGatewayRouting.router", igr.Router.Enabled); err != nil {
+	if pd.Prefill == nil && pd.Decode == nil {
+		return fmt.Errorf("merged spec.engine.pd.prefill or spec.engine.pd.decode must be provided")
+	}
+	if pd.Prefill != nil {
+		if err := validateWorkloadTemplate("spec.engine.pd.prefill", pd.Prefill.Template); err != nil {
 			return err
 		}
-		if isComponentEnabled(igr.Router.Enabled) {
-			if err := validatePodTemplate("spec.intelligentGatewayRouting.router.template", igr.Router.Template); err != nil {
-				return err
-			}
+	}
+	if pd.Decode != nil {
+		if err := validateWorkloadTemplate("spec.engine.pd.decode", pd.Decode.Template); err != nil {
+			return err
 		}
 	}
-	return nil
+	if pd.ProxyServer == nil {
+		return fmt.Errorf("merged spec.engine.pd.proxyServer is required when prefill or decode workloads are defined (controller enables it from platform defaults when missing)")
+	}
+	return validatePodTemplate("spec.engine.pd.proxyServer.template", pd.ProxyServer.Template)
+}
+
+func validateMergedRouterTemplate(igr *infernexv1alpha1.IntelligentGatewayRoutingSpec) error {
+	if igr == nil || igr.Router == nil {
+		return nil
+	}
+	if err := requireExplicitEnabled("spec.intelligentGatewayRouting.router", igr.Router.Enabled); err != nil {
+		return err
+	}
+	if !isComponentEnabled(igr.Router.Enabled) {
+		return nil
+	}
+	return validatePodTemplate("spec.intelligentGatewayRouting.router.template", igr.Router.Template)
 }
 
 // validateDirectInferNexServiceExplicitComponents requires every declared optional component block
@@ -170,56 +182,73 @@ func validateDirectInferNexServiceExplicitComponents(insvc *infernexv1alpha1.Inf
 	if c == nil {
 		return nil
 	}
-	if c.CacheIndexer != nil {
-		if err := requireExplicitEnabled("spec.components.cacheIndexer", c.CacheIndexer.Enabled); err != nil {
+	return validateDeclaredComponentsExplicitEnabled(c)
+}
+
+func validateDeclaredComponentsExplicitEnabled(c *infernexv1alpha1.InfernexComponentsSpec) error {
+	if c == nil {
+		return nil
+	}
+	checks := []struct {
+		path string
+		spec *infernexv1alpha1.ComponentSpec
+	}{
+		{path: "spec.components.cacheIndexer", spec: componentSpecFromCacheIndexer(c.CacheIndexer)},
+		{path: "spec.components.mooncake.master", spec: componentSpecOrNil(c.Mooncake, func(m *infernexv1alpha1.MooncakeComponentSpec) *infernexv1alpha1.ComponentSpec { return m.Master })},
+		{path: "spec.components.mooncake.metadataServer", spec: componentSpecOrNil(c.Mooncake, func(m *infernexv1alpha1.MooncakeComponentSpec) *infernexv1alpha1.ComponentSpec {
+			return m.MetadataServer
+		})},
+		{path: "spec.components.pdOrchestrator.elasticScaler", spec: componentSpecOrNil(c.PDOrchestrator, func(p *infernexv1alpha1.PDOrchestratorComponentSpec) *infernexv1alpha1.ComponentSpec {
+			return p.ElasticScaler
+		})},
+		{path: "spec.components.pdOrchestrator.tidal", spec: componentSpecOrNil(c.PDOrchestrator, func(p *infernexv1alpha1.PDOrchestratorComponentSpec) *infernexv1alpha1.ComponentSpec { return p.Tidal })},
+		{path: "spec.components.pdOrchestrator.resourceScalingGroup", spec: componentSpecOrNil(c.PDOrchestrator, func(p *infernexv1alpha1.PDOrchestratorComponentSpec) *infernexv1alpha1.ComponentSpec {
+			return p.ResourceScalingGroup
+		})},
+		{path: "spec.components.eagleEye.hardwareMonitor", spec: componentSpecOrNil(c.EagleEye, func(e *infernexv1alpha1.EagleEyeComponentSpec) *infernexv1alpha1.ComponentSpec {
+			return e.HardwareMonitor
+		})},
+		{path: "spec.components.eagleEye.hardwareDiagnosis", spec: componentSpecOrNil(c.EagleEye, func(e *infernexv1alpha1.EagleEyeComponentSpec) *infernexv1alpha1.ComponentSpec {
+			return e.HardwareDiagnosis
+		})},
+	}
+	if err := requireEnabledFromComponentSpec("spec.components.mooncake", mooncakeRootComponent(c.Mooncake)); err != nil {
+		return err
+	}
+	for _, check := range checks {
+		if err := requireEnabledFromComponentSpec(check.path, check.spec); err != nil {
 			return err
-		}
-	}
-	if c.Mooncake != nil {
-		if err := requireExplicitEnabled("spec.components.mooncake", c.Mooncake.Enabled); err != nil {
-			return err
-		}
-		if c.Mooncake.Master != nil {
-			if err := requireExplicitEnabled("spec.components.mooncake.master", c.Mooncake.Master.Enabled); err != nil {
-				return err
-			}
-		}
-		if c.Mooncake.MetadataServer != nil {
-			if err := requireExplicitEnabled("spec.components.mooncake.metadataServer", c.Mooncake.MetadataServer.Enabled); err != nil {
-				return err
-			}
-		}
-	}
-	if p := c.PDOrchestrator; p != nil {
-		if p.ElasticScaler != nil {
-			if err := requireExplicitEnabled("spec.components.pdOrchestrator.elasticScaler", p.ElasticScaler.Enabled); err != nil {
-				return err
-			}
-		}
-		if p.Tidal != nil {
-			if err := requireExplicitEnabled("spec.components.pdOrchestrator.tidal", p.Tidal.Enabled); err != nil {
-				return err
-			}
-		}
-		if p.ResourceScalingGroup != nil {
-			if err := requireExplicitEnabled("spec.components.pdOrchestrator.resourceScalingGroup", p.ResourceScalingGroup.Enabled); err != nil {
-				return err
-			}
-		}
-	}
-	if e := c.EagleEye; e != nil {
-		if e.HardwareMonitor != nil {
-			if err := requireExplicitEnabled("spec.components.eagleEye.hardwareMonitor", e.HardwareMonitor.Enabled); err != nil {
-				return err
-			}
-		}
-		if e.HardwareDiagnosis != nil {
-			if err := requireExplicitEnabled("spec.components.eagleEye.hardwareDiagnosis", e.HardwareDiagnosis.Enabled); err != nil {
-				return err
-			}
 		}
 	}
 	return nil
+}
+
+func componentSpecFromCacheIndexer(spec *infernexv1alpha1.CacheIndexerComponentSpec) *infernexv1alpha1.ComponentSpec {
+	if spec == nil {
+		return nil
+	}
+	return &spec.ComponentSpec
+}
+
+func mooncakeRootComponent(spec *infernexv1alpha1.MooncakeComponentSpec) *infernexv1alpha1.ComponentSpec {
+	if spec == nil {
+		return nil
+	}
+	return &infernexv1alpha1.ComponentSpec{Enabled: spec.Enabled}
+}
+
+func componentSpecOrNil[T any](spec *T, getter func(*T) *infernexv1alpha1.ComponentSpec) *infernexv1alpha1.ComponentSpec {
+	if spec == nil {
+		return nil
+	}
+	return getter(spec)
+}
+
+func requireEnabledFromComponentSpec(path string, spec *infernexv1alpha1.ComponentSpec) error {
+	if spec == nil {
+		return nil
+	}
+	return requireExplicitEnabled(path, spec.Enabled)
 }
 
 func requireExplicitEnabled(path string, enabled *bool) error {

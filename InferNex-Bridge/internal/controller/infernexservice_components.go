@@ -30,10 +30,10 @@ import (
 )
 
 type componentPlan struct {
-	Replicas    int32
-	Template    *corev1.PodTemplateSpec
-	ServicePort int32
-	WorkloadKind string
+	Replicas       int32
+	Template       *corev1.PodTemplateSpec
+	ServicePort    int32
+	WorkloadKind   string
 	DisableService bool
 	// Empty means default infernex-component; PD workloads set app.kubernetes.io/name to pd group identity (InferNexService name or sourceRef).
 	AppKubernetesIOName string
@@ -373,7 +373,11 @@ func pdWorkloadIdentity(infsvc *infernexv1alpha1.InferNexService) (name, ns stri
 		if ns == "" {
 			ns = infsvc.Namespace
 		}
-		return strings.TrimSpace(infsvc.Spec.SourceRef.Name), ns
+		name = strings.TrimSpace(infsvc.Spec.SourceRef.Name)
+		if name == "" {
+			name = infsvc.Name
+		}
+		return name, ns
 	}
 	return infsvc.Name, infsvc.Namespace
 }

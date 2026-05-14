@@ -54,41 +54,56 @@ func mergeIntelligentGatewayRouting(dst, src *infernexv1alpha1.IntelligentGatewa
 			mergeComponentSpecFields(dst.Router, src.Router)
 		}
 	}
-	if src.Gateway != nil {
-		if dst.Gateway == nil {
-			dst.Gateway = src.Gateway.DeepCopy()
-		} else {
-			if dst.Gateway.Ref == nil && src.Gateway.Ref != nil {
-				dst.Gateway.Ref = src.Gateway.Ref.DeepCopy()
-			}
-			if dst.Gateway.Spec == nil && src.Gateway.Spec != nil {
-				dst.Gateway.Spec = src.Gateway.Spec.DeepCopy()
-			}
-		}
+	mergeGatewayRefSpec(&dst.Gateway, src.Gateway)
+	mergeInferencePoolRefSpec(&dst.InferencePool, src.InferencePool)
+	mergeHTTPRouteRefSpec(&dst.HTTPRoute, src.HTTPRoute)
+}
+
+func mergeGatewayRefSpec(dst **infernexv1alpha1.GatewayRefSpec, src *infernexv1alpha1.GatewayRefSpec) {
+	if src == nil {
+		return
 	}
-	if src.InferencePool != nil {
-		if dst.InferencePool == nil {
-			dst.InferencePool = src.InferencePool.DeepCopy()
-		} else {
-			if dst.InferencePool.Ref == nil && src.InferencePool.Ref != nil {
-				dst.InferencePool.Ref = src.InferencePool.Ref.DeepCopy()
-			}
-			if dst.InferencePool.Spec == nil && src.InferencePool.Spec != nil {
-				dst.InferencePool.Spec = src.InferencePool.Spec.DeepCopy()
-			}
-		}
+	if *dst == nil {
+		*dst = src.DeepCopy()
+		return
 	}
-	if src.HTTPRoute != nil {
-		if dst.HTTPRoute == nil {
-			dst.HTTPRoute = src.HTTPRoute.DeepCopy()
-		} else {
-			if dst.HTTPRoute.Ref == nil && src.HTTPRoute.Ref != nil {
-				dst.HTTPRoute.Ref = src.HTTPRoute.Ref.DeepCopy()
-			}
-			if dst.HTTPRoute.Spec == nil && src.HTTPRoute.Spec != nil {
-				dst.HTTPRoute.Spec = src.HTTPRoute.Spec.DeepCopy()
-			}
-		}
+	if (*dst).Ref == nil && src.Ref != nil {
+		(*dst).Ref = src.Ref.DeepCopy()
+	}
+	if (*dst).Spec == nil && src.Spec != nil {
+		(*dst).Spec = src.Spec.DeepCopy()
+	}
+}
+
+func mergeInferencePoolRefSpec(dst **infernexv1alpha1.InferencePoolRefSpec, src *infernexv1alpha1.InferencePoolRefSpec) {
+	if src == nil {
+		return
+	}
+	if *dst == nil {
+		*dst = src.DeepCopy()
+		return
+	}
+	if (*dst).Ref == nil && src.Ref != nil {
+		(*dst).Ref = src.Ref.DeepCopy()
+	}
+	if (*dst).Spec == nil && src.Spec != nil {
+		(*dst).Spec = src.Spec.DeepCopy()
+	}
+}
+
+func mergeHTTPRouteRefSpec(dst **infernexv1alpha1.HTTPRouteRefSpec, src *infernexv1alpha1.HTTPRouteRefSpec) {
+	if src == nil {
+		return
+	}
+	if *dst == nil {
+		*dst = src.DeepCopy()
+		return
+	}
+	if (*dst).Ref == nil && src.Ref != nil {
+		(*dst).Ref = src.Ref.DeepCopy()
+	}
+	if (*dst).Spec == nil && src.Spec != nil {
+		(*dst).Spec = src.Spec.DeepCopy()
 	}
 }
 

@@ -134,14 +134,10 @@ func mergeCacheIndexerDiscoveryEnv(tpl *corev1.PodTemplateSpec, disc *infernexv1
 	if tpl == nil || disc == nil {
 		return
 	}
-	idx := 0
-	for i := range tpl.Spec.Containers {
-		if tpl.Spec.Containers[i].Name == "main" || tpl.Spec.Containers[i].Name == "cache-indexer" {
-			idx = i
-			break
-		}
+	c := preferredContainer(tpl, "cache-indexer", "main")
+	if c == nil {
+		return
 	}
-	c := &tpl.Spec.Containers[idx]
 	mergeEnvVar(c, envCacheIndexerLabelSelector, strings.TrimSpace(disc.LabelSelector))
 	mergeEnvVar(c, envServiceDiscoveryLabel, strings.TrimSpace(disc.LabelSelector))
 	if disc.RefreshInterval > 0 {
@@ -156,14 +152,10 @@ func mergeCacheIndexerDefaultDiscoveryEnv(tpl *corev1.PodTemplateSpec, workloadN
 	if tpl == nil || owner == nil {
 		return
 	}
-	idx := 0
-	for i := range tpl.Spec.Containers {
-		if tpl.Spec.Containers[i].Name == "cache-indexer" || tpl.Spec.Containers[i].Name == "main" {
-			idx = i
-			break
-		}
+	c := preferredContainer(tpl, "cache-indexer", "main")
+	if c == nil {
+		return
 	}
-	c := &tpl.Spec.Containers[idx]
 	mergeEnvVar(c, envServiceDiscoveryNamespace, strings.TrimSpace(workloadNS))
 	if owner.Spec.SourceRef != nil {
 		mergeEnvVar(c, envServiceDiscoveryLabel, fmt.Sprintf("%s=workload", labelKServeComponent))
@@ -181,6 +173,20 @@ func mergeCacheIndexerDefaultDiscoveryEnv(tpl *corev1.PodTemplateSpec, workloadN
 	mergeEnvVar(c, envServiceDiscoveryLabel, fmt.Sprintf("%s=%s,%s=%s",
 		labelInfernexOwner, strings.TrimSpace(workloadName),
 		labelInfernexComponent, valueInfernexEngineAggregate))
+}
+
+func preferredContainer(tpl *corev1.PodTemplateSpec, names ...string) *corev1.Container {
+	if tpl == nil || len(tpl.Spec.Containers) == 0 {
+		return nil
+	}
+	for _, name := range names {
+		for i := range tpl.Spec.Containers {
+			if tpl.Spec.Containers[i].Name == name {
+				return &tpl.Spec.Containers[i]
+			}
+		}
+	}
+	return &tpl.Spec.Containers[0]
 }
 
 // mergeProxyPDLabelsAndEnv sets proxy pod labels and INFERNEX_PROXY_* env to match PD engine labels.

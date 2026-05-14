@@ -83,16 +83,13 @@ func inferBackendServiceName(owner *infernexv1alpha1.InferNexService, spec infer
 //
 //   - Direct InferNexService PD: openfuyao.com/pdGroupID + infernex.io/owner (Bridge sets both on engines/proxy).
 //   - KServe-linked PD: app.kubernetes.io/name + app.kubernetes.io/part-of=llminferenceservice (KServe llmisvc + Bridge proxy).
+//
 // Aggregate / non-PD: infernex.io/owner + infernex.io/component (single engine component).
 func infernexManagedInferencePoolMatchLabels(owner *infernexv1alpha1.InferNexService, spec infernexv1alpha1.InferNexServiceSpec) map[igwapiv1.LabelKey]igwapiv1.LabelValue {
 	if owner == nil {
 		return nil
 	}
 	wl, _ := pdWorkloadIdentity(owner)
-	wl = strings.TrimSpace(wl)
-	if wl == "" {
-		wl = owner.Name
-	}
 	if spec.Engine != nil && spec.Engine.PD != nil {
 		if owner.Spec.SourceRef == nil {
 			return map[igwapiv1.LabelKey]igwapiv1.LabelValue{
