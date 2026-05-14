@@ -18,7 +18,7 @@ spec:
           spec:
             containers:
               - name: proxy-server
-                image: cr.openfuyao.cn/openfuyao/proxy-server:latest
+                image: cr.openfuyao.cn/openfuyao/proxy-server:0.22.2
                 imagePullPolicy: IfNotPresent
                 command: ["/bin/bash", "-c"]
                 args:
@@ -46,7 +46,7 @@ spec:
         spec:
           containers:
             - name: cache-indexer
-              image: cr.openfuyao.cn/openfuyao/cache-indexer:latest
+              image: cr.openfuyao.cn/openfuyao/cache-indexer:0.21.1
               imagePullPolicy: IfNotPresent
               ports:
                 - name: http
@@ -94,7 +94,7 @@ spec:
             serviceAccountName: elastic-scaler-sa
             containers:
               - name: elastic-scaler
-                image: cr.openfuyao.cn/openfuyao/elastic-scaler:latest
+                image: cr.openfuyao.cn/openfuyao/elastic-scaler:0.21.1
                 imagePullPolicy: IfNotPresent
       tidal:
         enabled: true
@@ -104,7 +104,7 @@ spec:
             serviceAccountName: tidal-sa
             containers:
               - name: tidal
-                image: cr.openfuyao.cn/openfuyao/tidal:latest
+                image: cr.openfuyao.cn/openfuyao/tidal:0.21.0
                 imagePullPolicy: IfNotPresent
       resourceScalingGroup:
         enabled: true
@@ -118,7 +118,7 @@ spec:
                   secretName: webhook-server-cert
             containers:
               - name: resource-scaling-group
-                image: cr.openfuyao.cn/openfuyao/resource-scaling-group:latest
+                image: cr.openfuyao.cn/openfuyao/resource-scaling-group:0.21.0
                 imagePullPolicy: IfNotPresent
                 volumeMounts:
                   - name: webhook-certs
@@ -155,7 +155,7 @@ spec:
                     echo "Diagnosis pods checked. Starting monitor setup."
             containers:
               - name: eagle-eye-hardware-monitor
-                image: cr.openfuyao.cn/openfuyao/eagle-eye-hardware-monitor:latest
+                image: cr.openfuyao.cn/openfuyao/eagle-eye-hardware-monitor:0.22.0
                 imagePullPolicy: IfNotPresent
                 env:
                   - name: NODE_NAME
@@ -229,7 +229,7 @@ spec:
                     echo "NATS service is ready!";
             containers:
               - name: eagle-eye-hardware-diagnosis
-                image: cr.openfuyao.cn/openfuyao/eagle-eye-hardware-diagnosis:latest
+                image: cr.openfuyao.cn/openfuyao/eagle-eye-hardware-diagnosis:0.22.0
                 imagePullPolicy: IfNotPresent
                 env:
                   - name: MODULE_NAME
