@@ -33,7 +33,9 @@ type componentPlan struct {
 	Replicas    int32
 	Template    *corev1.PodTemplateSpec
 	ServicePort int32
-	// Empty means default infernex-component; PD proxy uses llmisvc name for KServe label alignment.
+	WorkloadKind string
+	DisableService bool
+	// Empty means default infernex-component; PD workloads set app.kubernetes.io/name to pd group identity (InferNexService name or sourceRef).
 	AppKubernetesIOName string
 
 	CacheDiscovery *infernexv1alpha1.CacheIndexerServiceDiscovery
@@ -45,6 +47,12 @@ type componentPlan struct {
 
 const (
 	defaultWorkloadServicePort = 8000
+	workloadKindDeployment     = "Deployment"
+	workloadKindDaemonSet      = "DaemonSet"
+
+	// Marks pods created by InferNexService reconcile (distinct from KServe-managed workloads).
+	labelInfernexManagedBy       = "infernex.io/managed-by"
+	valueInfernexBridgeManagedBy = "infernex-bridge"
 )
 
 func (r *InferNexServiceReconciler) buildDesiredComponents(
@@ -63,11 +71,13 @@ func (r *InferNexServiceReconciler) buildDesiredComponents(
 			out["engine-aggregate"] = plan
 		}
 		if spec.Engine.PD != nil {
+			wlName, _ := pdWorkloadIdentity(infsvc)
 			if spec.Engine.PD.Prefill != nil {
 				plan, err := buildEngineWorkloadPlan("engine-pd-prefill", spec.Engine.PD.Prefill)
 				if err != nil {
 					return nil, err
 				}
+				plan.AppKubernetesIOName = wlName
 				out["engine-pd-prefill"] = plan
 			}
 			if spec.Engine.PD.Decode != nil {
@@ -75,6 +85,7 @@ func (r *InferNexServiceReconciler) buildDesiredComponents(
 				if err != nil {
 					return nil, err
 				}
+				plan.AppKubernetesIOName = wlName
 				out["engine-pd-decode"] = plan
 			}
 		}
@@ -84,15 +95,15 @@ func (r *InferNexServiceReconciler) buildDesiredComponents(
 		spec.IntelligentGatewayRouting.Router != nil &&
 		enabled(spec.IntelligentGatewayRouting.Router.Enabled) {
 		router := spec.IntelligentGatewayRouting.Router
-		tpl, err := buildComponentPodTemplate("router", router)
+		tpl, err := buildComponentPodTemplate(hermesRouterComponent, router)
 		if err != nil {
 			return nil, err
 		}
 		routerPort := router.ServicePort
 		if routerPort <= 0 {
-			routerPort = defaultWorkloadServicePort
+			routerPort = defaultEndpointPickerPort
 		}
-		out["router"] = componentPlan{
+		out[hermesRouterComponent] = componentPlan{
 			Replicas:    replicas(router.Replicas),
 			Template:    tpl,
 			ServicePort: routerPort,
@@ -181,9 +192,11 @@ func (r *InferNexServiceReconciler) buildDesiredComponents(
 					return nil, err
 				}
 				out["eagle-eye-hardware-monitor"] = componentPlan{
-					Replicas:    replicas(c.HardwareMonitor.Replicas),
-					Template:    tpl,
-					ServicePort: c.HardwareMonitor.ServicePort,
+					Replicas:       replicas(c.HardwareMonitor.Replicas),
+					Template:       tpl,
+					ServicePort:    c.HardwareMonitor.ServicePort,
+					WorkloadKind:   workloadKindDaemonSet,
+					DisableService: true,
 				}
 			}
 			if c.HardwareDiagnosis != nil && enabled(c.HardwareDiagnosis.Enabled) {
@@ -192,9 +205,10 @@ func (r *InferNexServiceReconciler) buildDesiredComponents(
 					return nil, err
 				}
 				out["eagle-eye-hardware-diagnosis"] = componentPlan{
-					Replicas:    replicas(c.HardwareDiagnosis.Replicas),
-					Template:    tpl,
-					ServicePort: c.HardwareDiagnosis.ServicePort,
+					Replicas:       replicas(c.HardwareDiagnosis.Replicas),
+					Template:       tpl,
+					ServicePort:    c.HardwareDiagnosis.ServicePort,
+					DisableService: true,
 				}
 			}
 		}
@@ -259,9 +273,10 @@ func buildEngineWorkloadPlan(component string, w *infernexv1alpha1.InferenceEngi
 		}
 	}
 	return componentPlan{
-		Replicas:    replicas(w.Replicas),
-		Template:    tpl,
-		ServicePort: firstContainerServicePort(tpl, defaultWorkloadServicePort),
+		Replicas:     replicas(w.Replicas),
+		Template:     tpl,
+		ServicePort:  firstContainerServicePort(tpl, defaultWorkloadServicePort),
+		WorkloadKind: workloadKindDeployment,
 	}, nil
 }
 
@@ -348,6 +363,10 @@ func (r *InferNexServiceReconciler) shouldLaunchProxyServer(
 	return hasPrefill, nil
 }
 
+// pdWorkloadIdentity returns the PD logical group id and namespace used for openfuyao.com/pdGroupID,
+// infernex.io/pdEngineGroup (direct PD), and app.kubernetes.io/name on PD/proxy pods.
+// Direct InferNexService: name = InferNexService.metadata.name (unique per namespaced CR).
+// Linked mode (sourceRef): name = referenced LLMInferenceService name in its namespace.
 func pdWorkloadIdentity(infsvc *infernexv1alpha1.InferNexService) (name, ns string) {
 	if infsvc.Spec.SourceRef != nil {
 		ns = strings.TrimSpace(infsvc.Spec.SourceRef.Namespace)
@@ -363,6 +382,13 @@ func enabled(v *bool) bool {
 	return v == nil || *v
 }
 
+func componentWorkloadKind(plan componentPlan) string {
+	if strings.TrimSpace(plan.WorkloadKind) == "" {
+		return workloadKindDeployment
+	}
+	return plan.WorkloadKind
+}
+
 func replicas(v int32) int32 {
 	if v > 0 {
 		return v
@@ -370,7 +396,7 @@ func replicas(v int32) int32 {
 	return 1
 }
 
-func (r *InferNexServiceReconciler) reconcileComponentDeployment(
+func (r *InferNexServiceReconciler) reconcileComponentWorkload(
 	ctx context.Context,
 	owner *infernexv1alpha1.InferNexService,
 	component string,
@@ -384,45 +410,90 @@ func (r *InferNexServiceReconciler) reconcileComponentDeployment(
 	if err := r.ensureComponentControllerRBAC(ctx, owner, component); err != nil {
 		return err
 	}
+	switch componentWorkloadKind(plan) {
+	case workloadKindDaemonSet:
+		return r.reconcileComponentDaemonSet(ctx, owner, component, plan)
+	default:
+		return r.reconcileComponentDeployment(ctx, owner, component, plan)
+	}
+}
+
+func (r *InferNexServiceReconciler) buildManagedComponentPodTemplate(
+	ctx context.Context,
+	owner *infernexv1alpha1.InferNexService,
+	component string,
+	plan componentPlan,
+	resourceLabels map[string]string,
+	matchLabels map[string]string,
+) (*corev1.PodTemplateSpec, error) {
+	tpl := plan.Template.DeepCopy()
+	// Pod labels: union of resource labels (infernex.io/*, app.kubernetes.io/name) and selector match labels
+	// (openfuyao.com/pdRole|pdGroupID for direct PD engines/proxy). PD merge fills remaining keys without
+	// overwriting non-empty user labels (mergePodTemplateLabelIfAbsent).
+	if tpl.Labels == nil {
+		tpl.Labels = map[string]string{}
+	}
+	for k, v := range resourceLabels {
+		tpl.Labels[k] = v
+	}
+	for k, v := range matchLabels {
+		tpl.Labels[k] = v
+	}
+	// Managed-by is integration metadata; do not clobber a non-empty user value.
+	mergePodTemplateLabelIfAbsent(tpl, labelInfernexManagedBy, valueInfernexBridgeManagedBy)
+	if component == cacheIndexerComponent {
+		workloadName, workloadNS := pdWorkloadIdentity(owner)
+		mergeCacheIndexerDefaultDiscoveryEnv(tpl, workloadName, workloadNS, owner)
+	}
+	if component == "engine-pd-prefill" || component == "engine-pd-decode" {
+		wlGroup, _ := pdWorkloadIdentity(owner)
+		prefill := component == "engine-pd-prefill"
+		mergePDInferenceWorkloadPodTemplateLabels(tpl, wlGroup, prefill)
+	}
+	if plan.CacheDiscovery != nil {
+		mergeCacheIndexerDiscoveryEnv(tpl, plan.CacheDiscovery)
+	}
+	if plan.IsProxyServer {
+		mergeProxyPDLabelsAndEnv(tpl, plan.ProxyPDWorkloadName, plan.ProxyPDWorkloadNS, 10, owner.Spec.SourceRef != nil)
+		if strings.TrimSpace(tpl.Spec.ServiceAccountName) == "" && plan.ProxyPDWorkloadNS == owner.Namespace {
+			tpl.Spec.ServiceAccountName = proxySANamespacedName(owner.Name)
+		}
+	}
+	if !plan.IsProxyServer && strings.TrimSpace(tpl.Spec.ServiceAccountName) == "" {
+		if component == hermesRouterComponent {
+			tpl.Spec.ServiceAccountName = hermesRouterServiceAccountName(owner.Name)
+		} else if saName := componentControllerSAName(component); saName != "" {
+			tpl.Spec.ServiceAccountName = saName
+		}
+	}
+	if componentNeedsWebhookCert(component) {
+		secretName, certErr := r.ensureComponentWebhookCertSecret(ctx, owner, component)
+		if certErr != nil {
+			return nil, certErr
+		}
+		ensureWebhookCertVolumeAndMount(tpl, secretName)
+	}
+	return tpl, nil
+}
+
+func (r *InferNexServiceReconciler) reconcileComponentDeployment(
+	ctx context.Context,
+	owner *infernexv1alpha1.InferNexService,
+	component string,
+	plan componentPlan,
+) error {
 	name := fmt.Sprintf("%s-%s", owner.Name, component)
-	managerLabels := deploymentSelectorLabels(owner.Name, component, plan.AppKubernetesIOName)
+	resourceLabels := deploymentResourceLabels(owner.Name, component, plan.AppKubernetesIOName)
+	matchLabels := deploymentPodMatchLabels(owner, component, plan)
 	dep := &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: owner.Namespace}}
 	_, err := controllerutil.CreateOrUpdate(ctx, r.Client, dep, func() error {
-		dep.Labels = managerLabels
+		// Deployment metadata keeps infernex.io/* for prune/list; pod routing selector may use openfuyao PD keys.
+		dep.Labels = resourceLabels
 		dep.Spec.Replicas = &plan.Replicas
-		dep.Spec.Selector = &metav1.LabelSelector{MatchLabels: managerLabels}
-
-		tpl := plan.Template.DeepCopy()
-		if tpl.Labels == nil {
-			tpl.Labels = map[string]string{}
-		}
-		for k, v := range managerLabels {
-			tpl.Labels[k] = v
-		}
-		if component == cacheIndexerComponent {
-			workloadName, workloadNS := pdWorkloadIdentity(owner)
-			mergeCacheIndexerDefaultDiscoveryEnv(tpl, workloadName, workloadNS)
-		}
-		if plan.CacheDiscovery != nil {
-			mergeCacheIndexerDiscoveryEnv(tpl, plan.CacheDiscovery)
-		}
-		if plan.IsProxyServer {
-			mergeProxyPDLabelsAndEnv(tpl, plan.ProxyPDWorkloadName, plan.ProxyPDWorkloadNS, 10)
-			if strings.TrimSpace(tpl.Spec.ServiceAccountName) == "" && plan.ProxyPDWorkloadNS == owner.Namespace {
-				tpl.Spec.ServiceAccountName = proxySANamespacedName(owner.Name)
-			}
-		}
-		if !plan.IsProxyServer && strings.TrimSpace(tpl.Spec.ServiceAccountName) == "" {
-			if saName := componentControllerSAName(component); saName != "" {
-				tpl.Spec.ServiceAccountName = saName
-			}
-		}
-		if componentNeedsWebhookCert(component) {
-			secretName, certErr := r.ensureComponentWebhookCertSecret(ctx, owner, component)
-			if certErr != nil {
-				return certErr
-			}
-			ensureWebhookCertVolumeAndMount(tpl, secretName)
+		dep.Spec.Selector = &metav1.LabelSelector{MatchLabels: matchLabels}
+		tpl, tplErr := r.buildManagedComponentPodTemplate(ctx, owner, component, plan, resourceLabels, matchLabels)
+		if tplErr != nil {
+			return tplErr
 		}
 		dep.Spec.Template = *tpl
 		return controllerutil.SetControllerReference(owner, dep, r.Scheme)
@@ -430,7 +501,31 @@ func (r *InferNexServiceReconciler) reconcileComponentDeployment(
 	return err
 }
 
-func deploymentSelectorLabels(ownerName, component, appKubernetesIONameOverride string) map[string]string {
+func (r *InferNexServiceReconciler) reconcileComponentDaemonSet(
+	ctx context.Context,
+	owner *infernexv1alpha1.InferNexService,
+	component string,
+	plan componentPlan,
+) error {
+	name := fmt.Sprintf("%s-%s", owner.Name, component)
+	resourceLabels := deploymentResourceLabels(owner.Name, component, plan.AppKubernetesIOName)
+	matchLabels := deploymentPodMatchLabels(owner, component, plan)
+	ds := &appsv1.DaemonSet{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: owner.Namespace}}
+	_, err := controllerutil.CreateOrUpdate(ctx, r.Client, ds, func() error {
+		ds.Labels = resourceLabels
+		ds.Spec.Selector = &metav1.LabelSelector{MatchLabels: matchLabels}
+		tpl, tplErr := r.buildManagedComponentPodTemplate(ctx, owner, component, plan, resourceLabels, matchLabels)
+		if tplErr != nil {
+			return tplErr
+		}
+		ds.Spec.Template = *tpl
+		return controllerutil.SetControllerReference(owner, ds, r.Scheme)
+	})
+	return err
+}
+
+// deploymentResourceLabels labels the Deployment (and pod template) with infernex.io/* for ownership/prune.
+func deploymentResourceLabels(ownerName, component, appKubernetesIONameOverride string) map[string]string {
 	appName := strings.TrimSpace(appKubernetesIONameOverride)
 	if appName == "" {
 		appName = "infernex-component"
@@ -439,6 +534,46 @@ func deploymentSelectorLabels(ownerName, component, appKubernetesIONameOverride 
 		"app.kubernetes.io/name": appName,
 		"infernex.io/owner":      ownerName,
 		"infernex.io/component":  component,
+	}
+}
+
+// deploymentPodMatchLabels is the Deployment/Service pod selector. For direct PD engines and proxy-server it
+// matches Hermes filter-by-pd-label (openfuyao.com/pdRole + openfuyao.com/pdGroupID); other components use
+// deploymentResourceLabels.
+func deploymentPodMatchLabels(owner *infernexv1alpha1.InferNexService, component string, plan componentPlan) map[string]string {
+	if owner == nil {
+		return deploymentResourceLabels("", component, plan.AppKubernetesIOName)
+	}
+	wl, _ := pdWorkloadIdentity(owner)
+	wl = strings.TrimSpace(wl)
+	if wl == "" {
+		wl = owner.Name
+	}
+	switch component {
+	case "engine-pd-prefill":
+		return map[string]string{
+			labelOpenFuyaoPDRole:  openfuyaoPDRolePrefill,
+			labelOpenFuyaoPDGroup: wl,
+		}
+	case "engine-pd-decode":
+		return map[string]string{
+			labelOpenFuyaoPDRole:  openfuyaoPDRoleDecode,
+			labelOpenFuyaoPDGroup: wl,
+		}
+	case "proxy-server":
+		if owner.Spec.SourceRef != nil {
+			return deploymentResourceLabels(owner.Name, component, plan.AppKubernetesIOName)
+		}
+		g := strings.TrimSpace(plan.ProxyPDWorkloadName)
+		if g == "" {
+			g = wl
+		}
+		return map[string]string{
+			labelOpenFuyaoPDRole:  openfuyaoPDRoleLeader,
+			labelOpenFuyaoPDGroup: g,
+		}
+	default:
+		return deploymentResourceLabels(owner.Name, component, plan.AppKubernetesIOName)
 	}
 }
 
@@ -459,10 +594,37 @@ func (r *InferNexServiceReconciler) pruneComponentDeployments(
 	for i := range deps.Items {
 		d := &deps.Items[i]
 		component := d.Labels["infernex.io/component"]
-		if _, ok := desired[component]; ok {
+		if plan, ok := desired[component]; ok && componentWorkloadKind(plan) == workloadKindDeployment {
 			continue
 		}
 		if err := r.Delete(ctx, d); err != nil && !apierrors.IsNotFound(err) {
+			return err
+		}
+	}
+	return nil
+}
+
+func (r *InferNexServiceReconciler) pruneComponentDaemonSets(
+	ctx context.Context,
+	owner *infernexv1alpha1.InferNexService,
+	desired map[string]componentPlan,
+) error {
+	var daemonSets appsv1.DaemonSetList
+	if err := r.List(
+		ctx,
+		&daemonSets,
+		client.InNamespace(owner.Namespace),
+		client.MatchingLabels{"infernex.io/owner": owner.Name},
+	); err != nil {
+		return err
+	}
+	for i := range daemonSets.Items {
+		ds := &daemonSets.Items[i]
+		component := ds.Labels["infernex.io/component"]
+		if plan, ok := desired[component]; ok && componentWorkloadKind(plan) == workloadKindDaemonSet {
+			continue
+		}
+		if err := r.Delete(ctx, ds); err != nil && !apierrors.IsNotFound(err) {
 			return err
 		}
 	}

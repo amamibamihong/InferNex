@@ -147,3 +147,70 @@ func sortedKeys(m map[string]componentPlan) []string {
 	sort.Strings(out)
 	return out
 }
+
+func TestDeploymentPodMatchLabels_DirectPDEnginesUseOpenFuyao(t *testing.T) {
+	t.Parallel()
+	owner := &infernexv1alpha1.InferNexService{
+		ObjectMeta: metav1.ObjectMeta{Name: "qwen3-8b-pd"},
+		Spec:       infernexv1alpha1.InferNexServiceSpec{},
+	}
+	plan := componentPlan{AppKubernetesIOName: "qwen3-8b-pd"}
+	pref := deploymentPodMatchLabels(owner, "engine-pd-prefill", plan)
+	if got := pref[labelOpenFuyaoPDRole]; got != openfuyaoPDRolePrefill {
+		t.Fatalf("prefill role: got %q", got)
+	}
+	if got := pref[labelOpenFuyaoPDGroup]; got != "qwen3-8b-pd" {
+		t.Fatalf("prefill group: got %q", got)
+	}
+	dec := deploymentPodMatchLabels(owner, "engine-pd-decode", plan)
+	if got := dec[labelOpenFuyaoPDRole]; got != openfuyaoPDRoleDecode {
+		t.Fatalf("decode role: got %q", got)
+	}
+	if got := dec[labelOpenFuyaoPDGroup]; got != "qwen3-8b-pd" {
+		t.Fatalf("decode group: got %q", got)
+	}
+}
+
+func TestDeploymentPodMatchLabels_DirectPDProxyUsesLeaderOpenFuyao(t *testing.T) {
+	t.Parallel()
+	owner := &infernexv1alpha1.InferNexService{
+		ObjectMeta: metav1.ObjectMeta{Name: "qwen3-8b-pd"},
+		Spec:       infernexv1alpha1.InferNexServiceSpec{},
+	}
+	plan := componentPlan{
+		AppKubernetesIOName: "qwen3-8b-pd",
+		ProxyPDWorkloadName: "qwen3-8b-pd",
+	}
+	got := deploymentPodMatchLabels(owner, "proxy-server", plan)
+	if got[labelOpenFuyaoPDRole] != openfuyaoPDRoleLeader || got[labelOpenFuyaoPDGroup] != "qwen3-8b-pd" {
+		t.Fatalf("proxy selector: got %#v", got)
+	}
+}
+
+func TestDeploymentPodMatchLabels_LinkedProxyUsesInfernexSelector(t *testing.T) {
+	t.Parallel()
+	owner := &infernexv1alpha1.InferNexService{
+		ObjectMeta: metav1.ObjectMeta{Name: "linked", Namespace: "ns-a"},
+		Spec: infernexv1alpha1.InferNexServiceSpec{
+			SourceRef: &infernexv1alpha1.SourceRef{
+				Kind: "LLMInferenceService",
+				Name: "llm",
+			},
+		},
+	}
+	plan := componentPlan{AppKubernetesIOName: "llm"}
+	got := deploymentPodMatchLabels(owner, "proxy-server", plan)
+	if got["infernex.io/owner"] != "linked" || got["infernex.io/component"] != "proxy-server" {
+		t.Fatalf("linked proxy should keep infernex selector, got %#v", got)
+	}
+}
+
+func TestDeploymentPodMatchLabels_HermesRouterUsesInfernex(t *testing.T) {
+	t.Parallel()
+	owner := &infernexv1alpha1.InferNexService{ObjectMeta: metav1.ObjectMeta{Name: "x"}}
+	plan := componentPlan{}
+	got := deploymentPodMatchLabels(owner, hermesRouterComponent, plan)
+	if got["infernex.io/component"] != hermesRouterComponent {
+		t.Fatalf("got %#v", got)
+	}
+}

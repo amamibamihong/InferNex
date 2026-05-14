@@ -7,14 +7,17 @@ package v1alpha1
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
+	admissionv1 "k8s.io/api/admission/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
 
 	infernexv1alpha1 "gitcode.com/openFuyao/InferNex/api/v1alpha1"
 	"gitcode.com/openFuyao/InferNex/internal/controller"
@@ -51,6 +54,18 @@ func defaultPDConfigNoEngine(ns string) *infernexv1alpha1.InferNexServiceConfig 
 			InferNexServiceSpec: infernexv1alpha1.InferNexServiceSpec{
 				IntelligentGatewayRouting: &infernexv1alpha1.IntelligentGatewayRoutingSpec{
 					Router: &infernexv1alpha1.ComponentSpec{Enabled: ptr.To(false)},
+				},
+				Engine: &infernexv1alpha1.InferenceEngineSpec{
+					PD: &infernexv1alpha1.PDModeServingSpec{
+						ProxyServer: &infernexv1alpha1.ComponentSpec{
+							Enabled: ptr.To(true),
+							Template: &corev1.PodTemplateSpec{
+								Spec: corev1.PodSpec{
+									Containers: []corev1.Container{{Name: "proxy-server", Image: "proxy:default"}},
+								},
+							},
+						},
+					},
 				},
 			},
 		},
@@ -217,7 +232,7 @@ func TestValidateDirectInferNexService_ExplicitEnabled(t *testing.T) {
 		}
 	})
 
-	t.Run("denies proxyServer without explicit enabled", func(t *testing.T) {
+	t.Run("merged PD normalizes proxyServer enabled when omitted", func(t *testing.T) {
 		t.Parallel()
 		ins := base()
 		ins.Spec.Engine = &infernexv1alpha1.InferenceEngineSpec{
@@ -248,12 +263,15 @@ func TestValidateDirectInferNexService_ExplicitEnabled(t *testing.T) {
 			},
 		}
 		eff := buildEffective(t, ins)
-		if err := validateMergedDirectInferNexService(eff); err == nil {
-			t.Fatal("expected error for missing proxyServer.enabled")
+		if eff.Engine.PD.ProxyServer == nil || eff.Engine.PD.ProxyServer.Enabled == nil || !*eff.Engine.PD.ProxyServer.Enabled {
+			t.Fatalf("expected controller to set proxyServer.enabled=true for PD workloads, got %#v", eff.Engine.PD.ProxyServer)
+		}
+		if err := validateMergedDirectInferNexService(eff); err != nil {
+			t.Fatal(err)
 		}
 	})
 
-	t.Run("allows proxyServer disabled without template", func(t *testing.T) {
+	t.Run("merged PD forces proxy on even when user sets enabled false", func(t *testing.T) {
 		t.Parallel()
 		ins := base()
 		ins.Spec.Engine = &infernexv1alpha1.InferenceEngineSpec{
@@ -280,6 +298,9 @@ func TestValidateDirectInferNexService_ExplicitEnabled(t *testing.T) {
 			},
 		}
 		eff := buildEffective(t, ins)
+		if eff.Engine.PD.ProxyServer == nil || eff.Engine.PD.ProxyServer.Enabled == nil || !*eff.Engine.PD.ProxyServer.Enabled {
+			t.Fatalf("expected controller to override proxyServer.enabled to true for PD workloads, got %#v", eff.Engine.PD.ProxyServer)
+		}
 		if err := validateMergedDirectInferNexService(eff); err != nil {
 			t.Fatal(err)
 		}
@@ -308,43 +329,95 @@ func TestValidateMergedDirectInferNexService_EngineFromBaseRefsOnly(t *testing.T
 	}
 }
 
-func TestValidateMergedDirectInferNexService_ProxyEnabledNeedsTemplate(t *testing.T) {
+func TestValidatePodTemplate_ProxyTemplateRequiresContainers(t *testing.T) {
 	t.Parallel()
-	ins := &infernexv1alpha1.InferNexService{
-		ObjectMeta: metav1.ObjectMeta{Name: "x", Namespace: testTemplateNS},
-		Spec: infernexv1alpha1.InferNexServiceSpec{
-			Engine: &infernexv1alpha1.InferenceEngineSpec{
-				PD: &infernexv1alpha1.PDModeServingSpec{
-					Prefill: &infernexv1alpha1.InferenceEngineWorkloadSpec{
-						Replicas: 1,
-						Template: &corev1.PodTemplateSpec{
-							Spec: corev1.PodSpec{
-								Containers: []corev1.Container{{Name: "main", Image: "p:v1"}},
-							},
-						},
-					},
-					Decode: &infernexv1alpha1.InferenceEngineWorkloadSpec{
-						Replicas: 1,
-						Template: &corev1.PodTemplateSpec{
-							Spec: corev1.PodSpec{
-								Containers: []corev1.Container{{Name: "main", Image: "d:v1"}},
-							},
-						},
-					},
-					ProxyServer: &infernexv1alpha1.ComponentSpec{
-						Enabled: ptr.To(true),
-						Template: &corev1.PodTemplateSpec{
-							Spec: corev1.PodSpec{
-								Containers: []corev1.Container{{Name: "proxy-server", Image: ""}},
-							},
-						},
-					},
-				},
+	err := validatePodTemplate("spec.engine.pd.proxyServer.template", &corev1.PodTemplateSpec{
+		Spec: corev1.PodSpec{Containers: []corev1.Container{}},
+	})
+	if err == nil {
+		t.Fatal("expected error for empty containers")
+	}
+}
+
+func TestInferNexServiceValidationWebhook_Handle_TerminatingSkipsMissingBaseRefTemplate(t *testing.T) {
+	t.Parallel()
+	s := testScheme(t)
+	cl := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(defaultAggregateConfigNoEngine(testTemplateNS), defaultPDConfigNoEngine(testTemplateNS)).
+		Build()
+
+	dec := admission.NewDecoder(s)
+	h := &inferNexServiceValidatingHandler{
+		decoder:           dec,
+		apiClient:         cl,
+		templateNamespace: testTemplateNS,
+	}
+
+	baseInfsvc := func() *infernexv1alpha1.InferNexService {
+		return &infernexv1alpha1.InferNexService{
+			TypeMeta: metav1.TypeMeta{
+				APIVersion: infernexv1alpha1.GroupVersion.String(),
+				Kind:       "InferNexService",
 			},
-		},
+			ObjectMeta: metav1.ObjectMeta{
+				Name:       "q",
+				Namespace:  testTemplateNS,
+				Finalizers: []string{"infernex.infernex.io/infernexservice"},
+			},
+			Spec: infernexv1alpha1.InferNexServiceSpec{
+				BaseRefs: []infernexv1alpha1.NamedRef{{Name: "vllm-ascend-aggregate-engine-with-mooncake-template"}},
+				Engine:   minimalAggregateEngine(),
+			},
+		}
 	}
-	eff := buildEffective(t, ins)
-	if err := validateMergedDirectInferNexService(eff); err == nil {
-		t.Fatal("expected error for empty proxy image")
-	}
+
+	t.Run("new object has deletionTimestamp", func(t *testing.T) {
+		t.Parallel()
+		ins := baseInfsvc()
+		now := metav1.Now()
+		ins.DeletionTimestamp = &now
+		raw, err := json.Marshal(ins)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := admission.Request{
+			AdmissionRequest: admissionv1.AdmissionRequest{
+				Operation: admissionv1.Update,
+				Object:    runtime.RawExtension{Raw: raw},
+			},
+		}
+		resp := h.Handle(context.Background(), req)
+		if !resp.Allowed {
+			t.Fatalf("expected Allowed, got %+v", resp)
+		}
+	})
+
+	t.Run("update old object was terminating", func(t *testing.T) {
+		t.Parallel()
+		oldIns := baseInfsvc()
+		now := metav1.Now()
+		oldIns.DeletionTimestamp = &now
+		oldRaw, err := json.Marshal(oldIns)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		newIns := baseInfsvc()
+		newRaw, err := json.Marshal(newIns)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		req := admission.Request{
+			AdmissionRequest: admissionv1.AdmissionRequest{
+				Operation: admissionv1.Update,
+				Object:    runtime.RawExtension{Raw: newRaw},
+				OldObject: runtime.RawExtension{Raw: oldRaw},
+			},
+		}
+		resp := h.Handle(context.Background(), req)
+		if !resp.Allowed {
+			t.Fatalf("expected Allowed, got %+v", resp)
+		}
+	})
 }

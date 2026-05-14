@@ -65,20 +65,66 @@ func inferBackendComponent(spec infernexv1alpha1.InferNexServiceSpec) string {
 	return "engine-aggregate"
 }
 
-func infernexManagedInferencePoolSpec(owner *infernexv1alpha1.InferNexService, spec infernexv1alpha1.InferNexServiceSpec) igwapiv1.InferencePoolSpec {
+func inferBackendServiceName(owner *infernexv1alpha1.InferNexService, spec infernexv1alpha1.InferNexServiceSpec) string {
+	if owner != nil && spec.Engine != nil && spec.Engine.PD != nil {
+		return pdWorkloadServiceName(owner.Name)
+	}
+	if owner == nil {
+		return inferBackendComponent(spec)
+	}
+	return fmt.Sprintf("%s-%s", owner.Name, inferBackendComponent(spec))
+}
+
+// infernexManagedInferencePoolMatchLabels builds InferencePool.spec.selector.matchLabels.
+// Upstream InferencePool LabelSelector only supports matchLabels (AND); it cannot OR multiple
+// infernex.io/component values, and openfuyao.com/pdRole cannot be one literal for prefill, decode,
+// and leader at once. For PD we use labels shared by P/D/proxy and add extra AND keys to avoid
+// unrelated pods (Hermes, cache-indexer, mooncake share infernex.io/owner but lack PD group).
+//
+//   - Direct InferNexService PD: openfuyao.com/pdGroupID + infernex.io/owner (Bridge sets both on engines/proxy).
+//   - KServe-linked PD: app.kubernetes.io/name + app.kubernetes.io/part-of=llminferenceservice (KServe llmisvc + Bridge proxy).
+// Aggregate / non-PD: infernex.io/owner + infernex.io/component (single engine component).
+func infernexManagedInferencePoolMatchLabels(owner *infernexv1alpha1.InferNexService, spec infernexv1alpha1.InferNexServiceSpec) map[igwapiv1.LabelKey]igwapiv1.LabelValue {
+	if owner == nil {
+		return nil
+	}
+	wl, _ := pdWorkloadIdentity(owner)
+	wl = strings.TrimSpace(wl)
+	if wl == "" {
+		wl = owner.Name
+	}
+	if spec.Engine != nil && spec.Engine.PD != nil {
+		if owner.Spec.SourceRef == nil {
+			return map[igwapiv1.LabelKey]igwapiv1.LabelValue{
+				igwapiv1.LabelKey(labelOpenFuyaoPDGroup): igwapiv1.LabelValue(wl),
+				igwapiv1.LabelKey(labelInfernexOwner):    igwapiv1.LabelValue(owner.Name),
+			}
+		}
+		return map[igwapiv1.LabelKey]igwapiv1.LabelValue{
+			igwapiv1.LabelKey(labelAppKubernetesIOName):   igwapiv1.LabelValue(wl),
+			igwapiv1.LabelKey(labelAppKubernetesIOPartOf): igwapiv1.LabelValue(valueKServeAppPartOf),
+		}
+	}
 	comp := inferBackendComponent(spec)
+	return map[igwapiv1.LabelKey]igwapiv1.LabelValue{
+		"infernex.io/owner":     igwapiv1.LabelValue(owner.Name),
+		"infernex.io/component": igwapiv1.LabelValue(comp),
+	}
+}
+
+func infernexManagedInferencePoolSpec(owner *infernexv1alpha1.InferNexService, spec infernexv1alpha1.InferNexServiceSpec) igwapiv1.InferencePoolSpec {
+	// Hermes / gateway-api-inference-extension EPP is exposed as the per-InferNexService router Service
+	// (<infsvc-name>-hermes-router), not a cluster-wide "inference-gateway" Service.
+	pickerSvc := fmt.Sprintf("%s-%s", owner.Name, hermesRouterComponent)
 	return igwapiv1.InferencePoolSpec{
 		Selector: igwapiv1.LabelSelector{
-			MatchLabels: map[igwapiv1.LabelKey]igwapiv1.LabelValue{
-				"infernex.io/owner":     igwapiv1.LabelValue(owner.Name),
-				"infernex.io/component": igwapiv1.LabelValue(comp),
-			},
+			MatchLabels: infernexManagedInferencePoolMatchLabels(owner, spec),
 		},
 		TargetPorts: []igwapiv1.Port{{
 			Number: igwapiv1.PortNumber(defaultWorkloadServicePort),
 		}},
 		EndpointPickerRef: igwapiv1.EndpointPickerRef{
-			Name: igwapiv1.ObjectName(defaultEndpointPickerName),
+			Name: igwapiv1.ObjectName(pickerSvc),
 			Port: &igwapiv1.Port{
 				Number: igwapiv1.PortNumber(defaultEndpointPickerPort),
 			},
@@ -98,7 +144,7 @@ func infernexManagedHTTPRouteSpec(
 	base := infernexHTTPRoutePathBase(owner)
 	infGroup := gwapiv1.Group(igwapiv1.GroupName)
 	poolNS := gwapiv1.Namespace(owner.Namespace)
-	workloadSvc := fmt.Sprintf("%s-%s", owner.Name, inferBackendComponent(spec))
+	workloadSvc := inferBackendServiceName(owner, spec)
 	zero := gwapiv1.Duration("0s")
 	timeouts := &gwapiv1.HTTPRouteTimeouts{
 		Request:        ptr.To(zero),

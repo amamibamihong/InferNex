@@ -80,10 +80,27 @@ func deploymentRolloutReady(d *appsv1.Deployment) (bool, string) {
 	return true, ""
 }
 
-func (r *InferNexServiceReconciler) statusForDeploymentKeys(
+func daemonSetRolloutReady(ds *appsv1.DaemonSet) (bool, string) {
+	if ds.Generation > ds.Status.ObservedGeneration {
+		return false, "waiting for controller to observe latest spec"
+	}
+	if ds.Status.DesiredNumberScheduled == 0 {
+		return true, ""
+	}
+	if ds.Status.NumberReady < ds.Status.DesiredNumberScheduled {
+		return false, fmt.Sprintf("ready pods %d/%d", ds.Status.NumberReady, ds.Status.DesiredNumberScheduled)
+	}
+	if ds.Status.UpdatedNumberScheduled < ds.Status.DesiredNumberScheduled {
+		return false, fmt.Sprintf("updated pods %d/%d", ds.Status.UpdatedNumberScheduled, ds.Status.DesiredNumberScheduled)
+	}
+	return true, ""
+}
+
+func (r *InferNexServiceReconciler) statusForWorkloadKeys(
 	ctx context.Context,
 	ns, owner string,
 	keys []string,
+	desired map[string]componentPlan,
 ) (*infernexv1alpha1.ComponentStatus, error) {
 	if len(keys) == 0 {
 		return nil, nil
@@ -91,17 +108,34 @@ func (r *InferNexServiceReconciler) statusForDeploymentKeys(
 	var msgs []string
 	allReady := true
 	for _, k := range keys {
-		dep := &appsv1.Deployment{}
 		name := fmt.Sprintf("%s-%s", owner, k)
-		if err := r.Get(ctx, types.NamespacedName{Namespace: ns, Name: name}, dep); err != nil {
-			if apierrors.IsNotFound(err) {
-				allReady = false
-				msgs = append(msgs, fmt.Sprintf("%s: Deployment %q not found", k, name))
-				continue
+		plan := desired[k]
+		ok := false
+		msg := ""
+		switch componentWorkloadKind(plan) {
+		case workloadKindDaemonSet:
+			ds := &appsv1.DaemonSet{}
+			if err := r.Get(ctx, types.NamespacedName{Namespace: ns, Name: name}, ds); err != nil {
+				if apierrors.IsNotFound(err) {
+					allReady = false
+					msgs = append(msgs, fmt.Sprintf("%s: DaemonSet %q not found", k, name))
+					continue
+				}
+				return nil, err
 			}
-			return nil, err
+			ok, msg = daemonSetRolloutReady(ds)
+		default:
+			dep := &appsv1.Deployment{}
+			if err := r.Get(ctx, types.NamespacedName{Namespace: ns, Name: name}, dep); err != nil {
+				if apierrors.IsNotFound(err) {
+					allReady = false
+					msgs = append(msgs, fmt.Sprintf("%s: Deployment %q not found", k, name))
+					continue
+				}
+				return nil, err
+			}
+			ok, msg = deploymentRolloutReady(dep)
 		}
-		ok, msg := deploymentRolloutReady(dep)
 		if !ok {
 			allReady = false
 			if msg != "" {
@@ -136,19 +170,19 @@ func (r *InferNexServiceReconciler) computeInferNexServiceStatus(
 
 	comp := &infernexv1alpha1.InferNexComponentStatuses{}
 	var err error
-	if comp.ProxyServer, err = r.statusForDeploymentKeys(ctx, ns, owner, proxyKeys); err != nil {
+	if comp.ProxyServer, err = r.statusForWorkloadKeys(ctx, ns, owner, proxyKeys, desired); err != nil {
 		return infernexv1alpha1.InferNexServiceStatus{}, err
 	}
-	if comp.CacheIndexer, err = r.statusForDeploymentKeys(ctx, ns, owner, cacheKeys); err != nil {
+	if comp.CacheIndexer, err = r.statusForWorkloadKeys(ctx, ns, owner, cacheKeys, desired); err != nil {
 		return infernexv1alpha1.InferNexServiceStatus{}, err
 	}
-	if comp.Mooncake, err = r.statusForDeploymentKeys(ctx, ns, owner, moonKeys); err != nil {
+	if comp.Mooncake, err = r.statusForWorkloadKeys(ctx, ns, owner, moonKeys, desired); err != nil {
 		return infernexv1alpha1.InferNexServiceStatus{}, err
 	}
-	if comp.PDOrchestrator, err = r.statusForDeploymentKeys(ctx, ns, owner, pdKeys); err != nil {
+	if comp.PDOrchestrator, err = r.statusForWorkloadKeys(ctx, ns, owner, pdKeys, desired); err != nil {
 		return infernexv1alpha1.InferNexServiceStatus{}, err
 	}
-	if comp.EagleEye, err = r.statusForDeploymentKeys(ctx, ns, owner, eagleKeys); err != nil {
+	if comp.EagleEye, err = r.statusForWorkloadKeys(ctx, ns, owner, eagleKeys, desired); err != nil {
 		return infernexv1alpha1.InferNexServiceStatus{}, err
 	}
 
@@ -490,18 +524,18 @@ func hasAnyComponentStatus(comp *infernexv1alpha1.InferNexComponentStatuses) boo
 func statusSummaryFromComponents(comp *infernexv1alpha1.InferNexComponentStatuses, overall bool, nDesired int) string {
 	if comp == nil {
 		if nDesired == 0 {
-			return "no component Deployments configured"
+			return "no component workloads configured"
 		}
 		if overall {
-			return "all managed Deployments are available"
+			return "all managed workloads are available"
 		}
-		return "one or more managed Deployments are not fully available"
+		return "one or more managed workloads are not fully available"
 	}
 	if nDesired == 0 {
-		return "no component Deployments configured"
+		return "no component workloads configured"
 	}
 	if overall {
-		return "all managed Deployments are available"
+		return "all managed workloads are available"
 	}
 	var parts []string
 	appendNotReady := func(name string, s *infernexv1alpha1.ComponentStatus) {
@@ -515,7 +549,7 @@ func statusSummaryFromComponents(comp *infernexv1alpha1.InferNexComponentStatuse
 	appendNotReady("pdOrchestrator", comp.PDOrchestrator)
 	appendNotReady("eagleEye", comp.EagleEye)
 	if len(parts) == 0 {
-		return "one or more managed Deployments are not fully available"
+		return "one or more managed workloads are not fully available"
 	}
 	return strings.Join(parts, " | ")
 }

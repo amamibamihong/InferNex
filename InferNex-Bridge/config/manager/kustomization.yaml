@@ -5,4 +5,4 @@ kind: Kustomization
 images:
 - name: controller
   newName: docker.io/xinhchen/infernex-bridge
-  newTag: "05111930"
+  newTag: "05131700"

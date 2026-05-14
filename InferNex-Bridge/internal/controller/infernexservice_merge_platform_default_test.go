@@ -155,3 +155,47 @@ func TestFillMissingTemplatesRespectsUserTemplate(t *testing.T) {
 		t.Fatal("user template should not be replaced")
 	}
 }
+
+// Direct-mode platform overlay uses mergeSpecFromTemplate (KServe-like gap fill): servicePort and other
+// zero / nil fields are copied from infernex-default-* when the user template already exists.
+func TestMergeSpecFromTemplateFillsCacheIndexerServicePort(t *testing.T) {
+	t.Parallel()
+	dst := &infernexv1alpha1.InferNexServiceSpec{
+		Components: &infernexv1alpha1.InfernexComponentsSpec{
+			CacheIndexer: &infernexv1alpha1.CacheIndexerComponentSpec{
+				ComponentSpec: infernexv1alpha1.ComponentSpec{
+					Enabled:  ptr.To(true),
+					Replicas: 1,
+					Template: &corev1.PodTemplateSpec{
+						Spec: corev1.PodSpec{
+							Containers: []corev1.Container{{Name: "cache-indexer", Image: "user:v1"}},
+						},
+					},
+				},
+			},
+		},
+	}
+	src := &infernexv1alpha1.InferNexServiceSpec{
+		Components: &infernexv1alpha1.InfernexComponentsSpec{
+			CacheIndexer: &infernexv1alpha1.CacheIndexerComponentSpec{
+				ComponentSpec: infernexv1alpha1.ComponentSpec{
+					Enabled:     ptr.To(true),
+					Replicas:    1,
+					ServicePort: 8080,
+					Template: &corev1.PodTemplateSpec{
+						Spec: corev1.PodSpec{
+							Containers: []corev1.Container{{Name: "cache-indexer", Image: "plat:v1"}},
+						},
+					},
+				},
+			},
+		},
+	}
+	mergeSpecFromTemplate(dst, *src)
+	if dst.Components.CacheIndexer.ServicePort != 8080 {
+		t.Fatalf("servicePort: got %d want 8080", dst.Components.CacheIndexer.ServicePort)
+	}
+	if dst.Components.CacheIndexer.Template.Spec.Containers[0].Image != "user:v1" {
+		t.Fatal("user container image must be preserved when both sides have templates")
+	}
+}

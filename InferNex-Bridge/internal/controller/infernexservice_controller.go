@@ -57,7 +57,7 @@ type InferNexServiceReconciler struct {
 // +kubebuilder:rbac:groups=infernex.infernex.io,resources=infernexservices/status,verbs=get;update;patch
 // +kubebuilder:rbac:groups=infernex.infernex.io,resources=infernexservices/finalizers,verbs=update
 // +kubebuilder:rbac:groups=infernex.infernex.io,resources=infernexserviceconfigs,verbs=get;list;watch
-// +kubebuilder:rbac:groups=apps,resources=deployments,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups=apps,resources=deployments;daemonsets,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups="",resources=services,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups="",resources=serviceaccounts,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups="",resources=secrets,verbs=get;list;watch;create;update;patch;delete
@@ -95,6 +95,7 @@ type InferNexServiceReconciler struct {
 // +kubebuilder:rbac:groups=gateway.networking.k8s.io,resources=gateways,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=gateway.networking.k8s.io,resources=httproutes,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=inference.networking.k8s.io,resources=inferencepools,verbs=get;list;watch;create;update;patch;delete
+// +kubebuilder:rbac:groups=inference.networking.x-k8s.io,resources=inferenceobjectives,verbs=get;list;watch
 
 // Reconcile is part of the main kubernetes reconciliation loop which aims to
 // move the current state of the cluster closer to the desired state.
@@ -188,8 +189,8 @@ func (r *InferNexServiceReconciler) reconcileWorkloadsAndRBAC(
 		return nil, infernexv1alpha1.InferNexServiceSpec{}, "", err
 	}
 	for name, comp := range desired {
-		if err := r.reconcileComponentDeployment(ctx, infsvc, name, comp); err != nil {
-			r.recordWarn(infsvc, "ComponentReconcileFailed", "deployment for component %q failed: %v", name, err)
+		if err := r.reconcileComponentWorkload(ctx, infsvc, name, comp); err != nil {
+			r.recordWarn(infsvc, "ComponentReconcileFailed", "workload for component %q failed: %v", name, err)
 			return nil, infernexv1alpha1.InferNexServiceSpec{}, "", err
 		}
 		if err := r.reconcileComponentService(ctx, infsvc, name, comp); err != nil {
@@ -198,6 +199,9 @@ func (r *InferNexServiceReconciler) reconcileWorkloadsAndRBAC(
 		}
 	}
 	if err := r.pruneComponentDeployments(ctx, infsvc, desired); err != nil {
+		return nil, infernexv1alpha1.InferNexServiceSpec{}, "", err
+	}
+	if err := r.pruneComponentDaemonSets(ctx, infsvc, desired); err != nil {
 		return nil, infernexv1alpha1.InferNexServiceSpec{}, "", err
 	}
 	if err := r.pruneComponentServices(ctx, infsvc, desired); err != nil {
@@ -367,6 +371,9 @@ func (r *InferNexServiceReconciler) buildEffectiveSpec(
 	if err := r.mergePlatformDefaultTemplates(ctx, infsvc, effective, platformName); err != nil {
 		return *effective, mode, err
 	}
+	if err := r.ensureDirectPDProxyServer(ctx, infsvc, effective); err != nil {
+		return *effective, mode, err
+	}
 	return *effective, mode, nil
 }
 
@@ -428,6 +435,7 @@ func (r *InferNexServiceReconciler) SetupWithManager(mgr ctrl.Manager) error {
 			},
 		)).
 		Owns(&appsv1.Deployment{}).
+		Owns(&appsv1.DaemonSet{}).
 		Owns(&corev1.Service{}).
 		Owns(&corev1.ServiceAccount{}).
 		Owns(&rbacv1.Role{}).

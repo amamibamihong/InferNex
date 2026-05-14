@@ -18,6 +18,7 @@ import (
 	"os"
 	"strings"
 
+	admissionv1 "k8s.io/api/admission/v1"
 	corev1 "k8s.io/api/core/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -71,6 +72,18 @@ func (h *inferNexServiceValidatingHandler) Handle(ctx context.Context, req admis
 	}
 	if err := validateDirectInferNexServiceExplicitComponents(insvc); err != nil {
 		return admission.Denied(err.Error())
+	}
+	// Updates that only drop the controller finalizer (or other metadata) still run through
+	// validation. Merged-spec checks load InferNexServiceConfig from baseRefs; if templates were
+	// deleted first, those lookups fail and the InferNexService stays Terminating forever.
+	if !insvc.DeletionTimestamp.IsZero() {
+		return admission.Allowed("terminating InferNexService: skip effective-spec merge validation")
+	}
+	if req.Operation == admissionv1.Update && len(req.OldObject.Raw) > 0 {
+		old := &infernexv1alpha1.InferNexService{}
+		if err := h.decoder.DecodeRaw(req.OldObject, old); err == nil && !old.DeletionTimestamp.IsZero() {
+			return admission.Allowed("terminating InferNexService update: skip effective-spec merge validation")
+		}
 	}
 	effective, _, err := controller.BuildEffectiveSpecForWebhook(ctx, h.apiClient, h.templateNamespace, insvc)
 	if err != nil {
@@ -127,14 +140,12 @@ func validateMergedDirectInferNexService(effective infernexv1alpha1.InferNexServ
 				return err
 			}
 		}
-		if engine.PD.ProxyServer != nil {
-			if err := requireExplicitEnabled("spec.engine.pd.proxyServer", engine.PD.ProxyServer.Enabled); err != nil {
-				return err
+		if engine.PD.Prefill != nil || engine.PD.Decode != nil {
+			if engine.PD.ProxyServer == nil {
+				return fmt.Errorf("merged spec.engine.pd.proxyServer is required when prefill or decode workloads are defined (controller enables it from platform defaults when missing)")
 			}
-			if isComponentEnabled(engine.PD.ProxyServer.Enabled) {
-				if err := validatePodTemplate("spec.engine.pd.proxyServer.template", engine.PD.ProxyServer.Template); err != nil {
-					return err
-				}
+			if err := validatePodTemplate("spec.engine.pd.proxyServer.template", engine.PD.ProxyServer.Template); err != nil {
+				return err
 			}
 		}
 	}
