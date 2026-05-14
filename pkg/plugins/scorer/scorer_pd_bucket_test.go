@@ -80,7 +80,7 @@ const (
 	testEpsilon    = 1e-6
 
 	// Expected pod counts
-	expectedPDPodCount = 3
+	expectedPDPodCount = 1
 
 	// Array indices for buildTwoPDGroupsPods parameters
 	idxGroup1TP      = 0
@@ -864,6 +864,16 @@ func TestPDBucketPickSelectsMinScoreGroup(t *testing.T) {
 	if result.TargetPods[0].GetPod().PodName != g2.leaderName {
 		t.Error("picked wrong leader")
 	}
+	route := common.ReadPDRoute(result.TargetPods[0])
+	if route == nil || route.Prefill == nil || route.Decode == nil {
+		t.Fatal("expected leader pod to carry PD route metadata")
+	}
+	if route.Prefill.PodName != g2.prefillName {
+		t.Fatalf("expected prefill %s, got %s", g2.prefillName, route.Prefill.PodName)
+	}
+	if route.Decode.PodName != g2.decodeName {
+		t.Fatalf("expected decode %s, got %s", g2.decodeName, route.Decode.PodName)
+	}
 }
 
 // TestCalculateGroupLoadsAndPrefillTPConcurrentAccess verifies concurrent safety.
@@ -1040,9 +1050,7 @@ func createPDGroupList(groups ...pdGroupPods) common.PDGroupList {
 func createTestSchedulingResult(pg pdGroupPods) *types.SchedulingResult {
 	return &types.SchedulingResult{
 		ProfileResults: map[string]*types.ProfileRunResult{
-			testProfileName: {
-				TargetPods: []types.Pod{pg.leaderPod, pg.prefillPod, pg.decodePod},
-			},
+			testProfileName: common.NewPDProfileRunResult(pg.leaderPod, pg.prefillPod, pg.decodePod),
 		},
 		PrimaryProfileName: testProfileName,
 	}

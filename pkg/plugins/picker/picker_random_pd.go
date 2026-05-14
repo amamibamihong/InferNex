@@ -69,7 +69,8 @@ func (p *RandomPD) WithName(name string) *RandomPD {
 	return p
 }
 
-// Pick 随机选择一个 PDGroup，然后从该组中随机选择 prefill pod 和 decode pod。
+// Pick 随机选择一个 PDGroup，然后返回 leader 作为 Envoy 目标，
+// 同时将 prefill/decode 作为 PD 路由元数据附着到 leader 上。
 func (p *RandomPD) Pick(
 	ctx context.Context,
 	cycleState *types.CycleState,
@@ -99,13 +100,11 @@ func (p *RandomPD) Pick(
 		"prefill", selectedPrefill.GetPod().PodName,
 		"decode", selectedDecode.GetPod().PodName,
 	)
-	return &types.ProfileRunResult{
-		TargetPods: []types.Pod{
-			selectedGroup.LeaderPod.Pod,
-			selectedPrefill.Pod,
-			selectedDecode.Pod,
-		},
-	}
+	return common.NewPDProfileRunResult(
+		selectedGroup.LeaderPod.Pod,
+		selectedPrefill.Pod,
+		selectedDecode.Pod,
+	)
 }
 
 func (p *RandomPD) readPDGroupList(ctx context.Context, cycleState *types.CycleState) *common.PDGroupList {
