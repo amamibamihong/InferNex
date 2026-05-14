@@ -27,11 +27,11 @@ import (
 )
 
 const (
-	cacheIndexerComponent  = "cache-indexer"
-	hermesRouterComponent  = "hermes-router"
-	elasticScalerComponent = "pd-orchestrator-elastic-scaler"
-	tidalComponent         = "pd-orchestrator-tidal"
-	rsgComponent           = "pd-orchestrator-rsg"
+	cacheIndexerComponent    = "cache-indexer"
+	hermesRouterComponent    = "hermes-router"
+	elasticScalerComponent   = "pd-orchestrator-elastic-scaler"
+	tidalComponent           = "pd-orchestrator-tidal"
+	rsgComponent             = "pd-orchestrator-rsg"
 	hardwareMonitorComponent = "eagle-eye-hardware-monitor"
 )
 
@@ -66,6 +66,59 @@ func componentControllerRBACNames(ownerName, component string) (string, string, 
 	leaderRoleName := fmt.Sprintf("%s-%s-leader-election-role", ownerName, component)
 	leaderRoleBindingName := fmt.Sprintf("%s-%s-leader-election-rolebinding", ownerName, component)
 	return clusterRoleName, clusterRoleBindingName, leaderRoleName, leaderRoleBindingName
+}
+
+func setComponentOwnerLabels(labels map[string]string, ownerName, component string) map[string]string {
+	if labels == nil {
+		labels = map[string]string{}
+	}
+	labels["infernex.io/owner"] = ownerName
+	if component != "" {
+		labels["infernex.io/component"] = component
+	}
+	return labels
+}
+
+func (r *InferNexServiceReconciler) ensureOwnedServiceAccount(
+	ctx context.Context,
+	owner *infernexv1alpha1.InferNexService,
+	component string,
+	saName string,
+) error {
+	sa := &corev1.ServiceAccount{ObjectMeta: metav1.ObjectMeta{Name: saName, Namespace: owner.Namespace}}
+	_, err := controllerutil.CreateOrUpdate(ctx, r.Client, sa, func() error {
+		sa.Labels = setComponentOwnerLabels(sa.Labels, owner.Name, component)
+		return controllerutil.SetControllerReference(owner, sa, r.Scheme)
+	})
+	return err
+}
+
+func (r *InferNexServiceReconciler) ensureOwnedRoleBinding(
+	ctx context.Context,
+	owner *infernexv1alpha1.InferNexService,
+	component string,
+	bindingName, roleName, saName string,
+	labels map[string]string,
+) error {
+	rb := &rbacv1.RoleBinding{ObjectMeta: metav1.ObjectMeta{Name: bindingName, Namespace: owner.Namespace}}
+	_, err := controllerutil.CreateOrUpdate(ctx, r.Client, rb, func() error {
+		rb.Labels = setComponentOwnerLabels(rb.Labels, owner.Name, component)
+		for k, v := range labels {
+			rb.Labels[k] = v
+		}
+		rb.RoleRef = rbacv1.RoleRef{
+			APIGroup: rbacv1.GroupName,
+			Kind:     "Role",
+			Name:     roleName,
+		}
+		rb.Subjects = []rbacv1.Subject{{
+			Kind:      rbacv1.ServiceAccountKind,
+			Name:      saName,
+			Namespace: owner.Namespace,
+		}}
+		return controllerutil.SetControllerReference(owner, rb, r.Scheme)
+	})
+	return err
 }
 
 func (r *InferNexServiceReconciler) ensureComponentControllerRBAC(
@@ -126,21 +179,12 @@ func (r *InferNexServiceReconciler) ensureHermesRouterRBAC(
 	saName := hermesRouterServiceAccountName(owner.Name)
 	roleName, roleBindingName := hermesRouterRBACObjectNames(owner.Name)
 
-	sa := &corev1.ServiceAccount{ObjectMeta: metav1.ObjectMeta{Name: saName, Namespace: ns}}
-	_, err := controllerutil.CreateOrUpdate(ctx, r.Client, sa, func() error {
-		if sa.Labels == nil {
-			sa.Labels = map[string]string{}
-		}
-		sa.Labels["infernex.io/owner"] = owner.Name
-		sa.Labels["infernex.io/component"] = hermesRouterComponent
-		return controllerutil.SetControllerReference(owner, sa, r.Scheme)
-	})
-	if err != nil {
+	if err := r.ensureOwnedServiceAccount(ctx, owner, hermesRouterComponent, saName); err != nil {
 		return err
 	}
 
 	role := &rbacv1.Role{ObjectMeta: metav1.ObjectMeta{Name: roleName, Namespace: ns}}
-	_, err = controllerutil.CreateOrUpdate(ctx, r.Client, role, func() error {
+	_, err := controllerutil.CreateOrUpdate(ctx, r.Client, role, func() error {
 		if role.Labels == nil {
 			role.Labels = map[string]string{}
 		}
@@ -170,27 +214,9 @@ func (r *InferNexServiceReconciler) ensureHermesRouterRBAC(
 		return err
 	}
 
-	rb := &rbacv1.RoleBinding{ObjectMeta: metav1.ObjectMeta{Name: roleBindingName, Namespace: ns}}
-	_, err = controllerutil.CreateOrUpdate(ctx, r.Client, rb, func() error {
-		if rb.Labels == nil {
-			rb.Labels = map[string]string{}
-		}
-		rb.Labels["infernex.io/owner"] = owner.Name
-		rb.Labels["infernex.io/component"] = hermesRouterComponent
-		rb.Labels["infernex.io/managed-rolebinding"] = "true"
-		rb.RoleRef = rbacv1.RoleRef{
-			APIGroup: rbacv1.GroupName,
-			Kind:     "Role",
-			Name:     roleName,
-		}
-		rb.Subjects = []rbacv1.Subject{{
-			Kind:      rbacv1.ServiceAccountKind,
-			Name:      saName,
-			Namespace: ns,
-		}}
-		return controllerutil.SetControllerReference(owner, rb, r.Scheme)
+	return r.ensureOwnedRoleBinding(ctx, owner, hermesRouterComponent, roleBindingName, roleName, saName, map[string]string{
+		"infernex.io/managed-rolebinding": "true",
 	})
-	return err
 }
 
 func (r *InferNexServiceReconciler) deleteHermesRouterRBAC(ctx context.Context, owner *infernexv1alpha1.InferNexService) error {
@@ -373,21 +399,12 @@ func (r *InferNexServiceReconciler) ensureControllerRBAC(
 	clusterRoleName, clusterRoleBindingName, leaderRoleName, leaderRoleBindingName :=
 		componentControllerRBACNames(owner.Name, component)
 
-	sa := &corev1.ServiceAccount{ObjectMeta: metav1.ObjectMeta{Name: saName, Namespace: ns}}
-	_, err := controllerutil.CreateOrUpdate(ctx, r.Client, sa, func() error {
-		if sa.Labels == nil {
-			sa.Labels = map[string]string{}
-		}
-		sa.Labels["infernex.io/owner"] = owner.Name
-		sa.Labels["infernex.io/component"] = component
-		return controllerutil.SetControllerReference(owner, sa, r.Scheme)
-	})
-	if err != nil {
+	if err := r.ensureOwnedServiceAccount(ctx, owner, component, saName); err != nil {
 		return err
 	}
 
 	clusterRole := &rbacv1.ClusterRole{ObjectMeta: metav1.ObjectMeta{Name: clusterRoleName}}
-	_, err = controllerutil.CreateOrUpdate(ctx, r.Client, clusterRole, func() error {
+	_, err := controllerutil.CreateOrUpdate(ctx, r.Client, clusterRole, func() error {
 		if clusterRole.Labels == nil {
 			clusterRole.Labels = map[string]string{}
 		}
@@ -455,26 +472,7 @@ func (r *InferNexServiceReconciler) ensureControllerRBAC(
 		return err
 	}
 
-	leaderRoleBinding := &rbacv1.RoleBinding{ObjectMeta: metav1.ObjectMeta{Name: leaderRoleBindingName, Namespace: ns}}
-	_, err = controllerutil.CreateOrUpdate(ctx, r.Client, leaderRoleBinding, func() error {
-		if leaderRoleBinding.Labels == nil {
-			leaderRoleBinding.Labels = map[string]string{}
-		}
-		leaderRoleBinding.Labels["infernex.io/owner"] = owner.Name
-		leaderRoleBinding.Labels["infernex.io/component"] = component
-		leaderRoleBinding.RoleRef = rbacv1.RoleRef{
-			APIGroup: rbacv1.GroupName,
-			Kind:     "Role",
-			Name:     leaderRoleName,
-		}
-		leaderRoleBinding.Subjects = []rbacv1.Subject{{
-			Kind:      rbacv1.ServiceAccountKind,
-			Name:      saName,
-			Namespace: ns,
-		}}
-		return controllerutil.SetControllerReference(owner, leaderRoleBinding, r.Scheme)
-	})
-	return err
+	return r.ensureOwnedRoleBinding(ctx, owner, component, leaderRoleBindingName, leaderRoleName, saName, nil)
 }
 
 func (r *InferNexServiceReconciler) deleteComponentControllerRBAC(

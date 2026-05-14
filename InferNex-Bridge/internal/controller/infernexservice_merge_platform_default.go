@@ -77,64 +77,71 @@ func mergePlatformDefaultComponents(dst *infernexv1alpha1.InferNexServiceSpec, s
 }
 
 func needsPlatformTemplateFill(spec *infernexv1alpha1.InferNexServiceSpec) bool {
-	if spec.IntelligentGatewayRouting != nil && spec.IntelligentGatewayRouting.Router != nil {
-		r := spec.IntelligentGatewayRouting.Router
-		if enabled(r.Enabled) && r.Template == nil {
-			return true
-		}
+	return routerNeedsTemplate(spec) ||
+		componentsNeedTemplate(spec) ||
+		engineNeedsTemplate(spec)
+}
+
+func routerNeedsTemplate(spec *infernexv1alpha1.InferNexServiceSpec) bool {
+	return spec != nil &&
+		spec.IntelligentGatewayRouting != nil &&
+		spec.IntelligentGatewayRouting.Router != nil &&
+		enabled(spec.IntelligentGatewayRouting.Router.Enabled) &&
+		spec.IntelligentGatewayRouting.Router.Template == nil
+}
+
+func componentsNeedTemplate(spec *infernexv1alpha1.InferNexServiceSpec) bool {
+	if spec == nil || spec.Components == nil {
+		return false
 	}
-	if spec.Components != nil {
-		c := spec.Components
-		if c.CacheIndexer != nil && enabled(c.CacheIndexer.Enabled) && c.CacheIndexer.Template == nil {
-			return true
-		}
-		if c.Mooncake != nil && enabled(c.Mooncake.Enabled) {
-			if c.Mooncake.Master != nil && enabled(c.Mooncake.Master.Enabled) && c.Mooncake.Master.Template == nil {
-				return true
-			}
-			if c.Mooncake.MetadataServer != nil && enabled(c.Mooncake.MetadataServer.Enabled) && c.Mooncake.MetadataServer.Template == nil {
-				return true
-			}
-		}
-		if c.PDOrchestrator != nil {
-			p := c.PDOrchestrator
-			if p.ElasticScaler != nil && enabled(p.ElasticScaler.Enabled) && p.ElasticScaler.Template == nil {
-				return true
-			}
-			if p.Tidal != nil && enabled(p.Tidal.Enabled) && p.Tidal.Template == nil {
-				return true
-			}
-			if p.ResourceScalingGroup != nil && enabled(p.ResourceScalingGroup.Enabled) && p.ResourceScalingGroup.Template == nil {
-				return true
-			}
-		}
-		if c.EagleEye != nil {
-			e := c.EagleEye
-			if e.HardwareMonitor != nil && enabled(e.HardwareMonitor.Enabled) && e.HardwareMonitor.Template == nil {
-				return true
-			}
-			if e.HardwareDiagnosis != nil && enabled(e.HardwareDiagnosis.Enabled) && e.HardwareDiagnosis.Template == nil {
-				return true
-			}
-		}
+	c := spec.Components
+	cacheIndexerNeedsTemplate := c.CacheIndexer != nil && componentTemplateMissing(&c.CacheIndexer.ComponentSpec)
+	return cacheIndexerNeedsTemplate ||
+		mooncakeNeedsTemplate(c.Mooncake) ||
+		pdOrchestratorNeedsTemplate(c.PDOrchestrator) ||
+		eagleEyeNeedsTemplate(c.EagleEye)
+}
+
+func componentTemplateMissing(spec *infernexv1alpha1.ComponentSpec) bool {
+	return spec != nil && enabled(spec.Enabled) && spec.Template == nil
+}
+
+func mooncakeNeedsTemplate(spec *infernexv1alpha1.MooncakeComponentSpec) bool {
+	return spec != nil && enabled(spec.Enabled) &&
+		(componentTemplateMissing(spec.Master) || componentTemplateMissing(spec.MetadataServer))
+}
+
+func pdOrchestratorNeedsTemplate(spec *infernexv1alpha1.PDOrchestratorComponentSpec) bool {
+	return spec != nil &&
+		(componentTemplateMissing(spec.ElasticScaler) ||
+			componentTemplateMissing(spec.Tidal) ||
+			componentTemplateMissing(spec.ResourceScalingGroup))
+}
+
+func eagleEyeNeedsTemplate(spec *infernexv1alpha1.EagleEyeComponentSpec) bool {
+	return spec != nil &&
+		(componentTemplateMissing(spec.HardwareMonitor) ||
+			componentTemplateMissing(spec.HardwareDiagnosis))
+}
+
+func engineNeedsTemplate(spec *infernexv1alpha1.InferNexServiceSpec) bool {
+	if spec == nil || spec.Engine == nil {
+		return false
 	}
-	if spec.Engine != nil {
-		if spec.Engine.Aggregate != nil && spec.Engine.Aggregate.Template == nil {
-			return true
-		}
-		if spec.Engine.PD != nil {
-			if spec.Engine.PD.Prefill != nil && spec.Engine.PD.Prefill.Template == nil {
-				return true
-			}
-			if spec.Engine.PD.Decode != nil && spec.Engine.PD.Decode.Template == nil {
-				return true
-			}
-			if spec.Engine.PD.ProxyServer != nil && enabled(spec.Engine.PD.ProxyServer.Enabled) && spec.Engine.PD.ProxyServer.Template == nil {
-				return true
-			}
-		}
+	engine := spec.Engine
+	if engine.Aggregate != nil && engine.Aggregate.Template == nil {
+		return true
 	}
-	return false
+	if engine.PD == nil {
+		return false
+	}
+	return inferenceWorkloadTemplateMissing(engine.PD.Prefill) ||
+		inferenceWorkloadTemplateMissing(engine.PD.Decode) ||
+		componentTemplateMissing(engine.PD.ProxyServer)
+}
+
+func inferenceWorkloadTemplateMissing(spec *infernexv1alpha1.InferenceEngineWorkloadSpec) bool {
+	return spec != nil && spec.Template == nil
 }
 
 func fillMissingTemplatesFromPlatformDefault(
