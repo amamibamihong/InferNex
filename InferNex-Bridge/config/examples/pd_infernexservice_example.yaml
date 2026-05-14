@@ -563,7 +563,7 @@ spec:
         spec:
           containers:
           - name: main
-            image: docker.io/xinhchen/hermes-router:0422
+            image: cr.openfuyao.cn/openfuyao/hermes-router:latest
             imagePullPolicy: IfNotPresent
             ports:
             - containerPort: 9002
