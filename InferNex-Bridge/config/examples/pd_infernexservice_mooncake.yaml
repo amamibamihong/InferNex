@@ -58,11 +58,7 @@ spec:
       prefill:
         replicas: 1
         template:
-          metadata:
-            labels:
-              infernex.io/component: engine-pd-prefill
-              app.kubernetes.io/name: infernex-component
-              app.kubernetes.io/component: llminferenceservice-workload-prefill
+          metadata: {}
           spec:
             nodeName: n0
             initContainers:
@@ -307,11 +303,7 @@ spec:
       decode:
         replicas: 1
         template:
-          metadata:
-            labels:
-              infernex.io/component: engine-pd-decode
-              app.kubernetes.io/name: infernex-component
-              app.kubernetes.io/component: llminferenceservice-workload
+          metadata: {}
           spec:
             nodeName: n0
             initContainers:
@@ -566,11 +558,12 @@ spec:
     router:
       enabled: true
       replicas: 1
+      servicePort: 9002
       template:
         spec:
           containers:
           - name: main
-            image: cr.openfuyao.cn/openfuyao/hermes-router:latest
+            image: docker.io/xinhchen/hermes-router:0422
             imagePullPolicy: IfNotPresent
             ports:
             - containerPort: 9002
@@ -589,19 +582,25 @@ spec:
             - infernex
             - --zap-encoder
             - json
+            - --grpc-port
+            - "9002"
+            - --grpc-health-port
+            - "9003"
             - --config-text
             - |-
               apiVersion: inference.networking.x-k8s.io/v1alpha1
               kind: EndpointPickerConfig
               plugins:
+              # pd-header-handler must run before filter/scorer/picker so shared state has PD group info.
+              # pdGroupLabelName must match openfuyao.com/pdGroupID on prefill/decode/proxy pods (here = InferNexService name qwen3-8b-direct-pd).
+              - type: pd-header-handler
               - type: filter-by-pd-label
                 parameters:
-                  pdLabelName: app.kubernetes.io/component
-                  pdGroupLabelName: app.kubernetes.io/name
-                  prefillValue: llminferenceservice-workload-prefill
-                  decodeValue: llminferenceservice-workload
-                  leaderValue: pd-proxy
-              - type: pd-header-handler
+                  pdLabelName: openfuyao.com/pdRole
+                  pdGroupLabelName: openfuyao.com/pdGroupID
+                  prefillValue: prefill
+                  decodeValue: decode
+                  leaderValue: leader
               - type: scorer-pd-kv-cache-aware
                 parameters:
                   kvCacheHitNotRateWeight: 1.0
@@ -618,16 +617,14 @@ spec:
               schedulingProfiles:
               - name: default
                 plugins:
-                - pluginRef: filter-by-pd-label
                 - pluginRef: pd-header-handler
+                - pluginRef: filter-by-pd-label
                 - pluginRef: scorer-pd-kv-cache-aware
                 - pluginRef: picker-pd-kv-cache-aware
             - --v
             - '4'
-            - --tracing
-            - 'false'
-            - --metrics-endpoint-auth
-            - 'false'
+            - --tracing=false
+            - --metrics-endpoint-auth=false
             resources:
               requests:
                 cpu: 256m

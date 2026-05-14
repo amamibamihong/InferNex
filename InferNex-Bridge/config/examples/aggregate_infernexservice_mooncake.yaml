@@ -57,9 +57,7 @@ spec:
     aggregate:
       replicas: 1
       template:
-        metadata:
-          labels:
-            infernex.io/component: engine-aggregate
+        metadata: {}
         spec:
           nodeName: n0
           initContainers:
@@ -323,6 +321,7 @@ spec:
     router:
       enabled: true
       replicas: 1
+      servicePort: 9002
       template:
         spec:
           containers:
@@ -346,6 +345,10 @@ spec:
             - infernex
             - --zap-encoder
             - json
+            - --grpc-port
+            - "9002"
+            - --grpc-health-port
+            - "9003"
             - --config-text
             - |-
               apiVersion: inference.networking.x-k8s.io/v1alpha1
@@ -365,10 +368,8 @@ spec:
                 - pluginRef: picker-min-random
             - --v
             - '4'
-            - --tracing
-            - 'false'
-            - --metrics-endpoint-auth
-            - 'false'
+            - --tracing=false
+            - --metrics-endpoint-auth=false
             resources:
               requests:
                 cpu: 256m

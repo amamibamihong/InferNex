@@ -22,17 +22,39 @@ import (
 	infernexv1alpha1 "gitcode.com/openFuyao/InferNex/api/v1alpha1"
 )
 
-// KServe P/D workload label conventions (see 穿刺文档 / KServe llmisvc).
+// InferNexService-managed PD labels: openfuyao + infernex branding (no kserve.io/*; distinct from llmisvc KServe templates).
+// openfuyao.com/pdRole + pdGroupID align with inference-backend charts and Hermes filter-by-pd-label when using those keys.
 const (
+	labelAppKubernetesIOName      = "app.kubernetes.io/name"
+	labelAppKubernetesIOComponent = "app.kubernetes.io/component"
+	labelAppKubernetesIOPartOf    = "app.kubernetes.io/part-of"
+	labelInfernexPDEngineGroup    = "infernex.io/pdEngineGroup" // prefill+decode only; default cache-indexer discovery (single key=value)
+	labelInfernexOwner            = "infernex.io/owner"
+	labelInfernexComponent        = "infernex.io/component"
+	valueInfernexEngineAggregate  = "engine-aggregate"
+	labelProxyService             = "proxy-service"
+	labelOpenFuyaoPDRole          = "openfuyao.com/pdRole"
+	labelOpenFuyaoPDGroup         = "openfuyao.com/pdGroupID"
+
+	// app.kubernetes.io/part-of value for all Bridge-managed PD pods (engines + proxy).
+	valueInfernexAppPartOf = "infernex"
+	// app.kubernetes.io/component values (observability; router may instead use openfuyao.com/pdRole).
+	valueInfernexPDPrefillComponent = "infernex-pd-prefill"
+	valueInfernexPDDecodeComponent  = "infernex-pd-decode"
+	valueInfernexPDProxyComponent   = "infernex-pd-proxy-server"
+
+	openfuyaoPDRolePrefill = "prefill"
+	openfuyaoPDRoleDecode  = "decode"
+	// Proxy-server pod: Hermes filter-by-pd-label leaderValue matches this (not the word "proxy").
+	openfuyaoPDRoleLeader = "leader"
+
+	// KServe / LLMInferenceService PD pods (sourceRef-linked mode): engines are not labeled by Bridge.
+	labelKServeComponent           = "kserve.io/component"
+	labelLLMDRole                  = "llm-d.ai/role"
 	kserveWorkloadComponentDecode  = "llminferenceservice-workload"
 	kserveWorkloadComponentPrefill = "llminferenceservice-workload-prefill"
-	labelAppKubernetesIOName       = "app.kubernetes.io/name"
-	labelAppKubernetesIOComponent  = "app.kubernetes.io/component"
-	labelAppKubernetesIOPartOf     = "app.kubernetes.io/part-of"
-	labelKServeComponent           = "kserve.io/component"
-	labelProxyService              = "proxy-service"
-
-	roleLeader = "leader"
+	valueKServeAppPartOf           = "llminferenceservice"
+	valueKServeProxyComponent      = "pd-proxy"
 
 	envCacheIndexerLabelSelector   = "INFERNEX_CACHE_INDEXER_LABEL_SELECTOR"
 	envCacheIndexerRefreshInterval = "INFERNEX_CACHE_INDEXER_REFRESH_INTERVAL_SEC"
@@ -48,18 +70,64 @@ const (
 	defaultProxyDiscoverySec  = 10
 )
 
-func kservePrefillPodSelectorString(workloadName string) string {
+func openfuyaoPDPodSelectorString(pdRole, workloadName string) string {
 	return fmt.Sprintf("%s=%s,%s=%s",
-		labelAppKubernetesIOComponent, kserveWorkloadComponentPrefill,
-		labelAppKubernetesIOName, workloadName,
+		labelOpenFuyaoPDRole, pdRole,
+		labelOpenFuyaoPDGroup, workloadName,
 	)
 }
 
-func kserveDecodePodSelectorString(workloadName string) string {
-	return fmt.Sprintf("%s=%s,%s=%s",
-		labelAppKubernetesIOComponent, kserveWorkloadComponentDecode,
+// mergePodTemplateLabelIfAbsent sets tpl.Labels[k]=v only when k is missing or the current value is empty
+// (after trim). Non-empty user-supplied labels are kept; controller only appends missing integration keys.
+func mergePodTemplateLabelIfAbsent(tpl *corev1.PodTemplateSpec, k, v string) {
+	if tpl == nil || strings.TrimSpace(k) == "" || strings.TrimSpace(v) == "" {
+		return
+	}
+	if tpl.Labels == nil {
+		tpl.Labels = map[string]string{}
+	}
+	if existing, ok := tpl.Labels[k]; ok && strings.TrimSpace(existing) != "" {
+		return
+	}
+	tpl.Labels[k] = v
+}
+
+func llmisvcPDPodSelectorString(prefill bool, workloadName string) string {
+	comp := kserveWorkloadComponentDecode
+	role := openfuyaoPDRoleDecode
+	if prefill {
+		comp = kserveWorkloadComponentPrefill
+		role = openfuyaoPDRolePrefill
+	}
+	return fmt.Sprintf("%s=%s,%s=%s,%s=%s",
+		labelAppKubernetesIOComponent, comp,
 		labelAppKubernetesIOName, workloadName,
+		labelLLMDRole, role,
 	)
+}
+
+// mergePDInferenceWorkloadPodTemplateLabels sets PD engine pod labels for Hermes EPP, cache-indexer, and
+// k8s_proxy_server discovery. Missing keys are filled; existing non-empty user labels are not overwritten.
+// Deployment pod selector uses openfuyao.com/pdRole|pdGroupID for direct PD (see deploymentPodMatchLabels);
+// infernex.io/* resource labels are applied in reconcile.
+func mergePDInferenceWorkloadPodTemplateLabels(tpl *corev1.PodTemplateSpec, workloadName string, prefill bool) {
+	if tpl == nil || strings.TrimSpace(workloadName) == "" {
+		return
+	}
+	if tpl.Labels == nil {
+		tpl.Labels = map[string]string{}
+	}
+	mergePodTemplateLabelIfAbsent(tpl, labelAppKubernetesIOPartOf, valueInfernexAppPartOf)
+	mergePodTemplateLabelIfAbsent(tpl, labelAppKubernetesIOName, workloadName)
+	mergePodTemplateLabelIfAbsent(tpl, labelInfernexPDEngineGroup, workloadName)
+	if prefill {
+		mergePodTemplateLabelIfAbsent(tpl, labelAppKubernetesIOComponent, valueInfernexPDPrefillComponent)
+		mergePodTemplateLabelIfAbsent(tpl, labelOpenFuyaoPDRole, openfuyaoPDRolePrefill)
+	} else {
+		mergePodTemplateLabelIfAbsent(tpl, labelAppKubernetesIOComponent, valueInfernexPDDecodeComponent)
+		mergePodTemplateLabelIfAbsent(tpl, labelOpenFuyaoPDRole, openfuyaoPDRoleDecode)
+	}
+	mergePodTemplateLabelIfAbsent(tpl, labelOpenFuyaoPDGroup, workloadName)
 }
 
 func mergeCacheIndexerDiscoveryEnv(tpl *corev1.PodTemplateSpec, disc *infernexv1alpha1.CacheIndexerServiceDiscovery) {
@@ -81,8 +149,11 @@ func mergeCacheIndexerDiscoveryEnv(tpl *corev1.PodTemplateSpec, disc *infernexv1
 	}
 }
 
-func mergeCacheIndexerDefaultDiscoveryEnv(tpl *corev1.PodTemplateSpec, workloadName, workloadNS string) {
-	if tpl == nil {
+// mergeCacheIndexerDefaultDiscoveryEnv sets SERVICE_DISCOVERY_* when the user did not supply
+// spec.components.cacheIndexer.serviceDiscovery. Selectors align with Bridge pod labels: KServe-linked,
+// direct PD (infernex.io/pdEngineGroup), or direct aggregate (infernex.io/owner + infernex.io/component=engine-aggregate).
+func mergeCacheIndexerDefaultDiscoveryEnv(tpl *corev1.PodTemplateSpec, workloadName, workloadNS string, owner *infernexv1alpha1.InferNexService) {
+	if tpl == nil || owner == nil {
 		return
 	}
 	idx := 0
@@ -94,15 +165,33 @@ func mergeCacheIndexerDefaultDiscoveryEnv(tpl *corev1.PodTemplateSpec, workloadN
 	}
 	c := &tpl.Spec.Containers[idx]
 	mergeEnvVar(c, envServiceDiscoveryNamespace, strings.TrimSpace(workloadNS))
-	// Keep a single key=value selector to match cache-indexer parser semantics.
-	mergeEnvVar(c, envServiceDiscoveryLabel, fmt.Sprintf("%s=workload", labelKServeComponent))
+	if owner.Spec.SourceRef != nil {
+		mergeEnvVar(c, envServiceDiscoveryLabel, fmt.Sprintf("%s=workload", labelKServeComponent))
+		return
+	}
+	// Direct InferNexService: PD vs aggregate use different engine pod labels (see deploymentPodMatchLabels /
+	// mergePDInferenceWorkloadPodTemplateLabels).
+	if owner.Spec.Engine != nil && owner.Spec.Engine.PD != nil {
+		mergeEnvVar(c, envServiceDiscoveryLabel, fmt.Sprintf("%s=%s", labelInfernexPDEngineGroup, strings.TrimSpace(workloadName)))
+		return
+	}
+	// Aggregate (or engine supplied only via baseRefs merge on the controller): aggregate engine pods use
+	// infernex.io/owner + infernex.io/component=engine-aggregate. If you run PD with engine only in templates
+	// and no spec.engine.pd on the CR, set spec.components.cacheIndexer.serviceDiscovery explicitly.
+	mergeEnvVar(c, envServiceDiscoveryLabel, fmt.Sprintf("%s=%s,%s=%s",
+		labelInfernexOwner, strings.TrimSpace(workloadName),
+		labelInfernexComponent, valueInfernexEngineAggregate))
 }
 
+// mergeProxyPDLabelsAndEnv sets proxy pod labels and INFERNEX_PROXY_* env to match PD engine labels.
+// kserveBackend: true when engines come from LLMInferenceService (sourceRef); keep KServe/llmisvc selectors.
+// No chart/CR user input: chart installs controller + default InferNexServiceConfig; this runs at reconcile.
 func mergeProxyPDLabelsAndEnv(
 	tpl *corev1.PodTemplateSpec,
 	workloadName,
 	workloadNS string,
 	discoveryIntervalSec int32,
+	kserveBackend bool,
 ) {
 	if tpl == nil {
 		return
@@ -110,15 +199,28 @@ func mergeProxyPDLabelsAndEnv(
 	if tpl.Labels == nil {
 		tpl.Labels = map[string]string{}
 	}
-	// Align with 穿刺文档: Router / proxy discovery uses llm-d.ai/role and app.kubernetes.io/name group.
-	tpl.Labels[labelAppKubernetesIOPartOf] = "llminferenceservice"
-	tpl.Labels[labelAppKubernetesIOComponent] = "pd-proxy"
-	tpl.Labels[labelKServeComponent] = "workload"
-	tpl.Labels[labelProxyService] = "true"
-	tpl.Labels[labelAppKubernetesIOName] = workloadName
-
-	pref := kservePrefillPodSelectorString(workloadName)
-	dec := kserveDecodePodSelectorString(workloadName)
+	var pref, dec string
+	if kserveBackend {
+		// Align with KServe-managed PD pods; discovery uses app.kubernetes.io/* + llm-d.ai/role (see INFERNEX_PROXY_*).
+		// Do not add openfuyao.com/pdRole|pdGroupID here — that convention is for InferNexService direct PD only.
+		mergePodTemplateLabelIfAbsent(tpl, labelAppKubernetesIOPartOf, valueKServeAppPartOf)
+		mergePodTemplateLabelIfAbsent(tpl, labelAppKubernetesIOComponent, valueKServeProxyComponent)
+		mergePodTemplateLabelIfAbsent(tpl, labelKServeComponent, "workload")
+		mergePodTemplateLabelIfAbsent(tpl, labelProxyService, "true")
+		mergePodTemplateLabelIfAbsent(tpl, labelAppKubernetesIOName, workloadName)
+		pref = llmisvcPDPodSelectorString(true, workloadName)
+		dec = llmisvcPDPodSelectorString(false, workloadName)
+	} else {
+		// Hermes filter-by-pd-label: openfuyao.com/pdRole + pdGroupID (see pd_infernexservice_mooncake example).
+		mergePodTemplateLabelIfAbsent(tpl, labelAppKubernetesIOPartOf, valueInfernexAppPartOf)
+		mergePodTemplateLabelIfAbsent(tpl, labelAppKubernetesIOComponent, valueInfernexPDProxyComponent)
+		mergePodTemplateLabelIfAbsent(tpl, labelProxyService, "true")
+		mergePodTemplateLabelIfAbsent(tpl, labelAppKubernetesIOName, workloadName)
+		mergePodTemplateLabelIfAbsent(tpl, labelOpenFuyaoPDRole, openfuyaoPDRoleLeader)
+		mergePodTemplateLabelIfAbsent(tpl, labelOpenFuyaoPDGroup, workloadName)
+		pref = openfuyaoPDPodSelectorString(openfuyaoPDRolePrefill, workloadName)
+		dec = openfuyaoPDPodSelectorString(openfuyaoPDRoleDecode, workloadName)
+	}
 	interval := discoveryIntervalSec
 	if interval <= 0 {
 		interval = defaultProxyDiscoverySec

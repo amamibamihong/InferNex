@@ -28,10 +28,20 @@ import (
 
 const (
 	cacheIndexerComponent  = "cache-indexer"
+	hermesRouterComponent  = "hermes-router"
 	elasticScalerComponent = "pd-orchestrator-elastic-scaler"
 	tidalComponent         = "pd-orchestrator-tidal"
 	rsgComponent           = "pd-orchestrator-rsg"
+	hardwareMonitorComponent = "eagle-eye-hardware-monitor"
 )
+
+func hermesRouterServiceAccountName(ownerName string) string {
+	return fmt.Sprintf("%s-hermes-router-sa", ownerName)
+}
+
+func hermesRouterRBACObjectNames(ownerName string) (roleName, roleBindingName string) {
+	return fmt.Sprintf("%s-hermes-router-role", ownerName), fmt.Sprintf("%s-hermes-router-rolebinding", ownerName)
+}
 
 func componentControllerSAName(component string) string {
 	switch component {
@@ -43,6 +53,8 @@ func componentControllerSAName(component string) string {
 		return "tidal-sa"
 	case rsgComponent:
 		return "rsg-sa"
+	case hardwareMonitorComponent:
+		return "hardware-monitor-serviceaccount"
 	default:
 		return ""
 	}
@@ -64,12 +76,16 @@ func (r *InferNexServiceReconciler) ensureComponentControllerRBAC(
 	switch component {
 	case cacheIndexerComponent:
 		return r.ensureCacheIndexerRBAC(ctx, owner)
+	case hermesRouterComponent:
+		return r.ensureHermesRouterRBAC(ctx, owner)
 	case elasticScalerComponent:
 		return r.ensureElasticScalerRBAC(ctx, owner)
 	case tidalComponent:
 		return r.ensureTidalRBAC(ctx, owner)
 	case rsgComponent:
 		return r.ensureRSGRBAC(ctx, owner)
+	case hardwareMonitorComponent:
+		return r.ensureHardwareMonitorRBAC(ctx, owner)
 	default:
 		return nil
 	}
@@ -80,14 +96,113 @@ func (r *InferNexServiceReconciler) syncComponentControllerRBACCleanup(
 	owner *infernexv1alpha1.InferNexService,
 	desired map[string]componentPlan,
 ) error {
-	for _, component := range []string{cacheIndexerComponent, elasticScalerComponent, tidalComponent, rsgComponent} {
+	for _, component := range []string{cacheIndexerComponent, hermesRouterComponent, elasticScalerComponent, tidalComponent, rsgComponent, hardwareMonitorComponent} {
 		if _, ok := desired[component]; ok {
+			continue
+		}
+		if component == hermesRouterComponent {
+			if err := r.deleteHermesRouterRBAC(ctx, owner); err != nil {
+				return err
+			}
 			continue
 		}
 		if err := r.deleteComponentControllerRBAC(ctx, owner, component); err != nil {
 			return err
 		}
 		if err := r.deleteComponentWebhookCertSecret(ctx, owner, component); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// ensureHermesRouterRBAC grants the Hermes / gateway-api-inference-extension EPP in-process
+// controller watches on Pods, InferencePool, and InferenceObjective within the InferNexService namespace.
+func (r *InferNexServiceReconciler) ensureHermesRouterRBAC(
+	ctx context.Context,
+	owner *infernexv1alpha1.InferNexService,
+) error {
+	ns := owner.Namespace
+	saName := hermesRouterServiceAccountName(owner.Name)
+	roleName, roleBindingName := hermesRouterRBACObjectNames(owner.Name)
+
+	sa := &corev1.ServiceAccount{ObjectMeta: metav1.ObjectMeta{Name: saName, Namespace: ns}}
+	_, err := controllerutil.CreateOrUpdate(ctx, r.Client, sa, func() error {
+		if sa.Labels == nil {
+			sa.Labels = map[string]string{}
+		}
+		sa.Labels["infernex.io/owner"] = owner.Name
+		sa.Labels["infernex.io/component"] = hermesRouterComponent
+		return controllerutil.SetControllerReference(owner, sa, r.Scheme)
+	})
+	if err != nil {
+		return err
+	}
+
+	role := &rbacv1.Role{ObjectMeta: metav1.ObjectMeta{Name: roleName, Namespace: ns}}
+	_, err = controllerutil.CreateOrUpdate(ctx, r.Client, role, func() error {
+		if role.Labels == nil {
+			role.Labels = map[string]string{}
+		}
+		role.Labels["infernex.io/owner"] = owner.Name
+		role.Labels["infernex.io/component"] = hermesRouterComponent
+		role.Labels["infernex.io/managed-role"] = "true"
+		role.Rules = []rbacv1.PolicyRule{
+			{
+				APIGroups: []string{""},
+				Resources: []string{"pods"},
+				Verbs:     []string{"get", "list", "watch"},
+			},
+			{
+				APIGroups: []string{"inference.networking.k8s.io"},
+				Resources: []string{"inferencepools"},
+				Verbs:     []string{"get", "list", "watch"},
+			},
+			{
+				APIGroups: []string{"inference.networking.x-k8s.io"},
+				Resources: []string{"inferenceobjectives"},
+				Verbs:     []string{"get", "list", "watch"},
+			},
+		}
+		return controllerutil.SetControllerReference(owner, role, r.Scheme)
+	})
+	if err != nil {
+		return err
+	}
+
+	rb := &rbacv1.RoleBinding{ObjectMeta: metav1.ObjectMeta{Name: roleBindingName, Namespace: ns}}
+	_, err = controllerutil.CreateOrUpdate(ctx, r.Client, rb, func() error {
+		if rb.Labels == nil {
+			rb.Labels = map[string]string{}
+		}
+		rb.Labels["infernex.io/owner"] = owner.Name
+		rb.Labels["infernex.io/component"] = hermesRouterComponent
+		rb.Labels["infernex.io/managed-rolebinding"] = "true"
+		rb.RoleRef = rbacv1.RoleRef{
+			APIGroup: rbacv1.GroupName,
+			Kind:     "Role",
+			Name:     roleName,
+		}
+		rb.Subjects = []rbacv1.Subject{{
+			Kind:      rbacv1.ServiceAccountKind,
+			Name:      saName,
+			Namespace: ns,
+		}}
+		return controllerutil.SetControllerReference(owner, rb, r.Scheme)
+	})
+	return err
+}
+
+func (r *InferNexServiceReconciler) deleteHermesRouterRBAC(ctx context.Context, owner *infernexv1alpha1.InferNexService) error {
+	ns := owner.Namespace
+	saName := hermesRouterServiceAccountName(owner.Name)
+	roleName, roleBindingName := hermesRouterRBACObjectNames(owner.Name)
+	for _, obj := range []client.Object{
+		&rbacv1.RoleBinding{ObjectMeta: metav1.ObjectMeta{Name: roleBindingName, Namespace: ns}},
+		&rbacv1.Role{ObjectMeta: metav1.ObjectMeta{Name: roleName, Namespace: ns}},
+		&corev1.ServiceAccount{ObjectMeta: metav1.ObjectMeta{Name: saName, Namespace: ns}},
+	} {
+		if err := r.Delete(ctx, obj); err != nil && !apierrors.IsNotFound(err) {
 			return err
 		}
 	}
@@ -226,6 +341,19 @@ func (r *InferNexServiceReconciler) ensureRSGRBAC(
 		{
 			APIGroups: []string{"workloads.x-k8s.io"},
 			Resources: []string{"rolebasedgroups"},
+			Verbs:     []string{"get", "list", "watch"},
+		},
+	})
+}
+
+func (r *InferNexServiceReconciler) ensureHardwareMonitorRBAC(
+	ctx context.Context,
+	owner *infernexv1alpha1.InferNexService,
+) error {
+	return r.ensureControllerRBAC(ctx, owner, hardwareMonitorComponent, []rbacv1.PolicyRule{
+		{
+			APIGroups: []string{""},
+			Resources: []string{"pods"},
 			Verbs:     []string{"get", "list", "watch"},
 		},
 	})

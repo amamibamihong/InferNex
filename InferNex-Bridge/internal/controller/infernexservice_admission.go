@@ -15,7 +15,7 @@ import (
 )
 
 // BuildEffectiveSpecForWebhook returns the same effective spec as reconcile-time buildEffectiveSpec
-// (baseRefs merge, mode correction, platform default template merge). Used by the validating webhook
+// (baseRefs merge, mode correction, then KServe-like overlay of infernex-default-{aggregate|pd} for direct services).
 // so engine/router checks match the controller.
 func BuildEffectiveSpecForWebhook(
 	ctx context.Context,

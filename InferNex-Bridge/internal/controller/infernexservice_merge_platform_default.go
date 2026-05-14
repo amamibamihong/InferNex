@@ -10,6 +10,7 @@ import (
 	"fmt"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/utils/ptr"
 
 	infernexv1alpha1 "gitcode.com/openFuyao/InferNex/api/v1alpha1"
 )
@@ -20,12 +21,15 @@ import (
 //     config fills gaps in effective; where both sides set values, field-level rules apply
 //     (e.g. mergePodTemplateSpecs keeps user labels/annotations and fills empty container images from config).
 //  3. Direct mode: serving mode is re-derived from merged engine.pd (aggregate vs pd).
-//  4. mergePlatformDefaultTemplates: load infernex-default-aggregate or infernex-default-pd (from mode) when needed.
+//  4. mergePlatformDefaultTemplates: load infernex-default-aggregate or infernex-default-pd (from mode).
 //     - Linked LLMInferenceService (spec.sourceRef): merges platform spec.components into effective so sidecars
 //       follow the same chart defaults as KServe-adjacent flows; then fills any still-missing pod templates.
-//     - Direct InferNexService (no sourceRef): does not merge platform components (user must enable each
-//       component explicitly); only loads the platform Config when something still needs a pod template, then
-//       fills nil templates only. User-provided template is never replaced.
+//     - Direct InferNexService (no sourceRef): KServe-like well-known overlay — after user/baseRefs merge,
+//       mergeSpecFromTemplate(effective, platformSpec) fills any remaining gaps from the chart-installed
+//       InferNexServiceConfig (same objects as infernexserviceconfig-{aggregate,pd}.yaml templates), including
+//       servicePort, replicas where zero, nil pod templates, and omitted subtrees. User/baseRefs values win
+//       when already set (see mergeComponentSpecFields / mergePodTemplateSpecs). If the platform Config is
+//       missing and something still needs a pod template, reconcile fails with the same error as before.
 
 func (r *InferNexServiceReconciler) mergePlatformDefaultTemplates(
 	ctx context.Context,
@@ -34,15 +38,12 @@ func (r *InferNexServiceReconciler) mergePlatformDefaultTemplates(
 	platformCfgName string,
 ) error {
 	linked := infsvc.Spec.SourceRef != nil
-	if !linked && !needsPlatformTemplateFill(effective) {
-		return nil
-	}
 	cfg, err := r.getInferNexServiceConfig(ctx, platformCfgName)
 	if err != nil {
 		if apierrors.IsNotFound(err) {
 			if needsPlatformTemplateFill(effective) {
 				return fmt.Errorf(
-					"InferNexServiceConfig %q not found (required to fill missing pod templates); install chart defaults (%s / %s) or set spec.template on enabled components",
+					"InferNexServiceConfig %q not found (required to fill missing fields/templates); install chart defaults (%s / %s) or set spec.template on enabled components",
 					platformCfgName,
 					defaultAggregateTemplateName,
 					defaultPDTemplateName,
@@ -55,6 +56,8 @@ func (r *InferNexServiceReconciler) mergePlatformDefaultTemplates(
 	plat := &cfg.Spec.InferNexServiceSpec
 	if linked {
 		mergePlatformDefaultComponents(effective, plat)
+	} else {
+		mergeSpecFromTemplate(effective, *plat)
 	}
 	fillMissingTemplatesFromPlatformDefault(effective, plat)
 	return nil
@@ -225,6 +228,9 @@ func fillEngineTemplates(dst, src *infernexv1alpha1.InferenceEngineSpec) {
 		if dst.PD.Decode != nil && src.PD.Decode != nil {
 			fillWorkloadTemplate(dst.PD.Decode, src.PD.Decode)
 		}
+		if (dst.PD.Prefill != nil || dst.PD.Decode != nil) && dst.PD.ProxyServer == nil && src.PD.ProxyServer != nil {
+			dst.PD.ProxyServer = src.PD.ProxyServer.DeepCopy()
+		}
 		if dst.PD.ProxyServer != nil && src.PD.ProxyServer != nil {
 			fillComponentTemplateIfNeeded(dst.PD.ProxyServer, src.PD.ProxyServer)
 		}
@@ -241,4 +247,42 @@ func fillWorkloadTemplate(dst, src *infernexv1alpha1.InferenceEngineWorkloadSpec
 	if src.Template != nil {
 		dst.Template = src.Template.DeepCopy()
 	}
+}
+
+// ensureDirectPDProxyServer requires proxy-server for direct InferNexService PD workloads so inference
+// gateway schedulers (leader / PD group) always have a leader pod; fills from infernex-default-pd when missing.
+func (r *InferNexServiceReconciler) ensureDirectPDProxyServer(
+	ctx context.Context,
+	infsvc *infernexv1alpha1.InferNexService,
+	effective *infernexv1alpha1.InferNexServiceSpec,
+) error {
+	if infsvc.Spec.SourceRef != nil {
+		return nil
+	}
+	if effective.Engine == nil || effective.Engine.PD == nil {
+		return nil
+	}
+	pd := effective.Engine.PD
+	if pd.Prefill == nil && pd.Decode == nil {
+		return nil
+	}
+	if pd.ProxyServer == nil {
+		cfg, err := r.getInferNexServiceConfig(ctx, defaultPDTemplateName)
+		if err != nil {
+			if apierrors.IsNotFound(err) {
+				return fmt.Errorf(
+					"direct PD requires spec.engine.pd.proxyServer or InferNexServiceConfig %q in template namespace",
+					defaultPDTemplateName,
+				)
+			}
+			return err
+		}
+		if cfg.Spec.InferNexServiceSpec.Engine == nil || cfg.Spec.InferNexServiceSpec.Engine.PD == nil ||
+			cfg.Spec.InferNexServiceSpec.Engine.PD.ProxyServer == nil {
+			return fmt.Errorf("InferNexServiceConfig %q has no engine.pd.proxyServer to use as default", defaultPDTemplateName)
+		}
+		effective.Engine.PD.ProxyServer = cfg.Spec.InferNexServiceSpec.Engine.PD.ProxyServer.DeepCopy()
+	}
+	pd.ProxyServer.Enabled = ptr.To(true)
+	return nil
 }

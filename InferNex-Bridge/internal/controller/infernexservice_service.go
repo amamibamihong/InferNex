@@ -31,6 +31,7 @@ const (
 	cacheIndexerServicePort      = 28080
 	managedServiceLabelKey       = "infernex.io/managed-service"
 	managedServiceLabelValueTrue = "true"
+	pdWorkloadServiceComponent   = "pd-workload"
 )
 
 func (r *InferNexServiceReconciler) reconcileComponentService(
@@ -39,23 +40,19 @@ func (r *InferNexServiceReconciler) reconcileComponentService(
 	component string,
 	plan componentPlan,
 ) error {
-	if plan.ServicePort <= 0 {
+	if plan.ServicePort <= 0 || plan.DisableService {
 		return nil
 	}
-	sel := deploymentSelectorLabels(owner.Name, component, plan.AppKubernetesIOName)
+	sel := componentServiceSelector(owner, component, plan)
 	target := firstContainerTargetPort(component, plan.Template)
-	for _, name := range componentServiceNames(owner.Name, component) {
+	serviceComponent := managedServiceComponentLabel(owner, component)
+	for _, name := range componentServiceNames(owner, component) {
 		svc := &corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: owner.Namespace}}
 		if _, err := controllerutil.CreateOrUpdate(ctx, r.Client, svc, func() error {
-			svc.Labels = serviceManagerLabels(owner.Name, component)
+			svc.Labels = serviceManagerLabels(owner.Name, serviceComponent)
 			svc.Spec.Type = corev1.ServiceTypeClusterIP
 			svc.Spec.Selector = sel
-			svc.Spec.Ports = []corev1.ServicePort{{
-				Name:       "http",
-				Port:       plan.ServicePort,
-				Protocol:   corev1.ProtocolTCP,
-				TargetPort: target,
-			}}
+			svc.Spec.Ports = componentServicePorts(component, plan, target)
 			return controllerutil.SetControllerReference(owner, svc, r.Scheme)
 		}); err != nil {
 			return err
@@ -87,8 +84,7 @@ func (r *InferNexServiceReconciler) pruneComponentServices(
 		if component == "" {
 			continue
 		}
-		plan, ok := desired[component]
-		if ok && plan.ServicePort > 0 && shouldKeepComponentService(owner.Name, component, s.Name) {
+		if shouldKeepManagedService(owner, desired, component, s.Name) {
 			continue
 		}
 		if err := r.Delete(ctx, s); err != nil && !apierrors.IsNotFound(err) {
@@ -107,7 +103,14 @@ func serviceManagerLabels(ownerName, component string) map[string]string {
 	}
 }
 
-func componentServiceNames(ownerName, component string) []string {
+func managedServiceComponentLabel(owner *infernexv1alpha1.InferNexService, component string) string {
+	if usesSharedPDWorkloadService(owner, component) {
+		return pdWorkloadServiceComponent
+	}
+	return component
+}
+
+func componentServiceNames(owner *infernexv1alpha1.InferNexService, component string) []string {
 	switch component {
 	case "mooncake-master":
 		// Keep only the chart-compatible fixed Service name.
@@ -115,18 +118,69 @@ func componentServiceNames(ownerName, component string) []string {
 	case "mooncake-metadata":
 		// Keep only the chart-compatible fixed Service name.
 		return []string{"redis-service"}
+	case "engine-pd-prefill", "engine-pd-decode":
+		if usesSharedPDWorkloadService(owner, component) {
+			return []string{pdWorkloadServiceName(owner.Name)}
+		}
+		return []string{fmt.Sprintf("%s-%s", owner.Name, component)}
 	default:
-		return []string{fmt.Sprintf("%s-%s", ownerName, component)}
+		return []string{fmt.Sprintf("%s-%s", owner.Name, component)}
 	}
 }
 
-func shouldKeepComponentService(ownerName, component, serviceName string) bool {
-	for _, n := range componentServiceNames(ownerName, component) {
+func shouldKeepComponentService(owner *infernexv1alpha1.InferNexService, component, serviceName string) bool {
+	for _, n := range componentServiceNames(owner, component) {
 		if serviceName == n {
 			return true
 		}
 	}
 	return false
+}
+
+func shouldKeepManagedService(owner *infernexv1alpha1.InferNexService, desired map[string]componentPlan, component, serviceName string) bool {
+	if owner == nil {
+		return false
+	}
+	if component == pdWorkloadServiceComponent {
+		for _, key := range []string{"engine-pd-prefill", "engine-pd-decode"} {
+			plan, ok := desired[key]
+			if !ok || plan.ServicePort <= 0 || plan.DisableService {
+				continue
+			}
+			if shouldKeepComponentService(owner, key, serviceName) {
+				return true
+			}
+		}
+		return false
+	}
+	plan, ok := desired[component]
+	return ok && plan.ServicePort > 0 && !plan.DisableService && shouldKeepComponentService(owner, component, serviceName)
+}
+
+func componentServiceSelector(owner *infernexv1alpha1.InferNexService, component string, plan componentPlan) map[string]string {
+	if usesSharedPDWorkloadService(owner, component) {
+		workloadName, _ := pdWorkloadIdentity(owner)
+		if workloadName == "" {
+			workloadName = owner.Name
+		}
+		return map[string]string{
+			labelAppKubernetesIOName:   workloadName,
+			labelAppKubernetesIOPartOf: "infernex",
+			labelInfernexOwner:         owner.Name,
+		}
+	}
+	return deploymentPodMatchLabels(owner, component, plan)
+}
+
+func usesSharedPDWorkloadService(owner *infernexv1alpha1.InferNexService, component string) bool {
+	if owner == nil || owner.Spec.SourceRef != nil {
+		return false
+	}
+	return component == "engine-pd-prefill" || component == "engine-pd-decode"
+}
+
+func pdWorkloadServiceName(ownerName string) string {
+	return fmt.Sprintf("%s-workload-svc", ownerName)
 }
 
 func firstContainerTargetPort(component string, tpl *corev1.PodTemplateSpec) intstr.IntOrString {
@@ -149,4 +203,63 @@ func firstContainerTargetPort(component string, tpl *corev1.PodTemplateSpec) int
 		return intstr.FromInt(int(p.ContainerPort))
 	}
 	return intstr.FromInt(defaultPort)
+}
+
+func componentServicePorts(component string, plan componentPlan, defaultTarget intstr.IntOrString) []corev1.ServicePort {
+	if component != hermesRouterComponent {
+		return []corev1.ServicePort{{
+			Name:       "http",
+			Port:       plan.ServicePort,
+			Protocol:   corev1.ProtocolTCP,
+			TargetPort: defaultTarget,
+		}}
+	}
+
+	ports := []corev1.ServicePort{{
+		Name:       "grpc",
+		Port:       plan.ServicePort,
+		Protocol:   corev1.ProtocolTCP,
+		TargetPort: namedContainerTargetPort(plan.Template, "grpc", defaultTarget),
+	}}
+
+	if healthPort, ok := namedContainerPort(plan.Template, "grpc-health"); ok {
+		ports = append(ports, corev1.ServicePort{
+			Name:       "grpc-health",
+			Port:       healthPort,
+			Protocol:   corev1.ProtocolTCP,
+			TargetPort: intstr.FromString("grpc-health"),
+		})
+	}
+
+	return ports
+}
+
+func namedContainerTargetPort(tpl *corev1.PodTemplateSpec, name string, fallback intstr.IntOrString) intstr.IntOrString {
+	if tpl == nil || len(tpl.Spec.Containers) == 0 {
+		return fallback
+	}
+	for _, p := range tpl.Spec.Containers[0].Ports {
+		if p.Name != name {
+			continue
+		}
+		if p.Name != "" {
+			return intstr.FromString(p.Name)
+		}
+		if p.ContainerPort > 0 {
+			return intstr.FromInt(int(p.ContainerPort))
+		}
+	}
+	return fallback
+}
+
+func namedContainerPort(tpl *corev1.PodTemplateSpec, name string) (int32, bool) {
+	if tpl == nil || len(tpl.Spec.Containers) == 0 {
+		return 0, false
+	}
+	for _, p := range tpl.Spec.Containers[0].Ports {
+		if p.Name == name && p.ContainerPort > 0 {
+			return p.ContainerPort, true
+		}
+	}
+	return 0, false
 }

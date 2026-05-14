@@ -31,7 +31,6 @@ const (
 	managedGatewaySuffix       = "infernex-gateway"
 	managedHTTPRouteSuffix     = "infernex-route"
 	managedInferencePoolSuffix = "inference-pool"
-	defaultEndpointPickerName  = "inference-gateway"
 	defaultEndpointPickerPort  = 9002
 	defaultGatewayClassName    = "envoy"
 	defaultGatewayListenerName = "http"
