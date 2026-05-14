@@ -41,7 +41,7 @@ Get the name of the inference pool
 {{- $modelName = .Values.global.modelName -}}
 {{- end -}}
 {{- if $modelName -}}
-{{- $modelName | replace "/" "-" | lower -}}
+{{- $modelName | replace "/" "-" | replace "." "-" | lower -}}
 {{- else -}}
 {{- "" -}}
 {{- end -}}
