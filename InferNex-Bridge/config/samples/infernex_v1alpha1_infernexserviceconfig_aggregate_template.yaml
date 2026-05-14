@@ -28,15 +28,14 @@ spec:
       master:
         enabled: true
         replicas: 1
+        servicePort: 30089
         template:
           spec:
             containers:
               - name: mooncake-master
-                image: quay.io/ascend/vllm-ascend:v0.13.0
+                image: hub.oepkgs.net/openfuyao/ascend/vllm-ascend:v0.13.0
                 imagePullPolicy: IfNotPresent
-                command:
-                  - /bin/bash
-                  - -c
+                command: ["/bin/bash", "-c"]
                 args:
                   - |
                     if [ -f /usr/local/Ascend/ascend-toolkit/set_env.sh ]; then
@@ -46,10 +45,10 @@ spec:
                     mooncake_master --rpc-port 50001 --eviction_high_watermark_ratio 0.9 --eviction_ratio 0.1
                 ports:
                   - containerPort: 50001
-                    protocol: TCP
       metadataServer:
         enabled: true
         replicas: 1
+        servicePort: 6379
         template:
           spec:
             containers:
@@ -58,13 +57,13 @@ spec:
                 imagePullPolicy: IfNotPresent
                 ports:
                   - containerPort: 6379
-                    protocol: TCP
     pdOrchestrator:
       elasticScaler:
         enabled: true
         replicas: 1
         template:
           spec:
+            serviceAccountName: elastic-scaler-sa
             containers:
               - name: elastic-scaler
                 image: cr.openfuyao.cn/openfuyao/elastic-scaler:latest
@@ -74,6 +73,7 @@ spec:
         replicas: 1
         template:
           spec:
+            serviceAccountName: tidal-sa
             containers:
               - name: tidal
                 image: cr.openfuyao.cn/openfuyao/tidal:latest
