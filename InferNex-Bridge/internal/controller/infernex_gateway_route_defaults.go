@@ -81,10 +81,9 @@ func inferBackendServiceName(owner *infernexv1alpha1.InferNexService, spec infer
 // and leader at once. For PD we use labels shared by P/D/proxy and add extra AND keys to avoid
 // unrelated pods (Hermes, cache-indexer, mooncake share infernex.io/owner but lack PD group).
 //
-//   - Direct InferNexService PD: openfuyao.com/pdGroupID + infernex.io/owner (Bridge sets both on engines/proxy).
-//   - KServe-linked PD: app.kubernetes.io/name + app.kubernetes.io/part-of=llminferenceservice (KServe llmisvc + Bridge proxy).
-//
-// Aggregate / non-PD: infernex.io/owner + infernex.io/component (single engine component).
+// PD uses either openfuyao.com/pdGroupID + infernex.io/owner (direct) or
+// app.kubernetes.io/name + app.kubernetes.io/part-of=llminferenceservice (KServe-linked).
+// Aggregate / non-PD uses infernex.io/owner + infernex.io/component.
 func infernexManagedInferencePoolMatchLabels(owner *infernexv1alpha1.InferNexService, spec infernexv1alpha1.InferNexServiceSpec) map[igwapiv1.LabelKey]igwapiv1.LabelValue {
 	if owner == nil {
 		return nil
