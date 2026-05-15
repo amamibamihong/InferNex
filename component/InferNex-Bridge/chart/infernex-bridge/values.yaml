@@ -35,7 +35,7 @@ webhooks:
         pullPolicy: IfNotPresent
       kubectl:
         repository: cr.openfuyao.cn/openfuyao/kubectl-openfuyao
-        tag: latest
+        tag: "1.0.3"
         pullPolicy: IfNotPresent
 
 # Optional: requires cert-manager. When true, certGenerator is ignored for TLS; chart renders Issuer/Certificate + webhook configs with CA injection.
