@@ -1,7 +1,7 @@
 replicaCount: 1
 
 image:
-  repository: controller
+  repository: cr.openfuyao.cn/openfuyao/infernex-bridge
   tag: latest
   pullPolicy: IfNotPresent
 
