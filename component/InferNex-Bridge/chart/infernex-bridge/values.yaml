@@ -30,12 +30,12 @@ webhooks:
     enabled: true
     images:
       openssl:
-        repository: alpine/openssl
+        repository: hub.oepkgs.net/openfuyao/alpine/openssl
         tag: "3.5.0"
         pullPolicy: IfNotPresent
       kubectl:
-        repository: bitnami/kubectl
-        tag: "1.31"
+        repository: cr.openfuyao.cn/openfuyao/kubectl-openfuyao
+        tag: latest
         pullPolicy: IfNotPresent
 
 # Optional: requires cert-manager. When true, certGenerator is ignored for TLS; chart renders Issuer/Certificate + webhook configs with CA injection.
