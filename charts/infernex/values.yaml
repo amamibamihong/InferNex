@@ -26,7 +26,7 @@ hermes-router:
 
   image:
     repository: "cr.openfuyao.cn/openfuyao/hermes-router"
-    tag: "latest"
+    tag: "0.22.0"
 
   inferenceExtension:
     replicas: 1
@@ -92,7 +92,7 @@ inference-backend:
       tag: "v0.13.0"
     proxyServer:
       repository: "cr.openfuyao.cn/openfuyao/proxy-server"
-      tag: "latest"
+      tag: "0.22.2"
 
   inferenceDevice: "huawei.com/Ascend910"
 
@@ -198,7 +198,7 @@ cache-indexer:
   
   image:
     repository: cr.openfuyao.cn/openfuyao/cache-indexer
-    tag: "latest"
+    tag: "0.21.1"
 
 
 eagle-eye:
@@ -208,13 +208,13 @@ eagle-eye:
     images:
       core:
         repository: cr.openfuyao.cn/openfuyao/eagle-eye-hardware-monitor
-        tag: "latest"
+        tag: "0.22.0"
 
   hardware-diagnosis:
     images:
       core:
         repository: cr.openfuyao.cn/openfuyao/eagle-eye-hardware-diagnosis
-        tag: "latest"
+        tag: "0.22.0"
 
 
 pd-orchestrator:
@@ -222,7 +222,7 @@ pd-orchestrator:
     enabled: true # elastic-scaler 组件部署开关
     image:
       repository: cr.openfuyao.cn/openfuyao/elastic-scaler
-      tag: latest
+      tag: "0.21.1"
 
     elasticScaler:
       enabled: true # chart包中默认提供的 elastic-scaler CR 实例开关，开启后会默认安装 elastic-scaler CR
@@ -248,7 +248,7 @@ pd-orchestrator:
     enabled: true # resourcescalinggroup 组件的部署开关
     image:
       repository: cr.openfuyao.cn/openfuyao/resource-scaling-group
-      tag: latest
+      tag: "0.21.0"
 
     instanceConfig:
       enabled: true # chart包中默认提供的 resource scaling group CR 实例开关，开启后会默认安装 CR 实例
@@ -280,4 +280,4 @@ pd-orchestrator:
     enabled: true # tidal 组件的部署开关
     image:
       repository: cr.openfuyao.cn/openfuyao/tidal
-      tag: latest
+      tag: "0.21.0"

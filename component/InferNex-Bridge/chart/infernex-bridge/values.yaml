@@ -1,8 +1,8 @@
 replicaCount: 1
 
 image:
-  repository: controller
-  tag: latest
+  repository: cr.openfuyao.cn/openfuyao/infernex-bridge
+  tag: "0.23.0"
   pullPolicy: IfNotPresent
 
 serviceAccount:
@@ -18,7 +18,7 @@ resources:
     memory: 64Mi
 
 webhooks:
-  enabled: false
+  enabled: true
   # Base64-encoded PEM of the CA (no newlines). Only used when certGenerator.enabled=false and certManager.enabled=false.
   caBundle: ""
   tls:
