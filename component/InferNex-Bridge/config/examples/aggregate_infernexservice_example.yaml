@@ -1,0 +1,388 @@
+# Generated from aggregate_llmisvc_mooncake.yaml / pd_llmisvc_mooncake.yaml patterns.
+# Namespace infernex must match Helm value infernexBridge.operator.templateNamespace (INFERNEX_TEMPLATE_NAMESPACE)
+# so InferNexServiceConfig objects resolve from baseRefs.
+#
+# Prerequisites: Gateway API + inference extension CRDs; GatewayClass 'envoy'; optional Secret infernex-engine-tls for engine tls-certs volume.
+# Adjust nodeName, hostPath volumes, images, and Hermes args for your cluster.
+#
+apiVersion: infernex.infernex.io/v1alpha1
+kind: InferNexServiceConfig
+metadata:
+  name: vllm-ascend-aggregate-mooncake-engine
+  namespace: infernex
+spec:
+  intelligentGatewayRouting:
+    router:
+      enabled: false
+  components:
+    cacheIndexer:
+      enabled: true
+      replicas: 1
+      template:
+        metadata:
+          labels:
+            infernex.io/component: cache-indexer
+        spec:
+          containers:
+          - name: cache-indexer
+            image: cr.openfuyao.cn/openfuyao/cache-indexer:latest
+            imagePullPolicy: IfNotPresent
+    mooncake:
+      enabled: true
+      master:
+        enabled: true
+        replicas: 1
+        template:
+          metadata:
+            labels:
+              infernex.io/component: mooncake-master
+          spec:
+            containers:
+            - name: mooncake-master
+              image: cr.openfuyao.cn/openfuyao/mooncake-master:latest
+              imagePullPolicy: IfNotPresent
+      metadataServer:
+        enabled: true
+        replicas: 1
+        template:
+          metadata:
+            labels:
+              infernex.io/component: mooncake-metadata
+          spec:
+            containers:
+            - name: mooncake-metadata
+              image: docker.io/library/redis:7-alpine
+              imagePullPolicy: IfNotPresent
+  engine:
+    aggregate:
+      replicas: 1
+      template:
+        metadata: {}
+        spec:
+          nodeName: n0
+          initContainers:
+          - name: mooncake-config-init
+            image: hub.oepkgs.net/openfuyao/mikefarah/yq:4.50.1
+            command:
+            - /bin/sh
+            - -c
+            args:
+            - 'set -e
+
+              CONFIG_PATH="/app/mooncake.json"
+
+              mkdir -p "$(dirname "$CONFIG_PATH")"
+
+              cat > /tmp/mooncake_config.tpl << ''EOF''
+
+              local_hostname: "$POD_IP"
+
+              metadata_server: "redis://redis-service:6379"
+
+              master_server_address: "mooncake-master-service:30089"
+
+              device_name: ""
+
+              protocol: "ascend"
+
+              global_segment_size: 42949672960
+
+              use_ascend_direct: true
+
+              EOF
+
+              POD_IP_VALUE="${POD_IP:-0.0.0.0}"
+
+              sed "s/\$POD_IP/${POD_IP_VALUE}/g" /tmp/mooncake_config.tpl | yq eval
+              - -o=json > "$CONFIG_PATH"
+
+              '
+            env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            volumeMounts:
+            - name: mooncake-config
+              mountPath: /app
+          - name: huggingface-download
+            image: cr.openfuyao.cn/openfuyao/huggingface-download:latest
+            imagePullPolicy: IfNotPresent
+            command:
+            - hf
+            - download
+            - Qwen/Qwen3-8B
+            env:
+            - name: HF_HUB_OFFLINE
+              value: '0'
+            - name: VLLM_USE_V1
+              value: '1'
+            - name: GLOO_SOCKET_IFNAME
+              value: eth0
+            - name: TP_SOCKET_IFNAME
+              value: eth0
+            - name: HCCL_SOCKET_IFNAME
+              value: eth0
+            - name: MOONCAKE_CONFIG_PATH
+              value: /app/mooncake.json
+            volumeMounts:
+            - name: root-cache
+              mountPath: /root/.cache
+          containers:
+          - name: main
+            image: quay.io/ascend/vllm-ascend:v0.13.0
+            imagePullPolicy: IfNotPresent
+            command:
+            - python3
+            - -m
+            - vllm.entrypoints.openai.api_server
+            args:
+            - --model
+            - Qwen/Qwen3-8B
+            - --port
+            - '8000'
+            - --host
+            - 0.0.0.0
+            - --enable-prefix-caching
+            - --max-model-len
+            - '10000'
+            - --max-num-batched-tokens
+            - '40960'
+            - --tensor-parallel-size
+            - '1'
+            - --data-parallel-size
+            - '1'
+            - --gpu-memory-utilization
+            - '0.8'
+            - --block-size
+            - '128'
+            - --kv-events-config
+            - '{"enable_kv_cache_events": true, "publisher":"zmq", "topic":"kv-events"}'
+            - --kv-transfer-config
+            - '{"engine_id": "$(POD_NAME)","kv_connector":"AscendStoreConnector","kv_role":"kv_both","kv_port":"20000","kv_connector_extra_config":{"backend":
+              "mooncake","decode":{"dp_size":1,"tp_size":1},"prefill":{"dp_size":1,"tp_size":1},"lookup_rpc_port":
+              "1"}}'
+            - --trust-remote-code
+            ports:
+            - name: aggregated-port
+              containerPort: 8000
+            - name: zmq-pub
+              containerPort: 5557
+            env:
+            - name: HOME
+              value: /home
+            - name: VLLM_LOGGING_LEVEL
+              value: INFO
+            - name: HF_HUB_CACHE
+              value: /root/.cache/huggingface
+            - name: VLLM_USE_V1
+              value: '1'
+            - name: GLOO_SOCKET_IFNAME
+              value: eth0
+            - name: HCCL_SOCKET_IFNAME
+              value: eth0
+            - name: HCCL_WHITELIST_DISABLE
+              value: '1'
+            - name: HCCL_COMM_ID
+              value: 127.0.0.1:5555
+            - name: MOONCAKE_CONFIG_PATH
+              value: /app/mooncake.json
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            resources:
+              limits:
+                cpu: '8'
+                memory: 64Gi
+                huawei.com/Ascend910: '1'
+              requests:
+                cpu: '4'
+                memory: 32Gi
+                huawei.com/Ascend910: '1'
+            securityContext:
+              privileged: false
+              runAsUser: 0
+              runAsGroup: 0
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: false
+              runAsNonRoot: false
+            volumeMounts:
+            - mountPath: /home
+              name: home
+            - mountPath: /dev/shm
+              name: dshm
+            - mountPath: /models
+              name: model-cache
+            - mountPath: /root/.cache
+              name: root-cache
+            - mountPath: /etc/ssl/certs
+              name: tls-certs
+              readOnly: true
+            - mountPath: /etc/passwd
+              name: host-passwd
+              readOnly: true
+            - mountPath: /etc/group
+              name: host-group
+              readOnly: true
+            - mountPath: /usr/local/dcmi
+              name: dcmi
+            - mountPath: /usr/local/bin/npu-smi
+              name: npu-smi
+            - mountPath: /usr/local/Ascend/driver/lib64
+              name: ascend-lib64
+            - mountPath: /usr/local/Ascend/driver/version.info
+              name: ascend-version
+            - mountPath: /etc/ascend_install.info
+              name: ascend-installinfo
+            - mountPath: /usr/bin/hccn_tool
+              name: hccn-tool
+            - mountPath: /etc/hccn.conf
+              name: hccn-conf
+            - mountPath: /app
+              name: mooncake-config
+          volumes:
+          - name: mooncake-config
+            emptyDir: {}
+          - name: host-passwd
+            hostPath:
+              path: /etc/passwd
+              type: File
+          - name: host-group
+            hostPath:
+              path: /etc/group
+              type: File
+          - name: home
+            emptyDir: {}
+          - name: dshm
+            emptyDir:
+              medium: Memory
+              sizeLimit: 24Gi
+          - name: model-cache
+            emptyDir: {}
+          - name: root-cache
+            hostPath:
+              path: /root/.cache
+              type: Directory
+          - name: tls-certs
+            secret:
+              secretName: infernex-engine-tls
+          - name: dcmi
+            hostPath:
+              path: /usr/local/dcmi
+              type: Directory
+          - name: npu-smi
+            hostPath:
+              path: /usr/local/bin/npu-smi
+              type: File
+          - name: ascend-lib64
+            hostPath:
+              path: /usr/local/Ascend/driver/lib64
+              type: Directory
+          - name: ascend-version
+            hostPath:
+              path: /usr/local/Ascend/driver/version.info
+              type: File
+          - name: ascend-installinfo
+            hostPath:
+              path: /etc/ascend_install.info
+              type: File
+          - name: hccn-tool
+            hostPath:
+              path: /usr/bin/hccn_tool
+              type: File
+          - name: hccn-conf
+            hostPath:
+              path: /etc/hccn.conf
+              type: File
+---
+apiVersion: infernex.infernex.io/v1alpha1
+kind: InferNexService
+metadata:
+  name: qwen3-8b-direct-aggregate
+  namespace: infernex
+  labels:
+    infernex.io/runtime: 'true'
+spec:
+  baseRefs:
+  - name: vllm-ascend-aggregate-mooncake-engine
+  model:
+    uri: hf://Qwen/Qwen3-8B
+    name: Qwen/Qwen3-8B
+  intelligentGatewayRouting:
+    router:
+      enabled: true
+      replicas: 1
+      servicePort: 9002
+      template:
+        spec:
+          containers:
+          - name: main
+            image: cr.openfuyao.cn/openfuyao/hermes-router:latest
+            imagePullPolicy: IfNotPresent
+            ports:
+            - containerPort: 9002
+              name: grpc
+              protocol: TCP
+            - containerPort: 9003
+              name: grpc-health
+              protocol: TCP
+            - containerPort: 9090
+              name: metrics
+              protocol: TCP
+            args:
+            - --pool-name
+            - qwen3-8b-direct-aggregate-inference-pool
+            - --pool-namespace
+            - infernex
+            - --zap-encoder
+            - json
+            - --grpc-port
+            - "9002"
+            - --grpc-health-port
+            - "9003"
+            - --config-text
+            - |-
+              apiVersion: inference.networking.x-k8s.io/v1alpha1
+              kind: EndpointPickerConfig
+              plugins:
+              - type: scorer-aggregate-kv-cache-aware
+                parameters:
+                  kvCacheManagerIP: qwen3-8b-direct-aggregate-cache-indexer
+                  kvCacheManagerPort: 8080
+                  kvCacheManagerPath: /match_sort
+                  kvCacheManagerTimeout: 10
+              - type: picker-min-random
+              schedulingProfiles:
+              - name: default
+                plugins:
+                - pluginRef: scorer-aggregate-kv-cache-aware
+                - pluginRef: picker-min-random
+            - --v
+            - '4'
+            - --tracing=false
+            - --metrics-endpoint-auth=false
+            resources:
+              requests:
+                cpu: 256m
+                memory: 500Mi
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              runAsNonRoot: true
+              capabilities:
+                drop:
+                - ALL
+              seccompProfile:
+                type: RuntimeDefault
+          dnsPolicy: ClusterFirst
+          restartPolicy: Always
+          terminationGracePeriodSeconds: 30
