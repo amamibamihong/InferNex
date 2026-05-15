@@ -28,6 +28,7 @@
                 <filteritem type="filename" name="*.yaml|_*.tpl"/>
                 <filteritem type="filename" name="*.yaml|*.sh"/>
                 <filteritem type="filename" name="*ignore|*.tpl|README.*|*.lock"/>
+                <filteritem type="filename" name="PROJECT"/>
             </filefilter>
             <filefilter name="binaryFileTypePolicyFilter" desc="Filters for binary file policies">
                 <filteritem type="filename" name="LICENSE"/>
