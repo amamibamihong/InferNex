@@ -40,6 +40,7 @@ rules:
   - apps
   resources:
   - controllerrevisions
+  - daemonsets
   - deployments
   - replicasets
   - statefulsets
