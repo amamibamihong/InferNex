@@ -130,7 +130,7 @@ func TestMergeCacheIndexerDefaultDiscoveryEnv_PDEngineGroup(t *testing.T) {
 			},
 		},
 	}
-	mergeCacheIndexerDefaultDiscoveryEnv(tpl, "mygroup", "ns-a", owner)
+	mergeCacheIndexerDefaultDiscoveryEnv(tpl, "mygroup", "ns-a", owner.Spec.SourceRef, owner.Spec.Engine)
 	c := tpl.Spec.Containers[0]
 	for _, e := range c.Env {
 		if e.Name == envServiceDiscoveryLabel {
@@ -177,11 +177,33 @@ func TestMergeCacheIndexerDefaultDiscoveryEnv_KServeLinked(t *testing.T) {
 			},
 		},
 	}
-	mergeCacheIndexerDefaultDiscoveryEnv(tpl, "ignored", "ns-a", owner)
+	mergeCacheIndexerDefaultDiscoveryEnv(tpl, "ignored", "ns-a", owner.Spec.SourceRef, owner.Spec.Engine)
 	c := tpl.Spec.Containers[0]
 	for _, e := range c.Env {
 		if e.Name == envServiceDiscoveryLabel {
 			if want := labelKServeComponent + "=workload"; e.Value != want {
+				t.Fatalf("SERVICE_DISCOVERY_LABEL_SELECTOR: got %q want %q", e.Value, want)
+			}
+			return
+		}
+	}
+	t.Fatal("missing SERVICE_DISCOVERY_LABEL_SELECTOR")
+}
+
+func TestMergeCacheIndexerDefaultDiscoveryEnv_EffectivePDWhenOwnerCRHasNoEngine(t *testing.T) {
+	tpl := &corev1.PodTemplateSpec{
+		Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: "cache-indexer"}}},
+	}
+	effectiveEngine := &infernexv1alpha1.InferenceEngineSpec{
+		PD: &infernexv1alpha1.PDModeServingSpec{
+			Prefill: &infernexv1alpha1.InferenceEngineWorkloadSpec{Replicas: 1},
+		},
+	}
+	mergeCacheIndexerDefaultDiscoveryEnv(tpl, "from-config", "ns-a", nil, effectiveEngine)
+	c := tpl.Spec.Containers[0]
+	for _, e := range c.Env {
+		if e.Name == envServiceDiscoveryLabel {
+			if want := labelInfernexPDEngineGroup + "=from-config"; e.Value != want {
 				t.Fatalf("SERVICE_DISCOVERY_LABEL_SELECTOR: got %q want %q", e.Value, want)
 			}
 			return
@@ -202,7 +224,7 @@ func TestMergeCacheIndexerDefaultDiscoveryEnv_AggregateOwnerComponent(t *testing
 			},
 		},
 	}
-	mergeCacheIndexerDefaultDiscoveryEnv(tpl, "qwen3-8b-aggregate", "infernex-bridge-system", owner)
+	mergeCacheIndexerDefaultDiscoveryEnv(tpl, "qwen3-8b-aggregate", "infernex-bridge-system", owner.Spec.SourceRef, owner.Spec.Engine)
 	c := tpl.Spec.Containers[0]
 	want := labelInfernexOwner + "=qwen3-8b-aggregate," + labelInfernexComponent + "=" + valueInfernexEngineAggregate
 	for _, e := range c.Env {

@@ -10,8 +10,6 @@ import (
 	"sort"
 	"testing"
 
-	"k8s.io/utils/ptr"
-
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -51,21 +49,7 @@ func TestBuildDesiredComponents_LinkedPD_IncludesProxyServer(t *testing.T) {
 		},
 	}
 
-	effective := infernexv1alpha1.InferNexServiceSpec{
-		Engine: &infernexv1alpha1.InferenceEngineSpec{
-			PD: &infernexv1alpha1.PDModeServingSpec{
-				ProxyServer: &infernexv1alpha1.ComponentSpec{
-					Enabled:  ptr.To(true),
-					Replicas: 1,
-					Template: &corev1.PodTemplateSpec{
-						Spec: corev1.PodSpec{
-							Containers: []corev1.Container{{Name: "proxy-server", Image: "proxy:test"}},
-						},
-					},
-				},
-			},
-		},
-	}
+	effective := infernexv1alpha1.InferNexServiceSpec{}
 
 	cl := fake.NewClientBuilder().WithScheme(scheme).WithRuntimeObjects(llm).Build()
 	r := &InferNexServiceReconciler{Client: cl}
@@ -83,6 +67,35 @@ func TestBuildDesiredComponents_LinkedPD_IncludesProxyServer(t *testing.T) {
 	}
 	if plan.ProxyPDWorkloadName != "linked-llm" || plan.ProxyPDWorkloadNS != "ns-a" {
 		t.Fatalf("proxy workload identity: got name=%q ns=%q", plan.ProxyPDWorkloadName, plan.ProxyPDWorkloadNS)
+	}
+}
+
+func TestBuildDesiredComponents_DirectPD_IncludesProxyServer(t *testing.T) {
+	t.Parallel()
+	infsvc := &infernexv1alpha1.InferNexService{
+		ObjectMeta: metav1.ObjectMeta{Name: "pd-svc", Namespace: "ns-a"},
+	}
+	effective := infernexv1alpha1.InferNexServiceSpec{
+		Engine: &infernexv1alpha1.InferenceEngineSpec{
+			PD: &infernexv1alpha1.PDModeServingSpec{
+				Prefill: &infernexv1alpha1.InferenceEngineWorkloadSpec{
+					Replicas: 1,
+					Template: &corev1.PodTemplateSpec{
+						Spec: corev1.PodSpec{
+							Containers: []corev1.Container{{Name: "main", Image: "p:v1"}},
+						},
+					},
+				},
+			},
+		},
+	}
+	r := &InferNexServiceReconciler{}
+	desired, err := r.buildDesiredComponents(context.Background(), infsvc, effective)
+	if err != nil {
+		t.Fatalf("buildDesiredComponents: %v", err)
+	}
+	if _, ok := desired["proxy-server"]; !ok {
+		t.Fatalf("expected proxy-server for direct PD, got keys %v", sortedKeys(desired))
 	}
 }
 
@@ -112,20 +125,7 @@ func TestBuildDesiredComponents_LinkedAggregate_NoProxyWhenLLMHasNoPrefill(t *te
 		},
 	}
 
-	effective := infernexv1alpha1.InferNexServiceSpec{
-		Engine: &infernexv1alpha1.InferenceEngineSpec{
-			PD: &infernexv1alpha1.PDModeServingSpec{
-				ProxyServer: &infernexv1alpha1.ComponentSpec{
-					Enabled: ptr.To(true),
-					Template: &corev1.PodTemplateSpec{
-						Spec: corev1.PodSpec{
-							Containers: []corev1.Container{{Name: "proxy-server", Image: "proxy:test"}},
-						},
-					},
-				},
-			},
-		},
-	}
+	effective := infernexv1alpha1.InferNexServiceSpec{}
 
 	cl := fake.NewClientBuilder().WithScheme(scheme).WithRuntimeObjects(llm).Build()
 	r := &InferNexServiceReconciler{Client: cl}

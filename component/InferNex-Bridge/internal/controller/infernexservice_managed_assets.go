@@ -34,3 +34,28 @@ func resolveManagedComponent(
 		Template:    assetSpec.Template.DeepCopy(),
 	}, nil
 }
+
+func resolveCacheIndexerComponent(
+	spec *infernexv1alpha1.CacheIndexerComponentSpec,
+) (*infernexv1alpha1.ComponentSpec, error) {
+	if spec == nil || !enabled(spec.Enabled) {
+		return nil, nil
+	}
+
+	assetSpec, err := assets.LoadManagedComponent(cacheIndexerComponent)
+	if err != nil {
+		return nil, fmt.Errorf("load built-in component template for %q: %w", cacheIndexerComponent, err)
+	}
+
+	replicas := spec.Replicas
+	if replicas <= 0 {
+		replicas = 1
+	}
+
+	return &infernexv1alpha1.ComponentSpec{
+		Enabled:     ptr.To(true),
+		Replicas:    replicas,
+		ServicePort: assetSpec.ServicePort,
+		Template:    assetSpec.Template.DeepCopy(),
+	}, nil
+}

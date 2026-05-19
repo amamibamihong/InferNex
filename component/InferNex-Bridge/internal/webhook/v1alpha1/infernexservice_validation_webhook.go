@@ -155,10 +155,7 @@ func validateMergedPDEngine(pd *infernexv1alpha1.PDModeServingSpec) error {
 			return err
 		}
 	}
-	if pd.ProxyServer == nil {
-		return fmt.Errorf("merged spec.engine.pd.proxyServer is required when prefill or decode workloads are defined (controller enables it from platform defaults when missing)")
-	}
-	return validatePodTemplate("spec.engine.pd.proxyServer.template", pd.ProxyServer.Template)
+	return nil
 }
 
 func validateMergedRouterTemplate(igr *infernexv1alpha1.IntelligentGatewayRoutingSpec) error {
@@ -225,7 +222,7 @@ func componentSpecFromCacheIndexer(spec *infernexv1alpha1.CacheIndexerComponentS
 	if spec == nil {
 		return nil
 	}
-	return &spec.ComponentSpec
+	return &infernexv1alpha1.ComponentSpec{Enabled: spec.Enabled}
 }
 
 func mooncakeRootComponent(spec *infernexv1alpha1.MooncakeComponentSpec) *infernexv1alpha1.ComponentSpec {

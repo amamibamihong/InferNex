@@ -189,7 +189,7 @@ func (r *InferNexServiceReconciler) reconcileWorkloadsAndRBAC(
 		return nil, infernexv1alpha1.InferNexServiceSpec{}, "", err
 	}
 	for name, comp := range desired {
-		if err := r.reconcileComponentWorkload(ctx, infsvc, name, comp); err != nil {
+		if err := r.reconcileComponentWorkload(ctx, infsvc, name, comp, effectiveSpec.Engine); err != nil {
 			r.recordWarn(infsvc, "ComponentReconcileFailed", "workload for component %q failed: %v", name, err)
 			return nil, infernexv1alpha1.InferNexServiceSpec{}, "", err
 		}
@@ -369,9 +369,6 @@ func (r *InferNexServiceReconciler) buildEffectiveSpec(
 		platformName = defaultPDTemplateName
 	}
 	if err := r.mergePlatformDefaultTemplates(ctx, infsvc, effective, platformName); err != nil {
-		return *effective, mode, err
-	}
-	if err := r.ensureDirectPDProxyServer(ctx, infsvc, effective); err != nil {
 		return *effective, mode, err
 	}
 	return *effective, mode, nil

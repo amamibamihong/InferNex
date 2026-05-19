@@ -130,16 +130,11 @@ func mergeComponents(dst, src *infernexv1alpha1.InfernexComponentsSpec) {
 }
 
 func mergeCacheIndexer(dst, src *infernexv1alpha1.CacheIndexerComponentSpec) {
-	mergeComponentSpecFields(&dst.ComponentSpec, &src.ComponentSpec)
-	if dst.ServiceDiscovery == nil {
-		dst.ServiceDiscovery = src.ServiceDiscovery
-	} else if src.ServiceDiscovery != nil {
-		if dst.ServiceDiscovery.LabelSelector == "" {
-			dst.ServiceDiscovery.LabelSelector = src.ServiceDiscovery.LabelSelector
-		}
-		if dst.ServiceDiscovery.RefreshInterval == 0 && src.ServiceDiscovery.RefreshInterval != 0 {
-			dst.ServiceDiscovery.RefreshInterval = src.ServiceDiscovery.RefreshInterval
-		}
+	if dst.Enabled == nil {
+		dst.Enabled = src.Enabled
+	}
+	if dst.Replicas == 0 && src.Replicas != 0 {
+		dst.Replicas = src.Replicas
 	}
 }
 
@@ -250,12 +245,6 @@ func mergePD(dst, src *infernexv1alpha1.PDModeServingSpec) {
 	}
 	if dst.Decode != nil && src.Decode != nil {
 		mergeInferenceEngineWorkloadSpec(dst.Decode, src.Decode)
-	}
-	if dst.ProxyServer == nil && src.ProxyServer != nil {
-		dst.ProxyServer = src.ProxyServer.DeepCopy()
-	}
-	if dst.ProxyServer != nil && src.ProxyServer != nil {
-		mergeComponentSpecFields(dst.ProxyServer, src.ProxyServer)
 	}
 }
 

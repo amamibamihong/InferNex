@@ -56,16 +56,7 @@ func defaultPDConfigNoEngine(ns string) *infernexv1alpha1.InferNexServiceConfig 
 					Router: &infernexv1alpha1.ComponentSpec{Enabled: ptr.To(false)},
 				},
 				Engine: &infernexv1alpha1.InferenceEngineSpec{
-					PD: &infernexv1alpha1.PDModeServingSpec{
-						ProxyServer: &infernexv1alpha1.ComponentSpec{
-							Enabled: ptr.To(true),
-							Template: &corev1.PodTemplateSpec{
-								Spec: corev1.PodSpec{
-									Containers: []corev1.Container{{Name: "proxy-server", Image: "proxy:default"}},
-								},
-							},
-						},
-					},
+					PD: &infernexv1alpha1.PDModeServingSpec{},
 				},
 			},
 		},
@@ -131,16 +122,7 @@ func TestValidateDirectInferNexService_ExplicitEnabled(t *testing.T) {
 		t.Parallel()
 		ins := base()
 		ins.Spec.Components = &infernexv1alpha1.InfernexComponentsSpec{
-			CacheIndexer: &infernexv1alpha1.CacheIndexerComponentSpec{
-				ComponentSpec: infernexv1alpha1.ComponentSpec{
-					Replicas: 1,
-					Template: &corev1.PodTemplateSpec{
-						Spec: corev1.PodSpec{
-							Containers: []corev1.Container{{Name: "cache-indexer", Image: "ci:v1"}},
-						},
-					},
-				},
-			},
+			CacheIndexer: &infernexv1alpha1.CacheIndexerComponentSpec{Replicas: 1},
 		}
 		if err := validateDirectInferNexServiceExplicitComponents(ins); err == nil {
 			t.Fatal("expected error for missing cacheIndexer.enabled")
@@ -152,15 +134,8 @@ func TestValidateDirectInferNexService_ExplicitEnabled(t *testing.T) {
 		ins := base()
 		ins.Spec.Components = &infernexv1alpha1.InfernexComponentsSpec{
 			CacheIndexer: &infernexv1alpha1.CacheIndexerComponentSpec{
-				ComponentSpec: infernexv1alpha1.ComponentSpec{
-					Enabled:  ptr.To(true),
-					Replicas: 1,
-					Template: &corev1.PodTemplateSpec{
-						Spec: corev1.PodSpec{
-							Containers: []corev1.Container{{Name: "cache-indexer", Image: "ci:v1"}},
-						},
-					},
-				},
+				Enabled:  ptr.To(true),
+				Replicas: 1,
 			},
 		}
 		if err := validateDirectInferNexServiceExplicitComponents(ins); err != nil {
@@ -232,7 +207,7 @@ func TestValidateDirectInferNexService_ExplicitEnabled(t *testing.T) {
 		}
 	})
 
-	t.Run("merged PD normalizes proxyServer enabled when omitted", func(t *testing.T) {
+	t.Run("merged PD validates without proxyServer on spec", func(t *testing.T) {
 		t.Parallel()
 		ins := base()
 		ins.Spec.Engine = &infernexv1alpha1.InferenceEngineSpec{
@@ -253,54 +228,9 @@ func TestValidateDirectInferNexService_ExplicitEnabled(t *testing.T) {
 						},
 					},
 				},
-				ProxyServer: &infernexv1alpha1.ComponentSpec{
-					Template: &corev1.PodTemplateSpec{
-						Spec: corev1.PodSpec{
-							Containers: []corev1.Container{{Name: "proxy-server", Image: "proxy:v1"}},
-						},
-					},
-				},
 			},
 		}
 		eff := buildEffective(t, ins)
-		if eff.Engine.PD.ProxyServer == nil || eff.Engine.PD.ProxyServer.Enabled == nil || !*eff.Engine.PD.ProxyServer.Enabled {
-			t.Fatalf("expected controller to set proxyServer.enabled=true for PD workloads, got %#v", eff.Engine.PD.ProxyServer)
-		}
-		if err := validateMergedDirectInferNexService(eff); err != nil {
-			t.Fatal(err)
-		}
-	})
-
-	t.Run("merged PD forces proxy on even when user sets enabled false", func(t *testing.T) {
-		t.Parallel()
-		ins := base()
-		ins.Spec.Engine = &infernexv1alpha1.InferenceEngineSpec{
-			PD: &infernexv1alpha1.PDModeServingSpec{
-				Prefill: &infernexv1alpha1.InferenceEngineWorkloadSpec{
-					Replicas: 1,
-					Template: &corev1.PodTemplateSpec{
-						Spec: corev1.PodSpec{
-							Containers: []corev1.Container{{Name: "main", Image: "p:v1"}},
-						},
-					},
-				},
-				Decode: &infernexv1alpha1.InferenceEngineWorkloadSpec{
-					Replicas: 1,
-					Template: &corev1.PodTemplateSpec{
-						Spec: corev1.PodSpec{
-							Containers: []corev1.Container{{Name: "main", Image: "d:v1"}},
-						},
-					},
-				},
-				ProxyServer: &infernexv1alpha1.ComponentSpec{
-					Enabled: ptr.To(false),
-				},
-			},
-		}
-		eff := buildEffective(t, ins)
-		if eff.Engine.PD.ProxyServer == nil || eff.Engine.PD.ProxyServer.Enabled == nil || !*eff.Engine.PD.ProxyServer.Enabled {
-			t.Fatalf("expected controller to override proxyServer.enabled to true for PD workloads, got %#v", eff.Engine.PD.ProxyServer)
-		}
 		if err := validateMergedDirectInferNexService(eff); err != nil {
 			t.Fatal(err)
 		}

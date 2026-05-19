@@ -69,10 +69,10 @@ type EnabledComponentSpec struct {
 }
 
 // PDModeServingSpec defines prefill/decode split serving mode.
+// Proxy-server is reconciled automatically when PD workloads are present (not configurable on spec).
 type PDModeServingSpec struct {
-	Prefill     *InferenceEngineWorkloadSpec `json:"prefill,omitempty"`
-	Decode      *InferenceEngineWorkloadSpec `json:"decode,omitempty"`
-	ProxyServer *ComponentSpec               `json:"proxyServer,omitempty"`
+	Prefill *InferenceEngineWorkloadSpec `json:"prefill,omitempty"`
+	Decode  *InferenceEngineWorkloadSpec `json:"decode,omitempty"`
 }
 
 // InferenceEngineSpec supports either aggregate or pd mode.
@@ -115,16 +115,11 @@ type IntelligentGatewayRoutingSpec struct {
 	InferencePool *InferencePoolRefSpec `json:"inferencePool,omitempty"`
 }
 
-// CacheIndexerServiceDiscovery defines cache-indexer discovery behavior.
-type CacheIndexerServiceDiscovery struct {
-	LabelSelector   string `json:"labelSelector,omitempty"`
-	RefreshInterval int32  `json:"refreshInterval,omitempty"`
-}
-
-// CacheIndexerComponentSpec extends ComponentSpec with service discovery.
+// CacheIndexerComponentSpec toggles cache-indexer; pod template comes from controller built-in assets.
+// Engine discovery env is derived from the reconcile-time effective spec (including baseRefs merge).
 type CacheIndexerComponentSpec struct {
-	ComponentSpec    `json:",inline"`
-	ServiceDiscovery *CacheIndexerServiceDiscovery `json:"serviceDiscovery,omitempty"`
+	Enabled  *bool `json:"enabled,omitempty"`
+	Replicas int32 `json:"replicas,omitempty"`
 }
 
 // MooncakeComponentSpec groups mooncake sub-components.

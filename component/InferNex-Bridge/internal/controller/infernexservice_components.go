@@ -39,8 +39,6 @@ type componentPlan struct {
 	// Empty means default infernex-component; PD workloads set app.kubernetes.io/name to pd group identity (InferNexService name or sourceRef).
 	AppKubernetesIOName string
 
-	CacheDiscovery *infernexv1alpha1.CacheIndexerServiceDiscovery
-
 	IsProxyServer       bool
 	ProxyPDWorkloadName string
 	ProxyPDWorkloadNS   string
@@ -112,20 +110,19 @@ func (r *InferNexServiceReconciler) buildDesiredComponents(
 	}
 	if spec.Components != nil {
 		if c := spec.Components.CacheIndexer; c != nil && enabled(c.Enabled) {
-			tpl, err := buildComponentPodTemplate("cache-indexer", &c.ComponentSpec)
+			comp, err := resolveCacheIndexerComponent(c)
 			if err != nil {
 				return nil, err
 			}
-			plan := componentPlan{
-				Replicas:    replicas(c.Replicas),
+			tpl, err := buildComponentPodTemplate(cacheIndexerComponent, comp)
+			if err != nil {
+				return nil, err
+			}
+			out[cacheIndexerComponent] = componentPlan{
+				Replicas:    replicas(comp.Replicas),
 				Template:    tpl,
-				ServicePort: c.ServicePort,
+				ServicePort: comp.ServicePort,
 			}
-			if c.ServiceDiscovery != nil {
-				d := c.ServiceDiscovery.DeepCopy()
-				plan.CacheDiscovery = d
-			}
-			out["cache-indexer"] = plan
 		}
 		if c := spec.Components.Mooncake; c != nil && enabled(c.Enabled) {
 			if c.Master == nil {
@@ -239,31 +236,25 @@ func (r *InferNexServiceReconciler) buildDesiredComponents(
 		}
 	}
 
-	// Proxy-server is always reconciled by InferNex when enabled in effective spec, including
-	// LLMInferenceService-linked mode (sourceRef): KServe owns prefill/decode workloads, but not proxy-server.
+	// Proxy-server is reconciled for PD workloads (direct or LLMInferenceService-linked); not used in aggregate mode.
 	launchProxy, err := r.shouldLaunchProxyServer(ctx, infsvc, spec)
 	if err != nil {
 		return nil, err
 	}
-	proxyEnabled := false
-	if launchProxy && spec.Engine != nil && spec.Engine.PD != nil {
-		ps := spec.Engine.PD.ProxyServer
-		proxyEnabled = ps != nil && enabled(ps.Enabled)
-	}
-	if proxyEnabled {
-		tpl, err := buildComponentPodTemplate("proxy-server", spec.Engine.PD.ProxyServer)
+	if launchProxy {
+		comp, err := resolveManagedComponent("proxy-server", &infernexv1alpha1.EnabledComponentSpec{Enabled: ptr.To(true)})
+		if err != nil {
+			return nil, err
+		}
+		tpl, err := buildComponentPodTemplate("proxy-server", comp)
 		if err != nil {
 			return nil, err
 		}
 		wlName, wlNS := pdWorkloadIdentity(infsvc)
-		svcPort := spec.Engine.PD.ProxyServer.ServicePort
-		if svcPort <= 0 {
-			svcPort = 8000
-		}
 		out["proxy-server"] = componentPlan{
-			Replicas:            replicas(spec.Engine.PD.ProxyServer.Replicas),
+			Replicas:            replicas(comp.Replicas),
 			Template:            tpl,
-			ServicePort:         svcPort,
+			ServicePort:         comp.ServicePort,
 			AppKubernetesIOName: wlName,
 			IsProxyServer:       true,
 			ProxyPDWorkloadName: wlName,
@@ -354,21 +345,20 @@ func buildComponentPodTemplate(component string, c *infernexv1alpha1.ComponentSp
 	return t, nil
 }
 
+func pdEngineWorkloadsPresent(engine *infernexv1alpha1.InferenceEngineSpec) bool {
+	if engine == nil || engine.PD == nil {
+		return false
+	}
+	return engine.PD.Prefill != nil || engine.PD.Decode != nil
+}
+
 func (r *InferNexServiceReconciler) shouldLaunchProxyServer(
 	ctx context.Context,
 	infsvc *infernexv1alpha1.InferNexService,
 	spec infernexv1alpha1.InferNexServiceSpec,
 ) (bool, error) {
-	if spec.Engine == nil || spec.Engine.PD == nil || spec.Engine.PD.ProxyServer == nil {
-		return false, nil
-	}
-	if !enabled(spec.Engine.PD.ProxyServer.Enabled) {
-		return false, nil
-	}
-
-	// Direct InferNexService mode: no sourceRef, respect its own PD config.
 	if infsvc.Spec.SourceRef == nil {
-		return true, nil
+		return pdEngineWorkloadsPresent(spec.Engine), nil
 	}
 
 	// LLMInferenceService-linked mode: PD is determined by llmisvc.spec.prefill presence.
@@ -441,6 +431,7 @@ func (r *InferNexServiceReconciler) reconcileComponentWorkload(
 	owner *infernexv1alpha1.InferNexService,
 	component string,
 	plan componentPlan,
+	effectiveEngine *infernexv1alpha1.InferenceEngineSpec,
 ) error {
 	if plan.IsProxyServer && plan.ProxyPDWorkloadNS == owner.Namespace {
 		if err := r.ensureProxyPodRBAC(ctx, owner); err != nil {
@@ -452,9 +443,9 @@ func (r *InferNexServiceReconciler) reconcileComponentWorkload(
 	}
 	switch componentWorkloadKind(plan) {
 	case workloadKindDaemonSet:
-		return r.reconcileComponentDaemonSet(ctx, owner, component, plan)
+		return r.reconcileComponentDaemonSet(ctx, owner, component, plan, effectiveEngine)
 	default:
-		return r.reconcileComponentDeployment(ctx, owner, component, plan)
+		return r.reconcileComponentDeployment(ctx, owner, component, plan, effectiveEngine)
 	}
 }
 
@@ -465,6 +456,7 @@ func (r *InferNexServiceReconciler) buildManagedComponentPodTemplate(
 	plan componentPlan,
 	resourceLabels map[string]string,
 	matchLabels map[string]string,
+	effectiveEngine *infernexv1alpha1.InferenceEngineSpec,
 ) (*corev1.PodTemplateSpec, error) {
 	tpl := plan.Template.DeepCopy()
 	// Pod labels: union of resource labels (infernex.io/*, app.kubernetes.io/name) and selector match labels
@@ -483,15 +475,12 @@ func (r *InferNexServiceReconciler) buildManagedComponentPodTemplate(
 	mergePodTemplateLabelIfAbsent(tpl, labelInfernexManagedBy, valueInfernexBridgeManagedBy)
 	if component == cacheIndexerComponent {
 		workloadName, workloadNS := pdWorkloadIdentity(owner)
-		mergeCacheIndexerDefaultDiscoveryEnv(tpl, workloadName, workloadNS, owner)
+		mergeCacheIndexerDefaultDiscoveryEnv(tpl, workloadName, workloadNS, owner.Spec.SourceRef, effectiveEngine)
 	}
 	if component == "engine-pd-prefill" || component == "engine-pd-decode" {
 		wlGroup, _ := pdWorkloadIdentity(owner)
 		prefill := component == "engine-pd-prefill"
 		mergePDInferenceWorkloadPodTemplateLabels(tpl, wlGroup, prefill)
-	}
-	if plan.CacheDiscovery != nil {
-		mergeCacheIndexerDiscoveryEnv(tpl, plan.CacheDiscovery)
 	}
 	if plan.IsProxyServer {
 		mergeProxyPDLabelsAndEnv(tpl, plan.ProxyPDWorkloadName, plan.ProxyPDWorkloadNS, 10, owner.Spec.SourceRef != nil)
@@ -521,6 +510,7 @@ func (r *InferNexServiceReconciler) reconcileComponentDeployment(
 	owner *infernexv1alpha1.InferNexService,
 	component string,
 	plan componentPlan,
+	effectiveEngine *infernexv1alpha1.InferenceEngineSpec,
 ) error {
 	name := fmt.Sprintf("%s-%s", owner.Name, component)
 	resourceLabels := deploymentResourceLabels(owner.Name, component, plan.AppKubernetesIOName)
@@ -531,7 +521,7 @@ func (r *InferNexServiceReconciler) reconcileComponentDeployment(
 		dep.Labels = resourceLabels
 		dep.Spec.Replicas = &plan.Replicas
 		dep.Spec.Selector = &metav1.LabelSelector{MatchLabels: matchLabels}
-		tpl, tplErr := r.buildManagedComponentPodTemplate(ctx, owner, component, plan, resourceLabels, matchLabels)
+		tpl, tplErr := r.buildManagedComponentPodTemplate(ctx, owner, component, plan, resourceLabels, matchLabels, effectiveEngine)
 		if tplErr != nil {
 			return tplErr
 		}
@@ -546,6 +536,7 @@ func (r *InferNexServiceReconciler) reconcileComponentDaemonSet(
 	owner *infernexv1alpha1.InferNexService,
 	component string,
 	plan componentPlan,
+	effectiveEngine *infernexv1alpha1.InferenceEngineSpec,
 ) error {
 	name := fmt.Sprintf("%s-%s", owner.Name, component)
 	resourceLabels := deploymentResourceLabels(owner.Name, component, plan.AppKubernetesIOName)
@@ -554,7 +545,7 @@ func (r *InferNexServiceReconciler) reconcileComponentDaemonSet(
 	_, err := controllerutil.CreateOrUpdate(ctx, r.Client, ds, func() error {
 		ds.Labels = resourceLabels
 		ds.Spec.Selector = &metav1.LabelSelector{MatchLabels: matchLabels}
-		tpl, tplErr := r.buildManagedComponentPodTemplate(ctx, owner, component, plan, resourceLabels, matchLabels)
+		tpl, tplErr := r.buildManagedComponentPodTemplate(ctx, owner, component, plan, resourceLabels, matchLabels, effectiveEngine)
 		if tplErr != nil {
 			return tplErr
 		}

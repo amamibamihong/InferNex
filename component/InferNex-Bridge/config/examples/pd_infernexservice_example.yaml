@@ -17,16 +17,6 @@ spec:
   components:
     cacheIndexer:
       enabled: true
-      replicas: 1
-      template:
-        metadata:
-          labels:
-            infernex.io/component: cache-indexer
-        spec:
-          containers:
-          - name: cache-indexer
-            image: cr.openfuyao.cn/openfuyao/cache-indexer:latest
-            imagePullPolicy: IfNotPresent
     mooncake:
       enabled: true
       master:
@@ -597,7 +587,7 @@ spec:
                   prefillPodScoreWeight: 1.0
                   decodePodScoreWeight: 1.0
                   kvCacheManagerIP: qwen3-8b-direct-pd-cache-indexer
-                  kvCacheManagerPort: 8080
+                  kvCacheManagerPort: 28080
                   kvCacheManagerPath: /match_sort
                   kvCacheManagerTimeout: 10
               - type: picker-pd-kv-cache-aware

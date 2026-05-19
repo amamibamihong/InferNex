@@ -10,7 +10,6 @@ import (
 	"fmt"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	"k8s.io/utils/ptr"
 
 	infernexv1alpha1 "gitcode.com/openFuyao/InferNex/api/v1alpha1"
 )
@@ -95,10 +94,7 @@ func componentsNeedTemplate(spec *infernexv1alpha1.InferNexServiceSpec) bool {
 	if spec == nil || spec.Components == nil {
 		return false
 	}
-	c := spec.Components
-	cacheIndexerNeedsTemplate := c.CacheIndexer != nil && componentTemplateMissing(&c.CacheIndexer.ComponentSpec)
-	return cacheIndexerNeedsTemplate ||
-		mooncakeNeedsTemplate(c.Mooncake)
+	return mooncakeNeedsTemplate(spec.Components.Mooncake)
 }
 
 func componentTemplateMissing(spec *infernexv1alpha1.ComponentSpec) bool {
@@ -126,8 +122,7 @@ func engineNeedsTemplate(spec *infernexv1alpha1.InferNexServiceSpec) bool {
 		return false
 	}
 	return inferenceWorkloadTemplateMissing(engine.PD.Prefill) ||
-		inferenceWorkloadTemplateMissing(engine.PD.Decode) ||
-		componentTemplateMissing(engine.PD.ProxyServer)
+		inferenceWorkloadTemplateMissing(engine.PD.Decode)
 }
 
 func inferenceWorkloadTemplateMissing(spec *infernexv1alpha1.InferenceEngineWorkloadSpec) bool {
@@ -146,11 +141,7 @@ func fillMissingTemplatesFromPlatformDefault(
 		fillComponentTemplateIfNeeded(dst.IntelligentGatewayRouting.Router, src.IntelligentGatewayRouting.Router)
 	}
 	if dst.Components != nil && src.Components != nil {
-		d, s := dst.Components, src.Components
-		if d.CacheIndexer != nil && s.CacheIndexer != nil {
-			fillComponentTemplateIfNeeded(&d.CacheIndexer.ComponentSpec, &s.CacheIndexer.ComponentSpec)
-		}
-		fillMooncakeTemplates(d.Mooncake, s.Mooncake)
+		fillMooncakeTemplates(dst.Components.Mooncake, src.Components.Mooncake)
 	}
 	fillEngineTemplates(dst.Engine, src.Engine)
 }
@@ -208,12 +199,6 @@ func fillEngineTemplates(dst, src *infernexv1alpha1.InferenceEngineSpec) {
 		if dst.PD.Decode != nil && src.PD.Decode != nil {
 			fillWorkloadTemplate(dst.PD.Decode, src.PD.Decode)
 		}
-		if (dst.PD.Prefill != nil || dst.PD.Decode != nil) && dst.PD.ProxyServer == nil && src.PD.ProxyServer != nil {
-			dst.PD.ProxyServer = src.PD.ProxyServer.DeepCopy()
-		}
-		if dst.PD.ProxyServer != nil && src.PD.ProxyServer != nil {
-			fillComponentTemplateIfNeeded(dst.PD.ProxyServer, src.PD.ProxyServer)
-		}
 	}
 }
 
@@ -227,43 +212,4 @@ func fillWorkloadTemplate(dst, src *infernexv1alpha1.InferenceEngineWorkloadSpec
 	if src.Template != nil {
 		dst.Template = src.Template.DeepCopy()
 	}
-}
-
-// ensureDirectPDProxyServer requires proxy-server for direct InferNexService PD workloads so inference
-// gateway schedulers (leader / PD group) always have a leader pod; fills from
-// infernex-default-pd-template when missing.
-func (r *InferNexServiceReconciler) ensureDirectPDProxyServer(
-	ctx context.Context,
-	infsvc *infernexv1alpha1.InferNexService,
-	effective *infernexv1alpha1.InferNexServiceSpec,
-) error {
-	if infsvc.Spec.SourceRef != nil {
-		return nil
-	}
-	if effective.Engine == nil || effective.Engine.PD == nil {
-		return nil
-	}
-	pd := effective.Engine.PD
-	if pd.Prefill == nil && pd.Decode == nil {
-		return nil
-	}
-	if pd.ProxyServer == nil {
-		cfg, err := r.getInferNexServiceConfig(ctx, defaultPDTemplateName)
-		if err != nil {
-			if apierrors.IsNotFound(err) {
-				return fmt.Errorf(
-					"direct PD requires spec.engine.pd.proxyServer or InferNexServiceConfig %q in template namespace",
-					defaultPDTemplateName,
-				)
-			}
-			return err
-		}
-		if cfg.Spec.InferNexServiceSpec.Engine == nil || cfg.Spec.InferNexServiceSpec.Engine.PD == nil ||
-			cfg.Spec.InferNexServiceSpec.Engine.PD.ProxyServer == nil {
-			return fmt.Errorf("InferNexServiceConfig %q has no engine.pd.proxyServer to use as default", defaultPDTemplateName)
-		}
-		effective.Engine.PD.ProxyServer = cfg.Spec.InferNexServiceSpec.Engine.PD.ProxyServer.DeepCopy()
-	}
-	pd.ProxyServer.Enabled = ptr.To(true)
-	return nil
 }

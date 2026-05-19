@@ -23,6 +23,8 @@ var componentTemplateFiles = map[string]string{
 	"eagle-eye-hardware-monitor":     "components/eagle-eye-hardware-monitor.yaml",
 	"eagle-eye-hardware-diagnosis":   "components/eagle-eye-hardware-diagnosis.yaml",
 	"mooncake-metadata":              "components/mooncake-metadata.yaml",
+	"cache-indexer":                  "components/cache-indexer.yaml",
+	"proxy-server":                   "components/proxy-server.yaml",
 }
 
 func LoadManagedComponent(name string) (*infernexv1alpha1.ComponentSpec, error) {
