@@ -30,7 +30,6 @@ spec:
     mooncake:
       enabled: true
       master:
-        enabled: true
         replicas: 1
         template:
           metadata:
@@ -40,18 +39,6 @@ spec:
             containers:
             - name: mooncake-master
               image: cr.openfuyao.cn/openfuyao/mooncake-master:latest
-              imagePullPolicy: IfNotPresent
-      metadataServer:
-        enabled: true
-        replicas: 1
-        template:
-          metadata:
-            labels:
-              infernex.io/component: mooncake-metadata
-          spec:
-            containers:
-            - name: mooncake-metadata
-              image: docker.io/library/redis:7-alpine
               imagePullPolicy: IfNotPresent
   engine:
     pd:

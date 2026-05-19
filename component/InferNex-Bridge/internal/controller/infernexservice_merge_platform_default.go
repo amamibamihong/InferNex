@@ -98,9 +98,7 @@ func componentsNeedTemplate(spec *infernexv1alpha1.InferNexServiceSpec) bool {
 	c := spec.Components
 	cacheIndexerNeedsTemplate := c.CacheIndexer != nil && componentTemplateMissing(&c.CacheIndexer.ComponentSpec)
 	return cacheIndexerNeedsTemplate ||
-		mooncakeNeedsTemplate(c.Mooncake) ||
-		pdOrchestratorNeedsTemplate(c.PDOrchestrator) ||
-		eagleEyeNeedsTemplate(c.EagleEye)
+		mooncakeNeedsTemplate(c.Mooncake)
 }
 
 func componentTemplateMissing(spec *infernexv1alpha1.ComponentSpec) bool {
@@ -109,20 +107,11 @@ func componentTemplateMissing(spec *infernexv1alpha1.ComponentSpec) bool {
 
 func mooncakeNeedsTemplate(spec *infernexv1alpha1.MooncakeComponentSpec) bool {
 	return spec != nil && enabled(spec.Enabled) &&
-		(componentTemplateMissing(spec.Master) || componentTemplateMissing(spec.MetadataServer))
+		(spec.Master == nil || templateComponentTemplateMissing(spec.Master))
 }
 
-func pdOrchestratorNeedsTemplate(spec *infernexv1alpha1.PDOrchestratorComponentSpec) bool {
-	return spec != nil &&
-		(componentTemplateMissing(spec.ElasticScaler) ||
-			componentTemplateMissing(spec.Tidal) ||
-			componentTemplateMissing(spec.ResourceScalingGroup))
-}
-
-func eagleEyeNeedsTemplate(spec *infernexv1alpha1.EagleEyeComponentSpec) bool {
-	return spec != nil &&
-		(componentTemplateMissing(spec.HardwareMonitor) ||
-			componentTemplateMissing(spec.HardwareDiagnosis))
+func templateComponentTemplateMissing(spec *infernexv1alpha1.TemplateComponentSpec) bool {
+	return spec != nil && spec.Template == nil
 }
 
 func engineNeedsTemplate(spec *infernexv1alpha1.InferNexServiceSpec) bool {
@@ -162,8 +151,6 @@ func fillMissingTemplatesFromPlatformDefault(
 			fillComponentTemplateIfNeeded(&d.CacheIndexer.ComponentSpec, &s.CacheIndexer.ComponentSpec)
 		}
 		fillMooncakeTemplates(d.Mooncake, s.Mooncake)
-		fillPDOrchestratorTemplates(d.PDOrchestrator, s.PDOrchestrator)
-		fillEagleEyeTemplates(d.EagleEye, s.EagleEye)
 	}
 	fillEngineTemplates(dst.Engine, src.Engine)
 }
@@ -187,38 +174,23 @@ func fillMooncakeTemplates(dst, src *infernexv1alpha1.MooncakeComponentSpec) {
 	if dst == nil || src == nil || !enabled(dst.Enabled) {
 		return
 	}
+	if dst.Master == nil && src.Master != nil {
+		dst.Master = src.Master.DeepCopy()
+	}
 	if dst.Master != nil && src.Master != nil {
-		fillComponentTemplateIfNeeded(dst.Master, src.Master)
-	}
-	if dst.MetadataServer != nil && src.MetadataServer != nil {
-		fillComponentTemplateIfNeeded(dst.MetadataServer, src.MetadataServer)
+		fillTemplateComponentIfNeeded(dst.Master, src.Master)
 	}
 }
 
-func fillPDOrchestratorTemplates(dst, src *infernexv1alpha1.PDOrchestratorComponentSpec) {
+func fillTemplateComponentIfNeeded(dst, src *infernexv1alpha1.TemplateComponentSpec) {
 	if dst == nil || src == nil {
 		return
 	}
-	if dst.ElasticScaler != nil && src.ElasticScaler != nil {
-		fillComponentTemplateIfNeeded(dst.ElasticScaler, src.ElasticScaler)
-	}
-	if dst.Tidal != nil && src.Tidal != nil {
-		fillComponentTemplateIfNeeded(dst.Tidal, src.Tidal)
-	}
-	if dst.ResourceScalingGroup != nil && src.ResourceScalingGroup != nil {
-		fillComponentTemplateIfNeeded(dst.ResourceScalingGroup, src.ResourceScalingGroup)
-	}
-}
-
-func fillEagleEyeTemplates(dst, src *infernexv1alpha1.EagleEyeComponentSpec) {
-	if dst == nil || src == nil {
+	if dst.Template != nil {
 		return
 	}
-	if dst.HardwareMonitor != nil && src.HardwareMonitor != nil {
-		fillComponentTemplateIfNeeded(dst.HardwareMonitor, src.HardwareMonitor)
-	}
-	if dst.HardwareDiagnosis != nil && src.HardwareDiagnosis != nil {
-		fillComponentTemplateIfNeeded(dst.HardwareDiagnosis, src.HardwareDiagnosis)
+	if src.Template != nil {
+		dst.Template = src.Template.DeepCopy()
 	}
 }
 

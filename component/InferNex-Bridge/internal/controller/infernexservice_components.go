@@ -23,6 +23,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
@@ -127,87 +128,111 @@ func (r *InferNexServiceReconciler) buildDesiredComponents(
 			out["cache-indexer"] = plan
 		}
 		if c := spec.Components.Mooncake; c != nil && enabled(c.Enabled) {
-			if c.Master != nil && enabled(c.Master.Enabled) {
-				tpl, err := buildComponentPodTemplate("mooncake-master", c.Master)
-				if err != nil {
-					return nil, err
-				}
-				out["mooncake-master"] = componentPlan{
-					Replicas:    replicas(c.Master.Replicas),
-					Template:    tpl,
-					ServicePort: c.Master.ServicePort,
-				}
+			if c.Master == nil {
+				return nil, fmt.Errorf("component %q: spec.components.mooncake.master is required when mooncake is enabled", "mooncake-master")
 			}
-			if c.MetadataServer != nil && enabled(c.MetadataServer.Enabled) {
-				tpl, err := buildComponentPodTemplate("mooncake-metadata", c.MetadataServer)
-				if err != nil {
-					return nil, err
-				}
-				out["mooncake-metadata"] = componentPlan{
-					Replicas:    replicas(c.MetadataServer.Replicas),
-					Template:    tpl,
-					ServicePort: c.MetadataServer.ServicePort,
-				}
+			tpl, err := buildTemplateComponentPodTemplate("mooncake-master", c.Master)
+			if err != nil {
+				return nil, err
+			}
+			out["mooncake-master"] = componentPlan{
+				Replicas:    replicas(c.Master.Replicas),
+				Template:    tpl,
+				ServicePort: c.Master.ServicePort,
+			}
+
+			comp, err := resolveManagedComponent("mooncake-metadata", &infernexv1alpha1.EnabledComponentSpec{Enabled: ptr.To(true)})
+			if err != nil {
+				return nil, err
+			}
+			tpl, err = buildComponentPodTemplate("mooncake-metadata", comp)
+			if err != nil {
+				return nil, err
+			}
+			out["mooncake-metadata"] = componentPlan{
+				Replicas:    replicas(comp.Replicas),
+				Template:    tpl,
+				ServicePort: comp.ServicePort,
 			}
 		}
 		if c := spec.Components.PDOrchestrator; c != nil {
 			if c.ElasticScaler != nil && enabled(c.ElasticScaler.Enabled) {
-				tpl, err := buildComponentPodTemplate("pd-orchestrator-elastic-scaler", c.ElasticScaler)
+				comp, err := resolveManagedComponent("pd-orchestrator-elastic-scaler", c.ElasticScaler)
+				if err != nil {
+					return nil, err
+				}
+				tpl, err := buildComponentPodTemplate("pd-orchestrator-elastic-scaler", comp)
 				if err != nil {
 					return nil, err
 				}
 				out["pd-orchestrator-elastic-scaler"] = componentPlan{
-					Replicas:    replicas(c.ElasticScaler.Replicas),
+					Replicas:    replicas(comp.Replicas),
 					Template:    tpl,
-					ServicePort: c.ElasticScaler.ServicePort,
+					ServicePort: comp.ServicePort,
 				}
 			}
 			if c.Tidal != nil && enabled(c.Tidal.Enabled) {
-				tpl, err := buildComponentPodTemplate("pd-orchestrator-tidal", c.Tidal)
+				comp, err := resolveManagedComponent("pd-orchestrator-tidal", c.Tidal)
+				if err != nil {
+					return nil, err
+				}
+				tpl, err := buildComponentPodTemplate("pd-orchestrator-tidal", comp)
 				if err != nil {
 					return nil, err
 				}
 				out["pd-orchestrator-tidal"] = componentPlan{
-					Replicas:    replicas(c.Tidal.Replicas),
+					Replicas:    replicas(comp.Replicas),
 					Template:    tpl,
-					ServicePort: c.Tidal.ServicePort,
+					ServicePort: comp.ServicePort,
 				}
 			}
 			if c.ResourceScalingGroup != nil && enabled(c.ResourceScalingGroup.Enabled) {
-				tpl, err := buildComponentPodTemplate("pd-orchestrator-rsg", c.ResourceScalingGroup)
+				comp, err := resolveManagedComponent("pd-orchestrator-rsg", c.ResourceScalingGroup)
+				if err != nil {
+					return nil, err
+				}
+				tpl, err := buildComponentPodTemplate("pd-orchestrator-rsg", comp)
 				if err != nil {
 					return nil, err
 				}
 				out["pd-orchestrator-rsg"] = componentPlan{
-					Replicas:    replicas(c.ResourceScalingGroup.Replicas),
+					Replicas:    replicas(comp.Replicas),
 					Template:    tpl,
-					ServicePort: c.ResourceScalingGroup.ServicePort,
+					ServicePort: comp.ServicePort,
 				}
 			}
 		}
 		if c := spec.Components.EagleEye; c != nil {
 			if c.HardwareMonitor != nil && enabled(c.HardwareMonitor.Enabled) {
-				tpl, err := buildComponentPodTemplate("eagle-eye-hardware-monitor", c.HardwareMonitor)
+				comp, err := resolveManagedComponent("eagle-eye-hardware-monitor", c.HardwareMonitor)
+				if err != nil {
+					return nil, err
+				}
+				tpl, err := buildComponentPodTemplate("eagle-eye-hardware-monitor", comp)
 				if err != nil {
 					return nil, err
 				}
 				out["eagle-eye-hardware-monitor"] = componentPlan{
-					Replicas:       replicas(c.HardwareMonitor.Replicas),
+					Replicas:       replicas(comp.Replicas),
 					Template:       tpl,
-					ServicePort:    c.HardwareMonitor.ServicePort,
+					ServicePort:    comp.ServicePort,
 					WorkloadKind:   workloadKindDaemonSet,
 					DisableService: true,
 				}
 			}
 			if c.HardwareDiagnosis != nil && enabled(c.HardwareDiagnosis.Enabled) {
-				tpl, err := buildComponentPodTemplate("eagle-eye-hardware-diagnosis", c.HardwareDiagnosis)
+				comp, err := resolveManagedComponent("eagle-eye-hardware-diagnosis", c.HardwareDiagnosis)
+				if err != nil {
+					return nil, err
+				}
+				tpl, err := buildComponentPodTemplate("eagle-eye-hardware-diagnosis", comp)
 				if err != nil {
 					return nil, err
 				}
 				out["eagle-eye-hardware-diagnosis"] = componentPlan{
-					Replicas:       replicas(c.HardwareDiagnosis.Replicas),
+					Replicas:       replicas(comp.Replicas),
 					Template:       tpl,
-					ServicePort:    c.HardwareDiagnosis.ServicePort,
+					ServicePort:    comp.ServicePort,
 					DisableService: true,
 				}
 			}
@@ -278,6 +303,17 @@ func buildEngineWorkloadPlan(component string, w *infernexv1alpha1.InferenceEngi
 		ServicePort:  firstContainerServicePort(tpl, defaultWorkloadServicePort),
 		WorkloadKind: workloadKindDeployment,
 	}, nil
+}
+
+func buildTemplateComponentPodTemplate(component string, c *infernexv1alpha1.TemplateComponentSpec) (*corev1.PodTemplateSpec, error) {
+	if c == nil {
+		return nil, fmt.Errorf("component %q: spec is nil", component)
+	}
+	if c.Template == nil {
+		return nil, fmt.Errorf("component %q: spec.template is required when the component is enabled", component)
+	}
+	spec := &infernexv1alpha1.ComponentSpec{Enabled: ptr.To(true), Template: c.Template}
+	return buildComponentPodTemplate(component, spec)
 }
 
 func firstContainerServicePort(tpl *corev1.PodTemplateSpec, defaultPort int32) int32 {

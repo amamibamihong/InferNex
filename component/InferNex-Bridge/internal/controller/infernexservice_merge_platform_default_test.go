@@ -100,8 +100,7 @@ func TestMergePlatformDefaultComponentsFillsOmittedSubtrees(t *testing.T) {
 		Components: &infernexv1alpha1.InfernexComponentsSpec{
 			Mooncake: &infernexv1alpha1.MooncakeComponentSpec{
 				Enabled: ptr.To(true),
-				Master: &infernexv1alpha1.ComponentSpec{
-					Enabled: ptr.To(true),
+				Master: &infernexv1alpha1.TemplateComponentSpec{
 					Template: &corev1.PodTemplateSpec{
 						Spec: corev1.PodSpec{
 							Containers: []corev1.Container{{Name: "mooncake-master", Image: "plat/moon:v1"}},

@@ -194,21 +194,19 @@ func validateDeclaredComponentsExplicitEnabled(c *infernexv1alpha1.InfernexCompo
 		spec *infernexv1alpha1.ComponentSpec
 	}{
 		{path: "spec.components.cacheIndexer", spec: componentSpecFromCacheIndexer(c.CacheIndexer)},
-		{path: "spec.components.mooncake.master", spec: componentSpecOrNil(c.Mooncake, func(m *infernexv1alpha1.MooncakeComponentSpec) *infernexv1alpha1.ComponentSpec { return m.Master })},
-		{path: "spec.components.mooncake.metadataServer", spec: componentSpecOrNil(c.Mooncake, func(m *infernexv1alpha1.MooncakeComponentSpec) *infernexv1alpha1.ComponentSpec {
-			return m.MetadataServer
-		})},
-		{path: "spec.components.pdOrchestrator.elasticScaler", spec: componentSpecOrNil(c.PDOrchestrator, func(p *infernexv1alpha1.PDOrchestratorComponentSpec) *infernexv1alpha1.ComponentSpec {
+		{path: "spec.components.pdOrchestrator.elasticScaler", spec: enabledComponentSpecOrNil(c.PDOrchestrator, func(p *infernexv1alpha1.PDOrchestratorComponentSpec) *infernexv1alpha1.EnabledComponentSpec {
 			return p.ElasticScaler
 		})},
-		{path: "spec.components.pdOrchestrator.tidal", spec: componentSpecOrNil(c.PDOrchestrator, func(p *infernexv1alpha1.PDOrchestratorComponentSpec) *infernexv1alpha1.ComponentSpec { return p.Tidal })},
-		{path: "spec.components.pdOrchestrator.resourceScalingGroup", spec: componentSpecOrNil(c.PDOrchestrator, func(p *infernexv1alpha1.PDOrchestratorComponentSpec) *infernexv1alpha1.ComponentSpec {
+		{path: "spec.components.pdOrchestrator.tidal", spec: enabledComponentSpecOrNil(c.PDOrchestrator, func(p *infernexv1alpha1.PDOrchestratorComponentSpec) *infernexv1alpha1.EnabledComponentSpec {
+			return p.Tidal
+		})},
+		{path: "spec.components.pdOrchestrator.resourceScalingGroup", spec: enabledComponentSpecOrNil(c.PDOrchestrator, func(p *infernexv1alpha1.PDOrchestratorComponentSpec) *infernexv1alpha1.EnabledComponentSpec {
 			return p.ResourceScalingGroup
 		})},
-		{path: "spec.components.eagleEye.hardwareMonitor", spec: componentSpecOrNil(c.EagleEye, func(e *infernexv1alpha1.EagleEyeComponentSpec) *infernexv1alpha1.ComponentSpec {
+		{path: "spec.components.eagleEye.hardwareMonitor", spec: enabledComponentSpecOrNil(c.EagleEye, func(e *infernexv1alpha1.EagleEyeComponentSpec) *infernexv1alpha1.EnabledComponentSpec {
 			return e.HardwareMonitor
 		})},
-		{path: "spec.components.eagleEye.hardwareDiagnosis", spec: componentSpecOrNil(c.EagleEye, func(e *infernexv1alpha1.EagleEyeComponentSpec) *infernexv1alpha1.ComponentSpec {
+		{path: "spec.components.eagleEye.hardwareDiagnosis", spec: enabledComponentSpecOrNil(c.EagleEye, func(e *infernexv1alpha1.EagleEyeComponentSpec) *infernexv1alpha1.EnabledComponentSpec {
 			return e.HardwareDiagnosis
 		})},
 	}
@@ -242,6 +240,17 @@ func componentSpecOrNil[T any](spec *T, getter func(*T) *infernexv1alpha1.Compon
 		return nil
 	}
 	return getter(spec)
+}
+
+func enabledComponentSpecOrNil[T any](spec *T, getter func(*T) *infernexv1alpha1.EnabledComponentSpec) *infernexv1alpha1.ComponentSpec {
+	if spec == nil {
+		return nil
+	}
+	enabledSpec := getter(spec)
+	if enabledSpec == nil {
+		return nil
+	}
+	return &infernexv1alpha1.ComponentSpec{Enabled: enabledSpec.Enabled}
 }
 
 func requireEnabledFromComponentSpec(path string, spec *infernexv1alpha1.ComponentSpec) error {

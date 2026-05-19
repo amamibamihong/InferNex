@@ -55,6 +55,19 @@ type ComponentSpec struct {
 	Template *corev1.PodTemplateSpec `json:"template,omitempty"`
 }
 
+// TemplateComponentSpec describes a component controlled by a parent enabled flag.
+type TemplateComponentSpec struct {
+	Replicas    int32                  `json:"replicas,omitempty"`
+	ServicePort int32                  `json:"servicePort,omitempty"`
+	Template    *corev1.PodTemplateSpec `json:"template,omitempty"`
+}
+
+// EnabledComponentSpec toggles an InferNex-managed optional component.
+// The pod template is supplied by the controller's built-in platform assets.
+type EnabledComponentSpec struct {
+	Enabled *bool `json:"enabled,omitempty"`
+}
+
 // PDModeServingSpec defines prefill/decode split serving mode.
 type PDModeServingSpec struct {
 	Prefill     *InferenceEngineWorkloadSpec `json:"prefill,omitempty"`
@@ -116,22 +129,21 @@ type CacheIndexerComponentSpec struct {
 
 // MooncakeComponentSpec groups mooncake sub-components.
 type MooncakeComponentSpec struct {
-	Enabled        *bool          `json:"enabled,omitempty"`
-	Master         *ComponentSpec `json:"master,omitempty"`
-	MetadataServer *ComponentSpec `json:"metadataServer,omitempty"`
+	Enabled *bool                  `json:"enabled,omitempty"`
+	Master  *TemplateComponentSpec `json:"master,omitempty"`
 }
 
 // PDOrchestratorComponentSpec groups pd-orchestrator sub-components.
 type PDOrchestratorComponentSpec struct {
-	ElasticScaler        *ComponentSpec `json:"elasticScaler,omitempty"`
-	Tidal                *ComponentSpec `json:"tidal,omitempty"`
-	ResourceScalingGroup *ComponentSpec `json:"resourceScalingGroup,omitempty"`
+	ElasticScaler        *EnabledComponentSpec `json:"elasticScaler,omitempty"`
+	Tidal                *EnabledComponentSpec `json:"tidal,omitempty"`
+	ResourceScalingGroup *EnabledComponentSpec `json:"resourceScalingGroup,omitempty"`
 }
 
 // EagleEyeComponentSpec groups eagle-eye sub-components.
 type EagleEyeComponentSpec struct {
-	HardwareMonitor   *ComponentSpec `json:"hardwareMonitor,omitempty"`
-	HardwareDiagnosis *ComponentSpec `json:"hardwareDiagnosis,omitempty"`
+	HardwareMonitor   *EnabledComponentSpec `json:"hardwareMonitor,omitempty"`
+	HardwareDiagnosis *EnabledComponentSpec `json:"hardwareDiagnosis,omitempty"`
 }
 
 // InfernexComponentsSpec defines optional InferNex side components.

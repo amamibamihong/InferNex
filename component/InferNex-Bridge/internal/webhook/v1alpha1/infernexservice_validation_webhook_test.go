@@ -211,13 +211,13 @@ func TestValidateDirectInferNexService_ExplicitEnabled(t *testing.T) {
 		}
 	})
 
-	t.Run("denies mooncake master without explicit enabled", func(t *testing.T) {
+	t.Run("allows mooncake master without nested enabled", func(t *testing.T) {
 		t.Parallel()
 		ins := base()
 		ins.Spec.Components = &infernexv1alpha1.InfernexComponentsSpec{
 			Mooncake: &infernexv1alpha1.MooncakeComponentSpec{
 				Enabled: ptr.To(true),
-				Master: &infernexv1alpha1.ComponentSpec{
+				Master: &infernexv1alpha1.TemplateComponentSpec{
 					Replicas: 1,
 					Template: &corev1.PodTemplateSpec{
 						Spec: corev1.PodSpec{
@@ -227,8 +227,8 @@ func TestValidateDirectInferNexService_ExplicitEnabled(t *testing.T) {
 				},
 			},
 		}
-		if err := validateDirectInferNexServiceExplicitComponents(ins); err == nil {
-			t.Fatal("expected error for missing mooncake.master.enabled")
+		if err := validateDirectInferNexServiceExplicitComponents(ins); err != nil {
+			t.Fatalf("expected mooncake.master without nested enabled to pass validation, got %v", err)
 		}
 	})
 

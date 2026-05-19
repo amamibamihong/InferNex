@@ -147,19 +147,31 @@ func mergeMooncake(dst, src *infernexv1alpha1.MooncakeComponentSpec) {
 	if dst.Enabled == nil {
 		dst.Enabled = src.Enabled
 	}
-	mergePtrComponentSpec(&dst.Master, src.Master)
-	mergePtrComponentSpec(&dst.MetadataServer, src.MetadataServer)
+	mergePtrTemplateComponentSpec(&dst.Master, src.Master)
 }
 
 func mergePDOrchestrator(dst, src *infernexv1alpha1.PDOrchestratorComponentSpec) {
-	mergePtrComponentSpec(&dst.ElasticScaler, src.ElasticScaler)
-	mergePtrComponentSpec(&dst.Tidal, src.Tidal)
-	mergePtrComponentSpec(&dst.ResourceScalingGroup, src.ResourceScalingGroup)
+	mergePtrEnabledComponentSpec(&dst.ElasticScaler, src.ElasticScaler)
+	mergePtrEnabledComponentSpec(&dst.Tidal, src.Tidal)
+	mergePtrEnabledComponentSpec(&dst.ResourceScalingGroup, src.ResourceScalingGroup)
 }
 
 func mergeEagleEye(dst, src *infernexv1alpha1.EagleEyeComponentSpec) {
-	mergePtrComponentSpec(&dst.HardwareMonitor, src.HardwareMonitor)
-	mergePtrComponentSpec(&dst.HardwareDiagnosis, src.HardwareDiagnosis)
+	mergePtrEnabledComponentSpec(&dst.HardwareMonitor, src.HardwareMonitor)
+	mergePtrEnabledComponentSpec(&dst.HardwareDiagnosis, src.HardwareDiagnosis)
+}
+
+func mergePtrEnabledComponentSpec(dst **infernexv1alpha1.EnabledComponentSpec, src *infernexv1alpha1.EnabledComponentSpec) {
+	if src == nil {
+		return
+	}
+	if *dst == nil {
+		*dst = src.DeepCopy()
+		return
+	}
+	if (*dst).Enabled == nil {
+		(*dst).Enabled = src.Enabled
+	}
 }
 
 func mergePtrComponentSpec(dst **infernexv1alpha1.ComponentSpec, src *infernexv1alpha1.ComponentSpec) {
@@ -171,6 +183,32 @@ func mergePtrComponentSpec(dst **infernexv1alpha1.ComponentSpec, src *infernexv1
 		return
 	}
 	mergeComponentSpecFields(*dst, src)
+}
+
+func mergePtrTemplateComponentSpec(dst **infernexv1alpha1.TemplateComponentSpec, src *infernexv1alpha1.TemplateComponentSpec) {
+	if src == nil {
+		return
+	}
+	if *dst == nil {
+		*dst = src.DeepCopy()
+		return
+	}
+	mergeTemplateComponentSpecFields(*dst, src)
+}
+
+func mergeTemplateComponentSpecFields(dst, src *infernexv1alpha1.TemplateComponentSpec) {
+	if dst.Replicas == 0 && src.Replicas != 0 {
+		dst.Replicas = src.Replicas
+	}
+	if dst.ServicePort == 0 && src.ServicePort != 0 {
+		dst.ServicePort = src.ServicePort
+	}
+	if dst.Template == nil && src.Template != nil {
+		dst.Template = src.Template.DeepCopy()
+	}
+	if dst.Template != nil && src.Template != nil {
+		mergePodTemplateSpecs(dst.Template, src.Template)
+	}
 }
 
 func mergeEngine(dst, src *infernexv1alpha1.InferenceEngineSpec) {
