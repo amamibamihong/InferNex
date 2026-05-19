@@ -168,7 +168,6 @@ func registerControllersAndWebhooks(mgr ctrl.Manager) error {
 		setupLog.Error(err, "unable to create controller", "controller", "InferNexService")
 		return err
 	}
-	// nolint:goconst
 	if os.Getenv("ENABLE_WEBHOOKS") != "false" {
 		webhookv1alpha1.SetupLLMInferenceServiceWebhooksWithManager(mgr)
 		webhookv1alpha1.SetupInferNexServiceValidationWebhookWithManager(mgr)
