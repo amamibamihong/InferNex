@@ -1,4 +1,4 @@
-servicePort: 28080
+servicePort: 8080
 template:
   spec:
     containers:

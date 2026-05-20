@@ -334,7 +334,7 @@ spec:
               - type: scorer-aggregate-kv-cache-aware
                 parameters:
                   kvCacheManagerIP: qwen3-8b-direct-aggregate-cache-indexer
-                  kvCacheManagerPort: 28080
+                  kvCacheManagerPort: 8080
                   kvCacheManagerPath: /match_sort
                   kvCacheManagerTimeout: 10
               - type: picker-min-random
