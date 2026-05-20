@@ -56,8 +56,6 @@ const (
 	valueKServeAppPartOf           = "llminferenceservice"
 	valueKServeProxyComponent      = "pd-proxy"
 
-	envCacheIndexerLabelSelector   = "INFERNEX_CACHE_INDEXER_LABEL_SELECTOR"
-	envCacheIndexerRefreshInterval = "INFERNEX_CACHE_INDEXER_REFRESH_INTERVAL_SEC"
 	envServiceDiscoveryNamespace   = "SERVICE_DISCOVERY_NAMESPACE"
 	envServiceDiscoveryLabel       = "SERVICE_DISCOVERY_LABEL_SELECTOR"
 
@@ -130,25 +128,15 @@ func mergePDInferenceWorkloadPodTemplateLabels(tpl *corev1.PodTemplateSpec, work
 	mergePodTemplateLabelIfAbsent(tpl, labelOpenFuyaoPDGroup, workloadName)
 }
 
-func mergeCacheIndexerDiscoveryEnv(tpl *corev1.PodTemplateSpec, disc *infernexv1alpha1.CacheIndexerServiceDiscovery) {
-	if tpl == nil || disc == nil {
-		return
-	}
-	c := preferredContainer(tpl, "cache-indexer", "main")
-	if c == nil {
-		return
-	}
-	mergeEnvVar(c, envCacheIndexerLabelSelector, strings.TrimSpace(disc.LabelSelector))
-	mergeEnvVar(c, envServiceDiscoveryLabel, strings.TrimSpace(disc.LabelSelector))
-	if disc.RefreshInterval > 0 {
-		mergeEnvVar(c, envCacheIndexerRefreshInterval, strconv.Itoa(int(disc.RefreshInterval)))
-	}
-}
-
-// mergeCacheIndexerDefaultDiscoveryEnv fills default discovery envs for KServe-linked,
-// direct PD, or direct aggregate cache-indexer workloads.
-func mergeCacheIndexerDefaultDiscoveryEnv(tpl *corev1.PodTemplateSpec, workloadName, workloadNS string, owner *infernexv1alpha1.InferNexService) {
-	if tpl == nil || owner == nil {
+// mergeCacheIndexerDefaultDiscoveryEnv fills discovery envs from reconcile-time effective engine
+// (merged InferNexService + baseRefs + platform defaults), not raw owner.Spec.Engine.
+func mergeCacheIndexerDefaultDiscoveryEnv(
+	tpl *corev1.PodTemplateSpec,
+	workloadName, workloadNS string,
+	sourceRef *infernexv1alpha1.SourceRef,
+	effectiveEngine *infernexv1alpha1.InferenceEngineSpec,
+) {
+	if tpl == nil {
 		return
 	}
 	c := preferredContainer(tpl, "cache-indexer", "main")
@@ -156,19 +144,14 @@ func mergeCacheIndexerDefaultDiscoveryEnv(tpl *corev1.PodTemplateSpec, workloadN
 		return
 	}
 	mergeEnvVar(c, envServiceDiscoveryNamespace, strings.TrimSpace(workloadNS))
-	if owner.Spec.SourceRef != nil {
+	if sourceRef != nil {
 		mergeEnvVar(c, envServiceDiscoveryLabel, fmt.Sprintf("%s=workload", labelKServeComponent))
 		return
 	}
-	// Direct InferNexService: PD vs aggregate use different engine pod labels (see deploymentPodMatchLabels /
-	// mergePDInferenceWorkloadPodTemplateLabels).
-	if owner.Spec.Engine != nil && owner.Spec.Engine.PD != nil {
+	if effectiveEngine != nil && effectiveEngine.PD != nil {
 		mergeEnvVar(c, envServiceDiscoveryLabel, fmt.Sprintf("%s=%s", labelInfernexPDEngineGroup, strings.TrimSpace(workloadName)))
 		return
 	}
-	// Aggregate (or engine supplied only via baseRefs merge on the controller): aggregate engine pods use
-	// infernex.io/owner + infernex.io/component=engine-aggregate. If you run PD with engine only in templates
-	// and no spec.engine.pd on the CR, set spec.components.cacheIndexer.serviceDiscovery explicitly.
 	mergeEnvVar(c, envServiceDiscoveryLabel, fmt.Sprintf("%s=%s,%s=%s",
 		labelInfernexOwner, strings.TrimSpace(workloadName),
 		labelInfernexComponent, valueInfernexEngineAggregate))
