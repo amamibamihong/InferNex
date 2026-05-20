@@ -31,7 +31,8 @@ import (
 )
 
 type componentPlan struct {
-	Replicas       int32
+	// Replicas is nil for inference engine workloads when spec omits replicas (external scaling).
+	Replicas       *int32
 	Template       *corev1.PodTemplateSpec
 	ServicePort    int32
 	WorkloadKind   string
@@ -103,7 +104,7 @@ func (r *InferNexServiceReconciler) buildDesiredComponents(
 			routerPort = defaultEndpointPickerPort
 		}
 		out[hermesRouterComponent] = componentPlan{
-			Replicas:    replicas(router.Replicas),
+			Replicas:    ptr.To(replicas(router.Replicas)),
 			Template:    tpl,
 			ServicePort: routerPort,
 		}
@@ -119,7 +120,7 @@ func (r *InferNexServiceReconciler) buildDesiredComponents(
 				return nil, err
 			}
 			out[cacheIndexerComponent] = componentPlan{
-				Replicas:    replicas(comp.Replicas),
+				Replicas:    ptr.To(replicas(comp.Replicas)),
 				Template:    tpl,
 				ServicePort: comp.ServicePort,
 			}
@@ -133,7 +134,7 @@ func (r *InferNexServiceReconciler) buildDesiredComponents(
 				return nil, err
 			}
 			out["mooncake-master"] = componentPlan{
-				Replicas:    replicas(c.Master.Replicas),
+				Replicas:    ptr.To(replicas(c.Master.Replicas)),
 				Template:    tpl,
 				ServicePort: c.Master.ServicePort,
 			}
@@ -147,7 +148,7 @@ func (r *InferNexServiceReconciler) buildDesiredComponents(
 				return nil, err
 			}
 			out["mooncake-metadata"] = componentPlan{
-				Replicas:    replicas(comp.Replicas),
+				Replicas:    ptr.To(replicas(comp.Replicas)),
 				Template:    tpl,
 				ServicePort: comp.ServicePort,
 			}
@@ -163,7 +164,7 @@ func (r *InferNexServiceReconciler) buildDesiredComponents(
 					return nil, err
 				}
 				out["pd-orchestrator-elastic-scaler"] = componentPlan{
-					Replicas:    replicas(comp.Replicas),
+					Replicas:    ptr.To(replicas(comp.Replicas)),
 					Template:    tpl,
 					ServicePort: comp.ServicePort,
 				}
@@ -178,7 +179,7 @@ func (r *InferNexServiceReconciler) buildDesiredComponents(
 					return nil, err
 				}
 				out["pd-orchestrator-tidal"] = componentPlan{
-					Replicas:    replicas(comp.Replicas),
+					Replicas:    ptr.To(replicas(comp.Replicas)),
 					Template:    tpl,
 					ServicePort: comp.ServicePort,
 				}
@@ -193,7 +194,7 @@ func (r *InferNexServiceReconciler) buildDesiredComponents(
 					return nil, err
 				}
 				out["pd-orchestrator-rsg"] = componentPlan{
-					Replicas:    replicas(comp.Replicas),
+					Replicas:    ptr.To(replicas(comp.Replicas)),
 					Template:    tpl,
 					ServicePort: comp.ServicePort,
 				}
@@ -210,7 +211,7 @@ func (r *InferNexServiceReconciler) buildDesiredComponents(
 					return nil, err
 				}
 				out["eagle-eye-hardware-monitor"] = componentPlan{
-					Replicas:       replicas(comp.Replicas),
+					Replicas:       ptr.To(replicas(comp.Replicas)),
 					Template:       tpl,
 					ServicePort:    comp.ServicePort,
 					WorkloadKind:   workloadKindDaemonSet,
@@ -227,7 +228,7 @@ func (r *InferNexServiceReconciler) buildDesiredComponents(
 					return nil, err
 				}
 				out["eagle-eye-hardware-diagnosis"] = componentPlan{
-					Replicas:       replicas(comp.Replicas),
+					Replicas:       ptr.To(replicas(comp.Replicas)),
 					Template:       tpl,
 					ServicePort:    comp.ServicePort,
 					DisableService: true,
@@ -252,7 +253,7 @@ func (r *InferNexServiceReconciler) buildDesiredComponents(
 		}
 		wlName, wlNS := pdWorkloadIdentity(infsvc)
 		out["proxy-server"] = componentPlan{
-			Replicas:            replicas(comp.Replicas),
+			Replicas:            ptr.To(replicas(comp.Replicas)),
 			Template:            tpl,
 			ServicePort:         comp.ServicePort,
 			AppKubernetesIOName: wlName,
@@ -289,7 +290,7 @@ func buildEngineWorkloadPlan(component string, w *infernexv1alpha1.InferenceEngi
 		}
 	}
 	return componentPlan{
-		Replicas:     replicas(w.Replicas),
+		Replicas:     w.Replicas,
 		Template:     tpl,
 		ServicePort:  firstContainerServicePort(tpl, defaultWorkloadServicePort),
 		WorkloadKind: workloadKindDeployment,
@@ -563,6 +564,31 @@ func replicas(v int32) int32 {
 	return 1
 }
 
+func isInferenceEngineComponent(component string) bool {
+	switch component {
+	case "engine-aggregate", "engine-pd-prefill", "engine-pd-decode":
+		return true
+	default:
+		return false
+	}
+}
+
+// applyDeploymentReplicas sets dep.Spec.Replicas from plan. Inference engine workloads omit
+// replicas in merged spec (nil) to allow external autoscalers; first create defaults to 1.
+func applyDeploymentReplicas(dep *appsv1.Deployment, component string, plan componentPlan) {
+	if plan.Replicas != nil {
+		dep.Spec.Replicas = plan.Replicas
+		return
+	}
+	if !isInferenceEngineComponent(component) {
+		dep.Spec.Replicas = ptr.To(int32(1))
+		return
+	}
+	if dep.UID == "" {
+		dep.Spec.Replicas = ptr.To(int32(1))
+	}
+}
+
 func (r *InferNexServiceReconciler) reconcileComponentWorkload(
 	ctx context.Context,
 	owner *infernexv1alpha1.InferNexService,
@@ -656,7 +682,7 @@ func (r *InferNexServiceReconciler) reconcileComponentDeployment(
 	_, err := controllerutil.CreateOrUpdate(ctx, r.Client, dep, func() error {
 		// Deployment metadata keeps infernex.io/* for prune/list; pod routing selector may use openfuyao PD keys.
 		dep.Labels = resourceLabels
-		dep.Spec.Replicas = &plan.Replicas
+		applyDeploymentReplicas(dep, component, plan)
 		dep.Spec.Selector = &metav1.LabelSelector{MatchLabels: matchLabels}
 		tpl, tplErr := r.buildManagedComponentPodTemplate(ctx, owner, component, plan, resourceLabels, matchLabels, effectiveEngine)
 		if tplErr != nil {

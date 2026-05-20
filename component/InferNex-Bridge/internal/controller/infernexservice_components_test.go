@@ -15,6 +15,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	infernexv1alpha1 "gitcode.com/openFuyao/InferNex/api/v1alpha1"
@@ -144,7 +145,7 @@ func TestBuildDesiredComponents_DirectPD_IncludesProxyServer(t *testing.T) {
 		Engine: &infernexv1alpha1.InferenceEngineSpec{
 			PD: &infernexv1alpha1.PDModeServingSpec{
 				Prefill: &infernexv1alpha1.InferenceEngineWorkloadSpec{
-					Replicas: 1,
+					Replicas: ptr.To(int32(1)),
 					Template: &corev1.PodTemplateSpec{
 						Spec: corev1.PodSpec{
 							Containers: []corev1.Container{{Name: "main", Image: "p:v1"}},
@@ -280,5 +281,44 @@ func TestDeploymentPodMatchLabels_HermesRouterUsesInfernex(t *testing.T) {
 	got := deploymentPodMatchLabels(owner, hermesRouterComponent, plan)
 	if got["infernex.io/component"] != hermesRouterComponent {
 		t.Fatalf("got %#v", got)
+	}
+}
+
+func TestMergeInferenceEngineWorkloadSpec_ReplicasNilNotOverriddenByZero(t *testing.T) {
+	t.Parallel()
+	dst := &infernexv1alpha1.InferenceEngineWorkloadSpec{}
+	src := &infernexv1alpha1.InferenceEngineWorkloadSpec{Replicas: ptr.To(int32(2))}
+	mergeInferenceEngineWorkloadSpec(dst, src)
+	if dst.Replicas == nil || *dst.Replicas != 2 {
+		t.Fatalf("expected replicas 2 from template, got %v", dst.Replicas)
+	}
+	dst2 := &infernexv1alpha1.InferenceEngineWorkloadSpec{Replicas: ptr.To(int32(3))}
+	src2 := &infernexv1alpha1.InferenceEngineWorkloadSpec{}
+	mergeInferenceEngineWorkloadSpec(dst2, src2)
+	if dst2.Replicas == nil || *dst2.Replicas != 3 {
+		t.Fatalf("user replicas must win over empty template, got %v", dst2.Replicas)
+	}
+}
+
+func TestApplyDeploymentReplicas_EngineExternalScaling(t *testing.T) {
+	t.Parallel()
+	plan := componentPlan{Replicas: nil}
+	created := &appsv1.Deployment{}
+	applyDeploymentReplicas(created, "engine-aggregate", plan)
+	if created.Spec.Replicas == nil || *created.Spec.Replicas != 1 {
+		t.Fatalf("new engine deploy want default 1, got %v", created.Spec.Replicas)
+	}
+	existing := &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{UID: "abc"}}
+	existing.Spec.Replicas = ptr.To(int32(5))
+	applyDeploymentReplicas(existing, "engine-aggregate", plan)
+	if existing.Spec.Replicas == nil || *existing.Spec.Replicas != 5 {
+		t.Fatalf("existing engine deploy should preserve 5, got %v", existing.Spec.Replicas)
+	}
+	planFixed := componentPlan{Replicas: ptr.To(int32(2))}
+	existing2 := &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{UID: "abc"}}
+	existing2.Spec.Replicas = ptr.To(int32(5))
+	applyDeploymentReplicas(existing2, "engine-aggregate", planFixed)
+	if existing2.Spec.Replicas == nil || *existing2.Spec.Replicas != 2 {
+		t.Fatalf("explicit replicas should apply, got %v", existing2.Spec.Replicas)
 	}
 }

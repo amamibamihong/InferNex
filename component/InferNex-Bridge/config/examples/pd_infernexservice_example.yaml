@@ -33,7 +33,6 @@ spec:
   engine:
     pd:
       prefill:
-        replicas: 1
         template:
           metadata: {}
           spec:
@@ -278,7 +277,6 @@ spec:
                 path: /home/llm_cache
                 type: Directory
       decode:
-        replicas: 1
         template:
           metadata: {}
           spec:

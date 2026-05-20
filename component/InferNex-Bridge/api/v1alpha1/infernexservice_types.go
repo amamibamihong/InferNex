@@ -38,7 +38,10 @@ type LLMModelSpec struct {
 
 // InferenceEngineWorkloadSpec describes a single backend workload template.
 type InferenceEngineWorkloadSpec struct {
-	Replicas int32 `json:"replicas,omitempty"`
+	// Replicas sets a fixed Deployment size. Omit to allow external autoscalers (e.g. ElasticScaler)
+	// to manage spec.replicas; the controller defaults to 1 on first create only.
+	// +optional
+	Replicas *int32 `json:"replicas,omitempty"`
 	// Template is the Pod template for this inference workload (aggregate decode, or PD prefill/decode).
 	// +optional
 	Template *corev1.PodTemplateSpec `json:"template,omitempty"`

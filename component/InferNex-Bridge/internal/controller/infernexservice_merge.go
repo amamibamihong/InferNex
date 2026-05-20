@@ -222,8 +222,9 @@ func mergeEngine(dst, src *infernexv1alpha1.InferenceEngineSpec) {
 }
 
 func mergeInferenceEngineWorkloadSpec(dst, src *infernexv1alpha1.InferenceEngineWorkloadSpec) {
-	if dst.Replicas == 0 && src.Replicas != 0 {
-		dst.Replicas = src.Replicas
+	if dst.Replicas == nil && src.Replicas != nil {
+		v := *src.Replicas
+		dst.Replicas = &v
 	}
 	if dst.Template == nil && src.Template != nil {
 		dst.Template = src.Template.DeepCopy()

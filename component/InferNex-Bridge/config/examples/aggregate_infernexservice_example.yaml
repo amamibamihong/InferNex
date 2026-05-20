@@ -32,7 +32,6 @@ spec:
               imagePullPolicy: IfNotPresent
   engine:
     aggregate:
-      replicas: 1
       template:
         metadata: {}
         spec:

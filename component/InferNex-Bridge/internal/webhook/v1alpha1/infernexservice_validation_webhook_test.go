@@ -82,7 +82,7 @@ func buildEffective(t *testing.T, insvc *infernexv1alpha1.InferNexService, extra
 func minimalAggregateEngine() *infernexv1alpha1.InferenceEngineSpec {
 	return &infernexv1alpha1.InferenceEngineSpec{
 		Aggregate: &infernexv1alpha1.InferenceEngineWorkloadSpec{
-			Replicas: 1,
+			Replicas: ptr.To(int32(1)),
 			Template: &corev1.PodTemplateSpec{
 				Spec: corev1.PodSpec{
 					Containers: []corev1.Container{{
@@ -213,7 +213,7 @@ func TestValidateDirectInferNexService_ExplicitEnabled(t *testing.T) {
 		ins.Spec.Engine = &infernexv1alpha1.InferenceEngineSpec{
 			PD: &infernexv1alpha1.PDModeServingSpec{
 				Prefill: &infernexv1alpha1.InferenceEngineWorkloadSpec{
-					Replicas: 1,
+					Replicas: ptr.To(int32(1)),
 					Template: &corev1.PodTemplateSpec{
 						Spec: corev1.PodSpec{
 							Containers: []corev1.Container{{Name: "main", Image: "p:v1"}},
@@ -221,7 +221,7 @@ func TestValidateDirectInferNexService_ExplicitEnabled(t *testing.T) {
 					},
 				},
 				Decode: &infernexv1alpha1.InferenceEngineWorkloadSpec{
-					Replicas: 1,
+					Replicas: ptr.To(int32(1)),
 					Template: &corev1.PodTemplateSpec{
 						Spec: corev1.PodSpec{
 							Containers: []corev1.Container{{Name: "main", Image: "d:v1"}},

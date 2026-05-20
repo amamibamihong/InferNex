@@ -10,6 +10,7 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/utils/ptr"
 
 	infernexv1alpha1 "gitcode.com/openFuyao/InferNex/api/v1alpha1"
 )
@@ -196,7 +197,7 @@ func TestMergeCacheIndexerDefaultDiscoveryEnv_EffectivePDWhenOwnerCRHasNoEngine(
 	}
 	effectiveEngine := &infernexv1alpha1.InferenceEngineSpec{
 		PD: &infernexv1alpha1.PDModeServingSpec{
-			Prefill: &infernexv1alpha1.InferenceEngineWorkloadSpec{Replicas: 1},
+			Prefill: &infernexv1alpha1.InferenceEngineWorkloadSpec{Replicas: ptr.To(int32(1))},
 		},
 	}
 	mergeCacheIndexerDefaultDiscoveryEnv(tpl, "from-config", "ns-a", nil, effectiveEngine)
