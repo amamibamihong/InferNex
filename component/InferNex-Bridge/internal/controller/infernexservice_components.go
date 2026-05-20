@@ -425,7 +425,7 @@ func (r *InferNexServiceReconciler) getLinkedLLM(
 }
 
 func preferredLLMInferenceServiceAPIVersions(sourceRefAPIVersion string) []string {
-	versions := []string{}
+	var versions []string
 	appendIfMissing := func(version string) {
 		version = strings.TrimSpace(version)
 		if version == "" {
