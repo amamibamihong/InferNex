@@ -9,6 +9,7 @@ import (
 	"context"
 	"fmt"
 
+	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
 	infernexv1alpha1 "gitcode.com/openFuyao/InferNex/api/v1alpha1"
@@ -174,15 +175,10 @@ func fillMooncakeTemplates(dst, src *infernexv1alpha1.MooncakeComponentSpec) {
 }
 
 func fillTemplateComponentIfNeeded(dst, src *infernexv1alpha1.TemplateComponentSpec) {
-	if dst == nil || src == nil {
-		return
-	}
-	if dst.Template != nil {
-		return
-	}
-	if src.Template != nil {
-		dst.Template = src.Template.DeepCopy()
-	}
+	fillPodTemplateIfNeeded(dst, src,
+		func(spec *infernexv1alpha1.TemplateComponentSpec) *corev1.PodTemplateSpec { return spec.Template },
+		func(spec *infernexv1alpha1.TemplateComponentSpec, tpl *corev1.PodTemplateSpec) { spec.Template = tpl },
+	)
 }
 
 func fillEngineTemplates(dst, src *infernexv1alpha1.InferenceEngineSpec) {
@@ -203,13 +199,24 @@ func fillEngineTemplates(dst, src *infernexv1alpha1.InferenceEngineSpec) {
 }
 
 func fillWorkloadTemplate(dst, src *infernexv1alpha1.InferenceEngineWorkloadSpec) {
+	fillPodTemplateIfNeeded(dst, src,
+		func(spec *infernexv1alpha1.InferenceEngineWorkloadSpec) *corev1.PodTemplateSpec { return spec.Template },
+		func(spec *infernexv1alpha1.InferenceEngineWorkloadSpec, tpl *corev1.PodTemplateSpec) { spec.Template = tpl },
+	)
+}
+
+func fillPodTemplateIfNeeded[T any](
+	dst, src *T,
+	getTemplate func(*T) *corev1.PodTemplateSpec,
+	setTemplate func(*T, *corev1.PodTemplateSpec),
+) {
 	if dst == nil || src == nil {
 		return
 	}
-	if dst.Template != nil {
+	if getTemplate(dst) != nil {
 		return
 	}
-	if src.Template != nil {
-		dst.Template = src.Template.DeepCopy()
+	if tpl := getTemplate(src); tpl != nil {
+		setTemplate(dst, tpl.DeepCopy())
 	}
 }
