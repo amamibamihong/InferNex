@@ -361,32 +361,169 @@ func (r *InferNexServiceReconciler) shouldLaunchProxyServer(
 		return pdEngineWorkloadsPresent(spec.Engine), nil
 	}
 
-	// LLMInferenceService-linked mode: PD is determined by llmisvc.spec.prefill presence.
-	sourceNS := infsvc.Spec.SourceRef.Namespace
-	if sourceNS == "" {
-		sourceNS = infsvc.Namespace
-	}
-	llm := &unstructured.Unstructured{}
-	llm.SetKind("LLMInferenceService")
-	apiVersion := strings.TrimSpace(infsvc.Spec.SourceRef.APIVersion)
-	if apiVersion == "" {
-		apiVersion = "serving.kserve.io/v1alpha1"
-	}
-	llm.SetAPIVersion(apiVersion)
-	if err := r.Get(ctx, types.NamespacedName{
-		Namespace: sourceNS,
-		Name:      infsvc.Spec.SourceRef.Name,
-	}, llm); err != nil {
+	hasPD, err := r.linkedLLMHasPDMode(ctx, infsvc)
+	if err != nil {
 		if apierrors.IsNotFound(err) {
 			return false, nil
 		}
 		return false, err
 	}
+	return hasPD, nil
+}
+
+func (r *InferNexServiceReconciler) linkedLLMHasPDMode(
+	ctx context.Context,
+	infsvc *infernexv1alpha1.InferNexService,
+) (bool, error) {
+	sourceNS := infsvc.Spec.SourceRef.Namespace
+	if sourceNS == "" {
+		sourceNS = infsvc.Namespace
+	}
+	sourceName := strings.TrimSpace(infsvc.Spec.SourceRef.Name)
+
+	llm, err := r.getLinkedLLM(ctx, infsvc, sourceNS, sourceName)
+	if err != nil {
+		return false, err
+	}
+	hasPrefill, err := llmHasPrefillSpec(llm)
+	if err != nil {
+		return false, err
+	}
+	if hasPrefill {
+		return true, nil
+	}
+
+	hasPrefill, err = r.llmBaseRefsResolvePrefill(ctx, sourceNS, llm)
+	if err != nil {
+		return false, err
+	}
+	if hasPrefill {
+		return true, nil
+	}
+
+	return r.prefillDeploymentExists(ctx, sourceNS, sourceName)
+}
+
+func (r *InferNexServiceReconciler) getLinkedLLM(
+	ctx context.Context,
+	infsvc *infernexv1alpha1.InferNexService,
+	sourceNS, sourceName string,
+) (*unstructured.Unstructured, error) {
+	for _, apiVersion := range preferredLLMInferenceServiceAPIVersions(infsvc.Spec.SourceRef.APIVersion) {
+		llm := &unstructured.Unstructured{}
+		llm.SetKind("LLMInferenceService")
+		llm.SetAPIVersion(apiVersion)
+		if err := r.Get(ctx, types.NamespacedName{Namespace: sourceNS, Name: sourceName}, llm); err != nil {
+			if apierrors.IsNotFound(err) {
+				continue
+			}
+			return nil, err
+		}
+		return llm, nil
+	}
+	return nil, apierrors.NewNotFound(infernexv1alpha1.GroupVersion.WithResource("llminferenceservices").GroupResource(), sourceName)
+}
+
+func preferredLLMInferenceServiceAPIVersions(sourceRefAPIVersion string) []string {
+	versions := []string{}
+	appendIfMissing := func(version string) {
+		version = strings.TrimSpace(version)
+		if version == "" {
+			return
+		}
+		for _, existing := range versions {
+			if existing == version {
+				return
+			}
+		}
+		versions = append(versions, version)
+	}
+	appendIfMissing(sourceRefAPIVersion)
+	appendIfMissing("serving.kserve.io/v1alpha2")
+	appendIfMissing("serving.kserve.io/v1alpha1")
+	return versions
+}
+
+func llmHasPrefillSpec(llm *unstructured.Unstructured) (bool, error) {
 	_, hasPrefill, err := unstructured.NestedFieldNoCopy(llm.Object, "spec", "prefill")
 	if err != nil {
 		return false, err
 	}
 	return hasPrefill, nil
+}
+
+func (r *InferNexServiceReconciler) llmBaseRefsResolvePrefill(
+	ctx context.Context,
+	sourceNS string,
+	llm *unstructured.Unstructured,
+) (bool, error) {
+	baseRefs, found, err := unstructured.NestedSlice(llm.Object, "spec", "baseRefs")
+	if err != nil || !found {
+		return false, err
+	}
+	for _, item := range baseRefs {
+		ref, ok := item.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		name, _ := ref["name"].(string)
+		name = strings.TrimSpace(name)
+		if name == "" {
+			continue
+		}
+		cfg, err := r.getLLMInferenceServiceConfig(ctx, sourceNS, name)
+		if err != nil {
+			if apierrors.IsNotFound(err) {
+				continue
+			}
+			return false, err
+		}
+		hasPrefill, err := llmHasPrefillSpec(cfg)
+		if err != nil {
+			return false, err
+		}
+		if hasPrefill {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (r *InferNexServiceReconciler) getLLMInferenceServiceConfig(
+	ctx context.Context,
+	namespace, name string,
+) (*unstructured.Unstructured, error) {
+	for _, apiVersion := range []string{"serving.kserve.io/v1alpha2", "serving.kserve.io/v1alpha1"} {
+		cfg := &unstructured.Unstructured{}
+		cfg.SetKind("LLMInferenceServiceConfig")
+		cfg.SetAPIVersion(apiVersion)
+		if err := r.Get(ctx, types.NamespacedName{Namespace: namespace, Name: name}, cfg); err != nil {
+			if apierrors.IsNotFound(err) {
+				continue
+			}
+			return nil, err
+		}
+		return cfg, nil
+	}
+	return nil, apierrors.NewNotFound(infernexv1alpha1.GroupVersion.WithResource("llminferenceserviceconfigs").GroupResource(), name)
+}
+
+func (r *InferNexServiceReconciler) prefillDeploymentExists(
+	ctx context.Context,
+	namespace, workloadName string,
+) (bool, error) {
+	deployments := &appsv1.DeploymentList{}
+	if err := r.List(ctx, deployments,
+		client.InNamespace(namespace),
+		client.MatchingLabels{
+			labelAppKubernetesIOName:      workloadName,
+			labelAppKubernetesIOPartOf:    valueKServeAppPartOf,
+			labelAppKubernetesIOComponent: kserveWorkloadComponentPrefill,
+		},
+	); err != nil {
+		return false, err
+	}
+	return len(deployments.Items) > 0, nil
 }
 
 // pdWorkloadIdentity returns the PD logical group id and namespace used for openfuyao.com/pdGroupID,

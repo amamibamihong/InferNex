@@ -10,6 +10,7 @@ import (
 	"sort"
 	"testing"
 
+	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -24,6 +25,9 @@ import (
 func TestBuildDesiredComponents_LinkedPD_IncludesProxyServer(t *testing.T) {
 	t.Parallel()
 	scheme := runtime.NewScheme()
+	if err := appsv1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
 	if err := infernexv1alpha1.AddToScheme(scheme); err != nil {
 		t.Fatal(err)
 	}
@@ -70,6 +74,67 @@ func TestBuildDesiredComponents_LinkedPD_IncludesProxyServer(t *testing.T) {
 	}
 }
 
+func TestBuildDesiredComponents_LinkedPD_FromBaseRefTemplate_IncludesProxyServer(t *testing.T) {
+	t.Parallel()
+	scheme := runtime.NewScheme()
+	if err := appsv1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	if err := infernexv1alpha1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+
+	llm := &unstructured.Unstructured{}
+	llm.SetAPIVersion("serving.kserve.io/v1alpha2")
+	llm.SetKind("LLMInferenceService")
+	llm.SetName("linked-llm")
+	llm.SetNamespace("ns-a")
+	if err := unstructured.SetNestedSlice(llm.Object, []interface{}{
+		map[string]interface{}{"name": "pd-template"},
+	}, "spec", "baseRefs"); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := &unstructured.Unstructured{}
+	cfg.SetAPIVersion("serving.kserve.io/v1alpha2")
+	cfg.SetKind("LLMInferenceServiceConfig")
+	cfg.SetName("pd-template")
+	cfg.SetNamespace("ns-a")
+	if err := unstructured.SetNestedField(cfg.Object, map[string]interface{}{"replicas": int64(1)}, "spec", "prefill"); err != nil {
+		t.Fatal(err)
+	}
+
+	infsvc := &infernexv1alpha1.InferNexService{
+		ObjectMeta: metav1.ObjectMeta{Name: "linked-llm", Namespace: "ns-a"},
+		Spec: infernexv1alpha1.InferNexServiceSpec{
+			SourceRef: &infernexv1alpha1.SourceRef{
+				APIVersion: "serving.kserve.io/v1alpha2",
+				Kind:       "LLMInferenceService",
+				Name:       "linked-llm",
+				Namespace:  "ns-a",
+			},
+		},
+	}
+
+	cl := fake.NewClientBuilder().WithScheme(scheme).WithRuntimeObjects(llm, cfg).Build()
+	r := &InferNexServiceReconciler{Client: cl}
+
+	desired, err := r.buildDesiredComponents(context.Background(), infsvc, infernexv1alpha1.InferNexServiceSpec{})
+	if err != nil {
+		t.Fatalf("buildDesiredComponents: %v", err)
+	}
+	if _, ok := desired["proxy-server"]; !ok {
+		t.Fatalf("expected proxy-server for linked PD baseRef, got keys %v", sortedKeys(desired))
+	}
+	mode, err := r.computeServingMode(context.Background(), infsvc)
+	if err != nil {
+		t.Fatalf("computeServingMode: %v", err)
+	}
+	if mode != "pd" {
+		t.Fatalf("expected linked llmisvc mode pd from baseRef template, got %q", mode)
+	}
+}
+
 func TestBuildDesiredComponents_DirectPD_IncludesProxyServer(t *testing.T) {
 	t.Parallel()
 	infsvc := &infernexv1alpha1.InferNexService{
@@ -102,6 +167,9 @@ func TestBuildDesiredComponents_DirectPD_IncludesProxyServer(t *testing.T) {
 func TestBuildDesiredComponents_LinkedAggregate_NoProxyWhenLLMHasNoPrefill(t *testing.T) {
 	t.Parallel()
 	scheme := runtime.NewScheme()
+	if err := appsv1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
 	if err := infernexv1alpha1.AddToScheme(scheme); err != nil {
 		t.Fatal(err)
 	}
