@@ -1,4 +1,3 @@
-{{- include "vllm.validate" $ }}
 {{- range .Values.services }}
 {{- if and .enabled (eq .mode "pd") }}
 ---
