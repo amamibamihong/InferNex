@@ -87,7 +87,12 @@ spec:
           args:
           - |
             set -euo pipefail
+
+            # PHYSICAL_DEVICES stands for the physical devices assigned to the container, use for vllm ascend 0.10.x
             export PHYSICAL_DEVICES=$(ls /dev/davinci* 2>/dev/null | grep -o '[0-9]\+' | sort -n | paste -sd',' - || true)
+            # vLLM Ascend 0.18.0+ may ship without some bundled deps; ensure shared libs under /usr/local/lib are on the loader path.
+            export LD_LIBRARY_PATH=/usr/local/lib:$LD_LIBRARY_PATH
+
             {{- include "vllm.dpParallelConfig" (dict "dpSize" $dpSize "dpLocal" $dpLocal "rpcPort" .aggregated.dataParallelRpcPort) | nindent 12 }}
             exec vllm serve {{ default $.Values.global.modelName $.Values.global.modelPath }} \
               --served-model-name {{ $.Values.global.modelName }} \
