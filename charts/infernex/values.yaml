@@ -88,8 +88,8 @@ hermes-router:
 inference-backend:
   images: 
     inferenceEngine:
-      repository: "hub.oepkgs.net/openfuyao/ascend/vllm-ascend"
-      tag: "v0.13.0"
+      repository: "quay.io/ascend/vllm-ascend"
+      tag: "v0.18.0"
     proxyServer:
       repository: "cr.openfuyao.cn/openfuyao/proxy-server"
       tag: "latest"
