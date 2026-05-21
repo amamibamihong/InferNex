@@ -27,6 +27,20 @@ vLLM instance service name
 {{- end }}
 
 {{/*
+LWS spec.replicas: reads node.replicas when set (including 0); otherwise dict "default" (defaults to 1).
+Pass dict: node (e.g. .pd.prefill), optional "default".
+*/}}
+{{- define "vllm.lwsReplicas" -}}
+{{- $node := index . "node" -}}
+{{- $def := index . "default" | default 1 -}}
+{{- if hasKey $node "replicas" -}}
+{{- index $node "replicas" -}}
+{{- else -}}
+{{- $def -}}
+{{- end -}}
+{{- end }}
+
+{{/*
 Common labels for a vllm service instance
 Used on workload metadata (e.g. LeaderWorkerSet, Deployment) and related Service / Pod template labels.
 */}}
