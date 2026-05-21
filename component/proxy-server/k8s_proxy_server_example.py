@@ -23,7 +23,7 @@ from typing import Dict, List, Optional, Tuple
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import PlainTextResponse, Response, StreamingResponse
 
 MAX_INT = sys.maxsize
 
@@ -131,6 +131,37 @@ class VllmServiceDiscovery:
         with self._lock:
             return list(self._decoder_endpoints)
 
+    def pod_health_status(self) -> Tuple[int, int, Tuple[int, int], List[Tuple[str, str]]]:
+        if not K8S_AVAILABLE or not hasattr(self, "_core_v1"):
+            return 0, 0, (0, 0), []
+
+        try:
+            prefill_pods = self._list_pods(self.prefiller_labels).items
+            decode_pods = self._list_pods(self.decoder_labels).items
+            pods = list(prefill_pods) + list(decode_pods)
+            ready_count = sum(1 for pod in pods if self._is_pod_ready(pod))
+            not_ready_pods = [
+                (
+                    getattr(pod.metadata, "name", "unknown"),
+                    self._pod_ready_status(pod),
+                )
+                for pod in pods
+                if not self._is_pod_ready(pod)
+            ]
+            return (
+                ready_count,
+                len(pods),
+                (len(prefill_pods), len(decode_pods)),
+                not_ready_pods,
+            )
+        except Exception as exc:  # pragma: no cover - defensive
+            logger.error("Failed to collect pod health status: %s", exc)
+            return 0, 0, (0, 0), []
+
+    def _list_pods(self, label_selector: str):
+        return self._core_v1.list_namespaced_pod(
+            namespace=self.namespace, label_selector=label_selector
+        )
 
     @staticmethod
     def _resolve_container_port(pod, container_name: str, port_name: str) -> int:
@@ -170,6 +201,17 @@ class VllmServiceDiscovery:
             )
             return default_port
 
+    @staticmethod
+    def _is_pod_ready(pod) -> bool:
+        return VllmServiceDiscovery._pod_ready_status(pod) == "Ready=True"
+
+    @staticmethod
+    def _pod_ready_status(pod) -> str:
+        for condition in pod.status.conditions or []:
+            if condition.type == "Ready":
+                return f"Ready={condition.status}"
+        return "Ready=Unknown"
+
     def _discovery_once(self) -> None:
         if not K8S_AVAILABLE or not hasattr(self, "_core_v1"):
             return
@@ -179,9 +221,7 @@ class VllmServiceDiscovery:
             decoder_eps: List[Tuple[str, int]] = []
 
             # Prefillers
-            pods = self._core_v1.list_namespaced_pod(
-                namespace=self.namespace, label_selector=self.prefiller_labels
-            )
+            pods = self._list_pods(self.prefiller_labels)
             for pod in pods.items:
                 if pod.status.phase != "Running":
                     continue
@@ -192,9 +232,7 @@ class VllmServiceDiscovery:
                 prefiller_eps.append((ip, port))
 
             # Decoders
-            pods = self._core_v1.list_namespaced_pod(
-                namespace=self.namespace, label_selector=self.decoder_labels
-            )
+            pods = self._list_pods(self.decoder_labels)
             for pod in pods.items:
                 if pod.status.phase != "Running":
                     continue
@@ -398,6 +436,9 @@ class LoadBalanceRouter:
 
     def refresh_instances(self) -> None:
         self._sync_from_discovery()
+
+    def pod_health_status(self) -> Tuple[int, int, Tuple[int, int], List[Tuple[str, str]]]:
+        return self._discovery.pod_health_status()
 
     def mark_prefill_aborted(self, prefiller_key: str, request_id: str) -> None:
         self._prefill_pool.record_aborted(prefiller_key, request_id)
@@ -950,6 +991,20 @@ async def listEndPoints():
     ]
 
     return {"status": "ok", "prefill_nodes": prefill_nodes, "decode_nodes": decode_nodes}
+
+
+@app.get("/health")
+async def health():
+    if not router:
+        return PlainTextResponse("0/0", status_code=500)
+
+    ready_count, total_count, role_counts, not_ready_pods = router.pod_health_status()
+    if min(role_counts) > 0 and ready_count == total_count:
+        return Response(status_code=200)
+
+    body_lines = [f"{ready_count}/{total_count} ready"]
+    body_lines.extend(f"{name}: {status}" for name, status in not_ready_pods)
+    return PlainTextResponse("\n".join(body_lines), status_code=500)
 
 
 @app.get("/metrics")
