@@ -23,6 +23,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
+	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
@@ -30,15 +31,14 @@ import (
 )
 
 type componentPlan struct {
-	Replicas       int32
+	// Replicas is nil for inference engine workloads when spec omits replicas (external scaling).
+	Replicas       *int32
 	Template       *corev1.PodTemplateSpec
 	ServicePort    int32
 	WorkloadKind   string
 	DisableService bool
 	// Empty means default infernex-component; PD workloads set app.kubernetes.io/name to pd group identity (InferNexService name or sourceRef).
 	AppKubernetesIOName string
-
-	CacheDiscovery *infernexv1alpha1.CacheIndexerServiceDiscovery
 
 	IsProxyServer       bool
 	ProxyPDWorkloadName string
@@ -104,141 +104,158 @@ func (r *InferNexServiceReconciler) buildDesiredComponents(
 			routerPort = defaultEndpointPickerPort
 		}
 		out[hermesRouterComponent] = componentPlan{
-			Replicas:    replicas(router.Replicas),
+			Replicas:    ptr.To(replicas(router.Replicas)),
 			Template:    tpl,
 			ServicePort: routerPort,
 		}
 	}
 	if spec.Components != nil {
 		if c := spec.Components.CacheIndexer; c != nil && enabled(c.Enabled) {
-			tpl, err := buildComponentPodTemplate("cache-indexer", &c.ComponentSpec)
+			comp, err := resolveCacheIndexerComponent(c)
 			if err != nil {
 				return nil, err
 			}
-			plan := componentPlan{
-				Replicas:    replicas(c.Replicas),
+			tpl, err := buildComponentPodTemplate(cacheIndexerComponent, comp)
+			if err != nil {
+				return nil, err
+			}
+			out[cacheIndexerComponent] = componentPlan{
+				Replicas:    ptr.To(replicas(comp.Replicas)),
 				Template:    tpl,
-				ServicePort: c.ServicePort,
+				ServicePort: comp.ServicePort,
 			}
-			if c.ServiceDiscovery != nil {
-				d := c.ServiceDiscovery.DeepCopy()
-				plan.CacheDiscovery = d
-			}
-			out["cache-indexer"] = plan
 		}
 		if c := spec.Components.Mooncake; c != nil && enabled(c.Enabled) {
-			if c.Master != nil && enabled(c.Master.Enabled) {
-				tpl, err := buildComponentPodTemplate("mooncake-master", c.Master)
-				if err != nil {
-					return nil, err
-				}
-				out["mooncake-master"] = componentPlan{
-					Replicas:    replicas(c.Master.Replicas),
-					Template:    tpl,
-					ServicePort: c.Master.ServicePort,
-				}
+			if c.Master == nil {
+				return nil, fmt.Errorf("component %q: spec.components.mooncake.master is required when mooncake is enabled", "mooncake-master")
 			}
-			if c.MetadataServer != nil && enabled(c.MetadataServer.Enabled) {
-				tpl, err := buildComponentPodTemplate("mooncake-metadata", c.MetadataServer)
-				if err != nil {
-					return nil, err
-				}
-				out["mooncake-metadata"] = componentPlan{
-					Replicas:    replicas(c.MetadataServer.Replicas),
-					Template:    tpl,
-					ServicePort: c.MetadataServer.ServicePort,
-				}
+			tpl, err := buildTemplateComponentPodTemplate("mooncake-master", c.Master)
+			if err != nil {
+				return nil, err
+			}
+			out["mooncake-master"] = componentPlan{
+				Replicas:    ptr.To(replicas(c.Master.Replicas)),
+				Template:    tpl,
+				ServicePort: c.Master.ServicePort,
+			}
+
+			comp, err := resolveManagedComponent("mooncake-metadata", &infernexv1alpha1.EnabledComponentSpec{Enabled: ptr.To(true)})
+			if err != nil {
+				return nil, err
+			}
+			tpl, err = buildComponentPodTemplate("mooncake-metadata", comp)
+			if err != nil {
+				return nil, err
+			}
+			out["mooncake-metadata"] = componentPlan{
+				Replicas:    ptr.To(replicas(comp.Replicas)),
+				Template:    tpl,
+				ServicePort: comp.ServicePort,
 			}
 		}
 		if c := spec.Components.PDOrchestrator; c != nil {
 			if c.ElasticScaler != nil && enabled(c.ElasticScaler.Enabled) {
-				tpl, err := buildComponentPodTemplate("pd-orchestrator-elastic-scaler", c.ElasticScaler)
+				comp, err := resolveManagedComponent("pd-orchestrator-elastic-scaler", c.ElasticScaler)
+				if err != nil {
+					return nil, err
+				}
+				tpl, err := buildComponentPodTemplate("pd-orchestrator-elastic-scaler", comp)
 				if err != nil {
 					return nil, err
 				}
 				out["pd-orchestrator-elastic-scaler"] = componentPlan{
-					Replicas:    replicas(c.ElasticScaler.Replicas),
+					Replicas:    ptr.To(replicas(comp.Replicas)),
 					Template:    tpl,
-					ServicePort: c.ElasticScaler.ServicePort,
+					ServicePort: comp.ServicePort,
 				}
 			}
 			if c.Tidal != nil && enabled(c.Tidal.Enabled) {
-				tpl, err := buildComponentPodTemplate("pd-orchestrator-tidal", c.Tidal)
+				comp, err := resolveManagedComponent("pd-orchestrator-tidal", c.Tidal)
+				if err != nil {
+					return nil, err
+				}
+				tpl, err := buildComponentPodTemplate("pd-orchestrator-tidal", comp)
 				if err != nil {
 					return nil, err
 				}
 				out["pd-orchestrator-tidal"] = componentPlan{
-					Replicas:    replicas(c.Tidal.Replicas),
+					Replicas:    ptr.To(replicas(comp.Replicas)),
 					Template:    tpl,
-					ServicePort: c.Tidal.ServicePort,
+					ServicePort: comp.ServicePort,
 				}
 			}
 			if c.ResourceScalingGroup != nil && enabled(c.ResourceScalingGroup.Enabled) {
-				tpl, err := buildComponentPodTemplate("pd-orchestrator-rsg", c.ResourceScalingGroup)
+				comp, err := resolveManagedComponent("pd-orchestrator-rsg", c.ResourceScalingGroup)
+				if err != nil {
+					return nil, err
+				}
+				tpl, err := buildComponentPodTemplate("pd-orchestrator-rsg", comp)
 				if err != nil {
 					return nil, err
 				}
 				out["pd-orchestrator-rsg"] = componentPlan{
-					Replicas:    replicas(c.ResourceScalingGroup.Replicas),
+					Replicas:    ptr.To(replicas(comp.Replicas)),
 					Template:    tpl,
-					ServicePort: c.ResourceScalingGroup.ServicePort,
+					ServicePort: comp.ServicePort,
 				}
 			}
 		}
 		if c := spec.Components.EagleEye; c != nil {
 			if c.HardwareMonitor != nil && enabled(c.HardwareMonitor.Enabled) {
-				tpl, err := buildComponentPodTemplate("eagle-eye-hardware-monitor", c.HardwareMonitor)
+				comp, err := resolveManagedComponent("eagle-eye-hardware-monitor", c.HardwareMonitor)
+				if err != nil {
+					return nil, err
+				}
+				tpl, err := buildComponentPodTemplate("eagle-eye-hardware-monitor", comp)
 				if err != nil {
 					return nil, err
 				}
 				out["eagle-eye-hardware-monitor"] = componentPlan{
-					Replicas:       replicas(c.HardwareMonitor.Replicas),
+					Replicas:       ptr.To(replicas(comp.Replicas)),
 					Template:       tpl,
-					ServicePort:    c.HardwareMonitor.ServicePort,
+					ServicePort:    comp.ServicePort,
 					WorkloadKind:   workloadKindDaemonSet,
 					DisableService: true,
 				}
 			}
 			if c.HardwareDiagnosis != nil && enabled(c.HardwareDiagnosis.Enabled) {
-				tpl, err := buildComponentPodTemplate("eagle-eye-hardware-diagnosis", c.HardwareDiagnosis)
+				comp, err := resolveManagedComponent("eagle-eye-hardware-diagnosis", c.HardwareDiagnosis)
+				if err != nil {
+					return nil, err
+				}
+				tpl, err := buildComponentPodTemplate("eagle-eye-hardware-diagnosis", comp)
 				if err != nil {
 					return nil, err
 				}
 				out["eagle-eye-hardware-diagnosis"] = componentPlan{
-					Replicas:       replicas(c.HardwareDiagnosis.Replicas),
+					Replicas:       ptr.To(replicas(comp.Replicas)),
 					Template:       tpl,
-					ServicePort:    c.HardwareDiagnosis.ServicePort,
+					ServicePort:    comp.ServicePort,
 					DisableService: true,
 				}
 			}
 		}
 	}
 
-	// Proxy-server is always reconciled by InferNex when enabled in effective spec, including
-	// LLMInferenceService-linked mode (sourceRef): KServe owns prefill/decode workloads, but not proxy-server.
+	// Proxy-server is reconciled for PD workloads (direct or LLMInferenceService-linked); not used in aggregate mode.
 	launchProxy, err := r.shouldLaunchProxyServer(ctx, infsvc, spec)
 	if err != nil {
 		return nil, err
 	}
-	proxyEnabled := false
-	if launchProxy && spec.Engine != nil && spec.Engine.PD != nil {
-		ps := spec.Engine.PD.ProxyServer
-		proxyEnabled = ps != nil && enabled(ps.Enabled)
-	}
-	if proxyEnabled {
-		tpl, err := buildComponentPodTemplate("proxy-server", spec.Engine.PD.ProxyServer)
+	if launchProxy {
+		comp, err := resolveManagedComponent("proxy-server", &infernexv1alpha1.EnabledComponentSpec{Enabled: ptr.To(true)})
+		if err != nil {
+			return nil, err
+		}
+		tpl, err := buildComponentPodTemplate("proxy-server", comp)
 		if err != nil {
 			return nil, err
 		}
 		wlName, wlNS := pdWorkloadIdentity(infsvc)
-		svcPort := spec.Engine.PD.ProxyServer.ServicePort
-		if svcPort <= 0 {
-			svcPort = 8000
-		}
 		out["proxy-server"] = componentPlan{
-			Replicas:            replicas(spec.Engine.PD.ProxyServer.Replicas),
+			Replicas:            ptr.To(replicas(comp.Replicas)),
 			Template:            tpl,
-			ServicePort:         svcPort,
+			ServicePort:         comp.ServicePort,
 			AppKubernetesIOName: wlName,
 			IsProxyServer:       true,
 			ProxyPDWorkloadName: wlName,
@@ -273,11 +290,22 @@ func buildEngineWorkloadPlan(component string, w *infernexv1alpha1.InferenceEngi
 		}
 	}
 	return componentPlan{
-		Replicas:     replicas(w.Replicas),
+		Replicas:     w.Replicas,
 		Template:     tpl,
 		ServicePort:  firstContainerServicePort(tpl, defaultWorkloadServicePort),
 		WorkloadKind: workloadKindDeployment,
 	}, nil
+}
+
+func buildTemplateComponentPodTemplate(component string, c *infernexv1alpha1.TemplateComponentSpec) (*corev1.PodTemplateSpec, error) {
+	if c == nil {
+		return nil, fmt.Errorf("component %q: spec is nil", component)
+	}
+	if c.Template == nil {
+		return nil, fmt.Errorf("component %q: spec.template is required when the component is enabled", component)
+	}
+	spec := &infernexv1alpha1.ComponentSpec{Enabled: ptr.To(true), Template: c.Template}
+	return buildComponentPodTemplate(component, spec)
 }
 
 func firstContainerServicePort(tpl *corev1.PodTemplateSpec, defaultPort int32) int32 {
@@ -318,49 +346,185 @@ func buildComponentPodTemplate(component string, c *infernexv1alpha1.ComponentSp
 	return t, nil
 }
 
+func pdEngineWorkloadsPresent(engine *infernexv1alpha1.InferenceEngineSpec) bool {
+	if engine == nil || engine.PD == nil {
+		return false
+	}
+	return engine.PD.Prefill != nil || engine.PD.Decode != nil
+}
+
 func (r *InferNexServiceReconciler) shouldLaunchProxyServer(
 	ctx context.Context,
 	infsvc *infernexv1alpha1.InferNexService,
 	spec infernexv1alpha1.InferNexServiceSpec,
 ) (bool, error) {
-	if spec.Engine == nil || spec.Engine.PD == nil || spec.Engine.PD.ProxyServer == nil {
-		return false, nil
-	}
-	if !enabled(spec.Engine.PD.ProxyServer.Enabled) {
-		return false, nil
-	}
-
-	// Direct InferNexService mode: no sourceRef, respect its own PD config.
 	if infsvc.Spec.SourceRef == nil {
-		return true, nil
+		return pdEngineWorkloadsPresent(spec.Engine), nil
 	}
 
-	// LLMInferenceService-linked mode: PD is determined by llmisvc.spec.prefill presence.
-	sourceNS := infsvc.Spec.SourceRef.Namespace
-	if sourceNS == "" {
-		sourceNS = infsvc.Namespace
-	}
-	llm := &unstructured.Unstructured{}
-	llm.SetKind("LLMInferenceService")
-	apiVersion := strings.TrimSpace(infsvc.Spec.SourceRef.APIVersion)
-	if apiVersion == "" {
-		apiVersion = "serving.kserve.io/v1alpha1"
-	}
-	llm.SetAPIVersion(apiVersion)
-	if err := r.Get(ctx, types.NamespacedName{
-		Namespace: sourceNS,
-		Name:      infsvc.Spec.SourceRef.Name,
-	}, llm); err != nil {
+	hasPD, err := r.linkedLLMHasPDMode(ctx, infsvc)
+	if err != nil {
 		if apierrors.IsNotFound(err) {
 			return false, nil
 		}
 		return false, err
 	}
+	return hasPD, nil
+}
+
+func (r *InferNexServiceReconciler) linkedLLMHasPDMode(
+	ctx context.Context,
+	infsvc *infernexv1alpha1.InferNexService,
+) (bool, error) {
+	sourceNS := infsvc.Spec.SourceRef.Namespace
+	if sourceNS == "" {
+		sourceNS = infsvc.Namespace
+	}
+	sourceName := strings.TrimSpace(infsvc.Spec.SourceRef.Name)
+
+	llm, err := r.getLinkedLLM(ctx, infsvc, sourceNS, sourceName)
+	if err != nil {
+		return false, err
+	}
+	hasPrefill, err := llmHasPrefillSpec(llm)
+	if err != nil {
+		return false, err
+	}
+	if hasPrefill {
+		return true, nil
+	}
+
+	hasPrefill, err = r.llmBaseRefsResolvePrefill(ctx, sourceNS, llm)
+	if err != nil {
+		return false, err
+	}
+	if hasPrefill {
+		return true, nil
+	}
+
+	return r.prefillDeploymentExists(ctx, sourceNS, sourceName)
+}
+
+func (r *InferNexServiceReconciler) getLinkedLLM(
+	ctx context.Context,
+	infsvc *infernexv1alpha1.InferNexService,
+	sourceNS, sourceName string,
+) (*unstructured.Unstructured, error) {
+	for _, apiVersion := range preferredLLMInferenceServiceAPIVersions(infsvc.Spec.SourceRef.APIVersion) {
+		llm := &unstructured.Unstructured{}
+		llm.SetKind("LLMInferenceService")
+		llm.SetAPIVersion(apiVersion)
+		if err := r.Get(ctx, types.NamespacedName{Namespace: sourceNS, Name: sourceName}, llm); err != nil {
+			if apierrors.IsNotFound(err) {
+				continue
+			}
+			return nil, err
+		}
+		return llm, nil
+	}
+	return nil, apierrors.NewNotFound(infernexv1alpha1.GroupVersion.WithResource("llminferenceservices").GroupResource(), sourceName)
+}
+
+func preferredLLMInferenceServiceAPIVersions(sourceRefAPIVersion string) []string {
+	var versions []string
+	appendIfMissing := func(version string) {
+		version = strings.TrimSpace(version)
+		if version == "" {
+			return
+		}
+		for _, existing := range versions {
+			if existing == version {
+				return
+			}
+		}
+		versions = append(versions, version)
+	}
+	appendIfMissing(sourceRefAPIVersion)
+	appendIfMissing("serving.kserve.io/v1alpha2")
+	appendIfMissing("serving.kserve.io/v1alpha1")
+	return versions
+}
+
+func llmHasPrefillSpec(llm *unstructured.Unstructured) (bool, error) {
 	_, hasPrefill, err := unstructured.NestedFieldNoCopy(llm.Object, "spec", "prefill")
 	if err != nil {
 		return false, err
 	}
 	return hasPrefill, nil
+}
+
+func (r *InferNexServiceReconciler) llmBaseRefsResolvePrefill(
+	ctx context.Context,
+	sourceNS string,
+	llm *unstructured.Unstructured,
+) (bool, error) {
+	baseRefs, found, err := unstructured.NestedSlice(llm.Object, "spec", "baseRefs")
+	if err != nil || !found {
+		return false, err
+	}
+	for _, item := range baseRefs {
+		ref, ok := item.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		name, _ := ref["name"].(string)
+		name = strings.TrimSpace(name)
+		if name == "" {
+			continue
+		}
+		cfg, err := r.getLLMInferenceServiceConfig(ctx, sourceNS, name)
+		if err != nil {
+			if apierrors.IsNotFound(err) {
+				continue
+			}
+			return false, err
+		}
+		hasPrefill, err := llmHasPrefillSpec(cfg)
+		if err != nil {
+			return false, err
+		}
+		if hasPrefill {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (r *InferNexServiceReconciler) getLLMInferenceServiceConfig(
+	ctx context.Context,
+	namespace, name string,
+) (*unstructured.Unstructured, error) {
+	for _, apiVersion := range []string{"serving.kserve.io/v1alpha2", "serving.kserve.io/v1alpha1"} {
+		cfg := &unstructured.Unstructured{}
+		cfg.SetKind("LLMInferenceServiceConfig")
+		cfg.SetAPIVersion(apiVersion)
+		if err := r.Get(ctx, types.NamespacedName{Namespace: namespace, Name: name}, cfg); err != nil {
+			if apierrors.IsNotFound(err) {
+				continue
+			}
+			return nil, err
+		}
+		return cfg, nil
+	}
+	return nil, apierrors.NewNotFound(infernexv1alpha1.GroupVersion.WithResource("llminferenceserviceconfigs").GroupResource(), name)
+}
+
+func (r *InferNexServiceReconciler) prefillDeploymentExists(
+	ctx context.Context,
+	namespace, workloadName string,
+) (bool, error) {
+	deployments := &appsv1.DeploymentList{}
+	if err := r.List(ctx, deployments,
+		client.InNamespace(namespace),
+		client.MatchingLabels{
+			labelAppKubernetesIOName:      workloadName,
+			labelAppKubernetesIOPartOf:    valueKServeAppPartOf,
+			labelAppKubernetesIOComponent: kserveWorkloadComponentPrefill,
+		},
+	); err != nil {
+		return false, err
+	}
+	return len(deployments.Items) > 0, nil
 }
 
 // pdWorkloadIdentity returns the PD logical group id and namespace used for openfuyao.com/pdGroupID,
@@ -400,11 +564,37 @@ func replicas(v int32) int32 {
 	return 1
 }
 
+func isInferenceEngineComponent(component string) bool {
+	switch component {
+	case "engine-aggregate", "engine-pd-prefill", "engine-pd-decode":
+		return true
+	default:
+		return false
+	}
+}
+
+// applyDeploymentReplicas sets dep.Spec.Replicas from plan. Inference engine workloads omit
+// replicas in merged spec (nil) to allow external autoscalers; first create defaults to 1.
+func applyDeploymentReplicas(dep *appsv1.Deployment, component string, plan componentPlan) {
+	if plan.Replicas != nil {
+		dep.Spec.Replicas = plan.Replicas
+		return
+	}
+	if !isInferenceEngineComponent(component) {
+		dep.Spec.Replicas = ptr.To(int32(1))
+		return
+	}
+	if dep.UID == "" {
+		dep.Spec.Replicas = ptr.To(int32(1))
+	}
+}
+
 func (r *InferNexServiceReconciler) reconcileComponentWorkload(
 	ctx context.Context,
 	owner *infernexv1alpha1.InferNexService,
 	component string,
 	plan componentPlan,
+	effectiveEngine *infernexv1alpha1.InferenceEngineSpec,
 ) error {
 	if plan.IsProxyServer && plan.ProxyPDWorkloadNS == owner.Namespace {
 		if err := r.ensureProxyPodRBAC(ctx, owner); err != nil {
@@ -416,9 +606,9 @@ func (r *InferNexServiceReconciler) reconcileComponentWorkload(
 	}
 	switch componentWorkloadKind(plan) {
 	case workloadKindDaemonSet:
-		return r.reconcileComponentDaemonSet(ctx, owner, component, plan)
+		return r.reconcileComponentDaemonSet(ctx, owner, component, plan, effectiveEngine)
 	default:
-		return r.reconcileComponentDeployment(ctx, owner, component, plan)
+		return r.reconcileComponentDeployment(ctx, owner, component, plan, effectiveEngine)
 	}
 }
 
@@ -429,6 +619,7 @@ func (r *InferNexServiceReconciler) buildManagedComponentPodTemplate(
 	plan componentPlan,
 	resourceLabels map[string]string,
 	matchLabels map[string]string,
+	effectiveEngine *infernexv1alpha1.InferenceEngineSpec,
 ) (*corev1.PodTemplateSpec, error) {
 	tpl := plan.Template.DeepCopy()
 	// Pod labels: union of resource labels (infernex.io/*, app.kubernetes.io/name) and selector match labels
@@ -447,15 +638,12 @@ func (r *InferNexServiceReconciler) buildManagedComponentPodTemplate(
 	mergePodTemplateLabelIfAbsent(tpl, labelInfernexManagedBy, valueInfernexBridgeManagedBy)
 	if component == cacheIndexerComponent {
 		workloadName, workloadNS := pdWorkloadIdentity(owner)
-		mergeCacheIndexerDefaultDiscoveryEnv(tpl, workloadName, workloadNS, owner)
+		mergeCacheIndexerDefaultDiscoveryEnv(tpl, workloadName, workloadNS, owner.Spec.SourceRef, effectiveEngine)
 	}
 	if component == "engine-pd-prefill" || component == "engine-pd-decode" {
 		wlGroup, _ := pdWorkloadIdentity(owner)
 		prefill := component == "engine-pd-prefill"
 		mergePDInferenceWorkloadPodTemplateLabels(tpl, wlGroup, prefill)
-	}
-	if plan.CacheDiscovery != nil {
-		mergeCacheIndexerDiscoveryEnv(tpl, plan.CacheDiscovery)
 	}
 	if plan.IsProxyServer {
 		mergeProxyPDLabelsAndEnv(tpl, plan.ProxyPDWorkloadName, plan.ProxyPDWorkloadNS, 10, owner.Spec.SourceRef != nil)
@@ -485,6 +673,7 @@ func (r *InferNexServiceReconciler) reconcileComponentDeployment(
 	owner *infernexv1alpha1.InferNexService,
 	component string,
 	plan componentPlan,
+	effectiveEngine *infernexv1alpha1.InferenceEngineSpec,
 ) error {
 	name := fmt.Sprintf("%s-%s", owner.Name, component)
 	resourceLabels := deploymentResourceLabels(owner.Name, component, plan.AppKubernetesIOName)
@@ -493,9 +682,9 @@ func (r *InferNexServiceReconciler) reconcileComponentDeployment(
 	_, err := controllerutil.CreateOrUpdate(ctx, r.Client, dep, func() error {
 		// Deployment metadata keeps infernex.io/* for prune/list; pod routing selector may use openfuyao PD keys.
 		dep.Labels = resourceLabels
-		dep.Spec.Replicas = &plan.Replicas
+		applyDeploymentReplicas(dep, component, plan)
 		dep.Spec.Selector = &metav1.LabelSelector{MatchLabels: matchLabels}
-		tpl, tplErr := r.buildManagedComponentPodTemplate(ctx, owner, component, plan, resourceLabels, matchLabels)
+		tpl, tplErr := r.buildManagedComponentPodTemplate(ctx, owner, component, plan, resourceLabels, matchLabels, effectiveEngine)
 		if tplErr != nil {
 			return tplErr
 		}
@@ -510,6 +699,7 @@ func (r *InferNexServiceReconciler) reconcileComponentDaemonSet(
 	owner *infernexv1alpha1.InferNexService,
 	component string,
 	plan componentPlan,
+	effectiveEngine *infernexv1alpha1.InferenceEngineSpec,
 ) error {
 	name := fmt.Sprintf("%s-%s", owner.Name, component)
 	resourceLabels := deploymentResourceLabels(owner.Name, component, plan.AppKubernetesIOName)
@@ -518,7 +708,7 @@ func (r *InferNexServiceReconciler) reconcileComponentDaemonSet(
 	_, err := controllerutil.CreateOrUpdate(ctx, r.Client, ds, func() error {
 		ds.Labels = resourceLabels
 		ds.Spec.Selector = &metav1.LabelSelector{MatchLabels: matchLabels}
-		tpl, tplErr := r.buildManagedComponentPodTemplate(ctx, owner, component, plan, resourceLabels, matchLabels)
+		tpl, tplErr := r.buildManagedComponentPodTemplate(ctx, owner, component, plan, resourceLabels, matchLabels, effectiveEngine)
 		if tplErr != nil {
 			return tplErr
 		}

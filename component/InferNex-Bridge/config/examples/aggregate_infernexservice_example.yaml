@@ -17,20 +17,9 @@ spec:
   components:
     cacheIndexer:
       enabled: true
-      replicas: 1
-      template:
-        metadata:
-          labels:
-            infernex.io/component: cache-indexer
-        spec:
-          containers:
-          - name: cache-indexer
-            image: cr.openfuyao.cn/openfuyao/cache-indexer:latest
-            imagePullPolicy: IfNotPresent
     mooncake:
       enabled: true
       master:
-        enabled: true
         replicas: 1
         template:
           metadata:
@@ -41,21 +30,8 @@ spec:
             - name: mooncake-master
               image: cr.openfuyao.cn/openfuyao/mooncake-master:latest
               imagePullPolicy: IfNotPresent
-      metadataServer:
-        enabled: true
-        replicas: 1
-        template:
-          metadata:
-            labels:
-              infernex.io/component: mooncake-metadata
-          spec:
-            containers:
-            - name: mooncake-metadata
-              image: docker.io/library/redis:7-alpine
-              imagePullPolicy: IfNotPresent
   engine:
     aggregate:
-      replicas: 1
       template:
         metadata: {}
         spec:

@@ -189,7 +189,7 @@ func (r *InferNexServiceReconciler) reconcileWorkloadsAndRBAC(
 		return nil, infernexv1alpha1.InferNexServiceSpec{}, "", err
 	}
 	for name, comp := range desired {
-		if err := r.reconcileComponentWorkload(ctx, infsvc, name, comp); err != nil {
+		if err := r.reconcileComponentWorkload(ctx, infsvc, name, comp, effectiveSpec.Engine); err != nil {
 			r.recordWarn(infsvc, "ComponentReconcileFailed", "workload for component %q failed: %v", name, err)
 			return nil, infernexv1alpha1.InferNexServiceSpec{}, "", err
 		}
@@ -371,9 +371,6 @@ func (r *InferNexServiceReconciler) buildEffectiveSpec(
 	if err := r.mergePlatformDefaultTemplates(ctx, infsvc, effective, platformName); err != nil {
 		return *effective, mode, err
 	}
-	if err := r.ensureDirectPDProxyServer(ctx, infsvc, effective); err != nil {
-		return *effective, mode, err
-	}
 	return *effective, mode, nil
 }
 
@@ -381,26 +378,14 @@ func (r *InferNexServiceReconciler) computeServingMode(
 	ctx context.Context,
 	infsvc *infernexv1alpha1.InferNexService,
 ) (string, error) {
-	// If linked to llmisvc, mode follows llmisvc: prefill present => pd, otherwise aggregate.
+	// Linked llmisvc mode may come from raw spec.prefill, merged baseRefs templates, or
+	// already-materialized prefill workloads; avoid relying on one raw field only.
 	if infsvc.Spec.SourceRef != nil {
-		sourceNS := infsvc.Spec.SourceRef.Namespace
-		if sourceNS == "" {
-			sourceNS = infsvc.Namespace
-		}
-		llm := &unstructured.Unstructured{}
-		llm.SetAPIVersion("serving.kserve.io/v1alpha1")
-		llm.SetKind("LLMInferenceService")
-		if err := r.Get(ctx, types.NamespacedName{
-			Namespace: sourceNS,
-			Name:      infsvc.Spec.SourceRef.Name,
-		}, llm); err != nil {
-			return "", err
-		}
-		_, hasPrefill, err := unstructured.NestedFieldNoCopy(llm.Object, "spec", "prefill")
+		hasPD, err := r.linkedLLMHasPDMode(ctx, infsvc)
 		if err != nil {
 			return "", err
 		}
-		if hasPrefill {
+		if hasPD {
 			return "pd", nil
 		}
 		return "aggregate", nil

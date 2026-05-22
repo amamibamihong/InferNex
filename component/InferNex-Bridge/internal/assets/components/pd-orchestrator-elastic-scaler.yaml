@@ -1,0 +1,7 @@
+template:
+  spec:
+    serviceAccountName: elastic-scaler-sa
+    containers:
+      - name: elastic-scaler
+        image: cr.openfuyao.cn/openfuyao/elastic-scaler:0.21.1
+        imagePullPolicy: IfNotPresent
