@@ -143,14 +143,14 @@ inference-backend:
     
     pd:      
       prefill:
-        replicas: 1
+        replicas: 2
         enablePrefixCaching: true
         tensorParallelSize: 1
         pipelineParallelSize: 1
         # 多DP部署时，data-parallel-size、data-parallel-size-local、data-parallel-start-rank、
         # data-parallel-address、data-parallel-rpc-port、data-parallel-hybrid-lb 等由 chart 
         # 自动填充，无需在 extraArgs 中手动配置。
-        dataParallelSize: 2
+        dataParallelSize: 1
         dataParallelSizeLocal: 1
         dataParallelRpcPort: 12890
         maxModelLen: 10000
@@ -168,11 +168,11 @@ inference-backend:
         volumes: []
         extraArgs: []
       decode:
-        replicas: 1
+        replicas: 2
         enablePrefixCaching: false
         tensorParallelSize: 1
         pipelineParallelSize: 1
-        dataParallelSize: 2
+        dataParallelSize: 1
         dataParallelSizeLocal: 1
         dataParallelRpcPort: 12777
         maxModelLen: 10000
