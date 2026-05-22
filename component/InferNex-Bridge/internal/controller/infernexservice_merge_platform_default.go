@@ -9,8 +9,8 @@ import (
 	"context"
 	"fmt"
 
+	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	"k8s.io/utils/ptr"
 
 	infernexv1alpha1 "gitcode.com/openFuyao/InferNex/api/v1alpha1"
 )
@@ -95,12 +95,7 @@ func componentsNeedTemplate(spec *infernexv1alpha1.InferNexServiceSpec) bool {
 	if spec == nil || spec.Components == nil {
 		return false
 	}
-	c := spec.Components
-	cacheIndexerNeedsTemplate := c.CacheIndexer != nil && componentTemplateMissing(&c.CacheIndexer.ComponentSpec)
-	return cacheIndexerNeedsTemplate ||
-		mooncakeNeedsTemplate(c.Mooncake) ||
-		pdOrchestratorNeedsTemplate(c.PDOrchestrator) ||
-		eagleEyeNeedsTemplate(c.EagleEye)
+	return mooncakeNeedsTemplate(spec.Components.Mooncake)
 }
 
 func componentTemplateMissing(spec *infernexv1alpha1.ComponentSpec) bool {
@@ -109,20 +104,11 @@ func componentTemplateMissing(spec *infernexv1alpha1.ComponentSpec) bool {
 
 func mooncakeNeedsTemplate(spec *infernexv1alpha1.MooncakeComponentSpec) bool {
 	return spec != nil && enabled(spec.Enabled) &&
-		(componentTemplateMissing(spec.Master) || componentTemplateMissing(spec.MetadataServer))
+		(spec.Master == nil || templateComponentTemplateMissing(spec.Master))
 }
 
-func pdOrchestratorNeedsTemplate(spec *infernexv1alpha1.PDOrchestratorComponentSpec) bool {
-	return spec != nil &&
-		(componentTemplateMissing(spec.ElasticScaler) ||
-			componentTemplateMissing(spec.Tidal) ||
-			componentTemplateMissing(spec.ResourceScalingGroup))
-}
-
-func eagleEyeNeedsTemplate(spec *infernexv1alpha1.EagleEyeComponentSpec) bool {
-	return spec != nil &&
-		(componentTemplateMissing(spec.HardwareMonitor) ||
-			componentTemplateMissing(spec.HardwareDiagnosis))
+func templateComponentTemplateMissing(spec *infernexv1alpha1.TemplateComponentSpec) bool {
+	return spec != nil && spec.Template == nil
 }
 
 func engineNeedsTemplate(spec *infernexv1alpha1.InferNexServiceSpec) bool {
@@ -137,8 +123,7 @@ func engineNeedsTemplate(spec *infernexv1alpha1.InferNexServiceSpec) bool {
 		return false
 	}
 	return inferenceWorkloadTemplateMissing(engine.PD.Prefill) ||
-		inferenceWorkloadTemplateMissing(engine.PD.Decode) ||
-		componentTemplateMissing(engine.PD.ProxyServer)
+		inferenceWorkloadTemplateMissing(engine.PD.Decode)
 }
 
 func inferenceWorkloadTemplateMissing(spec *infernexv1alpha1.InferenceEngineWorkloadSpec) bool {
@@ -157,13 +142,7 @@ func fillMissingTemplatesFromPlatformDefault(
 		fillComponentTemplateIfNeeded(dst.IntelligentGatewayRouting.Router, src.IntelligentGatewayRouting.Router)
 	}
 	if dst.Components != nil && src.Components != nil {
-		d, s := dst.Components, src.Components
-		if d.CacheIndexer != nil && s.CacheIndexer != nil {
-			fillComponentTemplateIfNeeded(&d.CacheIndexer.ComponentSpec, &s.CacheIndexer.ComponentSpec)
-		}
-		fillMooncakeTemplates(d.Mooncake, s.Mooncake)
-		fillPDOrchestratorTemplates(d.PDOrchestrator, s.PDOrchestrator)
-		fillEagleEyeTemplates(d.EagleEye, s.EagleEye)
+		fillMooncakeTemplates(dst.Components.Mooncake, src.Components.Mooncake)
 	}
 	fillEngineTemplates(dst.Engine, src.Engine)
 }
@@ -187,39 +166,19 @@ func fillMooncakeTemplates(dst, src *infernexv1alpha1.MooncakeComponentSpec) {
 	if dst == nil || src == nil || !enabled(dst.Enabled) {
 		return
 	}
+	if dst.Master == nil && src.Master != nil {
+		dst.Master = src.Master.DeepCopy()
+	}
 	if dst.Master != nil && src.Master != nil {
-		fillComponentTemplateIfNeeded(dst.Master, src.Master)
-	}
-	if dst.MetadataServer != nil && src.MetadataServer != nil {
-		fillComponentTemplateIfNeeded(dst.MetadataServer, src.MetadataServer)
+		fillTemplateComponentIfNeeded(dst.Master, src.Master)
 	}
 }
 
-func fillPDOrchestratorTemplates(dst, src *infernexv1alpha1.PDOrchestratorComponentSpec) {
-	if dst == nil || src == nil {
-		return
-	}
-	if dst.ElasticScaler != nil && src.ElasticScaler != nil {
-		fillComponentTemplateIfNeeded(dst.ElasticScaler, src.ElasticScaler)
-	}
-	if dst.Tidal != nil && src.Tidal != nil {
-		fillComponentTemplateIfNeeded(dst.Tidal, src.Tidal)
-	}
-	if dst.ResourceScalingGroup != nil && src.ResourceScalingGroup != nil {
-		fillComponentTemplateIfNeeded(dst.ResourceScalingGroup, src.ResourceScalingGroup)
-	}
-}
-
-func fillEagleEyeTemplates(dst, src *infernexv1alpha1.EagleEyeComponentSpec) {
-	if dst == nil || src == nil {
-		return
-	}
-	if dst.HardwareMonitor != nil && src.HardwareMonitor != nil {
-		fillComponentTemplateIfNeeded(dst.HardwareMonitor, src.HardwareMonitor)
-	}
-	if dst.HardwareDiagnosis != nil && src.HardwareDiagnosis != nil {
-		fillComponentTemplateIfNeeded(dst.HardwareDiagnosis, src.HardwareDiagnosis)
-	}
+func fillTemplateComponentIfNeeded(dst, src *infernexv1alpha1.TemplateComponentSpec) {
+	fillPodTemplateIfNeeded(dst, src,
+		func(spec *infernexv1alpha1.TemplateComponentSpec) *corev1.PodTemplateSpec { return spec.Template },
+		func(spec *infernexv1alpha1.TemplateComponentSpec, tpl *corev1.PodTemplateSpec) { spec.Template = tpl },
+	)
 }
 
 func fillEngineTemplates(dst, src *infernexv1alpha1.InferenceEngineSpec) {
@@ -236,62 +195,28 @@ func fillEngineTemplates(dst, src *infernexv1alpha1.InferenceEngineSpec) {
 		if dst.PD.Decode != nil && src.PD.Decode != nil {
 			fillWorkloadTemplate(dst.PD.Decode, src.PD.Decode)
 		}
-		if (dst.PD.Prefill != nil || dst.PD.Decode != nil) && dst.PD.ProxyServer == nil && src.PD.ProxyServer != nil {
-			dst.PD.ProxyServer = src.PD.ProxyServer.DeepCopy()
-		}
-		if dst.PD.ProxyServer != nil && src.PD.ProxyServer != nil {
-			fillComponentTemplateIfNeeded(dst.PD.ProxyServer, src.PD.ProxyServer)
-		}
 	}
 }
 
 func fillWorkloadTemplate(dst, src *infernexv1alpha1.InferenceEngineWorkloadSpec) {
+	fillPodTemplateIfNeeded(dst, src,
+		func(spec *infernexv1alpha1.InferenceEngineWorkloadSpec) *corev1.PodTemplateSpec { return spec.Template },
+		func(spec *infernexv1alpha1.InferenceEngineWorkloadSpec, tpl *corev1.PodTemplateSpec) { spec.Template = tpl },
+	)
+}
+
+func fillPodTemplateIfNeeded[T any](
+	dst, src *T,
+	getTemplate func(*T) *corev1.PodTemplateSpec,
+	setTemplate func(*T, *corev1.PodTemplateSpec),
+) {
 	if dst == nil || src == nil {
 		return
 	}
-	if dst.Template != nil {
+	if getTemplate(dst) != nil {
 		return
 	}
-	if src.Template != nil {
-		dst.Template = src.Template.DeepCopy()
+	if tpl := getTemplate(src); tpl != nil {
+		setTemplate(dst, tpl.DeepCopy())
 	}
-}
-
-// ensureDirectPDProxyServer requires proxy-server for direct InferNexService PD workloads so inference
-// gateway schedulers (leader / PD group) always have a leader pod; fills from
-// infernex-default-pd-template when missing.
-func (r *InferNexServiceReconciler) ensureDirectPDProxyServer(
-	ctx context.Context,
-	infsvc *infernexv1alpha1.InferNexService,
-	effective *infernexv1alpha1.InferNexServiceSpec,
-) error {
-	if infsvc.Spec.SourceRef != nil {
-		return nil
-	}
-	if effective.Engine == nil || effective.Engine.PD == nil {
-		return nil
-	}
-	pd := effective.Engine.PD
-	if pd.Prefill == nil && pd.Decode == nil {
-		return nil
-	}
-	if pd.ProxyServer == nil {
-		cfg, err := r.getInferNexServiceConfig(ctx, defaultPDTemplateName)
-		if err != nil {
-			if apierrors.IsNotFound(err) {
-				return fmt.Errorf(
-					"direct PD requires spec.engine.pd.proxyServer or InferNexServiceConfig %q in template namespace",
-					defaultPDTemplateName,
-				)
-			}
-			return err
-		}
-		if cfg.Spec.InferNexServiceSpec.Engine == nil || cfg.Spec.InferNexServiceSpec.Engine.PD == nil ||
-			cfg.Spec.InferNexServiceSpec.Engine.PD.ProxyServer == nil {
-			return fmt.Errorf("InferNexServiceConfig %q has no engine.pd.proxyServer to use as default", defaultPDTemplateName)
-		}
-		effective.Engine.PD.ProxyServer = cfg.Spec.InferNexServiceSpec.Engine.PD.ProxyServer.DeepCopy()
-	}
-	pd.ProxyServer.Enabled = ptr.To(true)
-	return nil
 }

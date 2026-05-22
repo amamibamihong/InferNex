@@ -44,6 +44,12 @@ help: ## Display this help.
 .PHONY: manifests
 manifests: controller-gen ## Generate WebhookConfiguration, ClusterRole and CustomResourceDefinition objects.
 	"$(CONTROLLER_GEN)" rbac:roleName=manager-role crd:maxDescLen=0 webhook paths="./..." output:crd:artifacts:config=config/crd/bases
+	$(MAKE) sync-chart-crds
+
+.PHONY: sync-chart-crds
+sync-chart-crds: ## Copy InferNexService CRDs from config/crd/bases into chart/infernex-bridge/crds.
+	cp config/crd/bases/infernex.infernex.io_infernexservices.yaml chart/infernex-bridge/crds/
+	cp config/crd/bases/infernex.infernex.io_infernexserviceconfigs.yaml chart/infernex-bridge/crds/
 
 .PHONY: generate
 generate: controller-gen ## Generate code containing DeepCopy, DeepCopyInto, and DeepCopyObject method implementations.

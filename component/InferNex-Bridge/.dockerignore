@@ -10,6 +10,12 @@
 !go.mod
 !go.sum
 
+# Re-include embedded managed component assets used by go:embed
+!internal/
+!internal/assets/
+!internal/assets/components/
+!internal/assets/components/*.yaml
+
 # Re-include prebuilt binaries (optional local fast builds)
 !bin/manager
 !bin/manager-*
