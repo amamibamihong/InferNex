@@ -36,9 +36,26 @@ KServe 路径下，推理引擎与路由面由 `LLMInferenceService` 及其配�
 | Proxy-Server（PD） | **InferNex-Bridge** | 功能已实现（PD模式下触发） |
 | Cache-Indexer | **InferNex-Bridge** | 功能已实现 |
 | Mooncake Master / Metadata（Redis） | **InferNex-Bridge** | 功能已实现 |
-| PD-Orchestrator（ElasticScaler / Tidal / RSG） | **InferNex-Bridge** | 部署已实现，由于乐观锁的原因，无法直接对推理后端Deployment修改replica进行扩缩，只能修改llmisvc下的spec.replica 和spec.prefill.replica，因此目前只支持聚合模式的扩缩容，即PD模式下的扩缩容功能缺失 |
+| PD-Orchestrator（ElasticScaler / Tidal / RSG） | **InferNex-Bridge** | 部署已实现；推理副本扩缩语义见 **§2.1**（ElasticScaler 等作为外部扩缩组件时的入口与限制） |
 | Eagle-Eye（Hardware Monitor / Diagnosis） | **InferNex-Bridge** | 已实现业务侧Monitor和Diagnosis的功能，如果用户需要使用Eagle-Eye，则需要预先安装Nats和Kube-Prometheus-Stack；默认开启该组件的部署，如不使用也不影响其他组件的运行 |
 | Istio / Envoy Gateway | **用户手动安装对应的网关控制器和网关** | KServe 与 InferNex-Bridge 不管理生命周期；目前暂时只支持Envoy网关 |
+
+---
+
+### 2.1 推理工作负载副本与扩缩
+
+下表仅针对 **推理后端**（aggregate / prefill / decode 的 Deployment 或 KServe 等价工作负载）。**增强组件**（cache-indexer、hermes-router、proxy-server、mooncake、PD-Orchestrator 自身 Deployment 等）始终由 InferNex-Bridge 按 spec 声明式管副本，**不支持**仅靠外部 patch 其 Deployment 扩缩。
+
+| 部署入口 | 推理工作负载由谁 reconcile | 不填 `replicas`（merge 后仍为「未声明」） | 填写了 `replicas` |
+|----------|---------------------------|----------------------------------------|-------------------|
+| **llmisvc**（`infernex.io/runtime=true`） | **KServe** | `LLMInferenceService` 与参与 merge 的 `LLMInferenceServiceConfig` **均不写** `spec.replicas` / `spec.prefill.replicas` 时：首次默认 1，之后可由 KServe `PreserveDeploymentReplicas` 保留外部对推理 Deployment 的 patch（如 HPA）。扩缩推荐改 **llmisvc** 上的 `spec.replicas` / `spec.prefill.replicas`，由 KServe 调和。 | KServe 按合并后的 CR 收敛副本；**不能**指望长期只靠外部 patch 推理 Deployment 而不改 llmisvc。 |
+| **InferNexService 直推**（无 `sourceRef`） | **InferNex-Bridge**（`<name>-engine-*`） | `InferNexService` 与 merge 进来的 `InferNexServiceConfig` 在 **`spec.engine.*` 均不写 `replicas`** 时：首次创建 engine Deployment 默认 **1**，之后 reconcile **不覆盖** 集群上已有副本，外部扩缩组件（如 ElasticScaler）可 patch 该 Deployment。 | merge 后 `replicas` 非空：Bridge 每次 reconcile 按该值写回 Deployment，**不支持**仅靠外部 patch 扩缩；要改副本须改 CR（或去掉 `replicas` 字段以重新交给外部）。 |
+
+说明：
+
+- 「不填」指 YAML 中省略 `replicas` 字段（API 中为 `null`），不是写 `0`。
+- **任一层** Config/模板若写了 `engine.*.replicas`，merge 后即视为已声明，行为与「用户填写」相同。
+- llmisvc 路径下 PD 模式仍以 KServe 对 prefill/decode 工作负载的 spec 为准；InferNexService 直推 PD 下 prefill/decode 各自遵循上表（`engine.pd.prefill` / `engine.pd.decode`）。
 
 ---
 

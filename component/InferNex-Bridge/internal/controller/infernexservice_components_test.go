@@ -10,12 +10,12 @@ import (
 	"sort"
 	"testing"
 
-	"k8s.io/utils/ptr"
-
+	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	infernexv1alpha1 "gitcode.com/openFuyao/InferNex/api/v1alpha1"
@@ -26,6 +26,9 @@ import (
 func TestBuildDesiredComponents_LinkedPD_IncludesProxyServer(t *testing.T) {
 	t.Parallel()
 	scheme := runtime.NewScheme()
+	if err := appsv1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
 	if err := infernexv1alpha1.AddToScheme(scheme); err != nil {
 		t.Fatal(err)
 	}
@@ -51,21 +54,7 @@ func TestBuildDesiredComponents_LinkedPD_IncludesProxyServer(t *testing.T) {
 		},
 	}
 
-	effective := infernexv1alpha1.InferNexServiceSpec{
-		Engine: &infernexv1alpha1.InferenceEngineSpec{
-			PD: &infernexv1alpha1.PDModeServingSpec{
-				ProxyServer: &infernexv1alpha1.ComponentSpec{
-					Enabled:  ptr.To(true),
-					Replicas: 1,
-					Template: &corev1.PodTemplateSpec{
-						Spec: corev1.PodSpec{
-							Containers: []corev1.Container{{Name: "proxy-server", Image: "proxy:test"}},
-						},
-					},
-				},
-			},
-		},
-	}
+	effective := infernexv1alpha1.InferNexServiceSpec{}
 
 	cl := fake.NewClientBuilder().WithScheme(scheme).WithRuntimeObjects(llm).Build()
 	r := &InferNexServiceReconciler{Client: cl}
@@ -86,9 +75,102 @@ func TestBuildDesiredComponents_LinkedPD_IncludesProxyServer(t *testing.T) {
 	}
 }
 
+func TestBuildDesiredComponents_LinkedPD_FromBaseRefTemplate_IncludesProxyServer(t *testing.T) {
+	t.Parallel()
+	scheme := runtime.NewScheme()
+	if err := appsv1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	if err := infernexv1alpha1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+
+	llm := &unstructured.Unstructured{}
+	llm.SetAPIVersion("serving.kserve.io/v1alpha2")
+	llm.SetKind("LLMInferenceService")
+	llm.SetName("linked-llm")
+	llm.SetNamespace("ns-a")
+	if err := unstructured.SetNestedSlice(llm.Object, []interface{}{
+		map[string]interface{}{"name": "pd-template"},
+	}, "spec", "baseRefs"); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := &unstructured.Unstructured{}
+	cfg.SetAPIVersion("serving.kserve.io/v1alpha2")
+	cfg.SetKind("LLMInferenceServiceConfig")
+	cfg.SetName("pd-template")
+	cfg.SetNamespace("ns-a")
+	if err := unstructured.SetNestedField(cfg.Object, map[string]interface{}{"replicas": int64(1)}, "spec", "prefill"); err != nil {
+		t.Fatal(err)
+	}
+
+	infsvc := &infernexv1alpha1.InferNexService{
+		ObjectMeta: metav1.ObjectMeta{Name: "linked-llm", Namespace: "ns-a"},
+		Spec: infernexv1alpha1.InferNexServiceSpec{
+			SourceRef: &infernexv1alpha1.SourceRef{
+				APIVersion: "serving.kserve.io/v1alpha2",
+				Kind:       "LLMInferenceService",
+				Name:       "linked-llm",
+				Namespace:  "ns-a",
+			},
+		},
+	}
+
+	cl := fake.NewClientBuilder().WithScheme(scheme).WithRuntimeObjects(llm, cfg).Build()
+	r := &InferNexServiceReconciler{Client: cl}
+
+	desired, err := r.buildDesiredComponents(context.Background(), infsvc, infernexv1alpha1.InferNexServiceSpec{})
+	if err != nil {
+		t.Fatalf("buildDesiredComponents: %v", err)
+	}
+	if _, ok := desired["proxy-server"]; !ok {
+		t.Fatalf("expected proxy-server for linked PD baseRef, got keys %v", sortedKeys(desired))
+	}
+	mode, err := r.computeServingMode(context.Background(), infsvc)
+	if err != nil {
+		t.Fatalf("computeServingMode: %v", err)
+	}
+	if mode != "pd" {
+		t.Fatalf("expected linked llmisvc mode pd from baseRef template, got %q", mode)
+	}
+}
+
+func TestBuildDesiredComponents_DirectPD_IncludesProxyServer(t *testing.T) {
+	t.Parallel()
+	infsvc := &infernexv1alpha1.InferNexService{
+		ObjectMeta: metav1.ObjectMeta{Name: "pd-svc", Namespace: "ns-a"},
+	}
+	effective := infernexv1alpha1.InferNexServiceSpec{
+		Engine: &infernexv1alpha1.InferenceEngineSpec{
+			PD: &infernexv1alpha1.PDModeServingSpec{
+				Prefill: &infernexv1alpha1.InferenceEngineWorkloadSpec{
+					Replicas: ptr.To(int32(1)),
+					Template: &corev1.PodTemplateSpec{
+						Spec: corev1.PodSpec{
+							Containers: []corev1.Container{{Name: "main", Image: "p:v1"}},
+						},
+					},
+				},
+			},
+		},
+	}
+	r := &InferNexServiceReconciler{}
+	desired, err := r.buildDesiredComponents(context.Background(), infsvc, effective)
+	if err != nil {
+		t.Fatalf("buildDesiredComponents: %v", err)
+	}
+	if _, ok := desired["proxy-server"]; !ok {
+		t.Fatalf("expected proxy-server for direct PD, got keys %v", sortedKeys(desired))
+	}
+}
+
 func TestBuildDesiredComponents_LinkedAggregate_NoProxyWhenLLMHasNoPrefill(t *testing.T) {
 	t.Parallel()
 	scheme := runtime.NewScheme()
+	if err := appsv1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
 	if err := infernexv1alpha1.AddToScheme(scheme); err != nil {
 		t.Fatal(err)
 	}
@@ -112,20 +194,7 @@ func TestBuildDesiredComponents_LinkedAggregate_NoProxyWhenLLMHasNoPrefill(t *te
 		},
 	}
 
-	effective := infernexv1alpha1.InferNexServiceSpec{
-		Engine: &infernexv1alpha1.InferenceEngineSpec{
-			PD: &infernexv1alpha1.PDModeServingSpec{
-				ProxyServer: &infernexv1alpha1.ComponentSpec{
-					Enabled: ptr.To(true),
-					Template: &corev1.PodTemplateSpec{
-						Spec: corev1.PodSpec{
-							Containers: []corev1.Container{{Name: "proxy-server", Image: "proxy:test"}},
-						},
-					},
-				},
-			},
-		},
-	}
+	effective := infernexv1alpha1.InferNexServiceSpec{}
 
 	cl := fake.NewClientBuilder().WithScheme(scheme).WithRuntimeObjects(llm).Build()
 	r := &InferNexServiceReconciler{Client: cl}
@@ -212,5 +281,44 @@ func TestDeploymentPodMatchLabels_HermesRouterUsesInfernex(t *testing.T) {
 	got := deploymentPodMatchLabels(owner, hermesRouterComponent, plan)
 	if got["infernex.io/component"] != hermesRouterComponent {
 		t.Fatalf("got %#v", got)
+	}
+}
+
+func TestMergeInferenceEngineWorkloadSpec_ReplicasNilNotOverriddenByZero(t *testing.T) {
+	t.Parallel()
+	dst := &infernexv1alpha1.InferenceEngineWorkloadSpec{}
+	src := &infernexv1alpha1.InferenceEngineWorkloadSpec{Replicas: ptr.To(int32(2))}
+	mergeInferenceEngineWorkloadSpec(dst, src)
+	if dst.Replicas == nil || *dst.Replicas != 2 {
+		t.Fatalf("expected replicas 2 from template, got %v", dst.Replicas)
+	}
+	dst2 := &infernexv1alpha1.InferenceEngineWorkloadSpec{Replicas: ptr.To(int32(3))}
+	src2 := &infernexv1alpha1.InferenceEngineWorkloadSpec{}
+	mergeInferenceEngineWorkloadSpec(dst2, src2)
+	if dst2.Replicas == nil || *dst2.Replicas != 3 {
+		t.Fatalf("user replicas must win over empty template, got %v", dst2.Replicas)
+	}
+}
+
+func TestApplyDeploymentReplicas_EngineExternalScaling(t *testing.T) {
+	t.Parallel()
+	plan := componentPlan{Replicas: nil}
+	created := &appsv1.Deployment{}
+	applyDeploymentReplicas(created, "engine-aggregate", plan)
+	if created.Spec.Replicas == nil || *created.Spec.Replicas != 1 {
+		t.Fatalf("new engine deploy want default 1, got %v", created.Spec.Replicas)
+	}
+	existing := &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{UID: "abc"}}
+	existing.Spec.Replicas = ptr.To(int32(5))
+	applyDeploymentReplicas(existing, "engine-aggregate", plan)
+	if existing.Spec.Replicas == nil || *existing.Spec.Replicas != 5 {
+		t.Fatalf("existing engine deploy should preserve 5, got %v", existing.Spec.Replicas)
+	}
+	planFixed := componentPlan{Replicas: ptr.To(int32(2))}
+	existing2 := &appsv1.Deployment{ObjectMeta: metav1.ObjectMeta{UID: "abc"}}
+	existing2.Spec.Replicas = ptr.To(int32(5))
+	applyDeploymentReplicas(existing2, "engine-aggregate", planFixed)
+	if existing2.Spec.Replicas == nil || *existing2.Spec.Replicas != 2 {
+		t.Fatalf("explicit replicas should apply, got %v", existing2.Spec.Replicas)
 	}
 }
