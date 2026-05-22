@@ -1,0 +1,68 @@
+/*
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * openFuyao is licensed under Mulan PSL v2.
+ * You can use this software according to the terms and conditions of the Mulan PSL v2.
+ * You may obtain a copy of Mulan PSL v2 at:
+ *          http://license.coscl.org.cn/MulanPSL2
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
+ * EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
+ * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
+ * See the Mulan PSL v2 for more details.
+ */
+
+// Package all implements the AllChecker, which runs Hardware, K8s, and Config-Env
+// checks in sequence and aggregates the results into a single report.
+package all
+
+import (
+	"openfuyao/infernex-checker/pkg/checker/configenv"
+	"openfuyao/infernex-checker/pkg/checker/hardware"
+	k8schecker "openfuyao/infernex-checker/pkg/checker/k8s"
+	"openfuyao/infernex-checker/pkg/executor"
+	"openfuyao/infernex-checker/pkg/log"
+	"openfuyao/infernex-checker/pkg/types"
+)
+
+// CheckAll runs full checks in order: Hardware Layer -> K8s Layer -> Config-Env Layer
+func CheckAll(nodes []types.NodeInfo, values map[string]interface{}, k8sClient *executor.K8sClient) *types.Report {
+	report := &types.Report{}
+
+	// Hardware Layer
+	log.Info("Starting Hardware Layer check, %d node(s) total", len(nodes))
+	hwResult := hardware.CheckHardware(nodes)
+	report.Hardware = hwResult
+
+	// collect nodes that passed the Hardware Layer check
+	var passedNodes []types.NodeInfo
+	var passedNodeNames []string
+	for _, nodeResult := range hwResult.Nodes {
+		if nodeResult.Status == types.StatusPassed {
+			for _, n := range nodes {
+				if n.Name == nodeResult.Name {
+					passedNodes = append(passedNodes, n)
+					passedNodeNames = append(passedNodeNames, n.Name)
+					break
+				}
+			}
+		}
+	}
+
+	if len(passedNodes) == 0 {
+		log.Info("No nodes passed the Hardware Layer check, terminating K8s Layer and Config-Env Layer checks")
+		report.HardwareTerminated = true
+		return report
+	}
+
+	log.Info("Nodes passed Hardware Layer: %v, starting K8s Layer check", passedNodeNames)
+
+	// K8s Layer
+	k8sResult := k8schecker.CheckK8s(k8sClient, passedNodeNames)
+	report.K8s = k8sResult
+
+	// Config-Env Layer (runs as long as at least one node passed the Hardware Layer, regardless of K8s Layer result)
+	log.Info("Starting Config-Env Layer check")
+	configEnvResult := configenv.CheckConfigEnv(passedNodes, values)
+	report.ConfigEnv = configEnvResult
+
+	return report
+}
