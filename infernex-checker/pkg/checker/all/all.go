@@ -32,20 +32,7 @@ func CheckAll(nodes []types.NodeInfo, values map[string]interface{}, k8sClient *
 	hwResult := hardware.CheckHardware(nodes)
 	report.Hardware = hwResult
 
-	// collect nodes that passed the Hardware Layer check
-	var passedNodes []types.NodeInfo
-	var passedNodeNames []string
-	for _, nodeResult := range hwResult.Nodes {
-		if nodeResult.Status == types.StatusPassed {
-			for _, n := range nodes {
-				if n.Name == nodeResult.Name {
-					passedNodes = append(passedNodes, n)
-					passedNodeNames = append(passedNodeNames, n.Name)
-					break
-				}
-			}
-		}
-	}
+	passedNodes, passedNodeNames := filterPassedNodes(nodes, hwResult)
 
 	if len(passedNodes) == 0 {
 		log.Info("No nodes passed the Hardware Layer check, terminating K8s Layer and Config-Env Layer checks")
@@ -56,13 +43,29 @@ func CheckAll(nodes []types.NodeInfo, values map[string]interface{}, k8sClient *
 	log.Info("Nodes passed Hardware Layer: %v, starting K8s Layer check", passedNodeNames)
 
 	// K8s Layer
-	k8sResult := k8schecker.CheckK8s(k8sClient, passedNodeNames)
-	report.K8s = k8sResult
+	report.K8s = k8schecker.CheckK8s(k8sClient, passedNodeNames)
 
 	// Config-Env Layer (runs as long as at least one node passed the Hardware Layer, regardless of K8s Layer result)
 	log.Info("Starting Config-Env Layer check")
-	configEnvResult := configenv.CheckConfigEnv(passedNodes, values)
-	report.ConfigEnv = configEnvResult
+	report.ConfigEnv = configenv.CheckConfigEnv(passedNodes, values)
 
 	return report
+}
+
+func filterPassedNodes(nodes []types.NodeInfo, hwResult *types.HardwareResult) ([]types.NodeInfo, []string) {
+	var passedNodes []types.NodeInfo
+	var passedNodeNames []string
+	for _, nodeResult := range hwResult.Nodes {
+		if nodeResult.Status != types.StatusPassed {
+			continue
+		}
+		for _, n := range nodes {
+			if n.Name == nodeResult.Name {
+				passedNodes = append(passedNodes, n)
+				passedNodeNames = append(passedNodeNames, n.Name)
+				break
+			}
+		}
+	}
+	return passedNodes, passedNodeNames
 }
