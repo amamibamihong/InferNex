@@ -116,16 +116,6 @@ inference-backend:
       value: "false"
     - name: OMP_NUM_THREADS
       value: "10"
-    # - name: PYTORCH_NPU_ALLOC_CONF
-    #   value: "expandable_segments:True"
-    # - name: HCCL_BUFFSIZE
-    #   value: "256"
-    # - name: VLLM_TORCH_PROFILER_DIR
-    #   value: "./vllm_profile"
-    # - name: VLLM_TORCH_PROFILER_WITH_STACK
-    #   value: "0"
-    # - name: ASCEND_AGGREGATE_ENABLE
-    #   value: "1"
     - name: ASCEND_TRANSPORT_PRINT
       value: "1"
     - name: ACL_OP_INIT_MODE
@@ -134,8 +124,6 @@ inference-backend:
       value: "300000"
     - name: HCCL_INTRA_ROCE_ENABLE
       value: "1"
-    # - name: ASCEND_A3_ENABLE
-    #   value: "1"
 
   # 默认 volumeMounts（所有 vLLM deployment 共享）
   volumeMounts:
@@ -237,67 +225,6 @@ inference-backend:
         enabled: true
         discoveryInterval: 10
     resources:
-      requests:
-        cpu: "4"
-        memory: "64Gi"
-      limits:
-        cpu: "8"
-        memory: "128Gi"
-  - name: qwen3-coder-aggregated-0
-    enabled: false
-    mode: aggregated
-    service:
-      port: 8000
-    kvTransferConfig: # KV Cache transfer 配置（aggregated 模式使用 store类型的 connector）
-      connectorConfig:
-        kv_connector: "AscendStoreConnector"
-        kv_connector_extra_config:
-          lookup_rpc_port: "1"
-          backend: "mooncake"
-      mooncake: # mooncake store提供的内存挂载配置
-        configPath: "/app/mooncake.json"
-        use_store: true
-        # mooncake 配置文件内容（YAML 格式，initContainer 会自动替换 $POD_IP 并转换为 JSON）
-        config: |
-          local_hostname: "$POD_IP"
-          metadata_server: "redis://redis-service:6379"
-          master_server_address: "mooncake-master-service:30089"
-          device_name: ""
-          protocol: "ascend"
-          global_segment_size: 42949672960
-          use_ascend_direct: true
-
-    aggregated:
-      replicas: 2
-      enablePrefixCaching: false
-      tensorParallelSize: 2
-      pipelineParallelSize: 1
-      dataParallelSize: 2
-      dataParallelSizeLocal: 1
-      dataParallelRpcPort: 12890
-      maxModelLen: 65536
-      maxNumBatchedTokens: 16384
-      gpuMemoryUtilization: 0.95
-      blockSize: 128
-      env:
-        - name: HCCL_IF_IP
-          valueFrom:
-            fieldRef:
-              fieldPath: status.podIP
-        - name: VLLM_ASCEND_ENABLE_FLASHCOMM1
-          value: "1"
-      nodeSelector:
-        kubernetes.io/hostname: n0
-      tolerations:
-        - operator: Exists
-      volumeMounts: [] # aggregated 节点特定的 volumeMounts
-      volumes: [] # aggregated 节点特定的 volumes
-      extraArgs:
-        - "--enable-expert-parallel"
-        - "--enforce-eager"
-        - "--seed 1024"
-
-    resources: # aggregated 节点资源配置（与 qwen3-coder-pd-0 的 pd resources 对齐）
       requests:
         cpu: "4"
         memory: "64Gi"
