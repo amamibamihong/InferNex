@@ -41,7 +41,8 @@ func main() {
 	root := &cobra.Command{
 		Use:   "infernex-check",
 		Short: "InferNex pre-flight check tool",
-		Long:  "Performs systematic checks on the InferNex deployment environment before helm install. The tool only detects and reports; it does not trigger any deployment operations.",
+		Long: "Performs systematic checks on the InferNex deployment environment before helm install. " +
+			"The tool only detects and reports; it does not trigger any deployment operations.",
 	}
 
 	root.PersistentFlags().StringVar(&nodesFile, "nodes", "", "path to node info file (required)")

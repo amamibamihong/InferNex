@@ -21,6 +21,8 @@ import (
 	"time"
 )
 
+const logFileMode = 0644 // owner read/write, group and others read-only
+
 var logger *log.Logger
 var logFile *os.File
 
@@ -38,7 +40,7 @@ func Init(path string) error {
 // Close closes the log file
 func Close() {
 	if logFile != nil {
-		logFile.Close()
+		logFile.Close() //nolint:errcheck
 	}
 }
 

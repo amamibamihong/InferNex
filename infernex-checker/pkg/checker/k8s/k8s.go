@@ -29,6 +29,12 @@ import (
 	"openfuyao/infernex-checker/pkg/types"
 )
 
+const (
+	dnsProbImage     = "busybox:1.36"   // container image used for DNS resolution probe
+	dnsCheckInterval = 2 * time.Second  // polling interval when waiting for DNS check pod
+	dnsCheckTimeout  = 60 * time.Second // total timeout for DNS check pod to complete
+)
+
 // CheckK8s runs full K8s Layer checks
 func CheckK8s(k8sClient *executor.K8sClient, nodeNames []string) *types.K8sResult {
 	result := &types.K8sResult{Status: types.StatusPassed}
@@ -142,7 +148,10 @@ func checkDNSResolution(ctx context.Context, k8sClient *executor.K8sClient) type
 		_ = k8sClient.DeletePod(ctx, "default", podName)
 	}()
 
-	// wait for pod to complete, up to 60 seconds
+	return waitForDNSPod(ctx, k8sClient, podName)
+}
+
+func waitForDNSPod(ctx context.Context, k8sClient *executor.K8sClient, podName string) types.CheckResult {
 	ticker := time.NewTicker(2 * time.Second)
 	defer ticker.Stop()
 	timeoutCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
