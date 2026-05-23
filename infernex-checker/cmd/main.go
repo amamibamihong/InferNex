@@ -10,6 +10,9 @@
  * See the Mulan PSL v2 for more details.
  */
 
+// Package main is the entry point of the infernex-checker CLI tool, providing
+// sub-commands to run Hardware, K8s, and Config-Env pre-flight checks before
+// deploying InferNex via Helm.
 package main
 
 import (

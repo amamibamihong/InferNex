@@ -69,7 +69,7 @@ func checkSingleNode(node types.NodeInfo, cachePath, imageTag string) []types.Ch
 
 	ssh, err := executor.NewSSHClient(node)
 	if err != nil {
-		log.Error("node %s SSH connection failed: %v", node.Name, err)
+		log.Error(fmt.Sprintf("node %s SSH connection failed: %v", node.Name, err))
 		return []types.CheckResult{{
 			ID:         "B-00",
 			Node:       node.Name,
@@ -142,8 +142,6 @@ func checkB01(ssh *executor.SSHClient, nodeName, cachePath string) types.CheckRe
 
 // checkB02 checks Driver version compatibility with the vllm-ascend image
 func checkB02(ssh *executor.SSHClient, nodeName, imageTag string) types.CheckResult {
-	// step 1: read host Driver version
-
 	driverVersion, checkResult, ok := readDriverVersion(ssh, nodeName)
 	if !ok {
 		return checkResult

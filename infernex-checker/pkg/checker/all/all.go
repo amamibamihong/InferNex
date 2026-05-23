@@ -15,6 +15,8 @@
 package all
 
 import (
+	"fmt"
+
 	"openfuyao/infernex-checker/pkg/checker/configenv"
 	"openfuyao/infernex-checker/pkg/checker/hardware"
 	k8schecker "openfuyao/infernex-checker/pkg/checker/k8s"
@@ -28,7 +30,7 @@ func CheckAll(nodes []types.NodeInfo, values map[string]interface{}, k8sClient *
 	report := &types.Report{}
 
 	// Hardware Layer
-	log.Info("Starting Hardware Layer check, %d node(s) total", len(nodes))
+	log.Info(fmt.Sprintf("Starting Hardware Layer check, %d node(s) total", len(nodes)))
 	hwResult := hardware.CheckHardware(nodes)
 	report.Hardware = hwResult
 
@@ -40,7 +42,7 @@ func CheckAll(nodes []types.NodeInfo, values map[string]interface{}, k8sClient *
 		return report
 	}
 
-	log.Info("Nodes passed Hardware Layer: %v, starting K8s Layer check", passedNodeNames)
+	log.Info(fmt.Sprintf("Nodes passed Hardware Layer: %v, starting K8s Layer check", passedNodeNames))
 
 	// K8s Layer
 	report.K8s = k8schecker.CheckK8s(k8sClient, passedNodeNames)
