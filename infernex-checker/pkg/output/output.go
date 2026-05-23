@@ -24,13 +24,14 @@ import (
 )
 
 const (
-	iconPass  = "✅"
-	iconFail  = "❌"
-	iconWarn  = "⚠️"
-	iconInfo  = "ℹ️"
-	iconSkip  = "⏭️"
-	iconBlock = "⛔"
-	separator = "────────────────────────────────"
+	iconPass       = "✅"
+	iconFail       = "❌"
+	iconWarn       = "⚠️"
+	iconInfo       = "ℹ️"
+	outputFileMode = 0644 // owner read/write, group and others read-only
+	iconSkip       = "⏭️"
+	iconBlock      = "⛔"
+	separator      = "────────────────────────────────"
 )
 
 // PrintReport prints the terminal report
@@ -127,7 +128,7 @@ func printK8s(k8s *types.K8sResult) {
 func printConfigEnv(biz *types.ConfigEnvResult) {
 	// group output by node
 	nodeChecks := map[string][]types.CheckResult{}
-	nodeOrder := []string{}
+	var nodeOrder []string
 	for _, check := range biz.Checks {
 		node := check.Node
 		if _, exists := nodeChecks[node]; !exists {
@@ -203,7 +204,7 @@ func WriteJSON(report *types.Report, path string) error {
 	if err != nil {
 		return fmt.Errorf("failed to serialize report: %w", err)
 	}
-	if err := os.WriteFile(path, data, 0644); err != nil {
+	if err := os.WriteFile(path, data, outputFileMode); err != nil {
 		return fmt.Errorf("failed to write JSON file: %w", err)
 	}
 	return nil
@@ -246,6 +247,8 @@ func countCheck(status types.CheckStatus, s *types.Summary) {
 		s.Failed++
 	case types.StatusInfo, types.StatusWarning:
 		s.Info++
+	default:
+		// StatusSkipped and other statuses are not counted in the summary
 	}
 }
 

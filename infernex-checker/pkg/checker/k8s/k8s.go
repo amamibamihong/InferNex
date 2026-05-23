@@ -71,7 +71,7 @@ func CheckK8s(k8sClient *executor.K8sClient, nodeNames []string) *types.K8sResul
 func checkK01(ctx context.Context, k8sClient *executor.K8sClient) types.CheckResult {
 	pods, err := k8sClient.GetPodsInAllNamespaces(ctx, "k8s-app=kube-dns")
 	if err != nil {
-		log.Error("K-01 failed to get CoreDNS pods: %v", err)
+		log.Error(fmt.Sprintf("K-01 failed to get CoreDNS pods: %v", err))
 		return types.CheckResult{
 			ID:         "K-01",
 			Status:     types.StatusFailed,
@@ -126,7 +126,7 @@ func checkDNSResolution(ctx context.Context, k8sClient *executor.K8sClient) type
 			Containers: []corev1.Container{
 				{
 					Name:    "dns-check",
-					Image:   "busybox:1.36",
+					Image:   dnsProbImage,
 					Command: []string{"nslookup", "kubernetes.default.svc.cluster.local"},
 				},
 			},
@@ -135,7 +135,7 @@ func checkDNSResolution(ctx context.Context, k8sClient *executor.K8sClient) type
 
 	_, err := k8sClient.CreatePod(ctx, pod)
 	if err != nil {
-		log.Error("K-01 failed to create DNS check pod: %v", err)
+		log.Error(fmt.Sprintf("K-01 failed to create DNS check pod: %v", err))
 		return types.CheckResult{
 			ID:         "K-01",
 			Status:     types.StatusFailed,
@@ -152,9 +152,9 @@ func checkDNSResolution(ctx context.Context, k8sClient *executor.K8sClient) type
 }
 
 func waitForDNSPod(ctx context.Context, k8sClient *executor.K8sClient, podName string) types.CheckResult {
-	ticker := time.NewTicker(2 * time.Second)
+	ticker := time.NewTicker(dnsCheckInterval)
 	defer ticker.Stop()
-	timeoutCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	timeoutCtx, cancel := context.WithTimeout(ctx, dnsCheckTimeout)
 	defer cancel()
 
 	for {
@@ -198,7 +198,7 @@ func checkK02(ctx context.Context, k8sClient *executor.K8sClient, nodeNames []st
 	for _, name := range nodeNames {
 		node, err := k8sClient.GetNode(ctx, name)
 		if err != nil {
-			log.Error("K-02 failed to get node %s: %v", name, err)
+			log.Error(fmt.Sprintf("K-02 failed to get node %s: %v", name, err))
 			results = append(results, types.CheckResult{
 				ID:         "K-02",
 				Status:     types.StatusFailed,
@@ -243,7 +243,7 @@ func checkK03(ctx context.Context, k8sClient *executor.K8sClient, nodeNames []st
 	for _, name := range nodeNames {
 		node, err := k8sClient.GetNode(ctx, name)
 		if err != nil {
-			log.Error("K-03 failed to get node %s: %v", name, err)
+			log.Error(fmt.Sprintf("K-03 failed to get node %s: %v", name, err))
 			continue
 		}
 
@@ -279,7 +279,7 @@ func checkK04(ctx context.Context, k8sClient *executor.K8sClient, nodeNames []st
 	for _, name := range nodeNames {
 		node, err := k8sClient.GetNode(ctx, name)
 		if err != nil {
-			log.Error("K-04 failed to get node %s: %v", name, err)
+			log.Error(fmt.Sprintf("K-04 failed to get node %s: %v", name, err))
 			continue
 		}
 
