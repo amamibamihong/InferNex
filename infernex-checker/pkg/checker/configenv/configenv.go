@@ -143,29 +143,51 @@ func checkB01(ssh *executor.SSHClient, nodeName, cachePath string) types.CheckRe
 // checkB02 checks Driver version compatibility with the vllm-ascend image
 func checkB02(ssh *executor.SSHClient, nodeName, imageTag string) types.CheckResult {
 	// step 1: read host Driver version
+
+	driverVersion, checkResult, ok := readDriverVersion(ssh, nodeName)
+	if !ok {
+		return checkResult
+	}
+	return checkDriverCompatibility(nodeName, driverVersion, imageTag)
+}
+
+func readDriverVersion(ssh *executor.SSHClient, nodeName string) (string, types.CheckResult, bool) {
 	stdout, _, err := ssh.Run("cat /usr/local/Ascend/driver/version.info")
 	if err != nil {
-		return types.CheckResult{
+		return "", types.CheckResult{
 			ID:         "B-02",
 			Node:       nodeName,
 			Status:     types.StatusFailed,
 			Message:    "Step 1: failed to read /usr/local/Ascend/driver/version.info",
 			Suggestion: "Please confirm the driver is installed and the file exists",
-		}
+		}, false
 	}
 
 	driverVersion := parseDriverVersion(stdout)
 	if driverVersion == "" {
-		return types.CheckResult{
+		return "", types.CheckResult{
 			ID:         "B-02",
 			Node:       nodeName,
 			Status:     types.StatusFailed,
 			Message:    "Step 1: unable to parse Driver version from version.info",
 			Suggestion: "Please confirm the version.info file format is correct",
+		}, false
+	}
+	return driverVersion, types.CheckResult{}, true
+}
+
+// parseDriverVersion extracts the version number from version.info content
+func parseDriverVersion(content string) string {
+	for _, line := range strings.Split(content, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(strings.ToLower(line), "version=") {
+			return line[len("version="):]
 		}
 	}
+	return ""
+}
 
-	// step 2: query compatibility matrix
+func checkDriverCompatibility(nodeName, driverVersion, imageTag string) types.CheckResult {
 	if imageTag == "" {
 		return types.CheckResult{
 			ID:         "B-02",
@@ -190,43 +212,25 @@ func checkB02(ssh *executor.SSHClient, nodeName, imageTag string) types.CheckRes
 	}
 
 	// check if driver version matches any compatible prefix
-	compatible := false
 	for _, prefix := range compatDriverPrefixes {
 		if strings.HasPrefix(driverVersion, prefix) {
-			compatible = true
-			break
+			return types.CheckResult{
+				ID:      "B-02",
+				Node:    nodeName,
+				Status:  types.StatusPassed,
+				Message: fmt.Sprintf("Driver %s is compatible with image %s", driverVersion, imageTag),
+				Detail:  map[string]interface{}{"driver_version": driverVersion},
+			}
 		}
 	}
-
-	if !compatible {
-		return types.CheckResult{
-			ID:     "B-02",
-			Node:   nodeName,
-			Status: types.StatusFailed,
-			Message: fmt.Sprintf("Step 2: Driver %s is incompatible with image %s (compatible driver prefixes: %s)",
-				driverVersion, imageTag, strings.Join(compatDriverPrefixes, ", ")),
-			Suggestion: "Refer to the version compatibility matrix to upgrade or downgrade the Driver version, " +
-				"or switch to a matching vllm-ascend image version",
-			Detail: map[string]interface{}{"driver_version": driverVersion},
-		}
-	}
-
 	return types.CheckResult{
-		ID:      "B-02",
-		Node:    nodeName,
-		Status:  types.StatusPassed,
-		Message: fmt.Sprintf("Driver %s is compatible with image %s", driverVersion, imageTag),
-		Detail:  map[string]interface{}{"driver_version": driverVersion},
+		ID:     "B-02",
+		Node:   nodeName,
+		Status: types.StatusFailed,
+		Message: fmt.Sprintf("Step 2: Driver %s is incompatible with image %s (compatible driver prefixes: %s)",
+			driverVersion, imageTag, strings.Join(compatDriverPrefixes, ", ")),
+		Suggestion: "Refer to the version compatibility matrix to upgrade or downgrade the Driver version, " +
+			"or switch to a matching vllm-ascend image version",
+		Detail: map[string]interface{}{"driver_version": driverVersion},
 	}
-}
-
-// parseDriverVersion extracts the version number from version.info content
-func parseDriverVersion(content string) string {
-	for _, line := range strings.Split(content, "\n") {
-		line = strings.TrimSpace(line)
-		if strings.HasPrefix(strings.ToLower(line), "version=") {
-			return line[len("version="):]
-		}
-	}
-	return ""
 }

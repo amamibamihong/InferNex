@@ -29,6 +29,11 @@ import (
 	"openfuyao/infernex-checker/pkg/types"
 )
 
+const (
+	regexMinMatchLen    = 2   // minimum length of a regex submatch result (full match + 1 group)
+	hccnPingPacketCount = 128 // number of packets used in hccn_tool ping checks
+)
+
 // NodeCheckContext holds per-node check context, storing data collected during checks for reuse
 type NodeCheckContext struct {
 	Node        types.NodeInfo
@@ -136,7 +141,7 @@ func checkSingleNode(node types.NodeInfo) (types.NodeResult, *NodeCheckContext) 
 		return result, nil
 	}
 
-	// H-04 (info only, does not interrupt)
+	// H-04
 	npuSmiOut, _, _ := ssh.Run("npu-smi info")
 	h04 := checkH04(npuSmiOut)
 	result.Checks = append(result.Checks, h04)
@@ -156,53 +161,7 @@ func checkSingleNode(node types.NodeInfo) (types.NodeResult, *NodeCheckContext) 
 		result.SkipReason = "non-910 series, H-06~H-08 will be skipped"
 		return result, ctx
 	}
-
-	phyIDs, err := getPhyIDs(ssh)
-	if err != nil || len(phyIDs) == 0 {
-		log.Error("node %s failed to get NPU IDs: %v", node.Name, err)
-		result.Status = types.StatusFailed
-		result.Checks = append(result.Checks, types.CheckResult{
-			ID:         "H-06",
-			Status:     types.StatusFailed,
-			Message:    "Failed to get NPU physical IDs from /dev/davinci*",
-			Suggestion: "Please confirm NPU devices are present and driver is loaded",
-		})
-		return result, nil
-	}
-	if npuTotal > 0 && len(phyIDs) != npuTotal {
-		result.Status = types.StatusFailed
-		result.Checks = append(result.Checks, types.CheckResult{
-			ID:     "H-06",
-			Status: types.StatusFailed,
-			Message: fmt.Sprintf("NPU device file count mismatch: npu-smi reports %d cards but /dev/davinci* found %d IDs %v",
-				npuTotal, len(phyIDs), phyIDs),
-			Suggestion: "Please check driver installation and device file integrity",
-		})
-		return result, nil
-	}
-	ctx.PhyIDs = phyIDs
-
-	// H-06
-	h06, hccnIPs := checkH06(ssh, phyIDs)
-	result.Checks = append(result.Checks, h06)
-	if h06.Status == types.StatusFailed {
-		result.Status = types.StatusFailed
-		return result, nil
-	}
-	ctx.HccnIPs = hccnIPs
-
-	// H-07
-	h07, tlsStates := checkH07(ssh, phyIDs, hccnIPs)
-	result.Checks = append(result.Checks, h07...)
-	ctx.TLSStates = tlsStates
-	for _, c := range h07 {
-		if c.Status == types.StatusFailed {
-			result.Status = types.StatusFailed
-			return result, nil
-		}
-	}
-
-	return result, ctx
+	return check910SeriesNode(ssh, node.Name, npuTotal, result, ctx)
 }
 
 // checkH01 checks NPU driver and firmware installation status
@@ -211,10 +170,11 @@ func checkH01(ssh *executor.SSHClient) types.CheckResult {
 	if err != nil || strings.TrimSpace(stdout) == "" {
 		log.Info("node %s H-01: no lsmod output", ssh.NodeName())
 		return types.CheckResult{
-			ID:         "H-01",
-			Status:     types.StatusFailed,
-			Message:    "NPU driver module not detected (no lsmod output)",
-			Suggestion: "Please confirm whether the node has an NPU card; if so, refer to the Ascend driver/firmware installation guide",
+			ID:      "H-01",
+			Status:  types.StatusFailed,
+			Message: "NPU driver module not detected (no lsmod output)",
+			Suggestion: "Please confirm whether the node has an NPU card; if so, " +
+				"refer to the Ascend driver/firmware installation guide",
 		}
 	}
 
@@ -269,10 +229,12 @@ func checkH02(ssh *executor.SSHClient, nodeName string) types.CheckResult {
 	stdout, _, err := ssh.Run(fmt.Sprintf("kubectl get node %s -o jsonpath='{.status.capacity}'", nodeName))
 	if err != nil || !strings.Contains(stdout, "huawei.com/Ascend") {
 		return types.CheckResult{
-			ID:         "H-02",
-			Status:     types.StatusFailed,
-			Message:    "Ascend Device Plugin is Running but NPU resource not registered (no huawei.com/Ascend field in capacity)",
-			Suggestion: "Refer to the Ascend Device Plugin installation guide and confirm the DaemonSet is correctly deployed",
+			ID:     "H-02",
+			Status: types.StatusFailed,
+			Message: "Ascend Device Plugin is Running but NPU resource not registered " +
+				"(no huawei.com/Ascend field in capacity)",
+			Suggestion: "Refer to the Ascend Device Plugin installation guide " +
+				"and confirm the DaemonSet is correctly deployed",
 		}
 	}
 
@@ -308,10 +270,11 @@ func checkH03(ssh *executor.SSHClient) (types.CheckResult, bool) {
 	is910 := strings.Contains(model, "910")
 	if !is910 {
 		return types.CheckResult{
-			ID:         "H-03",
-			Status:     types.StatusWarning,
-			Message:    fmt.Sprintf("NPU model is non-910 series: %s", model),
-			Suggestion: "The pre-flight checks are designed for 910 series; non-910 series may have different check items and H-06~H-08 will be skipped",
+			ID:      "H-03",
+			Status:  types.StatusWarning,
+			Message: fmt.Sprintf("NPU model is non-910 series: %s", model),
+			Suggestion: "The pre-flight checks are designed for 910 series; " +
+				"non-910 series may have different check items and H-06~H-08 will be skipped",
 		}, false
 	}
 
@@ -381,7 +344,6 @@ func checkH04(stdout string) types.CheckResult {
 // parseNPUCount parses total and available NPU card counts from npu-smi info output.
 // Total is counted from device rows: | <id>  <model> | OK/Warning/Alarm/Critical/UNKNOWN ... |
 // Occupied is determined from process rows: | <npu> <chip> | <pid> | <name> | <mem> |
-// Available = total - occupied - unhealthy (non-OK)
 func parseNPUCount(output string) (total, available int, unhealthy []string) {
 	// strip ANSI escape sequences
 	ansiEscape := regexp.MustCompile(`\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])`)
@@ -447,6 +409,79 @@ func checkH05(ssh *executor.SSHClient) types.CheckResult {
 	}
 }
 
+func check910SeriesNode(ssh *executor.SSHClient,
+	nodeName string, npuTotal int,
+	result types.NodeResult, ctx *NodeCheckContext) (types.NodeResult, *NodeCheckContext) {
+	phyIDs, err := getPhyIDs(ssh)
+	if err != nil || len(phyIDs) == 0 {
+		log.Error("node %s failed to get NPU IDs: %v", nodeName, err)
+		result.Status = types.StatusFailed
+		result.Checks = append(result.Checks, types.CheckResult{
+			ID:         "H-06",
+			Status:     types.StatusFailed,
+			Message:    "Failed to get NPU physical IDs from /dev/davinci*",
+			Suggestion: "Please confirm NPU devices are present and driver is loaded",
+		})
+		return result, nil
+	}
+	if npuTotal > 0 && len(phyIDs) != npuTotal {
+		result.Status = types.StatusFailed
+		result.Checks = append(result.Checks, types.CheckResult{
+			ID:     "H-06",
+			Status: types.StatusFailed,
+			Message: fmt.Sprintf("NPU device file count mismatch: "+
+				"npu-smi reports %d cards but /dev/davinci* found %d IDs %v",
+				npuTotal, len(phyIDs), phyIDs),
+			Suggestion: "Please check driver installation and device file integrity",
+		})
+		return result, nil
+	}
+	ctx.PhyIDs = phyIDs
+
+	// H-06
+	h06, hccnIPs := checkH06(ssh, phyIDs)
+	result.Checks = append(result.Checks, h06)
+	if h06.Status == types.StatusFailed {
+		result.Status = types.StatusFailed
+		return result, nil
+	}
+	ctx.HccnIPs = hccnIPs
+
+	// H-07
+	h07, tlsStates := checkH07(ssh, phyIDs, hccnIPs)
+	result.Checks = append(result.Checks, h07...)
+	ctx.TLSStates = tlsStates
+	for _, c := range h07 {
+		if c.Status == types.StatusFailed {
+			result.Status = types.StatusFailed
+			return result, nil
+		}
+	}
+	return result, ctx
+}
+
+// getPhyIDs returns the list of NPU physical IDs from /dev/davinci* devices,
+// excluding /dev/davinci_manager and similar non-numeric entries.
+func getPhyIDs(ssh *executor.SSHClient) ([]int, error) {
+	stdout, _, err := ssh.Run("ls /dev/davinci*")
+	if err != nil {
+		return nil, fmt.Errorf("failed to list /dev/davinci*: %w", err)
+	}
+	re := regexp.MustCompile(`/dev/davinci(\d+)$`)
+	var ids []int
+	for _, field := range strings.Fields(stdout) {
+		m := re.FindStringSubmatch(field)
+		if m != nil {
+			id, err := strconv.Atoi(m[1])
+			if err != nil {
+				continue
+			}
+			ids = append(ids, id)
+		}
+	}
+	return ids, nil
+}
+
 // checkH06 checks hccn.conf configuration correctness; returns check result and parsed IP map
 func checkH06(ssh *executor.SSHClient, phyIDs []int) (types.CheckResult, map[string]string) {
 	stdout, _, err := ssh.Run("cat /etc/hccn.conf")
@@ -462,6 +497,58 @@ func checkH06(ssh *executor.SSHClient, phyIDs []int) (types.CheckResult, map[str
 	ipMap, maskMap := parseHccnConf(stdout)
 
 	// step 1: IP address completeness — each NPU ID must have a corresponding address entry
+	if r := checkH06MissingIPs(phyIDs, ipMap); r.Status == types.StatusFailed {
+		return r, nil
+	}
+
+	// step 2: netmask completeness — each NPU ID must have a corresponding netmask entry
+	if r := checkH06MissingMasks(phyIDs, maskMap); r.Status == types.StatusFailed {
+		return r, nil
+	}
+
+	// step 3: IP format and uniqueness
+	if r := checkH06IPFormatAndUniqueness(ipMap); r.Status == types.StatusFailed {
+		return r, nil
+	}
+
+	// step 4: subnet consistency using IP + netmask
+	if r := checkH06SubnetConsistency(phyIDs, ipMap, maskMap); r.Status == types.StatusFailed {
+		return r, nil
+	}
+
+	return types.CheckResult{
+		ID:      "H-06",
+		Status:  types.StatusPassed,
+		Message: "hccn.conf configuration is correct",
+	}, ipMap
+}
+
+// parseHccnConf parses hccn.conf and returns a NIC id -> IP map
+// parseHccnConf parses hccn.conf and returns a NIC id -> IP map and a NIC id -> netmask map
+func parseHccnConf(content string) (ipMap, maskMap map[string]string) {
+	ipMap = map[string]string{}
+	maskMap = map[string]string{}
+	for _, line := range strings.Split(content, "\n") {
+		line = strings.TrimSpace(line)
+		parts := strings.SplitN(line, "=", 2)
+		if len(parts) != 2 {
+			continue
+		}
+		val := strings.TrimSpace(parts[1])
+		if strings.HasPrefix(line, "address_") {
+			id := strings.TrimPrefix(parts[0], "address_")
+			ipMap[id] = val
+		} else if strings.HasPrefix(line, "netmask_") {
+			id := strings.TrimPrefix(parts[0], "netmask_")
+			maskMap[id] = val
+		} else {
+			// other fields in hccn.conf are not used, skip
+		}
+	}
+	return
+}
+
+func checkH06MissingIPs(phyIDs []int, ipMap map[string]string) types.CheckResult {
 	var missingIPs []string
 	for _, i := range phyIDs {
 		id := strconv.Itoa(i)
@@ -476,10 +563,12 @@ func checkH06(ssh *executor.SSHClient, phyIDs []int) (types.CheckResult, map[str
 			Message: fmt.Sprintf("Missing IP configuration for: %s",
 				strings.Join(missingIPs, ", ")),
 			Suggestion: "Add missing IP configuration for the listed NICs",
-		}, nil
+		}
 	}
+	return types.CheckResult{}
+}
 
-	// step 2: netmask completeness — each NPU ID must have a corresponding netmask entry
+func checkH06MissingMasks(phyIDs []int, maskMap map[string]string) types.CheckResult {
 	var missingMasks []string
 	for _, i := range phyIDs {
 		id := strconv.Itoa(i)
@@ -494,10 +583,12 @@ func checkH06(ssh *executor.SSHClient, phyIDs []int) (types.CheckResult, map[str
 			Message: fmt.Sprintf("Missing netmask configuration for: %s",
 				strings.Join(missingMasks, ", ")),
 			Suggestion: "Add missing netmask configuration for the listed NICs",
-		}, nil
+		}
 	}
+	return types.CheckResult{}
+}
 
-	// step 3: IP format and uniqueness
+func checkH06IPFormatAndUniqueness(ipMap map[string]string) types.CheckResult {
 	seen := map[string]string{}
 	for id, ip := range ipMap {
 		if net.ParseIP(ip) == nil {
@@ -506,7 +597,7 @@ func checkH06(ssh *executor.SSHClient, phyIDs []int) (types.CheckResult, map[str
 				Status:     types.StatusFailed,
 				Message:    fmt.Sprintf("NIC address_%s has an invalid IP format: %s", id, ip),
 				Suggestion: "Fix the malformed IP address",
-			}, nil
+			}
 		}
 		if prev, dup := seen[ip]; dup {
 			return types.CheckResult{
@@ -514,12 +605,14 @@ func checkH06(ssh *executor.SSHClient, phyIDs []int) (types.CheckResult, map[str
 				Status:     types.StatusFailed,
 				Message:    fmt.Sprintf("address_%s and address_%s have duplicate IP: %s", id, prev, ip),
 				Suggestion: "Resolve NIC IP conflict and ensure each NIC has a unique IP",
-			}, nil
+			}
 		}
 		seen[ip] = id
 	}
+	return types.CheckResult{}
+}
 
-	// step 4: subnet consistency using IP + netmask
+func checkH06SubnetConsistency(phyIDs []int, ipMap, maskMap map[string]string) types.CheckResult {
 	var networks []string
 	var networkNICs []string
 	for _, i := range phyIDs {
@@ -543,63 +636,28 @@ func checkH06(ssh *executor.SSHClient, phyIDs []int) (types.CheckResult, map[str
 					Message: fmt.Sprintf("NICs are not on the same subnet: %s",
 						strings.Join(networkNICs, ", ")),
 					Suggestion: "Unify IP planning to ensure all NICs are on the same subnet",
-				}, nil
+				}
 			}
 		}
 	}
-
-	return types.CheckResult{
-		ID:      "H-06",
-		Status:  types.StatusPassed,
-		Message: "hccn.conf configuration is correct",
-	}, ipMap
-}
-
-// getPhyIDs returns the list of NPU physical IDs from /dev/davinci* devices,
-// excluding /dev/davinci_manager and similar non-numeric entries.
-func getPhyIDs(ssh *executor.SSHClient) ([]int, error) {
-	stdout, _, err := ssh.Run("ls /dev/davinci*")
-	if err != nil {
-		return nil, fmt.Errorf("failed to list /dev/davinci*: %w", err)
-	}
-	re := regexp.MustCompile(`/dev/davinci(\d+)$`)
-	var ids []int
-	for _, field := range strings.Fields(stdout) {
-		m := re.FindStringSubmatch(field)
-		if m != nil {
-			id, _ := strconv.Atoi(m[1])
-			ids = append(ids, id)
-		}
-	}
-	return ids, nil
-}
-
-// parseHccnConf parses hccn.conf and returns a NIC id -> IP map
-// parseHccnConf parses hccn.conf and returns a NIC id -> IP map and a NIC id -> netmask map
-func parseHccnConf(content string) (ipMap, maskMap map[string]string) {
-	ipMap = map[string]string{}
-	maskMap = map[string]string{}
-	for _, line := range strings.Split(content, "\n") {
-		line = strings.TrimSpace(line)
-		parts := strings.SplitN(line, "=", 2)
-		if len(parts) != 2 {
-			continue
-		}
-		val := strings.TrimSpace(parts[1])
-		if strings.HasPrefix(line, "address_") {
-			id := strings.TrimPrefix(parts[0], "address_")
-			ipMap[id] = val
-		} else if strings.HasPrefix(line, "netmask_") {
-			id := strings.TrimPrefix(parts[0], "netmask_")
-			maskMap[id] = val
-		}
-	}
-	return
+	return types.CheckResult{}
 }
 
 // checkH07 checks single-node HCCS communication; returns check results and TLS state map
 func checkH07(ssh *executor.SSHClient, phyIDs []int, ipMap map[string]string) ([]types.CheckResult, map[string]string) {
-	var results []types.CheckResult
+	// step 1: TLS switch state consistency
+	r1, tlsStates := checkH07TLSConsistency(ssh, phyIDs)
+	if r1.Status == types.StatusFailed {
+		return []types.CheckResult{r1}, tlsStates
+	}
+
+	// step 2: NIC-to-NIC connectivity
+	r2 := checkH07Connectivity(ssh, phyIDs, ipMap)
+	return []types.CheckResult{r1, r2}, tlsStates
+
+}
+
+func checkH07TLSConsistency(ssh *executor.SSHClient, phyIDs []int) (types.CheckResult, map[string]string) {
 	tlsStates := map[string]string{}
 
 	// step 1: TLS switch state consistency
@@ -608,12 +666,12 @@ func checkH07(ssh *executor.SSHClient, phyIDs []int, ipMap map[string]string) ([
 	for _, i := range phyIDs {
 		out, stderr, err := ssh.Run(fmt.Sprintf("hccn_tool -i %d -tls -g", i))
 		if err != nil && !strings.Contains(strings.ToLower(stderr), "no certificate found") {
-			return []types.CheckResult{{
+			return types.CheckResult{
 				ID:         "H-07",
 				Status:     types.StatusFailed,
 				Message:    fmt.Sprintf("Step 1: Failed to get TLS state for NPU%d: %v", i, err),
 				Suggestion: "Please check hccn_tool availability and NPU status",
-			}}, tlsStates
+			}, tlsStates
 		}
 		state := parseTLSState(out + stderr)
 		tlsStates[strconv.Itoa(i)] = state
@@ -621,34 +679,52 @@ func checkH07(ssh *executor.SSHClient, phyIDs []int, ipMap map[string]string) ([
 			firstTLS = state
 		} else if normalizeTLS(state) != normalizeTLS(firstTLS) {
 			inconsistent = append(inconsistent, fmt.Sprintf("NPU%d=%s", i, state))
+		} else {
+			// TLS state is consistent with the first, no action needed
 		}
 	}
 
 	if len(inconsistent) > 0 {
-		results = append(results, types.CheckResult{
+		return types.CheckResult{
 			ID:     "H-07",
 			Status: types.StatusFailed,
 			Message: fmt.Sprintf("NIC TLS switch states are inconsistent: %s",
 				strings.Join(inconsistent, ", ")),
 			Suggestion: "Unify TLS switch configuration across all NICs",
-		})
-		return results, tlsStates
+		}, tlsStates
 	}
 
-	results = append(results, types.CheckResult{
+	return types.CheckResult{
 		ID:      "H-07",
 		Status:  types.StatusPassed,
 		Message: fmt.Sprintf("Step 1: NIC TLS switch states are consistent (%s)", firstTLS),
-	})
+	}, tlsStates
+}
 
-	// step 2: NIC-to-NIC connectivity
+func parseTLSState(output string) string {
+	lower := strings.ToLower(output)
+	if strings.Contains(lower, "no certificate found") {
+		return "no_cert"
+	}
+	re := regexp.MustCompile(`tls switch\[(\d+)]`)
+	m := re.FindStringSubmatch(output)
+	if len(m) >= regexMinMatchLen {
+		if m[1] == "1" {
+			return "enable"
+		}
+		return "disable"
+	}
+	return "unknown"
+}
+
+func checkH07Connectivity(ssh *executor.SSHClient, phyIDs []int, ipMap map[string]string) types.CheckResult {
 	var pingFailed []string
 	for _, i := range phyIDs {
 		for nic, ip := range ipMap {
 			if ip == "" || nic == strconv.Itoa(i) {
 				continue
 			}
-			stdout, _, err := ssh.Run(fmt.Sprintf("hccn_tool -i %d -ping -g address %s pkt 128", i, ip))
+			stdout, _, err := ssh.Run(fmt.Sprintf("hccn_tool -i %d -ping -g address %s pkt %d", i, ip, hccnPingPacketCount))
 			pingErr := err != nil ||
 				strings.Contains(stdout, "Command execute failed") ||
 				strings.Contains(stdout, "100.00% packet loss")
@@ -659,40 +735,21 @@ func checkH07(ssh *executor.SSHClient, phyIDs []int, ipMap map[string]string) ([
 	}
 
 	if len(pingFailed) > 0 {
-		results = append(results, types.CheckResult{
+		return types.CheckResult{
 			ID:     "H-07",
 			Status: types.StatusFailed,
 			Message: fmt.Sprintf("Step 2: The following NIC pairs failed ping: %s",
 				strings.Join(pingFailed, ", ")),
 			Suggestion: "Please check: whether port link is UP, whether optical modules are present, " +
 				"whether configured IPs conflict with the intra-board communication subnet",
-		})
-		return results, tlsStates
+		}
 	}
 
-	results = append(results, types.CheckResult{
+	return types.CheckResult{
 		ID:      "H-07",
 		Status:  types.StatusPassed,
 		Message: "Step 2: Single-node NIC-to-NIC connectivity is normal",
-	})
-
-	return results, tlsStates
-}
-
-func parseTLSState(output string) string {
-	lower := strings.ToLower(output)
-	if strings.Contains(lower, "no certificate found") {
-		return "no_cert"
 	}
-	re := regexp.MustCompile(`tls switch\[(\d+)]`)
-	m := re.FindStringSubmatch(output)
-	if len(m) >= 2 {
-		if m[1] == "1" {
-			return "enable"
-		}
-		return "disable"
-	}
-	return "unknown"
 }
 
 func normalizeTLS(state string) string {
@@ -713,9 +770,17 @@ func checkCrossNodes(ctxs []*NodeCheckContext) []types.CheckResult {
 		}}
 	}
 
-	var results []types.CheckResult
-
 	// step 1: cross-node IP uniqueness
+	// step 2: cross-node TLS consistency
+	// step 3: cross-node connectivity
+	return []types.CheckResult{
+		crossNodeIPUniqueness(ctxs),
+		crossNodeTLSConsistency(ctxs),
+		crossNodeConnectivity(ctxs),
+	}
+}
+
+func crossNodeIPUniqueness(ctxs []*NodeCheckContext) types.CheckResult {
 	globalIPs := map[string]string{} // ip -> "nodeName NICid"
 	var dupIPs []string
 	for _, ctx := range ctxs {
@@ -729,21 +794,21 @@ func checkCrossNodes(ctxs []*NodeCheckContext) []types.CheckResult {
 		}
 	}
 	if len(dupIPs) > 0 {
-		results = append(results, types.CheckResult{
+		return types.CheckResult{
 			ID:         "H-08",
 			Status:     types.StatusFailed,
 			Message:    fmt.Sprintf("Step 1: Duplicate IPs across nodes: %s", strings.Join(dupIPs, "; ")),
 			Suggestion: "Re-plan NIC IPs across all nodes to ensure global uniqueness",
-		})
-	} else {
-		results = append(results, types.CheckResult{
-			ID:      "H-08",
-			Status:  types.StatusPassed,
-			Message: "Step 1: Cross-node NIC IPs are unique",
-		})
+		}
 	}
+	return types.CheckResult{
+		ID:      "H-08",
+		Status:  types.StatusPassed,
+		Message: "Step 1: Cross-node NIC IPs are unique",
+	}
+}
 
-	// step 2: cross-node TLS consistency
+func crossNodeTLSConsistency(ctxs []*NodeCheckContext) types.CheckResult {
 	firstTLS := ""
 	firstTLSLabel := ""
 	var inconsistentTLS []string
@@ -755,73 +820,73 @@ func checkCrossNodes(ctxs []*NodeCheckContext) []types.CheckResult {
 				firstTLSLabel = label
 			} else if normalizeTLS(state) != normalizeTLS(firstTLS) {
 				inconsistentTLS = append(inconsistentTLS, fmt.Sprintf("%s (expected %s)", label, firstTLSLabel))
+			} else {
+				// TLS state is consistent with the first, no action needed
 			}
 		}
 	}
 	if len(inconsistentTLS) > 0 {
-		results = append(results, types.CheckResult{
-			ID:         "H-08",
-			Status:     types.StatusFailed,
-			Message:    fmt.Sprintf("Step 2: Cross-node TLS configuration inconsistent: %s", strings.Join(inconsistentTLS, "; ")),
+		return types.CheckResult{
+			ID:     "H-08",
+			Status: types.StatusFailed,
+			Message: fmt.Sprintf("Step 2: Cross-node TLS configuration inconsistent: %s",
+				strings.Join(inconsistentTLS, "; ")),
 			Suggestion: "Unify TLS switch configuration across all nodes",
-		})
-	} else {
-		results = append(results, types.CheckResult{
-			ID:      "H-08",
-			Status:  types.StatusPassed,
-			Message: fmt.Sprintf("Step 2: Cross-node TLS configuration is consistent (%s)", firstTLS),
-		})
+		}
 	}
+	return types.CheckResult{
+		ID:      "H-08",
+		Status:  types.StatusPassed,
+		Message: fmt.Sprintf("Step 2: Cross-node TLS configuration is consistent (%s)", firstTLS),
+	}
+}
 
-	// step 3: cross-node connectivity
+func crossNodePingOne(src *NodeCheckContext, ctxs []*NodeCheckContext) []string {
+	ssh, err := executor.NewSSHClient(src.Node)
+	if err != nil {
+		log.Error("H-08 failed to connect to node %s: %v", src.Node.Name, err)
+		return nil
+	}
+	defer ssh.Close() //nolint:errcheck
+
+	var failed []string
+	for _, dstCtx := range ctxs {
+		if dstCtx.Node.Name == src.Node.Name {
+			continue
+		}
+		for dstNic, dstIP := range dstCtx.HccnIPs {
+			for _, i := range src.PhyIDs {
+				stdout, _, err := ssh.Run(fmt.Sprintf("hccn_tool -i %d -ping -g address %s pkt %d", i, dstIP, hccnPingPacketCount))
+				pingErr := err != nil ||
+					strings.Contains(stdout, "Command execute failed") ||
+					strings.Contains(stdout, "100.00% packet loss")
+				if pingErr {
+					failed = append(failed, fmt.Sprintf("%s:NPU%d -> %s:%s(%s)",
+						src.Node.Name, i, dstCtx.Node.Name, dstNic, dstIP))
+				}
+			}
+		}
+	}
+	return failed
+}
+
+func crossNodeConnectivity(ctxs []*NodeCheckContext) types.CheckResult {
 	var pingFailed []string
 	for _, srcCtx := range ctxs {
-		nodePingFailed := func(src *NodeCheckContext) []string {
-			ssh, err := executor.NewSSHClient(src.Node)
-			if err != nil {
-				log.Error("H-08 failed to connect to node %s: %v", src.Node.Name, err)
-				return nil
-			}
-			defer ssh.Close() //nolint:errcheck
-
-			var result []string
-			for _, dstCtx := range ctxs {
-				if dstCtx.Node.Name == src.Node.Name {
-					continue
-				}
-				for dstNic, dstIP := range dstCtx.HccnIPs {
-					for _, i := range src.PhyIDs {
-						stdout, _, err := ssh.Run(fmt.Sprintf("hccn_tool -i %d -ping -g address %s pkt 128",
-							i, dstIP))
-						pingErr := err != nil ||
-							strings.Contains(stdout, "Command execute failed") ||
-							strings.Contains(stdout, "100.00% packet loss")
-						if pingErr {
-							result = append(result, fmt.Sprintf("%s:NPU%d -> %s:%s(%s)",
-								src.Node.Name, i, dstCtx.Node.Name, dstNic, dstIP))
-						}
-					}
-				}
-			}
-			return result
-		}(srcCtx)
-		pingFailed = append(pingFailed, nodePingFailed...)
+		pingFailed = append(pingFailed, crossNodePingOne(srcCtx, ctxs)...)
 	}
-
 	if len(pingFailed) > 0 {
-		results = append(results, types.CheckResult{
-			ID:         "H-08",
-			Status:     types.StatusFailed,
-			Message:    fmt.Sprintf("Step 3: Cross-node connectivity anomaly: %s", strings.Join(pingFailed, "; ")),
+		return types.CheckResult{
+			ID:     "H-08",
+			Status: types.StatusFailed,
+			Message: fmt.Sprintf("Step 3: Cross-node connectivity anomaly: "+
+				"%s", strings.Join(pingFailed, "; ")),
 			Suggestion: "Please check RoCE network configuration, physical links, and switch settings",
-		})
-	} else {
-		results = append(results, types.CheckResult{
-			ID:      "H-08",
-			Status:  types.StatusPassed,
-			Message: "Step 3: Communication between all nodes is normal",
-		})
+		}
 	}
-
-	return results
+	return types.CheckResult{
+		ID:      "H-08",
+		Status:  types.StatusPassed,
+		Message: "Step 3: Communication between all nodes is normal",
+	}
 }

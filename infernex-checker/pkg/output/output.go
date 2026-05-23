@@ -150,32 +150,51 @@ func printConfigEnv(biz *types.ConfigEnvResult) {
 
 func collectInfoItems(report *types.Report, items *[]string) {
 	if report.Hardware != nil {
-		for _, node := range report.Hardware.Nodes {
-			for _, check := range node.Checks {
-				if check.Status == types.StatusInfo {
-					*items = append(*items, fmt.Sprintf("%s  %s  %s", check.ID, node.Name, check.Message))
-				}
-			}
-		}
+		*items = append(*items, collectHardwareInfoItems(report.Hardware)...)
 	}
 	if report.K8s != nil {
-		for _, check := range report.K8s.Checks {
-			if check.Status == types.StatusInfo {
-				*items = append(*items, fmt.Sprintf("%s  %s", check.ID, check.Message))
-			}
-		}
+		*items = append(*items, collectK8sInfoItems(report.K8s)...)
 	}
 	if report.ConfigEnv != nil {
-		for _, check := range report.ConfigEnv.Checks {
+		*items = append(*items, collectConfigEnvInfoItems(report.ConfigEnv)...)
+	}
+}
+
+func collectHardwareInfoItems(hw *types.HardwareResult) []string {
+	var items []string
+	for _, node := range hw.Nodes {
+		for _, check := range node.Checks {
 			if check.Status == types.StatusInfo {
-				if check.Node != "" {
-					*items = append(*items, fmt.Sprintf("%s  %s  %s", check.ID, check.Node, check.Message))
-				} else {
-					*items = append(*items, fmt.Sprintf("%s  %s", check.ID, check.Message))
-				}
+				items = append(items, fmt.Sprintf("%s  %s  %s", check.ID, node.Name, check.Message))
 			}
 		}
 	}
+	return items
+}
+
+func collectK8sInfoItems(k8s *types.K8sResult) []string {
+	var items []string
+	for _, check := range k8s.Checks {
+		if check.Status == types.StatusInfo {
+			items = append(items, fmt.Sprintf("%s  %s", check.ID, check.Message))
+		}
+	}
+	return items
+}
+
+func collectConfigEnvInfoItems(cfg *types.ConfigEnvResult) []string {
+	var items []string
+	for _, check := range cfg.Checks {
+		if check.Status != types.StatusInfo {
+			continue
+		}
+		if check.Node != "" {
+			items = append(items, fmt.Sprintf("%s  %s  %s", check.ID, check.Node, check.Message))
+		} else {
+			items = append(items, fmt.Sprintf("%s  %s", check.ID, check.Message))
+		}
+	}
+	return items
 }
 
 // WriteJSON writes the report to a JSON file
