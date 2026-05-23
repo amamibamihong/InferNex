@@ -18,10 +18,15 @@ package types
 type CheckStatus string
 
 const (
-	StatusPassed  CheckStatus = "passed"
-	StatusFailed  CheckStatus = "failed"
+	// StatusPassed indicates the check passed successfully.
+	StatusPassed CheckStatus = "passed"
+	// StatusFailed indicates the check failed and requires attention.
+	StatusFailed CheckStatus = "failed"
+	// StatusWarning indicates the check found a potential issue.
 	StatusWarning CheckStatus = "warning"
-	StatusInfo    CheckStatus = "info"
+	// StatusInfo indicates the check result is informational only.
+	StatusInfo CheckStatus = "info"
+	// StatusSkipped indicates the check was skipped due to prerequisites not being met.
 	StatusSkipped CheckStatus = "skipped"
 )
 

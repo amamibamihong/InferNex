@@ -32,6 +32,10 @@ import (
 const (
 	regexMinMatchLen    = 2   // minimum length of a regex submatch result (full match + 1 group)
 	hccnPingPacketCount = 128 // number of packets used in hccn_tool ping checks
+	npuStatusGroupIdx   = 2   // regex capture group index for NPU health status field
+	npuIDGroupIdx       = 1   // regex capture group index for NPU ID field
+	hccnConfSplitN      = 2   // max parts when splitting hccn.conf key=value lines
+	crossNodeMinCount   = 2   // minimum number of 910-series nodes required for cross-node check
 )
 
 // NodeCheckContext holds per-node check context, storing data collected during checks for reuse
@@ -97,7 +101,7 @@ func checkSingleNode(node types.NodeInfo) (types.NodeResult, *NodeCheckContext) 
 
 	ssh, err := executor.NewSSHClient(node)
 	if err != nil {
-		log.Error("node %s SSH connection failed: %v", node.Name, err)
+		log.Error(fmt.Sprintf("node %s SSH connection failed: %v", node.Name, err))
 		result.Status = types.StatusFailed
 		result.Checks = append(result.Checks, types.CheckResult{
 			ID:         "SSH",
@@ -168,7 +172,7 @@ func checkSingleNode(node types.NodeInfo) (types.NodeResult, *NodeCheckContext) 
 func checkH01(ssh *executor.SSHClient) types.CheckResult {
 	stdout, _, err := ssh.Run("lsmod | grep drv_pcie_host")
 	if err != nil || strings.TrimSpace(stdout) == "" {
-		log.Info("node %s H-01: no lsmod output", ssh.NodeName())
+		log.Info(fmt.Sprintf("node %s H-01: no lsmod output", ssh.NodeName()))
 		return types.CheckResult{
 			ID:      "H-01",
 			Status:  types.StatusFailed,
@@ -180,7 +184,7 @@ func checkH01(ssh *executor.SSHClient) types.CheckResult {
 
 	_, _, err = ssh.Run("npu-smi info")
 	if err != nil {
-		log.Info("node %s H-01: npu-smi info failed", ssh.NodeName())
+		log.Info(fmt.Sprintf("node %s H-01: npu-smi info failed", ssh.NodeName()))
 		return types.CheckResult{
 			ID:         "H-01",
 			Status:     types.StatusFailed,
@@ -296,8 +300,8 @@ func parseNPUModel(output string) string {
 	// match "| <id>  <model> | OK/Warning/Alarm/Critical/UNKNOWN ..."
 	re := regexp.MustCompile(`\|\s+\d+\s+(\S+)\s+\|\s+(OK|Warning|Alarm|Critical|UNKNOWN)`)
 	m := re.FindStringSubmatch(clean)
-	if len(m) >= 2 {
-		return m[1]
+	if len(m) >= regexMinMatchLen {
+		return m[npuIDGroupIdx]
 	}
 	return ""
 }
@@ -354,8 +358,8 @@ func parseNPUCount(output string) (total, available int, unhealthy []string) {
 	deviceMatches := deviceRe.FindAllStringSubmatch(clean, -1)
 	for _, m := range deviceMatches {
 		total++
-		if m[2] != "OK" {
-			unhealthy = append(unhealthy, fmt.Sprintf("NPU%s(%s)", m[1], m[2]))
+		if m[npuStatusGroupIdx] != "OK" {
+			unhealthy = append(unhealthy, fmt.Sprintf("NPU%s(%s)", m[npuIDGroupIdx], m[npuStatusGroupIdx]))
 		}
 	}
 
@@ -414,7 +418,7 @@ func check910SeriesNode(ssh *executor.SSHClient,
 	result types.NodeResult, ctx *NodeCheckContext) (types.NodeResult, *NodeCheckContext) {
 	phyIDs, err := getPhyIDs(ssh)
 	if err != nil || len(phyIDs) == 0 {
-		log.Error("node %s failed to get NPU IDs: %v", nodeName, err)
+		log.Error(fmt.Sprintf("node %s failed to get NPU IDs: %v", nodeName, err))
 		result.Status = types.StatusFailed
 		result.Checks = append(result.Checks, types.CheckResult{
 			ID:         "H-06",
@@ -530,8 +534,8 @@ func parseHccnConf(content string) (ipMap, maskMap map[string]string) {
 	maskMap = map[string]string{}
 	for _, line := range strings.Split(content, "\n") {
 		line = strings.TrimSpace(line)
-		parts := strings.SplitN(line, "=", 2)
-		if len(parts) != 2 {
+		parts := strings.SplitN(line, "=", hccnConfSplitN)
+		if len(parts) != hccnConfSplitN {
 			continue
 		}
 		val := strings.TrimSpace(parts[1])
@@ -761,12 +765,12 @@ func normalizeTLS(state string) string {
 
 // checkCrossNodes H-08 cross-node NIC-side RoCE RDMA communication
 func checkCrossNodes(ctxs []*NodeCheckContext) []types.CheckResult {
-	if len(ctxs) < 2 {
+	if len(ctxs) < crossNodeMinCount {
 		return []types.CheckResult{{
 			ID:     "H-08",
 			Status: types.StatusSkipped,
 			Message: fmt.Sprintf("Only %d 910-series node(s) passed single-node checks, "+
-				"skipping cross-node check (at least 2 required)", len(ctxs)),
+				"skipping cross-node check (at least %d required)", len(ctxs), crossNodeMinCount),
 		}}
 	}
 
@@ -844,7 +848,7 @@ func crossNodeTLSConsistency(ctxs []*NodeCheckContext) types.CheckResult {
 func crossNodePingOne(src *NodeCheckContext, ctxs []*NodeCheckContext) []string {
 	ssh, err := executor.NewSSHClient(src.Node)
 	if err != nil {
-		log.Error("H-08 failed to connect to node %s: %v", src.Node.Name, err)
+		log.Error(fmt.Sprintf("H-08 failed to connect to node %s: %v", src.Node.Name, err))
 		return nil
 	}
 	defer ssh.Close() //nolint:errcheck

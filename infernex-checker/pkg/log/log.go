@@ -28,7 +28,7 @@ var logFile *os.File
 
 // Init initializes the logger and writes to the specified file
 func Init(path string) error {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, logFileMode) //nolint:gosec
 	if err != nil {
 		return fmt.Errorf("failed to open log file: %w", err)
 	}
@@ -49,16 +49,14 @@ func prefix(level string) string {
 }
 
 // Info logs an informational message
-func Info(format string, args ...interface{}) {
-	msg := fmt.Sprintf(format, args...)
+func Info(msg string) {
 	if logger != nil {
 		logger.Print(prefix("INFO") + msg)
 	}
 }
 
 // Error logs an error message
-func Error(format string, args ...interface{}) {
-	msg := fmt.Sprintf(format, args...)
+func Error(msg string) {
 	if logger != nil {
 		logger.Print(prefix("ERROR") + msg)
 	}
