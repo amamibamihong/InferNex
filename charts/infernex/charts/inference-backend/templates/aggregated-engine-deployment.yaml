@@ -193,7 +193,7 @@ spec:
       {{- if .aggregated.volumes }}
       {{- .aggregated.volumes | toYaml | nindent 6 }}
       {{- end }}
-      {{- $nodeSelector := .aggregated.nodeSelector }}
+      {{- $nodeSelector := default $.Values.global.nodeSelector .aggregated.nodeSelector }}
       {{- with $nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
