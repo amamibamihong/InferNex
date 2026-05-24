@@ -38,6 +38,10 @@ const (
 	crossNodeMinCount   = 2   // minimum number of 910-series nodes required for cross-node check
 )
 
+// newSSHRunner is the default factory for creating a CommandRunner from a NodeInfo.
+// Tests override this variable to inject a fake runner without a real SSH connection.
+var newSSHRunner = executor.NewSSHRunner
+
 // NodeCheckContext holds per-node check context, storing data collected during checks for reuse
 type NodeCheckContext struct {
 	Node        types.NodeInfo
@@ -99,7 +103,7 @@ func checkSingleNode(node types.NodeInfo) (types.NodeResult, *NodeCheckContext) 
 		Status: types.StatusPassed,
 	}
 
-	ssh, err := executor.NewSSHClient(node)
+	runner, cleanup, err := newSSHRunner(node)
 	if err != nil {
 		log.Error(fmt.Sprintf("node %s SSH connection failed: %v", node.Name, err))
 		result.Status = types.StatusFailed
@@ -111,7 +115,7 @@ func checkSingleNode(node types.NodeInfo) (types.NodeResult, *NodeCheckContext) 
 		})
 		return result, nil
 	}
-	defer ssh.Close()
+	defer cleanup()
 
 	ctx := &NodeCheckContext{
 		Node:      node,
@@ -120,7 +124,7 @@ func checkSingleNode(node types.NodeInfo) (types.NodeResult, *NodeCheckContext) 
 	}
 
 	// H-01
-	h01 := checkH01(ssh)
+	h01 := checkH01(runner)
 	result.Checks = append(result.Checks, h01)
 	if h01.Status == types.StatusFailed {
 		result.Status = types.StatusFailed
@@ -128,7 +132,7 @@ func checkSingleNode(node types.NodeInfo) (types.NodeResult, *NodeCheckContext) 
 	}
 
 	// H-02
-	h02 := checkH02(ssh, node.Name)
+	h02 := checkH02(runner, node.Name)
 	result.Checks = append(result.Checks, h02)
 	if h02.Status == types.StatusFailed {
 		result.Status = types.StatusFailed
@@ -136,7 +140,7 @@ func checkSingleNode(node types.NodeInfo) (types.NodeResult, *NodeCheckContext) 
 	}
 
 	// H-03
-	h03, is910 := checkH03(ssh)
+	h03, is910 := checkH03(runner)
 	result.Checks = append(result.Checks, h03)
 	result.Is910Series = is910
 	ctx.Is910Series = is910
@@ -146,13 +150,13 @@ func checkSingleNode(node types.NodeInfo) (types.NodeResult, *NodeCheckContext) 
 	}
 
 	// H-04
-	npuSmiOut, _, _ := ssh.Run("npu-smi info")
+	npuSmiOut, _, _ := runner.Run("npu-smi info")
 	h04 := checkH04(npuSmiOut)
 	result.Checks = append(result.Checks, h04)
 	npuTotal, _, _ := parseNPUCount(npuSmiOut)
 
 	// H-05
-	h05 := checkH05(ssh)
+	h05 := checkH05(runner)
 	result.Checks = append(result.Checks, h05)
 	if h05.Status == types.StatusFailed {
 		result.Status = types.StatusFailed
@@ -165,11 +169,11 @@ func checkSingleNode(node types.NodeInfo) (types.NodeResult, *NodeCheckContext) 
 		result.SkipReason = "non-910 series, H-06~H-08 will be skipped"
 		return result, ctx
 	}
-	return check910SeriesNode(ssh, node.Name, npuTotal, result, ctx)
+	return check910SeriesNode(runner, node.Name, npuTotal, result, ctx)
 }
 
 // checkH01 checks NPU driver and firmware installation status
-func checkH01(ssh *executor.SSHClient) types.CheckResult {
+func checkH01(ssh executor.CommandRunner) types.CheckResult {
 	stdout, _, err := ssh.Run("lsmod | grep drv_pcie_host")
 	if err != nil || strings.TrimSpace(stdout) == "" {
 		log.Info(fmt.Sprintf("node %s H-01: no lsmod output", ssh.NodeName()))
@@ -201,7 +205,7 @@ func checkH01(ssh *executor.SSHClient) types.CheckResult {
 }
 
 // checkH02 checks Ascend Device Plugin installation status
-func checkH02(ssh *executor.SSHClient, nodeName string) types.CheckResult {
+func checkH02(ssh executor.CommandRunner, nodeName string) types.CheckResult {
 	stdout, _, _ := ssh.Run("kubectl get pods -A -o wide | grep ascend-device-plugin")
 	lines := strings.Split(stdout, "\n")
 	pluginRunning := false
@@ -250,7 +254,7 @@ func checkH02(ssh *executor.SSHClient, nodeName string) types.CheckResult {
 }
 
 // checkH03 checks NPU model; returns check result and whether it is 910 series
-func checkH03(ssh *executor.SSHClient) (types.CheckResult, bool) {
+func checkH03(ssh executor.CommandRunner) (types.CheckResult, bool) {
 	stdout, _, err := ssh.Run("npu-smi info")
 	if err != nil {
 		return types.CheckResult{
@@ -379,7 +383,7 @@ func parseNPUCount(output string) (total, available int, unhealthy []string) {
 }
 
 // checkH05 checks whether key host files and directories exist
-func checkH05(ssh *executor.SSHClient) types.CheckResult {
+func checkH05(ssh executor.CommandRunner) types.CheckResult {
 	paths := []string{
 		"/usr/local/dcmi",
 		"/usr/local/Ascend/driver/lib64",
@@ -413,7 +417,7 @@ func checkH05(ssh *executor.SSHClient) types.CheckResult {
 	}
 }
 
-func check910SeriesNode(ssh *executor.SSHClient,
+func check910SeriesNode(ssh executor.CommandRunner,
 	nodeName string, npuTotal int,
 	result types.NodeResult, ctx *NodeCheckContext) (types.NodeResult, *NodeCheckContext) {
 	phyIDs, err := getPhyIDs(ssh)
@@ -466,7 +470,7 @@ func check910SeriesNode(ssh *executor.SSHClient,
 
 // getPhyIDs returns the list of NPU physical IDs from /dev/davinci* devices,
 // excluding /dev/davinci_manager and similar non-numeric entries.
-func getPhyIDs(ssh *executor.SSHClient) ([]int, error) {
+func getPhyIDs(ssh executor.CommandRunner) ([]int, error) {
 	stdout, _, err := ssh.Run("ls /dev/davinci*")
 	if err != nil {
 		return nil, fmt.Errorf("failed to list /dev/davinci*: %w", err)
@@ -487,7 +491,7 @@ func getPhyIDs(ssh *executor.SSHClient) ([]int, error) {
 }
 
 // checkH06 checks hccn.conf configuration correctness; returns check result and parsed IP map
-func checkH06(ssh *executor.SSHClient, phyIDs []int) (types.CheckResult, map[string]string) {
+func checkH06(ssh executor.CommandRunner, phyIDs []int) (types.CheckResult, map[string]string) {
 	stdout, _, err := ssh.Run("cat /etc/hccn.conf")
 	if err != nil {
 		return types.CheckResult{
@@ -648,7 +652,7 @@ func checkH06SubnetConsistency(phyIDs []int, ipMap, maskMap map[string]string) t
 }
 
 // checkH07 checks single-node HCCS communication; returns check results and TLS state map
-func checkH07(ssh *executor.SSHClient, phyIDs []int, ipMap map[string]string) ([]types.CheckResult, map[string]string) {
+func checkH07(ssh executor.CommandRunner, phyIDs []int, ipMap map[string]string) ([]types.CheckResult, map[string]string) {
 	// step 1: TLS switch state consistency
 	r1, tlsStates := checkH07TLSConsistency(ssh, phyIDs)
 	if r1.Status == types.StatusFailed {
@@ -661,7 +665,7 @@ func checkH07(ssh *executor.SSHClient, phyIDs []int, ipMap map[string]string) ([
 
 }
 
-func checkH07TLSConsistency(ssh *executor.SSHClient, phyIDs []int) (types.CheckResult, map[string]string) {
+func checkH07TLSConsistency(ssh executor.CommandRunner, phyIDs []int) (types.CheckResult, map[string]string) {
 	tlsStates := map[string]string{}
 
 	// step 1: TLS switch state consistency
@@ -721,7 +725,7 @@ func parseTLSState(output string) string {
 	return "unknown"
 }
 
-func checkH07Connectivity(ssh *executor.SSHClient, phyIDs []int, ipMap map[string]string) types.CheckResult {
+func checkH07Connectivity(ssh executor.CommandRunner, phyIDs []int, ipMap map[string]string) types.CheckResult {
 	var pingFailed []string
 	for _, i := range phyIDs {
 		for nic, ip := range ipMap {
@@ -846,32 +850,44 @@ func crossNodeTLSConsistency(ctxs []*NodeCheckContext) types.CheckResult {
 }
 
 func crossNodePingOne(src *NodeCheckContext, ctxs []*NodeCheckContext) []string {
-	ssh, err := executor.NewSSHClient(src.Node)
+	runner, cleanup, err := newSSHRunner(src.Node)
 	if err != nil {
 		log.Error(fmt.Sprintf("H-08 failed to connect to node %s: %v", src.Node.Name, err))
 		return nil
 	}
-	defer ssh.Close() //nolint:errcheck
+	defer cleanup()
 
 	var failed []string
 	for _, dstCtx := range ctxs {
 		if dstCtx.Node.Name == src.Node.Name {
 			continue
 		}
-		for dstNic, dstIP := range dstCtx.HccnIPs {
-			for _, i := range src.PhyIDs {
-				stdout, _, err := ssh.Run(fmt.Sprintf("hccn_tool -i %d -ping -g address %s pkt %d", i, dstIP, hccnPingPacketCount))
-				pingErr := err != nil ||
-					strings.Contains(stdout, "Command execute failed") ||
-					strings.Contains(stdout, "100.00% packet loss")
-				if pingErr {
-					failed = append(failed, fmt.Sprintf("%s:NPU%d -> %s:%s(%s)",
-						src.Node.Name, i, dstCtx.Node.Name, dstNic, dstIP))
-				}
+		failed = append(failed, pingToDestination(runner, src, dstCtx)...)
+	}
+	return failed
+}
+
+func pingToDestination(ssh executor.CommandRunner, src *NodeCheckContext, dstCtx *NodeCheckContext) []string {
+	var failed []string
+	for dstNic, dstIP := range dstCtx.HccnIPs {
+		for _, i := range src.PhyIDs {
+			if result := pingOnePath(ssh, src.Node.Name, i, dstCtx, dstNic, dstIP); result != "" {
+				failed = append(failed, result)
 			}
 		}
 	}
 	return failed
+}
+
+func pingOnePath(ssh executor.CommandRunner, srcName string, srcPhyID int,
+	dstCtx *NodeCheckContext, dstNic, dstIP string) string {
+	stdout, _, err := ssh.Run(fmt.Sprintf("hccn_tool -i %d -ping -g address %s pkt %d",
+		srcPhyID, dstIP, hccnPingPacketCount))
+	if err != nil || strings.Contains(stdout, "Command execute failed") ||
+		strings.Contains(stdout, "100.00% packet loss") {
+		return fmt.Sprintf("%s:NPU%d -> %s:%s(%s)", srcName, srcPhyID, dstCtx.Node.Name, dstNic, dstIP)
+	}
+	return ""
 }
 
 func crossNodeConnectivity(ctxs []*NodeCheckContext) types.CheckResult {

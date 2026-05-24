@@ -30,7 +30,10 @@ import (
 )
 
 const (
-	dnsProbImage     = "busybox:1.36"   // container image used for DNS resolution probe
+	dnsProbImage = "busybox:1.36" // container image used for DNS resolution probe
+)
+
+var (
 	dnsCheckInterval = 2 * time.Second  // polling interval when waiting for DNS check pod
 	dnsCheckTimeout  = 60 * time.Second // total timeout for DNS check pod to complete
 )

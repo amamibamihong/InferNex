@@ -120,11 +120,7 @@ func newConfigEnvCmd() *cobra.Command {
 		Short: "Run Config-Env Layer checks only (B-01~B-02)",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			initLog()
-			nodes, err := loadNodes()
-			if err != nil {
-				return err
-			}
-			values, err := loadValues()
+			nodes, values, err := loadNodesAndValues()
 			if err != nil {
 				return err
 			}
@@ -148,11 +144,7 @@ func newAllCmd() *cobra.Command {
 		Short: "Run all checks (Hardware Layer -> K8s Layer -> Config-Env Layer)",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			initLog()
-			nodes, err := loadNodes()
-			if err != nil {
-				return err
-			}
-			values, err := loadValues()
+			nodes, values, err := loadNodesAndValues()
 			if err != nil {
 				return err
 			}
@@ -184,6 +176,18 @@ func loadNodes() ([]types.NodeInfo, error) {
 		return nil, fmt.Errorf("failed to load node file: %w", err)
 	}
 	return nodes, nil
+}
+
+func loadNodesAndValues() ([]types.NodeInfo, map[string]interface{}, error) {
+	nodes, err := loadNodes()
+	if err != nil {
+		return nil, nil, err
+	}
+	values, err := loadValues()
+	if err != nil {
+		return nil, nil, err
+	}
+	return nodes, values, nil
 }
 
 func loadValues() (map[string]interface{}, error) {
