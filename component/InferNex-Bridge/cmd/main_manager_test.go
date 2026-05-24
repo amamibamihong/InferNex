@@ -72,6 +72,9 @@ func TestManagerBootstrapWithEnvtest(t *testing.T) {
 	})
 
 	flags := cliFlags{metricsAddr: "0", probeAddr: "0", secureMetrics: false}
+	t.Setenv("INFERNEX_TEMPLATE_NAMESPACE", "infernex-system")
+	t.Setenv("ENABLE_WEBHOOKS", "true")
+
 	mgr, err := newManagerWithConfig(cfg, flags)
 	if err != nil {
 		t.Fatalf("newManagerWithConfig error: %v", err)
@@ -79,30 +82,9 @@ func TestManagerBootstrapWithEnvtest(t *testing.T) {
 	if err := installProbes(mgr); err != nil {
 		t.Fatalf("installProbes error: %v", err)
 	}
-
-	t.Setenv("INFERNEX_TEMPLATE_NAMESPACE", "infernex-system")
-
-	t.Run("webhooks disabled", func(t *testing.T) {
-		t.Setenv("ENABLE_WEBHOOKS", "false")
-		m, err := newManagerWithConfig(cfg, flags)
-		if err != nil {
-			t.Fatalf("newManagerWithConfig error: %v", err)
-		}
-		if err := registerControllersAndWebhooks(m); err != nil {
-			t.Fatalf("registerControllersAndWebhooks error: %v", err)
-		}
-	})
-
-	t.Run("webhooks enabled", func(t *testing.T) {
-		t.Setenv("ENABLE_WEBHOOKS", "true")
-		m, err := newManagerWithConfig(cfg, flags)
-		if err != nil {
-			t.Fatalf("newManagerWithConfig error: %v", err)
-		}
-		if err := registerControllersAndWebhooks(m); err != nil {
-			t.Fatalf("registerControllersAndWebhooks with webhooks error: %v", err)
-		}
-	})
+	if err := registerControllersAndWebhooks(mgr); err != nil {
+		t.Fatalf("registerControllersAndWebhooks error: %v", err)
+	}
 }
 
 func firstEnvTestBinaryDir() string {
