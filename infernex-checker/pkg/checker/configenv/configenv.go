@@ -34,6 +34,10 @@ var compatMatrix = map[string][]string{
 	"v0.18.0": {"25.3.", "25.2.", "25.0.", "24.1."},
 }
 
+// newSSHRunner is the default factory for creating a CommandRunner from a NodeInfo.
+// Tests override this variable to inject a fake runner without a real SSH connection.
+var newSSHRunner = executor.NewSSHRunner
+
 // CheckConfigEnv runs Config-Env Layer checks
 func CheckConfigEnv(nodes []types.NodeInfo, values map[string]interface{}) *types.ConfigEnvResult {
 	result := &types.ConfigEnvResult{Status: types.StatusPassed}
@@ -67,7 +71,7 @@ func CheckConfigEnv(nodes []types.NodeInfo, values map[string]interface{}) *type
 func checkSingleNode(node types.NodeInfo, cachePath, imageTag string) []types.CheckResult {
 	var results []types.CheckResult
 
-	ssh, err := executor.NewSSHClient(node)
+	runner, cleanup, err := newSSHRunner(node)
 	if err != nil {
 		log.Error(fmt.Sprintf("node %s SSH connection failed: %v", node.Name, err))
 		return []types.CheckResult{{
@@ -78,24 +82,24 @@ func checkSingleNode(node types.NodeInfo, cachePath, imageTag string) []types.Ch
 			Suggestion: "Please check node connection configuration",
 		}}
 	}
-	defer ssh.Close()
+	defer cleanup()
 
 	// B-01 model cache path availability
-	b01 := checkB01(ssh, node.Name, cachePath)
+	b01 := checkB01(runner, node.Name, cachePath)
 	results = append(results, b01)
 	if b01.Status == types.StatusFailed {
 		return results
 	}
 
 	// B-02 Driver and vllm-ascend version compatibility
-	b02 := checkB02(ssh, node.Name, imageTag)
+	b02 := checkB02(runner, node.Name, imageTag)
 	results = append(results, b02)
 
 	return results
 }
 
 // checkB01 checks model cache path availability
-func checkB01(ssh *executor.SSHClient, nodeName, cachePath string) types.CheckResult {
+func checkB01(ssh executor.CommandRunner, nodeName, cachePath string) types.CheckResult {
 	if cachePath == "" {
 		return types.CheckResult{
 			ID:         "B-01",
@@ -141,7 +145,7 @@ func checkB01(ssh *executor.SSHClient, nodeName, cachePath string) types.CheckRe
 }
 
 // checkB02 checks Driver version compatibility with the vllm-ascend image
-func checkB02(ssh *executor.SSHClient, nodeName, imageTag string) types.CheckResult {
+func checkB02(ssh executor.CommandRunner, nodeName, imageTag string) types.CheckResult {
 	driverVersion, checkResult, ok := readDriverVersion(ssh, nodeName)
 	if !ok {
 		return checkResult
@@ -149,7 +153,7 @@ func checkB02(ssh *executor.SSHClient, nodeName, imageTag string) types.CheckRes
 	return checkDriverCompatibility(nodeName, driverVersion, imageTag)
 }
 
-func readDriverVersion(ssh *executor.SSHClient, nodeName string) (string, types.CheckResult, bool) {
+func readDriverVersion(ssh executor.CommandRunner, nodeName string) (string, types.CheckResult, bool) {
 	stdout, _, err := ssh.Run("cat /usr/local/Ascend/driver/version.info")
 	if err != nil {
 		return "", types.CheckResult{
