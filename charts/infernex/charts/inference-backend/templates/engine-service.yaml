@@ -15,7 +15,7 @@ spec:
     {{- if eq .mode "pd" }}
     targetPort: proxy-port
     {{- else }}
-    targetPort: http-api
+    targetPort: aggregated-port
     {{- end }}
     protocol: TCP
     name: http-api

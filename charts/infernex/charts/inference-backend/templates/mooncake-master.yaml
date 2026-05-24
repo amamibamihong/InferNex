@@ -23,10 +23,6 @@ spec:
       imagePullSecrets:
         {{- $.Values.global.imagePullSecrets | toYaml | nindent 8 }}
       {{- end }}
-      {{- with $.Values.global.nodeSelector }}
-      nodeSelector:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
       containers:
       - name: mooncake-master
         image: {{ include "vllm.image" (dict "Values" $.Values) | quote }}

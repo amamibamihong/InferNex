@@ -1,5 +1,5 @@
 inferenceGateway:
-  enabled: false
+  enabled: true
   name: "inference-gateway"
   className: "istio"
   listeners:
@@ -11,8 +11,6 @@ global:
   image:
     pullPolicy: IfNotPresent
   imagePullSecrets: [] # 私有镜像仓库的 Secret，例如: [{"name": "registry-secret"}]
-  nodeSelector:
-    kubernetes.io/hostname: m0
 
   env:
     - name: HF_HUB_OFFLINE # HuggingFace Hub 离线开关（1=离线；0=在线）
@@ -28,7 +26,7 @@ global:
   cachePath: "/home/llm_cache" # 推理侧缓存目录（如 HuggingFace / vLLM 的下载与编译缓存）
 
 hermes-router: 
-  enabled: false
+  enabled: true
 
   image:
     repository: "cr.openfuyao.cn/openfuyao/hermes-router"
@@ -119,31 +117,31 @@ inference-backend:
       enable: true
 
   services:
-  - name: vllm-aggregated-single-card-01
+  - name: vllm-pd-1p1d-01
     enabled: true
-    mode: aggregated # 推理后端模式：pd（分离部署）或 aggregated（聚合部署）
+    mode: pd # 推理后端模式：pd（分离部署）或 aggregated（聚合部署）
     service:
       port: 8000
-      extraPorts:
-        - name: mooncake-transport
-          port: 12345
-          targetPort: 12345
-          protocol: TCP
-    podLabels:
-      openfuyao.com/pdtype: aggregate
-      openfuyao.com/engine: vllm
+    pdGroupID: "qwen3-8b-pd-01"
     podAnnotations:
-      # Annotation 与下方 mooncake.config 中 local_hostname 共享同一模板字符串。
-      # K8s 不会展开 annotation 中的占位符，cache-indexer DiscoveryManager
-      # 在 resolveMooncakeClient 时会用 pod.Status.PodIP 替换 $POD_IP。
-      openfuyao.com/mooncake-local-hostname: "$POD_IP:12345"
+      openfuyao.com/mooncake-local-hostname: "$POD_IP:12345" # cache-indexer 用该注解发现 vLLM 本地 Mooncake 传输端点
 
     kvTransferConfig:
       connectorConfig:
-        kv_connector: "AscendStoreConnector"
+        kv_connector: "MultiConnector"
         kv_connector_extra_config:
-          lookup_rpc_port: "1"
-          backend: "mooncake"
+          connectors:
+            - kv_connector: "MooncakeConnectorV1"
+              kv_buffer_device: "npu"
+              kv_parallel_size: 1
+              kv_connector_extra_config:
+                use_ascend_direct: true
+            - kv_connector: "AscendStoreConnector"
+              kv_buffer_device: "npu"
+              kv_parallel_size: 1
+              kv_connector_extra_config:
+                lookup_rpc_port: "0"
+                backend: "mooncake"
       mooncake: # 使用mooncake的配置
         use_store: true # 是否使用 mooncake store
         # mooncake 配置文件内容（YAML 格式，initContainer 会自动替换 $POD_IP 并转换为 JSON）
@@ -156,24 +154,45 @@ inference-backend:
           global_segment_size: 42949672960
           use_ascend_direct: true
 
-    aggregated:
-      replicas: 1
-      enablePrefixCaching: true
-      tensorParallelSize: 1
-      dataParallelSize: 1
-      pipelineParallelSize: 1
-      cardCount: 1
-      maxModelLen: 10000
-      maxNumBatchedTokens: 40960
-      gpuMemoryUtilization: 0.8
-      blockSize: 128
-      volumeMounts: []
-      volumes: []
-      extraArgs:
-        - --prefix-caching-hash-algo sha256_cbor
-        - --enable-prompt-tokens-details
+    pd:
+      prefill:
+        replicas: 1
+        enablePrefixCaching: true
+        tensorParallelSize: 1
+        dataParallelSize: 1
+        pipelineParallelSize: 1
+        maxModelLen: 10000
+        maxNumBatchedTokens: 40960
+        gpuMemoryUtilization: 0.8
+        blockSize: 128
+        env: []
+        volumeMounts: []
+        volumes: []
+        extraArgs:
+          - --prefix-caching-hash-algo sha256_cbor
+          - --enable-prompt-tokens-details
 
-    resources: # aggregated 节点资源配置
+      decode:
+        replicas: 1
+        enablePrefixCaching: true
+        tensorParallelSize: 1
+        dataParallelSize: 1
+        pipelineParallelSize: 1
+        maxModelLen: 10000
+        maxNumBatchedTokens: 40960
+        gpuMemoryUtilization: 0.8
+        env: []
+        volumeMounts: []
+        volumes: []
+        extraArgs:
+          - --prefix-caching-hash-algo sha256_cbor
+          - --block-size 128
+          - --enable-prompt-tokens-details
+
+      proxyServer:
+        discoveryInterval: 10
+
+    resources: # p/d 节点资源配置
       requests:
         cpu: "4"
         memory: "32Gi"
@@ -191,7 +210,7 @@ cache-indexer:
     refreshInterval: 10s
     vllm:
       zmqPortName: zmq-pub
-      httpPortName: http-api
+      httpPortName: aggregated-port
       mooncakeLocalHostnameAnnotation: openfuyao.com/mooncake-local-hostname
     mooncakeMaster:
       httpPortName: http
@@ -204,7 +223,7 @@ cache-indexer:
     port: 8080
 
 eagle-eye:
-  enabled: false
+  enabled: true
 
   hardware-monitor:
     images:
@@ -220,13 +239,13 @@ eagle-eye:
 
 pd-orchestrator:
   elastic-scaler:
-    enabled: false # elastic-scaler 组件部署开关
+    enabled: true # elastic-scaler 组件部署开关
     image:
       repository: cr.openfuyao.cn/openfuyao/elastic-scaler
       tag: latest
 
     elasticScaler:
-      enabled: false # chart包中默认提供的 elastic-scaler CR 实例开关，开启后会默认安装 elastic-scaler CR
+      enabled: true # chart包中默认提供的 elastic-scaler CR 实例开关，开启后会默认安装 elastic-scaler CR
 
     name: elastic-scaler # 通过 HPA 扩缩的最大副本数和最小副本数
     minReplicas: 1
@@ -246,13 +265,13 @@ pd-orchestrator:
         targetValue: 70
 
   resourcescalinggroup:
-    enabled: false # resourcescalinggroup 组件的部署开关
+    enabled: true # resourcescalinggroup 组件的部署开关
     image:
       repository: cr.openfuyao.cn/openfuyao/resource-scaling-group
       tag: latest
 
     instanceConfig:
-      enabled: false # chart包中默认提供的 resource scaling group CR 实例开关，开启后会默认安装 CR 实例
+      enabled: true # chart包中默认提供的 resource scaling group CR 实例开关，开启后会默认安装 CR 实例
       name: rsg
       targetResources:
       - name: prefill
@@ -278,7 +297,7 @@ pd-orchestrator:
             order: ascending
 
   tidal:
-    enabled: false # tidal 组件的部署开关
+    enabled: true # tidal 组件的部署开关
     image:
       repository: cr.openfuyao.cn/openfuyao/tidal
       tag: latest
