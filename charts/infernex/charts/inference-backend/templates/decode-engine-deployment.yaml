@@ -190,7 +190,7 @@ spec:
       {{- if .pd.decode.volumes }}
       {{- .pd.decode.volumes | toYaml | nindent 6 }}
       {{- end }}
-      {{- $nodeSelector := default $.Values.global.nodeSelector .pd.decode.nodeSelector }}
+      {{- $nodeSelector := .pd.decode.nodeSelector }}
       {{- with $nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

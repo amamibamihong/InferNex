@@ -2,7 +2,6 @@ global:
   image:
     pullPolicy: IfNotPresent
   imagePullSecrets: [] # 私有镜像仓库的 Secret，例如: [{"name": "registry-secret"}]
-  nodeSelector: {}
 
   # init 容器等配置渲染任务使用的 YAML/JSON 处理工具镜像（默认使用 yq）
   yamlToolImage: "hub.oepkgs.net/openfuyao/mikefarah/yq:4.50.1"

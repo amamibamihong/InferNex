@@ -194,7 +194,7 @@ spec:
       {{- if .pd.prefill.volumes }}
       {{- .pd.prefill.volumes | toYaml | nindent 6 }}
       {{- end }}
-      {{- $nodeSelector := default $.Values.global.nodeSelector .pd.prefill.nodeSelector }}
+      {{- $nodeSelector := .pd.prefill.nodeSelector }}
       {{- with $nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

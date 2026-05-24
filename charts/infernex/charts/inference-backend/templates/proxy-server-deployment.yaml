@@ -37,10 +37,6 @@ spec:
       imagePullSecrets:
         {{- $.Values.global.imagePullSecrets | toYaml | nindent 8 }}
       {{- end }}
-      {{- with $.Values.global.nodeSelector }}
-      nodeSelector:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
       containers:
       - name: proxy-server
         image: {{ include "vllm.proxy.image" (dict "Values" $.Values) | quote }}
