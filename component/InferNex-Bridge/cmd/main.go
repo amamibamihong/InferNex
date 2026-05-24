@@ -23,6 +23,7 @@ import (
 	_ "k8s.io/client-go/plugin/pkg/client/auth"
 
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/client-go/rest"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -147,16 +148,24 @@ func newMetricsOptions(f cliFlags, tlsOpts []func(*tls.Config)) metricsserver.Op
 	return o
 }
 
-func newManager(f cliFlags) (ctrl.Manager, error) {
+func managerOptions(f cliFlags) ctrl.Options {
 	tlsOpts := tlsOptsFromHTTP2(f.enableHTTP2)
-	return ctrl.NewManager(ctrl.GetConfigOrDie(), ctrl.Options{
+	return ctrl.Options{
 		Scheme:                 scheme,
 		Metrics:                newMetricsOptions(f, tlsOpts),
 		WebhookServer:          newWebhookServer(f, tlsOpts),
 		HealthProbeBindAddress: f.probeAddr,
 		LeaderElection:         f.enableLeaderElection,
 		LeaderElectionID:       leaderElectionID,
-	})
+	}
+}
+
+func newManagerWithConfig(cfg *rest.Config, f cliFlags) (ctrl.Manager, error) {
+	return ctrl.NewManager(cfg, managerOptions(f))
+}
+
+func newManager(f cliFlags) (ctrl.Manager, error) {
+	return newManagerWithConfig(ctrl.GetConfigOrDie(), f)
 }
 
 func registerControllersAndWebhooks(mgr ctrl.Manager) error {
