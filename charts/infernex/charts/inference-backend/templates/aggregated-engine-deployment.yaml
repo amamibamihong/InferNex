@@ -9,8 +9,12 @@ metadata:
   name: {{ include "vllm.instance.deploymentName" (dict "service" . "Values" $.Values "Chart" $.Chart "Release" $.Release) }}
   labels:
     openfuyao.com/engine: vllm
+    openfuyao.com/pdtype: aggregate
     openfuyao.com/model: {{ include "vllm.modelName.label" (dict "Values" $.Values) }}
     openfuyao.com/pdRole: {{ include "vllm.pdRole.label" (dict "role" "aggregate" "Values" $.Values) }}
+    {{- with .podLabels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
     {{- include "vllm.instance.labels" (dict "service" . "Values" $.Values "Chart" $.Chart "Release" $.Release) | nindent 4 }}
 spec:
   replicas: {{ .aggregated.replicas | default 1 }}
@@ -35,8 +39,12 @@ spec:
         {{- if $.Values.global }}
         checksum/config: {{ "vllm-config" | sha256sum }}
         {{- end }}
+        {{- with .podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
       labels:
         openfuyao.com/engine: vllm
+        openfuyao.com/pdtype: aggregate
         openfuyao.com/pdRole: {{ include "vllm.pdRole.label" (dict "role" "aggregate" "Values" $.Values) }}
         openfuyao.com/model: {{ include "vllm.modelName.label" (dict "Values" $.Values) }}
         {{- if .aggregated.tensorParallelSize }}
@@ -47,6 +55,9 @@ spec:
         {{- end }}
         {{- if .aggregated.pipelineParallelSize }}
         openfuyao.com/ppSize: {{ .aggregated.pipelineParallelSize | quote }}
+        {{- end }}
+        {{- with .podLabels }}
+        {{- toYaml . | nindent 8 }}
         {{- end }}
         {{- include "vllm.instance.selectorLabels" (dict "service" . "Values" $.Values "Chart" $.Chart "Release" $.Release) | nindent 8 }}
     spec:
@@ -131,7 +142,7 @@ spec:
             {{- end }}
             {{- end }}
         ports:
-        - name: aggregated-port
+        - name: http-api
           containerPort: 8000
         - name: zmq-pub
           containerPort: 5557
@@ -154,7 +165,7 @@ spec:
         startupProbe:
           httpGet:
             path: /v1/models
-            port: aggregated-port
+            port: http-api
           initialDelaySeconds: 30
           periodSeconds: 30
           timeoutSeconds: 5
@@ -162,14 +173,14 @@ spec:
         livenessProbe:
           httpGet:
             path: /health
-            port: aggregated-port
+            port: http-api
           periodSeconds: 10
           timeoutSeconds: 10
           failureThreshold: 3
         readinessProbe:
           httpGet:
             path: /v1/models
-            port: aggregated-port
+            port: http-api
           periodSeconds: 10
           timeoutSeconds: 5
           failureThreshold: 3

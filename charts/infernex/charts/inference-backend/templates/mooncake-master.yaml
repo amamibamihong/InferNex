@@ -7,6 +7,7 @@ metadata:
   namespace: {{ $.Release.Namespace }}
   labels:
     app: mooncake-master
+    openfuyao.com/kvmanager: mooncake
 spec:
   replicas: 1
   selector:
@@ -16,6 +17,7 @@ spec:
     metadata:
       labels:
         app: mooncake-master
+        openfuyao.com/kvmanager: mooncake
     spec:
       {{- if $.Values.global.imagePullSecrets }}
       imagePullSecrets:
@@ -26,7 +28,12 @@ spec:
         image: {{ include "vllm.image" (dict "Values" $.Values) | quote }}
         imagePullPolicy: {{ include "vllm.image.pullPolicy" (dict "Values" $.Values) }}
         ports:
-        - containerPort: 50001
+        - name: rpc
+          containerPort: {{ .Values.mooncakeMaster.rpcPort | default 50051 }}
+        - name: http
+          containerPort: {{ .Values.mooncakeMaster.httpPort | default 9003 }}
+        - name: metadata
+          containerPort: {{ .Values.mooncakeMaster.metadataPort | default 8080 }}
         command: ["/bin/bash", "-c"]
         args:
         - |
@@ -34,7 +41,13 @@ spec:
             echo 'export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:/usr/local/Ascend/ascend-toolkit/latest/$(uname -i)-linux/devlib' >> /usr/local/Ascend/ascend-toolkit/set_env.sh
             source /usr/local/Ascend/ascend-toolkit/set_env.sh
           fi
-          mooncake_master --rpc-port 50001 --eviction_high_watermark_ratio 0.9 --eviction_ratio 0.1
+          mooncake_master \
+            --port {{ .Values.mooncakeMaster.rpcPort | default 50051 }} \
+            --metrics_port {{ .Values.mooncakeMaster.httpPort | default 9003 }} \
+            --enable_http_metadata_server={{ .Values.mooncakeMaster.enableHttpMetadataServer | default true }} \
+            --http_metadata_server_port={{ .Values.mooncakeMaster.metadataPort | default 8080 }} \
+            --eviction_high_watermark_ratio 0.9 \
+            --eviction_ratio 0.1
         {{- with (include "vllm.mooncake.master.resources" .) }}
         resources:
           {{- . | nindent 10 }}
@@ -50,7 +63,14 @@ spec:
   selector:
     app: mooncake-master
   ports:
-  - port: 30089
-    targetPort: 50001
+  - name: rpc
+    port: {{ .Values.mooncakeMaster.servicePort | default 30089 }}
+    targetPort: rpc
+  - name: http
+    port: {{ .Values.mooncakeMaster.httpPort | default 9003 }}
+    targetPort: http
+  - name: metadata
+    port: {{ .Values.mooncakeMaster.metadataPort | default 8080 }}
+    targetPort: metadata
   type: ClusterIP
 {{- end }}
