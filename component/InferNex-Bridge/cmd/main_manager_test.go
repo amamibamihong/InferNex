@@ -57,9 +57,15 @@ func TestManagerBootstrapWithEnvtest(t *testing.T) {
 	if binDir == "" {
 		t.Skip("envtest binaries not found; run make setup-envtest")
 	}
+	absBinDir, err := filepath.Abs(binDir)
+	if err != nil {
+		t.Fatalf("resolve envtest binary dir: %v", err)
+	}
+	// envtest prefers KUBEBUILDER_ASSETS over BinaryAssetsDirectory; normalize both.
+	t.Setenv("KUBEBUILDER_ASSETS", absBinDir)
 
 	testEnv := &envtest.Environment{
-		BinaryAssetsDirectory: binDir,
+		BinaryAssetsDirectory: absBinDir,
 		CRDDirectoryPaths:     []string{filepath.Join("..", "config", "crd", "bases")},
 		ErrorIfCRDPathMissing:   true,
 	}
@@ -88,14 +94,29 @@ func TestManagerBootstrapWithEnvtest(t *testing.T) {
 }
 
 func firstEnvTestBinaryDir() string {
-	basePath := filepath.Join("..", "bin", "k8s")
+	if assets := os.Getenv("KUBEBUILDER_ASSETS"); assets != "" {
+		if _, err := os.Stat(filepath.Join(assets, "etcd")); err == nil {
+			return assets
+		}
+	}
+	return findEnvTestBinaryDir(filepath.Join("..", "bin", "k8s"))
+}
+
+func findEnvTestBinaryDir(basePath string) string {
 	entries, err := os.ReadDir(basePath)
 	if err != nil {
 		return ""
 	}
 	for _, entry := range entries {
-		if entry.IsDir() {
-			return filepath.Join(basePath, entry.Name())
+		if !entry.IsDir() {
+			continue
+		}
+		candidate := filepath.Join(basePath, entry.Name())
+		if _, err := os.Stat(filepath.Join(candidate, "etcd")); err == nil {
+			return candidate
+		}
+		if nested := findEnvTestBinaryDir(candidate); nested != "" {
+			return nested
 		}
 	}
 	return ""
