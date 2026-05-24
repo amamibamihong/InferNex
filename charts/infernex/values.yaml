@@ -85,7 +85,7 @@ hermes-router:
             mode: SIMPLE         
             insecureSkipVerify: true
       retryConfig:
-        enabled: false
+        enabled: true
         retryOn: "connect-failure,refused-stream,unavailable,cancelled,retriable-status-codes,5xx,reset"
         numRetries: 3
 
@@ -210,7 +210,6 @@ cache-indexer:
     refreshInterval: 10s
     vllm:
       zmqPortName: zmq-pub
-      httpPortName: aggregated-port
       mooncakeLocalHostnameAnnotation: openfuyao.com/mooncake-local-hostname
     mooncakeMaster:
       httpPortName: http
