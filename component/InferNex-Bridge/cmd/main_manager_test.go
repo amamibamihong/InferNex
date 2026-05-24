@@ -7,16 +7,34 @@ import (
 
 	servingv1alpha1 "github.com/kserve/kserve/pkg/apis/serving/v1alpha1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/rest"
 	igwapiv1 "sigs.k8s.io/gateway-api-inference-extension/api/v1"
 	gwapiv1 "sigs.k8s.io/gateway-api/apis/v1"
+	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/envtest"
 
 	infernexv1alpha1 "gitcode.com/openFuyao/InferNex/api/v1alpha1"
 )
 
+func testManagerOptions(f cliFlags) ctrl.Options {
+	tlsOpts := tlsOptsFromHTTP2(f.enableHTTP2)
+	return ctrl.Options{
+		Scheme:                 scheme,
+		Metrics:                newMetricsOptions(f, tlsOpts),
+		WebhookServer:          newWebhookServer(f, tlsOpts),
+		HealthProbeBindAddress: f.probeAddr,
+		LeaderElection:         f.enableLeaderElection,
+		LeaderElectionID:       leaderElectionID,
+	}
+}
+
+func newTestManager(cfg *rest.Config, f cliFlags) (ctrl.Manager, error) {
+	return ctrl.NewManager(cfg, testManagerOptions(f))
+}
+
 func TestManagerOptions(t *testing.T) {
 	t.Parallel()
-	opts := managerOptions(cliFlags{
+	opts := testManagerOptions(cliFlags{
 		metricsAddr:          "0",
 		probeAddr:            ":8081",
 		enableLeaderElection: true,
@@ -81,9 +99,9 @@ func TestManagerBootstrapWithEnvtest(t *testing.T) {
 	t.Setenv("INFERNEX_TEMPLATE_NAMESPACE", "infernex-system")
 	t.Setenv("ENABLE_WEBHOOKS", "true")
 
-	mgr, err := newManagerWithConfig(cfg, flags)
+	mgr, err := newTestManager(cfg, flags)
 	if err != nil {
-		t.Fatalf("newManagerWithConfig error: %v", err)
+		t.Fatalf("newTestManager error: %v", err)
 	}
 	if err := installProbes(mgr); err != nil {
 		t.Fatalf("installProbes error: %v", err)
