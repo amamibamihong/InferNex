@@ -204,7 +204,7 @@ cache-indexer:
   enabled: true
   image:
     repository: cr.openfuyao.cn/openfuyao/cache-indexer
-    tag: "go-refactor"
+    tag: "latest"
   discovery:
     refreshInterval: 10s
     vllm:
