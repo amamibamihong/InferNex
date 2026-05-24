@@ -248,7 +248,6 @@ func countCheck(status types.CheckStatus, s *types.Summary) {
 	case types.StatusInfo, types.StatusWarning:
 		s.Info++
 	default:
-		// StatusSkipped and other statuses are not counted in the summary
 	}
 }
 

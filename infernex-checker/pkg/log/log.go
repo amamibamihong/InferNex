@@ -28,7 +28,7 @@ var logFile *os.File
 
 // Init initializes the logger and writes to the specified file
 func Init(path string) error {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, logFileMode) //nolint:gosec
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, logFileMode)
 	if err != nil {
 		return fmt.Errorf("failed to open log file: %w", err)
 	}

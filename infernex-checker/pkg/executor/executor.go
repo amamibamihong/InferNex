@@ -34,6 +34,13 @@ import (
 
 const sshTimeout = 30 * time.Second
 
+// CommandRunner is an interface for executing shell commands on a remote node.
+// SSHClient implements this interface; tests can inject a fake implementation.
+type CommandRunner interface {
+	Run(cmd string) (stdout, stderr string, err error)
+	NodeName() string
+}
+
 // SSHClient wraps a single-node SSH connection
 type SSHClient struct {
 	node   types.NodeInfo
@@ -115,7 +122,23 @@ func (c *SSHClient) NodeName() string {
 
 // K8sClient wraps a Kubernetes API client
 type K8sClient struct {
-	client *kubernetes.Clientset
+	client kubernetes.Interface
+}
+
+// NewSSHRunner is the standard factory for creating a CommandRunner from a NodeInfo.
+// Both configenv and hardware packages expose a package-level var of this type so tests
+// can override it to inject a fake runner without a real SSH connection.
+func NewSSHRunner(node types.NodeInfo) (CommandRunner, func(), error) {
+	ssh, err := NewSSHClient(node)
+	if err != nil {
+		return nil, func() {}, err
+	}
+	return ssh, func() { ssh.Close() }, nil
+}
+
+// NewK8sClientForTest creates a K8sClient from an existing clientset, intended for unit tests only.
+func NewK8sClientForTest(clientset kubernetes.Interface) *K8sClient {
+	return &K8sClient{client: clientset}
 }
 
 // NewK8sClient creates a K8s client from kubeconfig
@@ -207,6 +230,6 @@ func (k *K8sClient) GetPod(ctx context.Context, namespace, name string) (*corev1
 }
 
 // Clientset returns the raw clientset for advanced use cases
-func (k *K8sClient) Clientset() *kubernetes.Clientset {
+func (k *K8sClient) Clientset() kubernetes.Interface {
 	return k.client
 }
