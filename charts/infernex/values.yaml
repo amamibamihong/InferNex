@@ -11,6 +11,8 @@ global:
   image:
     pullPolicy: IfNotPresent
   imagePullSecrets: [] # 私有镜像仓库的 Secret，例如: [{"name": "registry-secret"}]
+  nodeSelector:
+    kubernetes.io/hostname: m0
 
   env:
     - name: HF_HUB_OFFLINE # HuggingFace Hub 离线开关（1=离线；0=在线）
@@ -57,7 +59,7 @@ hermes-router:
             decodePodScoreWeight: 1.0
             kvCacheManagerIP: cache-indexer-service
             kvCacheManagerPort: 8080
-            kvCacheManagerPath: /match_sort
+            kvCacheManagerPath: /kv-cache/hit-rate
             kvCacheManagerTimeout: 10
         - type: picker-pd-kv-cache-aware
         - type: pd-header-handler
@@ -103,15 +105,7 @@ inference-backend:
   mooncakeMaster:
     rpcPort: 50051
     servicePort: 30089
-    # httpPort 是 Mooncake Master 的 admin / metrics HTTP 端口，
-    # 提供 /get_all_keys、/batch_query_keys、/metrics 等接口；
-    # cache-indexer L3 轮询依赖这个端口（OFEP §5.6.2）。
-    httpPort: 9003
-    # metadataPort 是内置 http_metadata_server 端口（vLLM 通过 etcd/redis
-    # 走元数据时不需要，但保留进程开启以避免兼容性问题）。
-    # 必须与 httpPort 不同，否则两个 coro_http_server 抢同一端口，
-    # 后启动者会让 admin 接口全部 404（实测 2026-04-30）。
-    metadataPort: 8080
+    httpPort: 9003 # cache-indexer L3依赖该端口进行轮询（/get_all_keys、/batch_query_keys、/metrics等接口）
     enableHttpMetadataServer: true
 
   # 默认 volumeMounts（所有 vLLM deployment 共享）
@@ -177,6 +171,7 @@ inference-backend:
       volumes: []
       extraArgs:
         - --prefix-caching-hash-algo sha256_cbor
+        - --enable-prompt-tokens-details
 
     resources: # aggregated 节点资源配置
       requests:
@@ -188,20 +183,25 @@ inference-backend:
 
 # cache indexer
 cache-indexer:
-  enabled: false
-  app:
-    serviceDiscovery: 
-      labelSelector: "openfuyao.com/engine=vllm" # 推理后端的推理引擎标识 Label
-      refreshInterval: 10
+  enabled: true
+  image:
+    repository: cr.openfuyao.cn/openfuyao/cache-indexer
+    tag: "go-refactor"
+  discovery:
+    refreshInterval: 10s
+    vllm:
+      zmqPortName: zmq-pub
+      httpPortName: http-api
+      mooncakeLocalHostnameAnnotation: openfuyao.com/mooncake-local-hostname
+    mooncakeMaster:
+      httpPortName: http
+      rpcPortName: rpc
+      httpPort: 9003
+      rpcPort: 50051
 
   service:
     name: cache-indexer-service
     port: 8080
-  
-  image:
-    repository: cr.openfuyao.cn/openfuyao/cache-indexer
-    tag: "latest"
-
 
 eagle-eye:
   enabled: false
@@ -217,7 +217,6 @@ eagle-eye:
       core:
         repository: cr.openfuyao.cn/openfuyao/eagle-eye-hardware-diagnosis
         tag: "latest"
-
 
 pd-orchestrator:
   elastic-scaler:

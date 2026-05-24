@@ -41,6 +41,9 @@ spec:
         {{- if $.Values.global }}
         checksum/config: {{ "vllm-config" | sha256sum }}
         {{- end }}
+        {{- with .podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
       labels:
         openfuyao.com/engine: vllm
         openfuyao.com/pdRole: {{ include "vllm.pdRole.label" (dict "role" "prefill" "Values" $.Values) }}
@@ -191,7 +194,7 @@ spec:
       {{- if .pd.prefill.volumes }}
       {{- .pd.prefill.volumes | toYaml | nindent 6 }}
       {{- end }}
-      {{- $nodeSelector := .pd.prefill.nodeSelector }}
+      {{- $nodeSelector := default $.Values.global.nodeSelector .pd.prefill.nodeSelector }}
       {{- with $nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
