@@ -37,6 +37,7 @@ spec:
       imagePullSecrets:
         {{- $.Values.global.imagePullSecrets | toYaml | nindent 8 }}
       {{- end }}
+      {{- $proxyServer := default (dict "discoveryInterval" 10) .pd.proxyServer }}
       containers:
       - name: proxy-server
         image: {{ include "vllm.proxy.image" (dict "Values" $.Values) | quote }}
@@ -54,17 +55,14 @@ spec:
             --decoder-port-name decode-port \
             --namespace {{ $.Release.Namespace }} \
             --port 8000 \
-            --discovery-interval {{ index (default (dict "discoveryInterval" 10) .pd.proxyServer) "discoveryInterval" }}
+            --discovery-interval {{ $proxyServer.discoveryInterval }}
         ports:
         - name: proxy-port
           containerPort: 8000
+        {{- with $proxyServer.resources }}
         resources:
-          limits:
-            memory: "2Gi"
-            cpu: "250m"
-          requests:
-            memory: "2Gi"
-            cpu: "250m"
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
 {{- end }}
 {{- end }}
 
