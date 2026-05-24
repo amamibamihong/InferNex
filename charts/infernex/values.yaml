@@ -100,12 +100,6 @@ inference-backend:
 
   inferenceDevice: "huawei.com/Ascend910"
 
-  mooncakeMaster:
-    rpcPort: 50051
-    servicePort: 30089
-    httpPort: 9003 # cache-indexer L3依赖该端口进行轮询（/get_all_keys、/batch_query_keys、/metrics等接口）
-    enableHttpMetadataServer: true
-
   # 默认 volumeMounts（所有 vLLM deployment 共享）
   volumeMounts:
     ascend: # Ascend 设备相关的 volumeMounts
@@ -144,6 +138,11 @@ inference-backend:
                 backend: "mooncake"
       mooncake: # 使用mooncake的配置
         use_store: true # 是否使用 mooncake store
+        master: # 共享 mooncake master 配置（多 service 启用时取首个已配置项）
+          rpcPort: 50051
+          servicePort: 30089
+          httpPort: 9003 # cache-indexer L3依赖该端口进行轮询（/get_all_keys、/batch_query_keys、/metrics等接口）
+          enableHttpMetadataServer: true
         # mooncake 配置文件内容（YAML 格式，initContainer 会自动替换 $POD_IP 并转换为 JSON）
         config: |
           local_hostname: "$POD_IP:12345"
