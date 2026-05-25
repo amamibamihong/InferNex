@@ -129,6 +129,22 @@ services:
       mooncake: # mooncake store提供的内存挂载配置
         configPath: "/app/mooncake.json"
         use_store: true
+        metadataServer: # 共享 Redis metadata server Pod 资源（多 service 启用时取首个已配置项）
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "100Mi"
+            limits:
+              cpu: "200m"
+              memory: "200Mi"
+        master: # 共享 mooncake master Pod 资源（多 service 启用时取首个已配置项）
+          resources:
+            requests:
+              cpu: "2"
+              memory: "1Gi"
+            limits:
+              cpu: "8"
+              memory: "8Gi"
         config: |
           local_hostname: "$POD_IP"
           metadata_server: "redis://redis-service:6379"
@@ -179,6 +195,13 @@ services:
       
       proxyServer:
         discoveryInterval: 10
+        resources:
+          requests:
+            cpu: "100m"
+            memory: "128Mi"
+          limits:
+            cpu: "500m"
+            memory: "512Mi"
 
     resources: # p/d 节点资源配置
       requests:
@@ -202,6 +225,22 @@ services:
       mooncake: # mooncake store提供的内存挂载配置
         configPath: "/app/mooncake.json"
         use_store: true
+        metadataServer:
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "100Mi"
+            limits:
+              cpu: "200m"
+              memory: "200Mi"
+        master:
+          resources:
+            requests:
+              cpu: "2"
+              memory: "1Gi"
+            limits:
+              cpu: "8"
+              memory: "8Gi"
         # mooncake 配置文件内容（YAML 格式，initContainer 会自动替换 $POD_IP 并转换为 JSON）
         config: |
           local_hostname: "$POD_IP"

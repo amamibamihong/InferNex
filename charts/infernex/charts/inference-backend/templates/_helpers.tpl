@@ -380,6 +380,48 @@ Returns "true" if at least one enabled service has kvTransferConfig.mooncake.use
 {{- end }}
 
 {{/*
+Get mooncake metadata server (Redis) resources from the first enabled service
+with kvTransferConfig.mooncake.use_store and metadataServer.resources defined.
+The Redis Deployment is shared per release; only one resource profile is applied.
+*/}}
+{{- define "vllm.mooncake.metadataServer.resources" -}}
+{{- $picked := false -}}
+{{- $resources := dict -}}
+{{- range .Values.services -}}
+{{- if and (not $picked) .enabled .kvTransferConfig .kvTransferConfig.mooncake .kvTransferConfig.mooncake.use_store -}}
+{{- if and .kvTransferConfig.mooncake.metadataServer .kvTransferConfig.mooncake.metadataServer.resources -}}
+{{- $picked = true -}}
+{{- $resources = .kvTransferConfig.mooncake.metadataServer.resources -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- if $picked -}}
+{{- toYaml $resources -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+Get mooncake master resources from the first enabled service
+with kvTransferConfig.mooncake.use_store and master.resources defined.
+The master Deployment is shared per release; only one resource profile is applied.
+*/}}
+{{- define "vllm.mooncake.master.resources" -}}
+{{- $picked := false -}}
+{{- $resources := dict -}}
+{{- range .Values.services -}}
+{{- if and (not $picked) .enabled .kvTransferConfig .kvTransferConfig.mooncake .kvTransferConfig.mooncake.use_store -}}
+{{- if and .kvTransferConfig.mooncake.master .kvTransferConfig.mooncake.master.resources -}}
+{{- $picked = true -}}
+{{- $resources = .kvTransferConfig.mooncake.master.resources -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- if $picked -}}
+{{- toYaml $resources -}}
+{{- end -}}
+{{- end }}
+
+{{/*
 Build kv-transfer-config JSON string
 Supports two modes:
 1. If connectorConfigJson is provided, use it directly (full JSON string, user has full control)

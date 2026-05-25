@@ -1,0 +1,12 @@
+apiVersion: infernex.infernex.io/v1alpha1
+kind: InferNexService
+metadata:
+  labels:
+    app.kubernetes.io/name: infernex-bridge
+    app.kubernetes.io/managed-by: kustomize
+  name: infernexservice-sample
+spec:
+  sourceRef:
+    apiVersion: serving.kserve.io/v1alpha1
+    kind: LLMInferenceService
+    name: qwen3-8b

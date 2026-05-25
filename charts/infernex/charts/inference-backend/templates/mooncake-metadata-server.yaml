@@ -31,6 +31,10 @@ spec:
         args:
         - |
           redis-server
+        {{- with (include "vllm.mooncake.metadataServer.resources" .) }}
+        resources:
+          {{- . | nindent 10 }}
+        {{- end }}
 ---
 # Redis Service
 apiVersion: v1
