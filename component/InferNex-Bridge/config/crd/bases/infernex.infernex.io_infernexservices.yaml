@@ -21109,6 +21109,24 @@ spec:
                     required:
                     - ready
                     type: object
+                  hermesRouter:
+                    properties:
+                      message:
+                        type: string
+                      ready:
+                        type: boolean
+                    required:
+                    - ready
+                    type: object
+                  inferenceEngine:
+                    properties:
+                      message:
+                        type: string
+                      ready:
+                        type: boolean
+                    required:
+                    - ready
+                    type: object
                   mooncake:
                     properties:
                       message:

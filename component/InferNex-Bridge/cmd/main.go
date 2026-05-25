@@ -32,7 +32,6 @@ import (
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 	"sigs.k8s.io/controller-runtime/pkg/webhook"
 
-	servingv1alpha1 "github.com/kserve/kserve/pkg/apis/serving/v1alpha1"
 	igwapiv1 "sigs.k8s.io/gateway-api-inference-extension/api/v1"
 	gwapiv1 "sigs.k8s.io/gateway-api/apis/v1"
 
@@ -53,7 +52,6 @@ func init() {
 	utilruntime.Must(clientgoscheme.AddToScheme(scheme))
 
 	utilruntime.Must(infernexv1alpha1.AddToScheme(scheme))
-	utilruntime.Must(servingv1alpha1.AddToScheme(scheme))
 	utilruntime.Must(gwapiv1.AddToScheme(scheme))
 	utilruntime.Must(igwapiv1.AddToScheme(scheme))
 	// +kubebuilder:scaffold:scheme
