@@ -139,10 +139,9 @@ rules:
   - patch
   - update
 - apiGroups:
-  - gateway.networking.k8s.io
+  - gateway.envoyproxy.io
   resources:
-  - gateways
-  - httproutes
+  - envoyproxies
   verbs:
   - create
   - delete
@@ -152,9 +151,10 @@ rules:
   - update
   - watch
 - apiGroups:
-  - gateway.envoyproxy.io
+  - gateway.networking.k8s.io
   resources:
-  - envoyproxies
+  - gateways
+  - httproutes
   verbs:
   - create
   - delete
