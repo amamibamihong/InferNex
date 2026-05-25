@@ -33,8 +33,6 @@ spec:
           containerPort: {{ index $masterConfig "rpcPort" | default 50051 }}
         - name: http
           containerPort: {{ index $masterConfig "httpPort" | default 9003 }}
-        - name: metadata
-          containerPort: {{ index $masterConfig "metadataPort" | default 8080 }}
         command: ["/bin/bash", "-c"]
         args:
         - |
@@ -45,8 +43,6 @@ spec:
           mooncake_master \
             --port {{ index $masterConfig "rpcPort" | default 50051 }} \
             --metrics_port {{ index $masterConfig "httpPort" | default 9003 }} \
-            --enable_http_metadata_server={{ index $masterConfig "enableHttpMetadataServer" | default true }} \
-            --http_metadata_server_port={{ index $masterConfig "metadataPort" | default 8080 }} \
             --eviction_high_watermark_ratio 0.9 \
             --eviction_ratio 0.1
         {{- with (include "vllm.mooncake.master.resources" .) }}
@@ -70,8 +66,5 @@ spec:
   - name: http
     port: {{ index $masterConfig "httpPort" | default 9003 }}
     targetPort: http
-  - name: metadata
-    port: {{ index $masterConfig "metadataPort" | default 8080 }}
-    targetPort: metadata
   type: ClusterIP
 {{- end }}

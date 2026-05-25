@@ -140,8 +140,7 @@ services:
         master: # 共享 mooncake master Pod 资源（多 service 启用时取首个已配置项）
           rpcPort: 50051
           servicePort: 30089
-          httpPort: 9003 # cache-indexer L3依赖该端口进行轮询（/get_all_keys、/batch_query_keys、/metrics等接口）
-          enableHttpMetadataServer: true
+          httpPort: 9003 # cache-indexer L3 依赖该 admin HTTP 端口（/get_all_keys、/query_key、/get_all_segments）
           resources:
             requests:
               cpu: "2"
@@ -240,8 +239,7 @@ services:
         master:
           rpcPort: 50051
           servicePort: 30089
-          httpPort: 9003 # cache-indexer L3依赖该端口进行轮询（/get_all_keys、/batch_query_keys、/metrics等接口）
-          enableHttpMetadataServer: true
+          httpPort: 9003 # cache-indexer L3 依赖该 admin HTTP 端口（/get_all_keys、/query_key、/get_all_segments）
           resources:
             requests:
               cpu: "2"

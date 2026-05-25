@@ -19,9 +19,6 @@ spec:
     {{- end }}
     protocol: TCP
     name: http-api
-  {{- with .service.extraPorts }}
-  {{- toYaml . | nindent 2 }}
-  {{- end }}
   selector:
     {{- include "vllm.instance.selectorLabels" (dict "service" . "Values" $.Values "Chart" $.Chart "Release" $.Release) | nindent 4 }}
     {{- if eq .mode "pd" }}
