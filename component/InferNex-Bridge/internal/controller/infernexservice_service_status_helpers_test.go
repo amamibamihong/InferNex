@@ -138,6 +138,39 @@ func TestRolloutAndStatusHelpers(t *testing.T) {
 		if ok || !strings.Contains(msg, "ready pods") {
 			t.Fatalf("expected not ready daemonset, got ok=%v msg=%q", ok, msg)
 		}
+		ds = &appsv1.DaemonSet{
+			ObjectMeta: metav1.ObjectMeta{Generation: 2},
+			Status: appsv1.DaemonSetStatus{
+				ObservedGeneration:     1,
+				DesiredNumberScheduled: 2,
+				NumberReady:            2,
+				UpdatedNumberScheduled: 2,
+			},
+		}
+		ok, msg = daemonSetRolloutReady(ds)
+		if ok || !strings.Contains(msg, "observe latest spec") {
+			t.Fatalf("expected not ready on daemonset generation mismatch, got ok=%v msg=%q", ok, msg)
+		}
+		ds = &appsv1.DaemonSet{
+			ObjectMeta: metav1.ObjectMeta{Generation: 1},
+			Status: appsv1.DaemonSetStatus{
+				ObservedGeneration:     1,
+				DesiredNumberScheduled: 3,
+				NumberReady:            3,
+				UpdatedNumberScheduled: 1,
+			},
+		}
+		ok, msg = daemonSetRolloutReady(ds)
+		if ok || !strings.Contains(msg, "updated pods") {
+			t.Fatalf("expected not ready on daemonset rollout lag, got ok=%v msg=%q", ok, msg)
+		}
+		ds = &appsv1.DaemonSet{
+			Status: appsv1.DaemonSetStatus{DesiredNumberScheduled: 0},
+		}
+		ok, msg = daemonSetRolloutReady(ds)
+		if !ok || msg != "" {
+			t.Fatalf("expected ready when no daemonset pods scheduled, got ok=%v msg=%q", ok, msg)
+		}
 	})
 
 	t.Run("summary helpers", func(t *testing.T) {
@@ -189,6 +222,32 @@ func TestRolloutAndStatusHelpers(t *testing.T) {
 		if !ok || msg != "" {
 			t.Fatalf("expected httproute accepted, got ok=%v msg=%q", ok, msg)
 		}
+		route.Status.Parents[0].Conditions[0].Status = metav1.ConditionFalse
+		route.Status.Parents[0].Conditions[0].Message = "backend missing"
+		ok, msg = httpRouteAcceptedByGateway(route, "gw")
+		if ok || !strings.Contains(msg, "not accepted by gateway") {
+			t.Fatalf("expected httproute not accepted, got ok=%v msg=%q", ok, msg)
+		}
+		route.Status.Parents[0].Conditions = []metav1.Condition{
+			{Type: "ResolvedRefs", Status: metav1.ConditionTrue},
+		}
+		ok, msg = httpRouteAcceptedByGateway(route, "gw")
+		if ok || !strings.Contains(msg, "missing Accepted condition") {
+			t.Fatalf("expected missing Accepted condition, got ok=%v msg=%q", ok, msg)
+		}
+		route.Status.Parents[0].Conditions = []metav1.Condition{
+			{Type: "Accepted", Status: metav1.ConditionTrue},
+			{Type: "ResolvedRefs", Status: metav1.ConditionFalse, Message: "service not found"},
+		}
+		ok, msg = httpRouteAcceptedByGateway(route, "gw")
+		if ok || !strings.Contains(msg, "unresolved refs") {
+			t.Fatalf("expected unresolved refs failure, got ok=%v msg=%q", ok, msg)
+		}
+		route.Status.Parents[0].ParentRef.Name = "other-gw"
+		ok, msg = httpRouteAcceptedByGateway(route, "gw")
+		if ok || !strings.Contains(msg, "no parent status for gateway") {
+			t.Fatalf("expected no matching parent, got ok=%v msg=%q", ok, msg)
+		}
 	})
 }
 
@@ -215,6 +274,61 @@ func TestInferencePoolReady_FallbackByMatchLabels(t *testing.T) {
 	if !ok || msg != "" || reason != "" {
 		t.Fatalf("expected pool ready via match labels fallback, got ok=%v msg=%q reason=%q", ok, msg, reason)
 	}
+}
+
+func TestInferencePoolReady_GatewayParentStatus(t *testing.T) {
+	t.Parallel()
+	s := gatewayTestScheme(t)
+	ctx := context.Background()
+
+	t.Run("accepted by gateway parent", func(t *testing.T) {
+		pool := acceptedInferencePool("pool", "ns-a", "gw")
+		cl := fake.NewClientBuilder().WithScheme(s).WithObjects(pool).Build()
+		r := &InferNexServiceReconciler{Client: cl, Scheme: s}
+		ok, msg, reason := r.inferencePoolReady(ctx, pool, "gw")
+		if !ok || msg != "" || reason != "" {
+			t.Fatalf("expected pool ready via gateway parent, got ok=%v msg=%q reason=%q", ok, msg, reason)
+		}
+	})
+
+	t.Run("not accepted by gateway parent", func(t *testing.T) {
+		pool := acceptedInferencePool("pool", "ns-a", "gw")
+		pool.Status.Parents[0].Conditions[0].Status = metav1.ConditionFalse
+		pool.Status.Parents[0].Conditions[0].Message = "selector invalid"
+		cl := fake.NewClientBuilder().WithScheme(s).WithObjects(pool).Build()
+		r := &InferNexServiceReconciler{Client: cl, Scheme: s}
+		ok, msg, reason := r.inferencePoolReady(ctx, pool, "gw")
+		if ok || reason != "InferencePoolNotAccepted" || !strings.Contains(msg, "not accepted by gateway") {
+			t.Fatalf("expected InferencePoolNotAccepted, got ok=%v msg=%q reason=%q", ok, msg, reason)
+		}
+	})
+
+	t.Run("missing accepted condition on parent", func(t *testing.T) {
+		pool := acceptedInferencePool("pool", "ns-a", "gw")
+		pool.Status.Parents[0].Conditions = []metav1.Condition{
+			{Type: "ResolvedRefs", Status: metav1.ConditionTrue},
+		}
+		cl := fake.NewClientBuilder().WithScheme(s).WithObjects(pool).Build()
+		r := &InferNexServiceReconciler{Client: cl, Scheme: s}
+		ok, msg, reason := r.inferencePoolReady(ctx, pool, "gw")
+		if ok || reason != "InferencePoolNotAccepted" || !strings.Contains(msg, "missing Accepted condition") {
+			t.Fatalf("expected missing Accepted on pool parent, got ok=%v msg=%q reason=%q", ok, msg, reason)
+		}
+	})
+
+	t.Run("unresolved refs on parent", func(t *testing.T) {
+		pool := acceptedInferencePool("pool", "ns-a", "gw")
+		pool.Status.Parents[0].Conditions = []metav1.Condition{
+			{Type: "Accepted", Status: metav1.ConditionTrue},
+			{Type: "ResolvedRefs", Status: metav1.ConditionFalse, Message: "backend ref missing"},
+		}
+		cl := fake.NewClientBuilder().WithScheme(s).WithObjects(pool).Build()
+		r := &InferNexServiceReconciler{Client: cl, Scheme: s}
+		ok, msg, reason := r.inferencePoolReady(ctx, pool, "gw")
+		if ok || reason != "InferencePoolRefsUnresolved" || !strings.Contains(msg, "unresolved refs") {
+			t.Fatalf("expected InferencePoolRefsUnresolved, got ok=%v msg=%q reason=%q", ok, msg, reason)
+		}
+	})
 }
 
 func TestStatusForWorkloadKeys_DeploymentAndDaemonSet(t *testing.T) {
@@ -595,6 +709,92 @@ func TestBuildGatewayRoutingReadyCondition(t *testing.T) {
 		}
 		if cond.Reason != "InferencePoolNoEndpoints" || cond.Status != metav1.ConditionFalse {
 			t.Fatalf("unexpected inference pool no endpoints condition: %#v", cond)
+		}
+	})
+
+	t.Run("inference pool not accepted by gateway parent", func(t *testing.T) {
+		enabledTrue := true
+		spec := infernexv1alpha1.InferNexServiceSpec{
+			IntelligentGatewayRouting: &infernexv1alpha1.IntelligentGatewayRoutingSpec{
+				Router:        &infernexv1alpha1.ComponentSpec{Enabled: &enabledTrue},
+				Gateway:       &infernexv1alpha1.GatewayRefSpec{Ref: &infernexv1alpha1.NamedRef{Name: "gw"}},
+				HTTPRoute:     &infernexv1alpha1.HTTPRouteRefSpec{Ref: &infernexv1alpha1.NamedRef{Name: "route"}},
+				InferencePool: &infernexv1alpha1.InferencePoolRefSpec{Ref: &infernexv1alpha1.NamedRef{Name: "pool"}},
+			},
+		}
+		pool := acceptedInferencePool("pool", "ns-a", "gw")
+		pool.Status.Parents[0].Conditions[0].Status = metav1.ConditionFalse
+		pool.Status.Parents[0].Conditions[0].Message = "selector invalid"
+		cl := fake.NewClientBuilder().WithScheme(s).WithObjects(
+			programmedGateway("gw", "ns-a"),
+			acceptedHTTPRoute("route", "ns-a", "gw"),
+			pool,
+		).Build()
+		r := &InferNexServiceReconciler{Client: cl, Scheme: s}
+		cond, err := r.buildGatewayRoutingReadyCondition(ctx, insvc, spec)
+		if err != nil {
+			t.Fatalf("buildGatewayRoutingReadyCondition error: %v", err)
+		}
+		if cond.Reason != "InferencePoolNotAccepted" || cond.Status != metav1.ConditionFalse {
+			t.Fatalf("unexpected inference pool not accepted condition: %#v", cond)
+		}
+	})
+
+	t.Run("inference pool unresolved refs on gateway parent", func(t *testing.T) {
+		enabledTrue := true
+		spec := infernexv1alpha1.InferNexServiceSpec{
+			IntelligentGatewayRouting: &infernexv1alpha1.IntelligentGatewayRoutingSpec{
+				Router:        &infernexv1alpha1.ComponentSpec{Enabled: &enabledTrue},
+				Gateway:       &infernexv1alpha1.GatewayRefSpec{Ref: &infernexv1alpha1.NamedRef{Name: "gw"}},
+				HTTPRoute:     &infernexv1alpha1.HTTPRouteRefSpec{Ref: &infernexv1alpha1.NamedRef{Name: "route"}},
+				InferencePool: &infernexv1alpha1.InferencePoolRefSpec{Ref: &infernexv1alpha1.NamedRef{Name: "pool"}},
+			},
+		}
+		pool := acceptedInferencePool("pool", "ns-a", "gw")
+		pool.Status.Parents[0].Conditions = []metav1.Condition{
+			{Type: "Accepted", Status: metav1.ConditionTrue},
+			{Type: "ResolvedRefs", Status: metav1.ConditionFalse, Message: "backend ref missing"},
+		}
+		cl := fake.NewClientBuilder().WithScheme(s).WithObjects(
+			programmedGateway("gw", "ns-a"),
+			acceptedHTTPRoute("route", "ns-a", "gw"),
+			pool,
+		).Build()
+		r := &InferNexServiceReconciler{Client: cl, Scheme: s}
+		cond, err := r.buildGatewayRoutingReadyCondition(ctx, insvc, spec)
+		if err != nil {
+			t.Fatalf("buildGatewayRoutingReadyCondition error: %v", err)
+		}
+		if cond.Reason != "InferencePoolRefsUnresolved" || cond.Status != metav1.ConditionFalse {
+			t.Fatalf("unexpected inference pool refs unresolved condition: %#v", cond)
+		}
+	})
+
+	t.Run("httproute unresolved refs surfaces HTTPRouteNotAccepted", func(t *testing.T) {
+		enabledTrue := true
+		spec := infernexv1alpha1.InferNexServiceSpec{
+			IntelligentGatewayRouting: &infernexv1alpha1.IntelligentGatewayRoutingSpec{
+				Router:    &infernexv1alpha1.ComponentSpec{Enabled: &enabledTrue},
+				Gateway:   &infernexv1alpha1.GatewayRefSpec{Ref: &infernexv1alpha1.NamedRef{Name: "gw"}},
+				HTTPRoute: &infernexv1alpha1.HTTPRouteRefSpec{Ref: &infernexv1alpha1.NamedRef{Name: "route"}},
+			},
+		}
+		route := acceptedHTTPRoute("route", "ns-a", "gw")
+		route.Status.Parents[0].Conditions = []metav1.Condition{
+			{Type: "Accepted", Status: metav1.ConditionTrue},
+			{Type: "ResolvedRefs", Status: metav1.ConditionFalse, Message: "service not found"},
+		}
+		cl := fake.NewClientBuilder().WithScheme(s).WithObjects(
+			programmedGateway("gw", "ns-a"),
+			route,
+		).Build()
+		r := &InferNexServiceReconciler{Client: cl, Scheme: s}
+		cond, err := r.buildGatewayRoutingReadyCondition(ctx, insvc, spec)
+		if err != nil {
+			t.Fatalf("buildGatewayRoutingReadyCondition error: %v", err)
+		}
+		if cond.Reason != "HTTPRouteNotAccepted" || cond.Status != metav1.ConditionFalse {
+			t.Fatalf("unexpected httproute unresolved refs condition: %#v", cond)
 		}
 	})
 }
@@ -1366,6 +1566,60 @@ func TestComputeInferNexServiceStatus_ReadySemantics(t *testing.T) {
 		}
 	})
 
+	t.Run("direct daemonset generation not observed", func(t *testing.T) {
+		insvc := &infernexv1alpha1.InferNexService{ObjectMeta: metav1.ObjectMeta{Name: "demo", Namespace: "ns-a"}}
+		ds := &appsv1.DaemonSet{
+			ObjectMeta: metav1.ObjectMeta{Name: "demo-cache-indexer", Namespace: "ns-a", Generation: 2},
+			Status: appsv1.DaemonSetStatus{
+				ObservedGeneration:     1,
+				DesiredNumberScheduled: 2,
+				NumberReady:            2,
+				UpdatedNumberScheduled: 2,
+			},
+		}
+		cl := fake.NewClientBuilder().WithScheme(s).WithObjects(ds).Build()
+		r := &InferNexServiceReconciler{Client: cl, Scheme: s}
+		desired := map[string]componentPlan{
+			"cache-indexer": {Replicas: &replicas, WorkloadKind: workloadKindDaemonSet},
+		}
+		st, err := r.computeInferNexServiceStatus(ctx, insvc, desired, infernexv1alpha1.InferNexServiceSpec{}, "aggregate")
+		if err != nil {
+			t.Fatalf("computeInferNexServiceStatus error: %v", err)
+		}
+		assertReadySemantics(t, st, false, readyReasonCacheIndexerNotReady)
+		if st.Components == nil || st.Components.CacheIndexer == nil ||
+			!strings.Contains(st.Components.CacheIndexer.Message, "observe latest spec") {
+			t.Fatalf("expected generation mismatch in cache-indexer message, got %#v", st.Components)
+		}
+	})
+
+	t.Run("direct daemonset rollout not updated", func(t *testing.T) {
+		insvc := &infernexv1alpha1.InferNexService{ObjectMeta: metav1.ObjectMeta{Name: "demo", Namespace: "ns-a"}}
+		ds := &appsv1.DaemonSet{
+			ObjectMeta: metav1.ObjectMeta{Name: "demo-cache-indexer", Namespace: "ns-a", Generation: 1},
+			Status: appsv1.DaemonSetStatus{
+				ObservedGeneration:     1,
+				DesiredNumberScheduled: 3,
+				NumberReady:            3,
+				UpdatedNumberScheduled: 1,
+			},
+		}
+		cl := fake.NewClientBuilder().WithScheme(s).WithObjects(ds).Build()
+		r := &InferNexServiceReconciler{Client: cl, Scheme: s}
+		desired := map[string]componentPlan{
+			"cache-indexer": {Replicas: &replicas, WorkloadKind: workloadKindDaemonSet},
+		}
+		st, err := r.computeInferNexServiceStatus(ctx, insvc, desired, infernexv1alpha1.InferNexServiceSpec{}, "aggregate")
+		if err != nil {
+			t.Fatalf("computeInferNexServiceStatus error: %v", err)
+		}
+		assertReadySemantics(t, st, false, readyReasonCacheIndexerNotReady)
+		if st.Components == nil || st.Components.CacheIndexer == nil ||
+			!strings.Contains(st.Components.CacheIndexer.Message, "updated pods") {
+			t.Fatalf("expected updated pods message, got %#v", st.Components)
+		}
+	})
+
 	// P2: daemonset cache-indexer not ready
 	t.Run("direct daemonset cache indexer not ready", func(t *testing.T) {
 		insvc := &infernexv1alpha1.InferNexService{ObjectMeta: metav1.ObjectMeta{Name: "demo", Namespace: "ns-a"}}
@@ -1511,6 +1765,54 @@ func TestComputeInferNexServiceStatus_ReadySemantics(t *testing.T) {
 			t.Fatalf("computeInferNexServiceStatus error: %v", err)
 		}
 		assertReadySemantics(t, st, false, readyReasonInferenceBackendNotReady)
+	})
+
+	t.Run("direct ready reason InferencePoolNotAccepted", func(t *testing.T) {
+		insvc := &infernexv1alpha1.InferNexService{ObjectMeta: metav1.ObjectMeta{Name: "demo", Namespace: "ns-a"}}
+		effective := igrEnabledEffectiveSpec("gw", "route", "pool")
+		pool := acceptedInferencePool("pool", "ns-a", "gw")
+		pool.Status.Parents[0].Conditions[0].Status = metav1.ConditionFalse
+		pool.Status.Parents[0].Conditions[0].Message = "selector invalid"
+		cl := fake.NewClientBuilder().WithScheme(s).WithObjects(
+			readyDeployment("demo-engine-aggregate", "ns-a", replicas),
+			programmedGateway("gw", "ns-a"),
+			acceptedHTTPRoute("route", "ns-a", "gw"),
+			pool,
+		).Build()
+		r := &InferNexServiceReconciler{Client: cl, Scheme: s}
+		desired := map[string]componentPlan{
+			"engine-aggregate": {Replicas: &replicas, WorkloadKind: workloadKindDeployment},
+		}
+		st, err := r.computeInferNexServiceStatus(ctx, insvc, desired, effective, "aggregate")
+		if err != nil {
+			t.Fatalf("computeInferNexServiceStatus error: %v", err)
+		}
+		assertReadySemantics(t, st, false, "InferencePoolNotAccepted")
+	})
+
+	t.Run("direct ready reason InferencePoolRefsUnresolved", func(t *testing.T) {
+		insvc := &infernexv1alpha1.InferNexService{ObjectMeta: metav1.ObjectMeta{Name: "demo", Namespace: "ns-a"}}
+		effective := igrEnabledEffectiveSpec("gw", "route", "pool")
+		pool := acceptedInferencePool("pool", "ns-a", "gw")
+		pool.Status.Parents[0].Conditions = []metav1.Condition{
+			{Type: "Accepted", Status: metav1.ConditionTrue},
+			{Type: "ResolvedRefs", Status: metav1.ConditionFalse, Message: "backend ref missing"},
+		}
+		cl := fake.NewClientBuilder().WithScheme(s).WithObjects(
+			readyDeployment("demo-engine-aggregate", "ns-a", replicas),
+			programmedGateway("gw", "ns-a"),
+			acceptedHTTPRoute("route", "ns-a", "gw"),
+			pool,
+		).Build()
+		r := &InferNexServiceReconciler{Client: cl, Scheme: s}
+		desired := map[string]componentPlan{
+			"engine-aggregate": {Replicas: &replicas, WorkloadKind: workloadKindDeployment},
+		}
+		st, err := r.computeInferNexServiceStatus(ctx, insvc, desired, effective, "aggregate")
+		if err != nil {
+			t.Fatalf("computeInferNexServiceStatus error: %v", err)
+		}
+		assertReadySemantics(t, st, false, "InferencePoolRefsUnresolved")
 	})
 
 	t.Run("direct ready reason HTTPRouteNotAccepted", func(t *testing.T) {
