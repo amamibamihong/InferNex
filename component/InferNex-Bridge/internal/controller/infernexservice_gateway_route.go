@@ -18,6 +18,7 @@ import (
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
@@ -29,6 +30,7 @@ import (
 
 const (
 	managedGatewaySuffix       = "infernex-gateway"
+	managedEnvoyProxySuffix    = "infernex-nodeport"
 	managedHTTPRouteSuffix     = "infernex-route"
 	managedInferencePoolSuffix = "inference-pool"
 	defaultEndpointPickerPort  = 9002
@@ -77,12 +79,21 @@ func (r *InferNexServiceReconciler) reconcileGateway(
 			r.recordWarn(owner, "GatewayRefFailed", "failed to cleanup managed gateway before using ref %q: %v", cfg.Ref.Name, err)
 			return nil, err
 		}
+		if err := r.deleteManagedEnvoyProxy(ctx, owner); err != nil {
+			r.recordWarn(owner, "GatewayRefFailed", "failed to cleanup managed envoyproxy before using ref %q: %v", cfg.Ref.Name, err)
+			return nil, err
+		}
 		r.recordNormal(owner, "GatewayReferenced", "use gateway ref %s/%s", owner.Namespace, cfg.Ref.Name)
 		return toHTTPRouteParentRef(owner.Namespace, *cfg.Ref), nil
 	}
-	spec := defaultGatewaySpec()
+	spec := defaultGatewaySpec(owner)
 	if cfg != nil && cfg.Spec != nil {
 		spec = cfg.Spec.DeepCopy()
+	}
+	if ensureDefaultNodePortEnvoyProxyRef(spec, owner) {
+		if err := r.reconcileManagedEnvoyProxy(ctx, owner); err != nil {
+			return nil, err
+		}
 	}
 	name := fmt.Sprintf("%s-%s", owner.Name, managedGatewaySuffix)
 	gw := &gwapiv1.Gateway{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: owner.Namespace}}
@@ -99,6 +110,40 @@ func (r *InferNexServiceReconciler) reconcileGateway(
 		r.recordNormal(owner, "GatewayReconciled", "gateway %s/%s %s", owner.Namespace, name, op)
 	}
 	return managedInfernexGatewayParentRefs(owner), nil
+}
+
+func (r *InferNexServiceReconciler) reconcileManagedEnvoyProxy(
+	ctx context.Context,
+	owner *infernexv1alpha1.InferNexService,
+) error {
+	name := managedEnvoyProxyName(owner)
+	proxy := &unstructured.Unstructured{}
+	proxy.SetAPIVersion("gateway.envoyproxy.io/v1alpha1")
+	proxy.SetKind("EnvoyProxy")
+	proxy.SetName(name)
+	proxy.SetNamespace(owner.Namespace)
+	op, err := controllerutil.CreateOrUpdate(ctx, r.Client, proxy, func() error {
+		proxy.SetLabels(managedGatewayLabels(owner.Name))
+		proxy.Object["spec"] = map[string]interface{}{
+			"provider": map[string]interface{}{
+				"type": "Kubernetes",
+				"kubernetes": map[string]interface{}{
+					"envoyService": map[string]interface{}{
+						"type": "NodePort",
+					},
+				},
+			},
+		}
+		return controllerutil.SetControllerReference(owner, proxy, r.Scheme)
+	})
+	if err != nil {
+		r.recordWarn(owner, "EnvoyProxyReconcileFailed", "reconcile envoyproxy %s/%s failed: %v", owner.Namespace, name, err)
+		return err
+	}
+	if op != controllerutil.OperationResultNone {
+		r.recordNormal(owner, "EnvoyProxyReconciled", "envoyproxy %s/%s %s", owner.Namespace, name, op)
+	}
+	return nil
 }
 
 func (r *InferNexServiceReconciler) reconcileInferencePool(
@@ -170,15 +215,53 @@ func (r *InferNexServiceReconciler) reconcileHTTPRoute(
 	return err
 }
 
-func defaultGatewaySpec() *gwapiv1.GatewaySpec {
+func defaultGatewaySpec(owner *infernexv1alpha1.InferNexService) *gwapiv1.GatewaySpec {
 	return &gwapiv1.GatewaySpec{
 		GatewayClassName: gwapiv1.ObjectName(defaultGatewayClassName),
+		Infrastructure: &gwapiv1.GatewayInfrastructure{
+			ParametersRef: defaultNodePortEnvoyProxyRef(owner),
+		},
 		Listeners: []gwapiv1.Listener{{
 			Name:     gwapiv1.SectionName(defaultGatewayListenerName),
 			Port:     gwapiv1.PortNumber(defaultGatewayPort),
 			Protocol: gwapiv1.HTTPProtocolType,
 		}},
 	}
+}
+
+func ensureDefaultNodePortEnvoyProxyRef(spec *gwapiv1.GatewaySpec, owner *infernexv1alpha1.InferNexService) bool {
+	if spec == nil || owner == nil {
+		return false
+	}
+	if spec.Infrastructure == nil {
+		spec.Infrastructure = &gwapiv1.GatewayInfrastructure{}
+	}
+	if spec.Infrastructure.ParametersRef != nil {
+		return isDefaultNodePortEnvoyProxyRef(spec.Infrastructure.ParametersRef, owner)
+	}
+	spec.Infrastructure.ParametersRef = defaultNodePortEnvoyProxyRef(owner)
+	return true
+}
+
+func defaultNodePortEnvoyProxyRef(owner *infernexv1alpha1.InferNexService) *gwapiv1.LocalParametersReference {
+	return &gwapiv1.LocalParametersReference{
+		Group: gwapiv1.Group("gateway.envoyproxy.io"),
+		Kind:  gwapiv1.Kind("EnvoyProxy"),
+		Name:  managedEnvoyProxyName(owner),
+	}
+}
+
+func isDefaultNodePortEnvoyProxyRef(ref *gwapiv1.LocalParametersReference, owner *infernexv1alpha1.InferNexService) bool {
+	if ref == nil || owner == nil {
+		return false
+	}
+	return ref.Group == gwapiv1.Group("gateway.envoyproxy.io") &&
+		ref.Kind == gwapiv1.Kind("EnvoyProxy") &&
+		ref.Name == managedEnvoyProxyName(owner)
+}
+
+func managedEnvoyProxyName(owner *infernexv1alpha1.InferNexService) string {
+	return fmt.Sprintf("%s-%s", owner.Name, managedEnvoyProxySuffix)
 }
 
 func toHTTPRouteParentRef(defaultNS string, ref infernexv1alpha1.NamedRef) []gwapiv1.ParentReference {
@@ -224,6 +307,9 @@ func (r *InferNexServiceReconciler) deleteManagedGatewayRouting(
 		return err
 	}
 	if err := r.deleteManagedGateway(ctx, owner); err != nil {
+		return err
+	}
+	if err := r.deleteManagedEnvoyProxy(ctx, owner); err != nil {
 		return err
 	}
 	return nil
@@ -278,6 +364,26 @@ func (r *InferNexServiceReconciler) deleteManagedGateway(ctx context.Context, ow
 		return nil
 	}
 	if err := r.Delete(ctx, gw); err != nil && !apierrors.IsNotFound(err) {
+		return err
+	}
+	return nil
+}
+
+func (r *InferNexServiceReconciler) deleteManagedEnvoyProxy(ctx context.Context, owner *infernexv1alpha1.InferNexService) error {
+	name := managedEnvoyProxyName(owner)
+	proxy := &unstructured.Unstructured{}
+	proxy.SetAPIVersion("gateway.envoyproxy.io/v1alpha1")
+	proxy.SetKind("EnvoyProxy")
+	if err := r.Get(ctx, types.NamespacedName{Namespace: owner.Namespace, Name: name}, proxy); err != nil {
+		if apierrors.IsNotFound(err) {
+			return nil
+		}
+		return err
+	}
+	if !bridgeOwnsGatewayAPIObject(owner, proxy) {
+		return nil
+	}
+	if err := r.Delete(ctx, proxy); err != nil && !apierrors.IsNotFound(err) {
 		return err
 	}
 	return nil

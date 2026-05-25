@@ -17,8 +17,13 @@ kubectl apply -k config/crd
 ## Install
 
 ```bash
-helm install infernex-bridge ./chart/infernex-bridge -n infernex-system --create-namespace
+helm upgrade --install infernex-bridge ./chart/infernex-bridge \
+  -n infernex-bridge-system --create-namespace
 ```
+
+When the release name equals the chart name (`infernex-bridge`), workload names stay `infernex-bridge`
+(not `infernex-bridge-infernex-bridge`). Use a different release name (e.g. `helm install bridge ...`)
+to get `bridge-infernex-bridge`, or set `fullnameOverride`.
 
 ## Common values
 
