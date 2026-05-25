@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	servingv1alpha1 "github.com/kserve/kserve/pkg/apis/serving/v1alpha1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/rest"
 	igwapiv1 "sigs.k8s.io/gateway-api-inference-extension/api/v1"
@@ -61,7 +60,6 @@ func TestSchemeRegistersCoreTypes(t *testing.T) {
 		{infernexv1alpha1.GroupVersion, "InferNexServiceConfig"},
 		{schema.GroupVersion{Group: gwapiv1.GroupName, Version: gwapiv1.GroupVersion.Version}, "Gateway"},
 		{schema.GroupVersion{Group: igwapiv1.GroupName, Version: igwapiv1.GroupVersion.Version}, "InferencePool"},
-		{servingv1alpha1.SchemeGroupVersion, "LLMInferenceService"},
 	}
 	for _, tc := range cases {
 		if !scheme.Recognizes(tc.gv.WithKind(tc.kind)) {

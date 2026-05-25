@@ -5,9 +5,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	servingv1alpha1 "github.com/kserve/kserve/pkg/apis/serving/v1alpha1"
 	admissionv1 "k8s.io/api/admission/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
@@ -18,11 +16,7 @@ import (
 
 func webhookRuntimeTestScheme(t *testing.T) *runtime.Scheme {
 	t.Helper()
-	s := runtime.NewScheme()
-	if err := servingv1alpha1.AddToScheme(s); err != nil {
-		t.Fatal(err)
-	}
-	return s
+	return runtime.NewScheme()
 }
 
 func newLLMISVCConfig(ns, name string) *unstructured.Unstructured {
@@ -154,17 +148,12 @@ func TestLLMInferenceServiceMutatingHandler_Handle_SkipWhenNoRuntimeLabel(t *tes
 		decoder: admission.NewDecoder(s),
 	}
 
-	llm := &servingv1alpha1.LLMInferenceService{
-		TypeMeta: metav1.TypeMeta{
-			APIVersion: "serving.kserve.io/v1alpha1",
-			Kind:       "LLMInferenceService",
-		},
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "demo",
-			Namespace: "user-ns",
-			Labels:    map[string]string{},
-		},
-	}
+	llm := &unstructured.Unstructured{}
+	llm.SetAPIVersion("serving.kserve.io/v1alpha1")
+	llm.SetKind("LLMInferenceService")
+	llm.SetName("demo")
+	llm.SetNamespace("user-ns")
+	llm.SetLabels(map[string]string{})
 	raw, err := json.Marshal(llm)
 	if err != nil {
 		t.Fatal(err)
@@ -180,6 +169,43 @@ func TestLLMInferenceServiceMutatingHandler_Handle_SkipWhenNoRuntimeLabel(t *tes
 	ann, found, _ := unstructured.NestedString(after.Object, "metadata", "annotations", configMutatedAnnotationKey)
 	if found || ann != "" {
 		t.Fatalf("unexpected mutation annotation when runtime label missing: found=%v ann=%q", found, ann)
+	}
+}
+
+func TestLLMInferenceServiceMutatingHandler_Handle_SkipWhenUnexpectedGVK(t *testing.T) {
+	t.Parallel()
+	s := webhookRuntimeTestScheme(t)
+	targetName := infernexMutateTargetLLMInferenceServiceConfigNames[0]
+	cfg := newLLMISVCConfig("user-ns", targetName)
+
+	cl := fake.NewClientBuilder().WithScheme(s).WithRuntimeObjects(cfg).Build()
+	h := &llmInferenceServiceMutatingHandler{
+		client:  cl,
+		decoder: admission.NewDecoder(s),
+	}
+
+	llm := &unstructured.Unstructured{}
+	llm.SetAPIVersion("serving.kserve.io/v1beta1")
+	llm.SetKind("LLMInferenceService")
+	llm.SetName("demo")
+	llm.SetNamespace("user-ns")
+	llm.SetLabels(map[string]string{runtimeLabelKey: runtimeLabelValue})
+
+	raw, err := json.Marshal(llm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp := h.Handle(context.Background(), admission.Request{AdmissionRequest: admissionv1.AdmissionRequest{
+		Object: runtime.RawExtension{Raw: raw},
+	}})
+	if !resp.Allowed {
+		t.Fatalf("expected Allowed for unexpected GVK skip, got %v", resp.Result)
+	}
+
+	after := fetchConfig(t, cl, "user-ns", targetName)
+	ann, found, _ := unstructured.NestedString(after.Object, "metadata", "annotations", configMutatedAnnotationKey)
+	if found || ann != "" {
+		t.Fatalf("unexpected mutation annotation when GVK is unsupported: found=%v ann=%q", found, ann)
 	}
 }
 

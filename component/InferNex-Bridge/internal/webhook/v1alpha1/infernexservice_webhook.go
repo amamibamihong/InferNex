@@ -15,9 +15,10 @@ package v1alpha1
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
-	servingv1alpha1 "github.com/kserve/kserve/pkg/apis/serving/v1alpha1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -28,10 +29,17 @@ import (
 const (
 	runtimeLabelKey   = "infernex.io/runtime"
 	runtimeLabelValue = "true"
+	llmKind           = "LLMInferenceService"
+	llmGroup          = "serving.kserve.io"
 
 	configMutatedAnnotationKey = "infernex.io/llm-inference-service-config-mutated"
 	mutatedAnnotationValue     = "infernex"
 )
+
+var supportedLLMVersions = map[string]struct{}{
+	"v1alpha1": {},
+	"v1alpha2": {},
+}
 
 // +kubebuilder:webhook:path=/mutate-serving-kserve-io-v1alpha1-llminferenceservice,mutating=true,failurePolicy=fail,sideEffects=NoneOnDryRun,groups=serving.kserve.io,resources=llminferenceservices,verbs=create;update,versions=v1alpha1,name=mllminferenceservice-v1alpha1.kb.io,admissionReviewVersions=v1
 // +kubebuilder:rbac:groups=serving.kserve.io,resources=llminferenceserviceconfigs,verbs=get;list;watch;update;patch
@@ -56,20 +64,52 @@ type llmInferenceServiceMutatingHandler struct {
 }
 
 func (h *llmInferenceServiceMutatingHandler) Handle(ctx context.Context, req admission.Request) admission.Response {
-	llm := &servingv1alpha1.LLMInferenceService{}
+	llm := &unstructured.Unstructured{}
 	if err := h.decoder.Decode(req, llm); err != nil {
 		return admission.Errored(400, err)
 	}
-	if !infernexRuntimeLabels(llm.Labels) {
+	if !isSupportedLLMInferenceServiceGVK(llm) {
+		return admission.Allowed("skip mutation for unexpected GVK")
+	}
+	if !infernexRuntimeLabels(readObjectLabels(llm.Object)) {
 		return admission.Allowed("skip mutation for non-infernex runtime")
 	}
 
-	ns := strings.TrimSpace(llm.Namespace)
+	ns := strings.TrimSpace(llm.GetNamespace())
 	if err := h.mutateInstalledConfigs(ctx, ns); err != nil {
 		return admission.Errored(500, err)
 	}
 
 	return admission.Allowed("mutated installed llmisvc configs for infernex runtime")
+}
+
+func isSupportedLLMInferenceServiceGVK(obj *unstructured.Unstructured) bool {
+	if obj == nil || obj.GetKind() != llmKind {
+		return false
+	}
+	gv, err := schema.ParseGroupVersion(strings.TrimSpace(obj.GetAPIVersion()))
+	if err != nil || gv.Group != llmGroup {
+		return false
+	}
+	_, ok := supportedLLMVersions[gv.Version]
+	return ok
+}
+
+func readObjectLabels(obj map[string]interface{}) map[string]string {
+	labels := map[string]string{}
+	raw, found, err := unstructured.NestedMap(obj, "metadata", "labels")
+	if err != nil || !found {
+		return labels
+	}
+	for k, v := range raw {
+		switch val := v.(type) {
+		case string:
+			labels[k] = val
+		default:
+			labels[k] = strings.TrimSpace(fmt.Sprint(val))
+		}
+	}
+	return labels
 }
 
 func (h *llmInferenceServiceMutatingHandler) mutateInstalledConfigs(ctx context.Context, namespace string) error {
