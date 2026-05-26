@@ -401,6 +401,27 @@ The Redis Deployment is shared per release; only one resource profile is applied
 {{- end }}
 
 {{/*
+Get mooncake master shared config from the first enabled service
+with kvTransferConfig.mooncake.use_store and master defined.
+Falls back to legacy top-level .Values.mooncakeMaster if present.
+*/}}
+{{- define "vllm.mooncake.master.config" -}}
+{{- $picked := false -}}
+{{- $master := dict -}}
+{{- range .Values.services -}}
+{{- if and (not $picked) .enabled .kvTransferConfig .kvTransferConfig.mooncake .kvTransferConfig.mooncake.use_store .kvTransferConfig.mooncake.master -}}
+{{- $picked = true -}}
+{{- $master = .kvTransferConfig.mooncake.master -}}
+{{- end -}}
+{{- end -}}
+{{- if $picked -}}
+{{- toYaml $master -}}
+{{- else if .Values.mooncakeMaster -}}
+{{- toYaml .Values.mooncakeMaster -}}
+{{- end -}}
+{{- end }}
+
+{{/*
 Get mooncake master resources from the first enabled service
 with kvTransferConfig.mooncake.use_store and master.resources defined.
 The master Deployment is shared per release; only one resource profile is applied.

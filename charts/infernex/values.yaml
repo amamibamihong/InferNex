@@ -15,6 +15,10 @@ global:
   env:
     - name: HF_HUB_OFFLINE # HuggingFace Hub 离线开关（1=离线；0=在线）
       value: "0"
+    - name: PYTHONHASHSEED # cache-indexer 要求与所有目标 vLLM Pod 保持一致
+      value: "0"
+    - name: VLLM_KV_EVENTS_USE_INT_BLOCK_HASHES # 与 cache-indexer 的 BlockHash 归一化规则保持一致
+      value: "1"
 
   modelName: "Qwen/Qwen3-8B" # 推理模型名称
   modelPath: "" # 推理模型本地路径（可选）。若配置，则 vLLM 使用该路径启动模型，否则使用 modelName。
@@ -53,7 +57,7 @@ hermes-router:
             decodePodScoreWeight: 1.0
             kvCacheManagerIP: cache-indexer-service
             kvCacheManagerPort: 8080
-            kvCacheManagerPath: /match_sort
+            kvCacheManagerPath: /kv-cache/hit-rate
             kvCacheManagerTimeout: 10
         - type: picker-pd-kv-cache-aware
         - type: pd-header-handler
@@ -81,7 +85,7 @@ hermes-router:
             mode: SIMPLE         
             insecureSkipVerify: true
       retryConfig:
-        enabled: false
+        enabled: true
         retryOn: "connect-failure,refused-stream,unavailable,cancelled,retriable-status-codes,5xx,reset"
         numRetries: 3
 
@@ -107,15 +111,14 @@ inference-backend:
       enable: true
 
   services:
-  - name: vllm-pd-2p1d-01
-    enabled: true 
+  - name: vllm-pd-1p1d-01
+    enabled: true
     mode: pd # 推理后端模式：pd（分离部署）或 aggregated（聚合部署）
     service:
       port: 8000
     pdGroupID: "qwen3-8b-pd-01"
 
     kvTransferConfig:
-      # kv_role、kv_rank、engine_id、tp_size、dp_size 等节点特定字段会自动填充，无需手动配置
       connectorConfig:
         kv_connector: "MultiConnector"
         kv_connector_extra_config:
@@ -133,6 +136,10 @@ inference-backend:
                 backend: "mooncake"
       mooncake: # 使用mooncake的配置
         use_store: true # 是否使用 mooncake store
+        master: # 共享 mooncake master 配置（多 service 启用时取首个已配置项）
+          rpcPort: 50051
+          servicePort: 30089
+          httpPort: 9003 # cache-indexer L3 依赖该 admin HTTP 端口（/get_all_keys、/query_key、/get_all_segments）
         # mooncake 配置文件内容（YAML 格式，initContainer 会自动替换 $POD_IP 并转换为 JSON）
         config: |
           local_hostname: "$POD_IP"
@@ -142,12 +149,12 @@ inference-backend:
           protocol: "ascend"
           global_segment_size: 42949672960
           use_ascend_direct: true
-    
-    pd:      
+
+    pd:
       prefill:
         replicas: 1
         enablePrefixCaching: true
-        tensorParallelSize: 2
+        tensorParallelSize: 1
         dataParallelSize: 1
         pipelineParallelSize: 1
         maxModelLen: 10000
@@ -157,21 +164,26 @@ inference-backend:
         env: []
         volumeMounts: []
         volumes: []
-        extraArgs: []
+        extraArgs:
+          - --prefix-caching-hash-algo sha256_cbor
+          - --enable-prompt-tokens-details
 
       decode:
         replicas: 1
-        enablePrefixCaching: false
+        enablePrefixCaching: true
         tensorParallelSize: 1
         dataParallelSize: 1
         pipelineParallelSize: 1
         maxModelLen: 10000
         maxNumBatchedTokens: 40960
         gpuMemoryUtilization: 0.8
+        blockSize: 128
         env: []
         volumeMounts: []
         volumes: []
-        extraArgs: []
+        extraArgs:
+          - --prefix-caching-hash-algo sha256_cbor
+          - --enable-prompt-tokens-details
 
       proxyServer:
         discoveryInterval: 10
@@ -187,19 +199,20 @@ inference-backend:
 # cache indexer
 cache-indexer:
   enabled: true
-  app:
-    serviceDiscovery: 
-      labelSelector: "openfuyao.com/engine=vllm" # 推理后端的推理引擎标识 Label
-      refreshInterval: 10
+  image:
+    repository: cr.openfuyao.cn/openfuyao/cache-indexer
+    tag: "latest"
+  discovery:
+    refreshInterval: 10s
+    vllm:
+      zmqPortName: zmq-pub
+    mooncakeMaster:
+      httpPortName: http
+      httpPort: 9003
 
   service:
     name: cache-indexer-service
     port: 8080
-  
-  image:
-    repository: cr.openfuyao.cn/openfuyao/cache-indexer
-    tag: "latest"
-
 
 eagle-eye:
   enabled: true
@@ -215,7 +228,6 @@ eagle-eye:
       core:
         repository: cr.openfuyao.cn/openfuyao/eagle-eye-hardware-diagnosis
         tag: "latest"
-
 
 pd-orchestrator:
   elastic-scaler:

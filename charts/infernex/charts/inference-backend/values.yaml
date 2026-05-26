@@ -138,6 +138,9 @@ services:
               cpu: "200m"
               memory: "200Mi"
         master: # 共享 mooncake master Pod 资源（多 service 启用时取首个已配置项）
+          rpcPort: 50051
+          servicePort: 30089
+          httpPort: 9003 # cache-indexer L3 依赖该 admin HTTP 端口（/get_all_keys、/query_key、/get_all_segments）
           resources:
             requests:
               cpu: "2"
@@ -186,6 +189,7 @@ services:
         maxModelLen: 10000
         maxNumBatchedTokens: 40960
         gpuMemoryUtilization: 0.8
+        blockSize: 128
         env:
           - name: UB_SHARE_MEMORY
             value: "true"
@@ -234,6 +238,9 @@ services:
               cpu: "200m"
               memory: "200Mi"
         master:
+          rpcPort: 50051
+          servicePort: 30089
+          httpPort: 9003 # cache-indexer L3 依赖该 admin HTTP 端口（/get_all_keys、/query_key、/get_all_segments）
           resources:
             requests:
               cpu: "2"
