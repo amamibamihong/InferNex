@@ -1,0 +1,140 @@
+package controller
+
+import (
+	"testing"
+
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	gwapiv1 "sigs.k8s.io/gateway-api/apis/v1"
+
+	infernexv1alpha1 "gitcode.com/openFuyao/InferNex/api/v1alpha1"
+)
+
+func TestGatewayDefaultHelpers(t *testing.T) {
+	t.Parallel()
+	owner := &infernexv1alpha1.InferNexService{
+		ObjectMeta: metav1.ObjectMeta{Name: "demo", Namespace: "ns-a"},
+	}
+
+	t.Run("inferBackendComponent aggregate and pd", func(t *testing.T) {
+		agg := inferBackendComponent(infernexv1alpha1.InferNexServiceSpec{})
+		if agg != "engine-aggregate" {
+			t.Fatalf("expected aggregate backend, got %q", agg)
+		}
+		pdDecode := inferBackendComponent(infernexv1alpha1.InferNexServiceSpec{
+			Engine: &infernexv1alpha1.InferenceEngineSpec{
+				PD: &infernexv1alpha1.PDModeServingSpec{
+					Prefill: &infernexv1alpha1.InferenceEngineWorkloadSpec{},
+					Decode:  &infernexv1alpha1.InferenceEngineWorkloadSpec{},
+				},
+			},
+		})
+		if pdDecode != "engine-pd-decode" {
+			t.Fatalf("decode should win when both pd workloads present, got %q", pdDecode)
+		}
+	})
+
+	t.Run("inferBackendServiceName pd uses shared workload svc", func(t *testing.T) {
+		name := inferBackendServiceName(owner, infernexv1alpha1.InferNexServiceSpec{
+			Engine: &infernexv1alpha1.InferenceEngineSpec{
+				PD: &infernexv1alpha1.PDModeServingSpec{
+					Prefill: &infernexv1alpha1.InferenceEngineWorkloadSpec{},
+				},
+			},
+		})
+		if name != "demo-workload-svc" {
+			t.Fatalf("expected pd shared service name, got %q", name)
+		}
+		aggName := inferBackendServiceName(owner, infernexv1alpha1.InferNexServiceSpec{
+			Engine: &infernexv1alpha1.InferenceEngineSpec{
+				Aggregate: &infernexv1alpha1.InferenceEngineWorkloadSpec{},
+			},
+		})
+		if aggName != "demo-engine-aggregate" {
+			t.Fatalf("expected aggregate service name, got %q", aggName)
+		}
+	})
+
+	t.Run("inference pool match labels direct pd vs linked", func(t *testing.T) {
+		direct := &infernexv1alpha1.InferNexService{
+			ObjectMeta: metav1.ObjectMeta{Name: "demo", Namespace: "ns-a"},
+			Spec: infernexv1alpha1.InferNexServiceSpec{
+				Engine: &infernexv1alpha1.InferenceEngineSpec{
+					PD: &infernexv1alpha1.PDModeServingSpec{
+						Prefill: &infernexv1alpha1.InferenceEngineWorkloadSpec{},
+					},
+				},
+			},
+		}
+		labels := infernexManagedInferencePoolMatchLabels(direct, direct.Spec)
+		if labels == nil || string(labels["infernex.io/owner"]) != "demo" {
+			t.Fatalf("expected direct pd owner label, got %#v", labels)
+		}
+		linked := direct.DeepCopy()
+		linked.Spec.SourceRef = &infernexv1alpha1.SourceRef{Kind: "LLMInferenceService", Name: "llm"}
+		linkedLabels := infernexManagedInferencePoolMatchLabels(linked, linked.Spec)
+		if linkedLabels == nil || string(linkedLabels["app.kubernetes.io/part-of"]) != valueKServeAppPartOf {
+			t.Fatalf("expected linked pd kserve part-of label, got %#v", linkedLabels)
+		}
+	})
+
+	t.Run("managed httproute spec has three rules", func(t *testing.T) {
+		parentRefs := managedInfernexGatewayParentRefs(owner)
+		spec := infernexManagedHTTPRouteSpec(owner, infernexv1alpha1.InferNexServiceSpec{
+			Engine: &infernexv1alpha1.InferenceEngineSpec{
+				Aggregate: &infernexv1alpha1.InferenceEngineWorkloadSpec{},
+			},
+		}, parentRefs, "demo-inference-pool")
+		if len(spec.Rules) != 3 {
+			t.Fatalf("expected 3 httproute rules, got %d", len(spec.Rules))
+		}
+	})
+
+	t.Run("resolvedGatewayNamespacedName gateway spec branch", func(t *testing.T) {
+		r := &InferNexServiceReconciler{}
+		igr := &infernexv1alpha1.IntelligentGatewayRoutingSpec{
+			Gateway: &infernexv1alpha1.GatewayRefSpec{
+				Spec: &gwapiv1.GatewaySpec{},
+			},
+		}
+		key := r.resolvedGatewayNamespacedName(owner, igr)
+		if key.Name != "demo-"+managedGatewaySuffix {
+			t.Fatalf("expected managed gateway name when spec provided, got %v", key)
+		}
+		custom := r.resolvedGatewayNamespacedName(owner, &infernexv1alpha1.IntelligentGatewayRoutingSpec{
+			Gateway: &infernexv1alpha1.GatewayRefSpec{Ref: &infernexv1alpha1.NamedRef{Name: "custom-gw"}},
+		})
+		if custom.Name != "custom-gw" {
+			t.Fatalf("expected custom gateway ref name, got %v", custom)
+		}
+	})
+}
+
+func TestRouterNeedsTemplate(t *testing.T) {
+	t.Parallel()
+	enabledTrue := true
+	enabledFalse := false
+	if !routerNeedsTemplate(&infernexv1alpha1.InferNexServiceSpec{
+		IntelligentGatewayRouting: &infernexv1alpha1.IntelligentGatewayRoutingSpec{
+			Router: &infernexv1alpha1.ComponentSpec{Enabled: &enabledTrue},
+		},
+	}) {
+		t.Fatal("router enabled without template should need fill")
+	}
+	if routerNeedsTemplate(&infernexv1alpha1.InferNexServiceSpec{
+		IntelligentGatewayRouting: &infernexv1alpha1.IntelligentGatewayRoutingSpec{
+			Router: &infernexv1alpha1.ComponentSpec{Enabled: &enabledFalse, Template: testTemplate("r:v1", 9000)},
+		},
+	}) {
+		t.Fatal("disabled router should not need template")
+	}
+	if got := routerNeedsTemplate(&infernexv1alpha1.InferNexServiceSpec{
+		IntelligentGatewayRouting: &infernexv1alpha1.IntelligentGatewayRoutingSpec{
+			Router: &infernexv1alpha1.ComponentSpec{
+				Enabled:  &enabledTrue,
+				Template: testTemplate("r:v1", 9000),
+			},
+		},
+	}); got {
+		t.Fatalf("enabled router with template should not need fill, got %v", got)
+	}
+}
