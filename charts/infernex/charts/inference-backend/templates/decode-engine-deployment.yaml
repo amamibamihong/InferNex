@@ -41,9 +41,6 @@ spec:
         {{- if $.Values.global }}
         checksum/config: {{ "vllm-config" | sha256sum }}
         {{- end }}
-        {{- with .podAnnotations }}
-        {{- toYaml . | nindent 8 }}
-        {{- end }}
       labels:
         openfuyao.com/engine: vllm
         openfuyao.com/pdRole: {{ include "vllm.pdRole.label" (dict "role" "decode" "Values" $.Values) }}
