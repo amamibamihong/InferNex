@@ -130,7 +130,8 @@ spec:
             {{- if .pd.decode.pipelineParallelSize }}
             --pipeline-parallel-size {{ .pd.decode.pipelineParallelSize }} \
             {{- end }}
-            --gpu-memory-utilization {{ .pd.decode.gpuMemoryUtilization | default 0.8 }}{{- if or .kvTransferConfig .pd.decode.extraArgs }} \{{- end }}
+            --gpu-memory-utilization {{ .pd.decode.gpuMemoryUtilization | default 0.8 }} \
+            --block-size {{ .pd.decode.blockSize | default 128 }}{{- if or .kvTransferConfig .pd.decode.extraArgs }} \{{- end }}
             {{- if .kvTransferConfig }}
             --kv-transfer-config '{{- include "vllm.kvTransferConfig.json" (dict "kvTransferConfig" .kvTransferConfig "service" . "nodeType" "decode") }}'{{- if .pd.decode.extraArgs }} \{{- end }}
             {{- end }}

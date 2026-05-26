@@ -189,6 +189,7 @@ services:
         maxModelLen: 10000
         maxNumBatchedTokens: 40960
         gpuMemoryUtilization: 0.8
+        blockSize: 128
         env:
           - name: UB_SHARE_MEMORY
             value: "true"

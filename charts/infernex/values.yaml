@@ -142,7 +142,7 @@ inference-backend:
           httpPort: 9003 # cache-indexer L3 依赖该 admin HTTP 端口（/get_all_keys、/query_key、/get_all_segments）
         # mooncake 配置文件内容（YAML 格式，initContainer 会自动替换 $POD_IP 并转换为 JSON）
         config: |
-          local_hostname: "$POD_IP:12345"
+          local_hostname: "$POD_IP"
           metadata_server: "redis://redis-service:6379"
           master_server_address: "mooncake-master-service:30089"
           device_name: ""
@@ -177,12 +177,12 @@ inference-backend:
         maxModelLen: 10000
         maxNumBatchedTokens: 40960
         gpuMemoryUtilization: 0.8
+        blockSize: 128
         env: []
         volumeMounts: []
         volumes: []
         extraArgs:
           - --prefix-caching-hash-algo sha256_cbor
-          - --block-size 128
           - --enable-prompt-tokens-details
 
       proxyServer:
