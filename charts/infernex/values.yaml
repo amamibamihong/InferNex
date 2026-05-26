@@ -117,8 +117,6 @@ inference-backend:
     service:
       port: 8000
     pdGroupID: "qwen3-8b-pd-01"
-    podAnnotations:
-      openfuyao.com/mooncake-local-hostname: "$POD_IP:12345" # cache-indexer 用该注解发现 vLLM 本地 Mooncake 传输端点
 
     kvTransferConfig:
       connectorConfig:
@@ -208,7 +206,6 @@ cache-indexer:
     refreshInterval: 10s
     vllm:
       zmqPortName: zmq-pub
-      mooncakeLocalHostnameAnnotation: openfuyao.com/mooncake-local-hostname
     mooncakeMaster:
       httpPortName: http
       httpPort: 9003
