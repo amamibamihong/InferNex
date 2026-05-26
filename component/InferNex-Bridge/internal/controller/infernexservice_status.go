@@ -30,18 +30,41 @@ import (
 	infernexv1alpha1 "gitcode.com/openFuyao/InferNex/api/v1alpha1"
 )
 
+const (
+	readyReasonAllManagedResourcesReady = "AllManagedResourcesReady"
+	readyReasonInferenceBackendNotReady   = "InferenceBackendNotReady"
+	readyReasonProxyServerNotReady        = "ProxyServerNotReady"
+	readyReasonHermesRouterNotReady       = "HermesRouterNotReady"
+	readyReasonCacheIndexerNotReady       = "CacheIndexerNotReady"
+	readyReasonMooncakeNotReady           = "MooncakeNotReady"
+	readyReasonPDOrchestratorNotReady     = "PDOrchestratorNotReady"
+	readyReasonEagleEyeNotReady           = "EagleEyeNotReady"
+	conditionTypeReady                    = "Ready"
+)
+
+var infernexEngineKeys = []string{"engine-aggregate", "engine-pd-prefill", "engine-pd-decode"}
+
 var infernexComponentGroups = struct {
-	ProxyServer    []string
-	CacheIndexer   []string
-	Mooncake       []string
-	PDOrchestrator []string
-	EagleEye       []string
+	InferenceEngine []string
+	HermesRouter    []string
+	ProxyServer     []string
+	CacheIndexer    []string
+	Mooncake        []string
+	PDOrchestrator  []string
+	EagleEye        []string
 }{
-	ProxyServer:    []string{"proxy-server"},
-	CacheIndexer:   []string{"cache-indexer"},
-	Mooncake:       []string{"mooncake-master", "mooncake-metadata"},
-	PDOrchestrator: []string{"pd-orchestrator-elastic-scaler", "pd-orchestrator-tidal", "pd-orchestrator-rsg"},
-	EagleEye:       []string{"eagle-eye-hardware-monitor", "eagle-eye-hardware-diagnosis"},
+	InferenceEngine: infernexEngineKeys,
+	HermesRouter:    []string{hermesRouterComponent},
+	ProxyServer:     []string{"proxy-server"},
+	CacheIndexer:    []string{"cache-indexer"},
+	Mooncake:        []string{"mooncake-master", "mooncake-metadata"},
+	PDOrchestrator:  []string{"pd-orchestrator-elastic-scaler", "pd-orchestrator-tidal", "pd-orchestrator-rsg"},
+	EagleEye:        []string{"eagle-eye-hardware-monitor", "eagle-eye-hardware-diagnosis"},
+}
+
+type workloadReadyFamily struct {
+	status *infernexv1alpha1.ComponentStatus
+	reason string
 }
 
 func keysPresentInDesired(desired map[string]componentPlan, keys []string) []string {
@@ -68,16 +91,22 @@ func deploymentRolloutReady(d *appsv1.Deployment) (bool, string) {
 	if d.Generation > d.Status.ObservedGeneration {
 		return false, "waiting for controller to observe latest spec"
 	}
-	if d.Status.AvailableReplicas < want {
-		return false, fmt.Sprintf("available replicas %d/%d", d.Status.AvailableReplicas, want)
-	}
-	if d.Status.UpdatedReplicas < want {
-		return false, fmt.Sprintf("updated replicas %d/%d", d.Status.UpdatedReplicas, want)
-	}
-	if d.Status.Replicas != want {
-		return false, fmt.Sprintf("current replicas %d, want %d", d.Status.Replicas, want)
+	if d.Status.ReadyReplicas < want {
+		return false, fmt.Sprintf("ready pods %d/%d", d.Status.ReadyReplicas, want)
 	}
 	return true, ""
+}
+
+func workloadKeyRequired(plan componentPlan) bool {
+	return plan.Replicas == nil || *plan.Replicas > 0
+}
+
+func gatewayRoutingRequired(infsvc *infernexv1alpha1.InferNexService, effectiveSpec infernexv1alpha1.InferNexServiceSpec) bool {
+	if infsvc.Spec.SourceRef != nil {
+		return false
+	}
+	igr := effectiveSpec.IntelligentGatewayRouting
+	return igr != nil && igr.Router != nil && enabled(igr.Router.Enabled)
 }
 
 func daemonSetRolloutReady(ds *appsv1.DaemonSet) (bool, string) {
@@ -152,6 +181,74 @@ func (r *InferNexServiceReconciler) statusForWorkloadKeys(
 	return out, nil
 }
 
+func (r *InferNexServiceReconciler) statusForWorkloadFamily(
+	ctx context.Context,
+	ns, owner string,
+	keys []string,
+	desired map[string]componentPlan,
+) (*infernexv1alpha1.ComponentStatus, error) {
+	required := make([]string, 0, len(keys))
+	for _, k := range keys {
+		plan, ok := desired[k]
+		if !ok || !workloadKeyRequired(plan) {
+			continue
+		}
+		required = append(required, k)
+	}
+	return r.statusForWorkloadKeys(ctx, ns, owner, required, desired)
+}
+
+func (r *InferNexServiceReconciler) evaluateInferNexServiceReady(
+	ctx context.Context,
+	infsvc *infernexv1alpha1.InferNexService,
+	effectiveSpec infernexv1alpha1.InferNexServiceSpec,
+	comp *infernexv1alpha1.InferNexComponentStatuses,
+) (bool, string, string, error) {
+	families := []workloadReadyFamily{
+		{comp.InferenceEngine, readyReasonInferenceBackendNotReady},
+		{comp.ProxyServer, readyReasonProxyServerNotReady},
+		{comp.HermesRouter, readyReasonHermesRouterNotReady},
+		{comp.CacheIndexer, readyReasonCacheIndexerNotReady},
+		{comp.Mooncake, readyReasonMooncakeNotReady},
+		{comp.PDOrchestrator, readyReasonPDOrchestratorNotReady},
+		{comp.EagleEye, readyReasonEagleEyeNotReady},
+	}
+	for _, family := range families {
+		if family.status != nil && !family.status.Ready {
+			msg := strings.TrimSpace(family.status.Message)
+			if msg == "" {
+				msg = "one or more managed workloads are not ready"
+			}
+			return false, family.reason, msg, nil
+		}
+	}
+	if gatewayRoutingRequired(infsvc, effectiveSpec) {
+		gwCond, err := r.buildGatewayRoutingReadyCondition(ctx, infsvc, effectiveSpec)
+		if err != nil {
+			return false, "", "", err
+		}
+		if gwCond.Status != metav1.ConditionTrue {
+			return false, gwCond.Reason, gwCond.Message, nil
+		}
+	}
+	return true, readyReasonAllManagedResourcesReady, "all managed resources are ready", nil
+}
+
+func buildReadyCondition(infsvc *infernexv1alpha1.InferNexService, ready bool, reason, message string) metav1.Condition {
+	cond := metav1.Condition{
+		Type:               conditionTypeReady,
+		Status:             metav1.ConditionTrue,
+		Reason:             reason,
+		Message:            message,
+		LastTransitionTime: metav1.Now(),
+		ObservedGeneration: infsvc.Generation,
+	}
+	if !ready {
+		cond.Status = metav1.ConditionFalse
+	}
+	return cond
+}
+
 func (r *InferNexServiceReconciler) computeInferNexServiceStatus(
 	ctx context.Context,
 	infsvc *infernexv1alpha1.InferNexService,
@@ -162,68 +259,65 @@ func (r *InferNexServiceReconciler) computeInferNexServiceStatus(
 	ns := infsvc.Namespace
 	owner := infsvc.Name
 
-	proxyKeys := keysPresentInDesired(desired, infernexComponentGroups.ProxyServer)
-	cacheKeys := keysPresentInDesired(desired, infernexComponentGroups.CacheIndexer)
-	moonKeys := keysPresentInDesired(desired, infernexComponentGroups.Mooncake)
-	pdKeys := keysPresentInDesired(desired, infernexComponentGroups.PDOrchestrator)
-	eagleKeys := keysPresentInDesired(desired, infernexComponentGroups.EagleEye)
-
 	comp := &infernexv1alpha1.InferNexComponentStatuses{}
 	var err error
-	if comp.ProxyServer, err = r.statusForWorkloadKeys(ctx, ns, owner, proxyKeys, desired); err != nil {
+	if comp.InferenceEngine, err = r.statusForWorkloadFamily(ctx, ns, owner, infernexComponentGroups.InferenceEngine, desired); err != nil {
 		return infernexv1alpha1.InferNexServiceStatus{}, err
 	}
-	if comp.CacheIndexer, err = r.statusForWorkloadKeys(ctx, ns, owner, cacheKeys, desired); err != nil {
+	if comp.ProxyServer, err = r.statusForWorkloadFamily(ctx, ns, owner, infernexComponentGroups.ProxyServer, desired); err != nil {
 		return infernexv1alpha1.InferNexServiceStatus{}, err
 	}
-	if comp.Mooncake, err = r.statusForWorkloadKeys(ctx, ns, owner, moonKeys, desired); err != nil {
+	if comp.HermesRouter, err = r.statusForWorkloadFamily(ctx, ns, owner, infernexComponentGroups.HermesRouter, desired); err != nil {
 		return infernexv1alpha1.InferNexServiceStatus{}, err
 	}
-	if comp.PDOrchestrator, err = r.statusForWorkloadKeys(ctx, ns, owner, pdKeys, desired); err != nil {
+	if comp.CacheIndexer, err = r.statusForWorkloadFamily(ctx, ns, owner, infernexComponentGroups.CacheIndexer, desired); err != nil {
 		return infernexv1alpha1.InferNexServiceStatus{}, err
 	}
-	if comp.EagleEye, err = r.statusForWorkloadKeys(ctx, ns, owner, eagleKeys, desired); err != nil {
+	if comp.Mooncake, err = r.statusForWorkloadFamily(ctx, ns, owner, infernexComponentGroups.Mooncake, desired); err != nil {
+		return infernexv1alpha1.InferNexServiceStatus{}, err
+	}
+	if comp.PDOrchestrator, err = r.statusForWorkloadFamily(ctx, ns, owner, infernexComponentGroups.PDOrchestrator, desired); err != nil {
+		return infernexv1alpha1.InferNexServiceStatus{}, err
+	}
+	if comp.EagleEye, err = r.statusForWorkloadFamily(ctx, ns, owner, infernexComponentGroups.EagleEye, desired); err != nil {
 		return infernexv1alpha1.InferNexServiceStatus{}, err
 	}
 
-	overall := len(desired) == 0
-	if !overall {
-		overall = true
-		for _, st := range []*infernexv1alpha1.ComponentStatus{
-			comp.ProxyServer, comp.CacheIndexer, comp.Mooncake, comp.PDOrchestrator, comp.EagleEye,
-		} {
-			if st != nil && !st.Ready {
-				overall = false
-				break
-			}
-		}
+	overall, readyReason, readyMessage, err := r.evaluateInferNexServiceReady(ctx, infsvc, effectiveSpec, comp)
+	if err != nil {
+		return infernexv1alpha1.InferNexServiceStatus{}, err
 	}
 
 	conditions := make([]metav1.Condition, len(infsvc.Status.Conditions))
 	copy(conditions, infsvc.Status.Conditions)
-	summary := statusSummaryFromComponents(comp, overall, len(desired))
+	summary := statusSummaryFromComponents(comp, overall)
 	avail := metav1.Condition{
 		Type:               "Available",
 		Status:             metav1.ConditionTrue,
-		Reason:             "AllDeploymentsReady",
+		Reason:             readyReasonAllManagedResourcesReady,
 		Message:            summary,
 		LastTransitionTime: metav1.Now(),
 		ObservedGeneration: infsvc.Generation,
 	}
 	if !overall {
 		avail.Status = metav1.ConditionFalse
-		avail.Reason = "DeploymentsNotReady"
-		avail.Message = summary
+		avail.Reason = readyReason
+		if readyMessage != "" {
+			avail.Message = readyMessage
+		} else {
+			avail.Message = summary
+		}
 	}
 	apimeta.SetStatusCondition(&conditions, avail)
 	apimeta.SetStatusCondition(&conditions, buildSpecValidatedCondition(infsvc))
-	apimeta.SetStatusCondition(&conditions, buildBackendReadyCondition(infsvc, desired))
+	apimeta.SetStatusCondition(&conditions, buildBackendReadyCondition(infsvc, comp))
 	gwCond, err := r.buildGatewayRoutingReadyCondition(ctx, infsvc, effectiveSpec)
 	if err != nil {
 		return infernexv1alpha1.InferNexServiceStatus{}, err
 	}
 	apimeta.SetStatusCondition(&conditions, gwCond)
-	apimeta.SetStatusCondition(&conditions, buildComponentsReadyCondition(infsvc, comp, overall, len(desired)))
+	apimeta.SetStatusCondition(&conditions, buildComponentsReadyCondition(infsvc, comp, overall, readyReason, readyMessage))
+	apimeta.SetStatusCondition(&conditions, buildReadyCondition(infsvc, overall, readyReason, readyMessage))
 
 	st := infernexv1alpha1.InferNexServiceStatus{
 		Mode:               mode,
@@ -248,7 +342,7 @@ func buildSpecValidatedCondition(infsvc *infernexv1alpha1.InferNexService) metav
 	}
 }
 
-func buildBackendReadyCondition(infsvc *infernexv1alpha1.InferNexService, desired map[string]componentPlan) metav1.Condition {
+func buildBackendReadyCondition(infsvc *infernexv1alpha1.InferNexService, comp *infernexv1alpha1.InferNexComponentStatuses) metav1.Condition {
 	cond := metav1.Condition{
 		Type:               "BackendReady",
 		Status:             metav1.ConditionTrue,
@@ -262,10 +356,16 @@ func buildBackendReadyCondition(infsvc *infernexv1alpha1.InferNexService, desire
 		cond.Message = "inference backend is managed by linked LLMInferenceService"
 		return cond
 	}
-	if !containsAnyKey(desired, "engine-aggregate", "engine-pd-prefill", "engine-pd-decode") {
+	if comp == nil || comp.InferenceEngine == nil {
 		cond.Status = metav1.ConditionFalse
 		cond.Reason = "BackendNotConfigured"
 		cond.Message = "no inference backend workload is configured in desired components"
+		return cond
+	}
+	if !comp.InferenceEngine.Ready {
+		cond.Status = metav1.ConditionFalse
+		cond.Reason = readyReasonInferenceBackendNotReady
+		cond.Message = comp.InferenceEngine.Message
 	}
 	return cond
 }
@@ -477,19 +577,22 @@ func buildComponentsReadyCondition(
 	infsvc *infernexv1alpha1.InferNexService,
 	comp *infernexv1alpha1.InferNexComponentStatuses,
 	overall bool,
-	desiredCount int,
+	readyReason, readyMessage string,
 ) metav1.Condition {
 	cond := metav1.Condition{
 		Type:               "ComponentsReady",
 		Status:             metav1.ConditionTrue,
-		Reason:             "AllComponentsReady",
-		Message:            statusSummaryFromComponents(comp, overall, desiredCount),
+		Reason:             readyReasonAllManagedResourcesReady,
+		Message:            statusSummaryFromComponents(comp, overall),
 		LastTransitionTime: metav1.Now(),
 		ObservedGeneration: infsvc.Generation,
 	}
 	if !overall {
 		cond.Status = metav1.ConditionFalse
-		cond.Reason = "ComponentsNotReady"
+		cond.Reason = readyReason
+		if readyMessage != "" {
+			cond.Message = readyMessage
+		}
 	}
 	return cond
 }
@@ -508,6 +611,8 @@ func hasAnyComponentStatus(comp *infernexv1alpha1.InferNexComponentStatuses) boo
 		return false
 	}
 	for _, st := range []*infernexv1alpha1.ComponentStatus{
+		comp.InferenceEngine,
+		comp.HermesRouter,
 		comp.ProxyServer,
 		comp.CacheIndexer,
 		comp.Mooncake,
@@ -521,21 +626,12 @@ func hasAnyComponentStatus(comp *infernexv1alpha1.InferNexComponentStatuses) boo
 	return false
 }
 
-func statusSummaryFromComponents(comp *infernexv1alpha1.InferNexComponentStatuses, overall bool, nDesired int) string {
-	if comp == nil {
-		if nDesired == 0 {
-			return "no component workloads configured"
-		}
-		if overall {
-			return "all managed workloads are available"
-		}
-		return "one or more managed workloads are not fully available"
-	}
-	if nDesired == 0 {
-		return "no component workloads configured"
-	}
+func statusSummaryFromComponents(comp *infernexv1alpha1.InferNexComponentStatuses, overall bool) string {
 	if overall {
-		return "all managed workloads are available"
+		return "all managed resources are ready"
+	}
+	if comp == nil {
+		return "one or more managed resources are not ready"
 	}
 	var parts []string
 	appendNotReady := func(name string, s *infernexv1alpha1.ComponentStatus) {
@@ -543,13 +639,15 @@ func statusSummaryFromComponents(comp *infernexv1alpha1.InferNexComponentStatuse
 			parts = append(parts, name+": "+s.Message)
 		}
 	}
+	appendNotReady("inferenceEngine", comp.InferenceEngine)
+	appendNotReady("hermesRouter", comp.HermesRouter)
 	appendNotReady("proxyServer", comp.ProxyServer)
 	appendNotReady("cacheIndexer", comp.CacheIndexer)
 	appendNotReady("mooncake", comp.Mooncake)
 	appendNotReady("pdOrchestrator", comp.PDOrchestrator)
 	appendNotReady("eagleEye", comp.EagleEye)
 	if len(parts) == 0 {
-		return "one or more managed workloads are not fully available"
+		return "one or more managed resources are not ready"
 	}
 	return strings.Join(parts, " | ")
 }

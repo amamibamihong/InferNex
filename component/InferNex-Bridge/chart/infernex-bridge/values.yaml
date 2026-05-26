@@ -1,5 +1,10 @@
 replicaCount: 1
 
+# Helm release name defaults to chart name (infernex-bridge). fullnameOverride pins all
+# resource names when release/chart names differ from what you want.
+nameOverride: ""
+fullnameOverride: ""
+
 image:
   repository: cr.openfuyao.cn/openfuyao/infernex-bridge
   tag: latest
@@ -35,7 +40,7 @@ webhooks:
         pullPolicy: IfNotPresent
       kubectl:
         repository: cr.openfuyao.cn/openfuyao/kubectl-openfuyao
-        tag: "1.31"
+        tag: "1.0.3"
         pullPolicy: IfNotPresent
 
 # Optional: requires cert-manager. When true, certGenerator is ignored for TLS; chart renders Issuer/Certificate + webhook configs with CA injection.

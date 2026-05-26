@@ -173,11 +173,13 @@ type ComponentStatus struct {
 
 // InferNexComponentStatuses groups status of managed InferNex components.
 type InferNexComponentStatuses struct {
-	ProxyServer    *ComponentStatus `json:"proxyServer,omitempty"`
-	CacheIndexer   *ComponentStatus `json:"cacheIndexer,omitempty"`
-	Mooncake       *ComponentStatus `json:"mooncake,omitempty"`
-	PDOrchestrator *ComponentStatus `json:"pdOrchestrator,omitempty"`
-	EagleEye       *ComponentStatus `json:"eagleEye,omitempty"`
+	InferenceEngine *ComponentStatus `json:"inferenceEngine,omitempty"`
+	HermesRouter    *ComponentStatus `json:"hermesRouter,omitempty"`
+	ProxyServer     *ComponentStatus `json:"proxyServer,omitempty"`
+	CacheIndexer    *ComponentStatus `json:"cacheIndexer,omitempty"`
+	Mooncake        *ComponentStatus `json:"mooncake,omitempty"`
+	PDOrchestrator  *ComponentStatus `json:"pdOrchestrator,omitempty"`
+	EagleEye        *ComponentStatus `json:"eagleEye,omitempty"`
 }
 
 // InferNexServiceStatus defines the observed state of InferNexService.

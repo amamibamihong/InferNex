@@ -8,6 +8,7 @@ package v1alpha1
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	admissionv1 "k8s.io/api/admission/v1"
@@ -18,6 +19,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/webhook/admission"
+	igwapiv1 "sigs.k8s.io/gateway-api-inference-extension/api/v1"
+	gwapiv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	infernexv1alpha1 "gitcode.com/openFuyao/InferNex/api/v1alpha1"
 	"gitcode.com/openFuyao/InferNex/internal/controller"
@@ -126,6 +129,32 @@ func TestValidateDirectInferNexService_ExplicitEnabled(t *testing.T) {
 		}
 		if err := validateDirectInferNexServiceExplicitComponents(ins); err == nil {
 			t.Fatal("expected error for missing cacheIndexer.enabled")
+		}
+	})
+
+	t.Run("denies pd orchestrator elasticScaler without explicit enabled", func(t *testing.T) {
+		t.Parallel()
+		ins := base()
+		ins.Spec.Components = &infernexv1alpha1.InfernexComponentsSpec{
+			PDOrchestrator: &infernexv1alpha1.PDOrchestratorComponentSpec{
+				ElasticScaler: &infernexv1alpha1.EnabledComponentSpec{},
+			},
+		}
+		if err := validateDirectInferNexServiceExplicitComponents(ins); err == nil {
+			t.Fatal("expected error for missing elasticScaler.enabled")
+		}
+	})
+
+	t.Run("denies eagleEye hardwareMonitor without explicit enabled", func(t *testing.T) {
+		t.Parallel()
+		ins := base()
+		ins.Spec.Components = &infernexv1alpha1.InfernexComponentsSpec{
+			EagleEye: &infernexv1alpha1.EagleEyeComponentSpec{
+				HardwareMonitor: &infernexv1alpha1.EnabledComponentSpec{},
+			},
+		}
+		if err := validateDirectInferNexServiceExplicitComponents(ins); err == nil {
+			t.Fatal("expected error for missing hardwareMonitor.enabled")
 		}
 	})
 
@@ -348,6 +377,189 @@ func TestInferNexServiceValidationWebhook_Handle_TerminatingSkipsMissingBaseRefT
 		resp := h.Handle(context.Background(), req)
 		if !resp.Allowed {
 			t.Fatalf("expected Allowed, got %+v", resp)
+		}
+	})
+}
+
+func TestValidateGatewayRefSpec_RefSpecMutualExclusion(t *testing.T) {
+	t.Parallel()
+	enabled := ptr.To(true)
+	base := &infernexv1alpha1.IntelligentGatewayRoutingSpec{
+		Router: &infernexv1alpha1.ComponentSpec{Enabled: enabled},
+	}
+	t.Run("gateway ref+spec denied", func(t *testing.T) {
+		t.Parallel()
+		igr := base.DeepCopy()
+		igr.Gateway = &infernexv1alpha1.GatewayRefSpec{
+			Ref:  &infernexv1alpha1.NamedRef{Name: "gw"},
+			Spec: &gwapiv1.GatewaySpec{},
+		}
+		err := validateGatewayRefSpec(igr)
+		if err == nil || !strings.Contains(err.Error(), "gateway.ref and spec.intelligentGatewayRouting.gateway.spec are mutually exclusive") {
+			t.Fatalf("unexpected error: %v", err)
+		}
+	})
+	t.Run("httpRoute ref+spec denied", func(t *testing.T) {
+		t.Parallel()
+		igr := base.DeepCopy()
+		igr.HTTPRoute = &infernexv1alpha1.HTTPRouteRefSpec{
+			Ref:  &infernexv1alpha1.NamedRef{Name: "route"},
+			Spec: &gwapiv1.HTTPRouteSpec{},
+		}
+		err := validateGatewayRefSpec(igr)
+		if err == nil || !strings.Contains(err.Error(), "httpRoute.ref and spec.intelligentGatewayRouting.httpRoute.spec are mutually exclusive") {
+			t.Fatalf("unexpected error: %v", err)
+		}
+	})
+	t.Run("inferencePool ref+spec denied", func(t *testing.T) {
+		t.Parallel()
+		igr := base.DeepCopy()
+		igr.InferencePool = &infernexv1alpha1.InferencePoolRefSpec{
+			Ref:  &infernexv1alpha1.NamedRef{Name: "pool"},
+			Spec: &igwapiv1.InferencePoolSpec{},
+		}
+		err := validateGatewayRefSpec(igr)
+		if err == nil || !strings.Contains(err.Error(), "inferencePool.ref and spec.intelligentGatewayRouting.inferencePool.spec are mutually exclusive") {
+			t.Fatalf("unexpected error: %v", err)
+		}
+	})
+}
+
+func TestValidateGatewayRefSpec_SkipsWhenRouterDisabled(t *testing.T) {
+	t.Parallel()
+	igr := &infernexv1alpha1.IntelligentGatewayRoutingSpec{
+		Router: &infernexv1alpha1.ComponentSpec{Enabled: ptr.To(false)},
+		Gateway: &infernexv1alpha1.GatewayRefSpec{
+			Ref:  &infernexv1alpha1.NamedRef{Name: "gw"},
+			Spec: &gwapiv1.GatewaySpec{},
+		},
+	}
+	if err := validateGatewayRefSpec(igr); err != nil {
+		t.Fatalf("router disabled should skip ref/spec exclusivity, got %v", err)
+	}
+}
+
+func TestInferNexServiceValidationWebhook_Handle_SourceRefSkipsDirectValidation(t *testing.T) {
+	t.Parallel()
+	s := testScheme(t)
+	cl := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(defaultAggregateConfigNoEngine(testTemplateNS), defaultPDConfigNoEngine(testTemplateNS)).
+		Build()
+	dec := admission.NewDecoder(s)
+	h := &inferNexServiceValidatingHandler{
+		decoder:           dec,
+		apiClient:         cl,
+		templateNamespace: testTemplateNS,
+	}
+
+	ins := &infernexv1alpha1.InferNexService{
+		TypeMeta: metav1.TypeMeta{
+			APIVersion: infernexv1alpha1.GroupVersion.String(),
+			Kind:       "InferNexService",
+		},
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "linked",
+			Namespace: testTemplateNS,
+		},
+		Spec: infernexv1alpha1.InferNexServiceSpec{
+			SourceRef: &infernexv1alpha1.SourceRef{
+				Kind: "LLMInferenceService",
+				Name: "llm-a",
+			},
+		},
+	}
+	raw, err := json.Marshal(ins)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := admission.Request{AdmissionRequest: admissionv1.AdmissionRequest{
+		Operation: admissionv1.Create,
+		Object:    runtime.RawExtension{Raw: raw},
+	}}
+	resp := h.Handle(context.Background(), req)
+	if !resp.Allowed {
+		t.Fatalf("expected allowed for sourceRef linked object, got %+v", resp)
+	}
+}
+
+func TestInferNexServiceValidationWebhook_Handle_DirectCreate(t *testing.T) {
+	t.Parallel()
+	s := testScheme(t)
+	cl := fake.NewClientBuilder().WithScheme(s).
+		WithObjects(defaultAggregateConfigNoEngine(testTemplateNS), defaultPDConfigNoEngine(testTemplateNS)).
+		Build()
+	dec := admission.NewDecoder(s)
+	h := &inferNexServiceValidatingHandler{
+		decoder:           dec,
+		apiClient:         cl,
+		templateNamespace: testTemplateNS,
+	}
+
+	marshalReq := func(ins *infernexv1alpha1.InferNexService) admission.Request {
+		t.Helper()
+		raw, err := json.Marshal(ins)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return admission.Request{AdmissionRequest: admissionv1.AdmissionRequest{
+			Operation: admissionv1.Create,
+			Object:    runtime.RawExtension{Raw: raw},
+		}}
+	}
+
+	base := func() *infernexv1alpha1.InferNexService {
+		return &infernexv1alpha1.InferNexService{
+			TypeMeta: metav1.TypeMeta{
+				APIVersion: infernexv1alpha1.GroupVersion.String(),
+				Kind:       "InferNexService",
+			},
+			ObjectMeta: metav1.ObjectMeta{Name: "direct", Namespace: testTemplateNS},
+			Spec: infernexv1alpha1.InferNexServiceSpec{
+				Engine: minimalAggregateEngine(),
+			},
+		}
+	}
+
+	t.Run("allowed for valid direct aggregate", func(t *testing.T) {
+		t.Parallel()
+		resp := h.Handle(context.Background(), marshalReq(base()))
+		if !resp.Allowed {
+			t.Fatalf("expected allowed, got %+v", resp)
+		}
+	})
+
+	t.Run("denied when cacheIndexer missing explicit enabled", func(t *testing.T) {
+		t.Parallel()
+		ins := base()
+		ins.Spec.Components = &infernexv1alpha1.InfernexComponentsSpec{
+			CacheIndexer: &infernexv1alpha1.CacheIndexerComponentSpec{Replicas: 1},
+		}
+		resp := h.Handle(context.Background(), marshalReq(ins))
+		if resp.Allowed || !strings.Contains(resp.AdmissionResponse.Result.Message, "cacheIndexer") {
+			t.Fatalf("expected denied for missing enabled, got %+v", resp)
+		}
+	})
+
+	t.Run("denied when effective spec merge fails", func(t *testing.T) {
+		t.Parallel()
+		ins := base()
+		ins.Spec.Engine = nil
+		ins.Spec.BaseRefs = []infernexv1alpha1.NamedRef{{Name: "missing-config"}}
+		resp := h.Handle(context.Background(), marshalReq(ins))
+		if resp.Allowed || !strings.Contains(resp.AdmissionResponse.Result.Message, "effective spec") {
+			t.Fatalf("expected denied for merge failure, got %+v", resp)
+		}
+	})
+
+	t.Run("errored on invalid object payload", func(t *testing.T) {
+		t.Parallel()
+		req := admission.Request{AdmissionRequest: admissionv1.AdmissionRequest{
+			Operation: admissionv1.Create,
+			Object:    runtime.RawExtension{Raw: []byte("{not-json")},
+		}}
+		resp := h.Handle(context.Background(), req)
+		if resp.Allowed || resp.Result.Code != 400 {
+			t.Fatalf("expected 400 errored response, got %+v", resp)
 		}
 	})
 }
