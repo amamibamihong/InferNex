@@ -1,23 +1,4 @@
 {{/*
-Validate dpMaster node requires data parallel config.
-Returns joined error lines (or empty string).
-*/}}
-{{- define "vllm.validate.dpMasterDataParallel" -}}
-{{- $service := .service -}}
-{{- $node := .node -}}
-{{- $nodePath := .nodePath -}}
-{{- $errors := list -}}
-{{- $serviceName := $service.name | default "unknown" -}}
-{{- if not $node.dataParallelAddress -}}
-{{- $errors = append $errors (printf "services[%s].%s.dataParallelAddress is required when %s.dpMaster=true" $serviceName $nodePath $nodePath) -}}
-{{- end -}}
-{{- if not $node.dataParallelRpcPort -}}
-{{- $errors = append $errors (printf "services[%s].%s.dataParallelRpcPort is required when %s.dpMaster=true" $serviceName $nodePath $nodePath) -}}
-{{- end -}}
-{{- join "\n" $errors -}}
-{{- end }}
-
-{{/*
 Validate required configuration values
 */}}
 {{- define "vllm.validate" -}}
@@ -87,23 +68,46 @@ Validate required configuration values
 {{- if and .enabled (eq .mode "pd") (not .kvTransferConfig) }}
 {{- $errors = append $errors (printf "services[%s].kvTransferConfig is required when mode is 'pd'" (.name | default "unknown")) }}
 {{- end }}
-{{/* dpMaster nodes require explicit data parallel address/rpc port */}}
-{{- if and .enabled (eq .mode "pd") .pd.prefill.dpMaster }}
-{{- $err := include "vllm.validate.dpMasterDataParallel" (dict "service" . "node" .pd.prefill "nodePath" "pd.prefill") }}
-{{- if $err }}
-{{- $errors = append $errors $err }}
+{{/* dataParallelSize must be divisible by dataParallelSizeLocal (default 1 = one global rank span per Pod). */}}
+{{- if and .enabled (eq .mode "pd") }}
+{{- $dps := int (.pd.prefill.dataParallelSize | default 1) }}
+{{- $dpl := int (.pd.prefill.dataParallelSizeLocal | default 1) }}
+{{- if lt $dpl 1 }}
+{{- $errors = append $errors (printf "services[%s].pd.prefill.dataParallelSizeLocal must be >= 1" (.name | default "unknown")) }}
+{{- else if and (gt $dps 0) (ne (mod $dps $dpl) 0) }}
+{{- $errors = append $errors (printf "services[%s].pd.prefill.dataParallelSize (%d) must be divisible by dataParallelSizeLocal (%d)" (.name | default "unknown") $dps $dpl) }}
+{{- end }}
+{{- $dpsd := int (.pd.decode.dataParallelSize | default 1) }}
+{{- $dpld := int (.pd.decode.dataParallelSizeLocal | default 1) }}
+{{- if lt $dpld 1 }}
+{{- $errors = append $errors (printf "services[%s].pd.decode.dataParallelSizeLocal must be >= 1" (.name | default "unknown")) }}
+{{- else if and (gt $dpsd 0) (ne (mod $dpsd $dpld) 0) }}
+{{- $errors = append $errors (printf "services[%s].pd.decode.dataParallelSize (%d) must be divisible by dataParallelSizeLocal (%d)" (.name | default "unknown") $dpsd $dpld) }}
 {{- end }}
 {{- end }}
-{{- if and .enabled (eq .mode "pd") .pd.decode.dpMaster }}
-{{- $err := include "vllm.validate.dpMasterDataParallel" (dict "service" . "node" .pd.decode "nodePath" "pd.decode") }}
-{{- if $err }}
-{{- $errors = append $errors $err }}
+{{/* multi-DP: dataParallelRpcPort is required between ranks; dataParallelAddress comes from LWS env (not user-set). */}}
+{{- if and .enabled (eq .mode "pd") (gt (int (.pd.prefill.dataParallelSize | default 1)) 1) }}
+{{- if not .pd.prefill.dataParallelRpcPort }}
+{{- $errors = append $errors (printf "services[%s].pd.prefill.dataParallelRpcPort is required when pd.prefill.dataParallelSize>1 " (.name | default "unknown")) }}
 {{- end }}
 {{- end }}
-{{- if and .enabled (eq .mode "aggregated") .aggregated.dpMaster }}
-{{- $err := include "vllm.validate.dpMasterDataParallel" (dict "service" . "node" .aggregated "nodePath" "aggregated") }}
-{{- if $err }}
-{{- $errors = append $errors $err }}
+{{- if and .enabled (eq .mode "pd") (gt (int (.pd.decode.dataParallelSize | default 1)) 1) }}
+{{- if not .pd.decode.dataParallelRpcPort }}
+{{- $errors = append $errors (printf "services[%s].pd.decode.dataParallelRpcPort is required when pd.decode.dataParallelSize>1" (.name | default "unknown")) }}
+{{- end }}
+{{- end }}
+{{- if and .enabled (eq .mode "aggregated") }}
+{{- $dpsa := int (.aggregated.dataParallelSize | default 1) }}
+{{- $dpla := int (.aggregated.dataParallelSizeLocal | default 1) }}
+{{- if lt $dpla 1 }}
+{{- $errors = append $errors (printf "services[%s].aggregated.dataParallelSizeLocal must be >= 1" (.name | default "unknown")) }}
+{{- else if and (gt $dpsa 0) (ne (mod $dpsa $dpla) 0) }}
+{{- $errors = append $errors (printf "services[%s].aggregated.dataParallelSize (%d) must be divisible by dataParallelSizeLocal (%d) for LWS sizing" (.name | default "unknown") $dpsa $dpla) }}
+{{- end }}
+{{- end }}
+{{- if and .enabled (eq .mode "aggregated") (gt (int (.aggregated.dataParallelSize | default 1)) 1) }}
+{{- if not .aggregated.dataParallelRpcPort }}
+{{- $errors = append $errors (printf "services[%s].aggregated.dataParallelRpcPort is required when aggregated.dataParallelSize>1 (LWS)" (.name | default "unknown")) }}
 {{- end }}
 {{- end }}
 {{- end }}
