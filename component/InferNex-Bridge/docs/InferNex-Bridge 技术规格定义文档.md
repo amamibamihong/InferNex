@@ -53,8 +53,8 @@ KServe 路径下，推理引擎与路由面由 `LLMInferenceService` 及其配�
 
 推荐做法（按入口区分，作为支持范围约束）：
 
-- **LLMInferenceService 路径**：通过 `LLMInferenceService.spec.replicas` / `LLMInferenceService.spec.prefill.replicas` 等字段声明期望副本，由 KServe 调和；不建议长期仅 patch 推理 Deployment 而不改 CR。
-- **InferNexService 直推路径**：若希望由外部扩缩组件（如 ElasticScaler）接管 engine 副本，需在 `spec.engine.*.replicas` 维持为「未声明」（字段省略/为 `null`）；一旦在任一层（用户 CR 或 baseRefs 模板）写了 `replicas`，InferNex-Bridge 将按该值持续收敛到 Deployment。
+- **LLMInferenceService 路径**：推理工作负载由 KServe 调和。若希望使用外部扩缩（包括由 InferNex-Bridge 部署的 PD-Orchestrator/ElasticScaler 对推理 Deployment 执行扩缩），建议在 `LLMInferenceService` 及其参与合并的配置中保持 `replicas` 为「未声明」（字段省略/为 `null`），避免声明式副本与外部扩缩相互覆盖；如显式声明 `replicas`，则以 KServe 调和结果为准。
+- **InferNexService 直推路径**：若希望使用外部扩缩（包括 PD-Orchestrator/ElasticScaler）接管 engine 副本，需在 `spec.engine.*.replicas` 维持为「未声明」（字段省略/为 `null`）；一旦在任一层（用户 CR 或 baseRefs 模板）写了 `replicas`，InferNex-Bridge 将按该值持续收敛到 Deployment。
 
 | 部署入口 | 推理工作负载由谁 reconcile | 不填 `replicas`（merge 后仍为「未声明」） | 填写了 `replicas` |
 |----------|---------------------------|----------------------------------------|-------------------|
