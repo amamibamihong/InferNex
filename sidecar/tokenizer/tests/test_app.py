@@ -1,0 +1,41 @@
+# Copyright (c) 2024 Huawei Technologies Co., Ltd.
+# openFuyao is licensed under Mulan PSL v2.
+# You can use this software according to the terms and conditions of the Mulan PSL v2.
+# You may obtain a copy of Mulan PSL v2 at:
+#         http://license.coscl.org.cn/MulanPSL2
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
+# EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
+# MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
+# See the Mulan PSL v2 for more details.
+
+from __future__ import annotations
+
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "src" / "proto"))
+
+import app
+
+
+class _FakeLoop:
+    def __init__(self) -> None:
+        self.default_executor: ThreadPoolExecutor | None = None
+
+    def set_default_executor(self, executor: ThreadPoolExecutor) -> None:
+        self.default_executor = executor
+
+
+def test_configure_default_executor_installs_tokenizer_thread_pool(monkeypatch) -> None:
+    executor = ThreadPoolExecutor(max_workers=1)
+    monkeypatch.setattr(app, "create_thread_pool", lambda: executor)
+    loop = _FakeLoop()
+
+    configured = app.configure_default_executor(loop)
+
+    assert configured is executor
+    assert loop.default_executor is executor
+    executor.shutdown(wait=True)
