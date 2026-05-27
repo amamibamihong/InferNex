@@ -1,4 +1,4 @@
-# InferNex-Bridge 技术规格定义文档
+# InferNex-Bridge 技术规格说明文档
 
 ## §0 文档性质
 
@@ -49,7 +49,7 @@ InferNex-Bridge **仅**负责增强组件与 `LLMInferenceServiceConfig` 补丁�
 | 依赖项                                                    | 说明                                                         |
 | ------------------------------------------------------ | ---------------------------------------------------------- |
 | **InferNex-Bridge**                                    | 已安装；`InferNexServiceConfig` 在 InferNex-Bridge 模板命名空间（§2.3） |
-| **Gateway API + GIE CRD、Envoy Gateway + GatewayClass** | 启用 IGR 时需要                                                 |
+| **Gateway API + GIE CRD、Envoy Gateway + GatewayClass** | 仅当需要对外暴露推理入口（启用 IGR）时需要；默认不启用 IGR 则不做端到端网关打通               |
 | **NATS / kube-prometheus-stack**                       | 仅启用 Eagle-Eye 时需要                                          |
 
 
@@ -75,7 +75,7 @@ InferNex-Bridge **仅**负责增强组件与 `LLMInferenceServiceConfig` 补丁�
 
 ### 2.2 `InferNexService` 入口
 
-用户直接创建 `InferNexService`（可无 `sourceRef`）。InferNex-Bridge 负责 engine、Hermes、增强组件及可选 IGR 全生命周期。
+用户直接创建 `InferNexService`（可无 `sourceRef`）。InferNex-Bridge 负责 engine、Hermes、增强组件及可选 IGR 全生命周期。**默认不启用 IGR**（Chart 默认模板中 `spec.intelligentGatewayRouting.router.enabled=false`），仅部署集群内推理引擎与增强组件，**不保证**具备「集群外客户端 → Gateway → Hermes Router → Engine」的端到端访问能力。若需对外入口，须在 `InferNexService` 或 `InferNexServiceConfig` 中按 **aggregate / pd** 模式将 `router.enabled` 设为 `true`，并补齐 Gateway、HTTPRoute、InferencePool 与 Router 模板（配置差异见用户手册）。
 
 ### 2.3 `baseRefs` 与 Config 命名空间
 
@@ -103,9 +103,9 @@ InferNex-Bridge **仅**负责增强组件与 `LLMInferenceServiceConfig` 补丁�
 | IGR（Gateway / HTTPRoute / InferencePool）            | LLM 入口：**KServe**；`InferNexService` 入口且启用 IGR：**InferNex-Bridge** | InferNex-Bridge 托管 IGR 需无 `sourceRef` 且 `router.enabled=true` |
 
 
-Chart 默认模板启用 cache-indexer、mooncake、pdOrchestrator、Eagle-Eye；IGR router 默认 disabled。
+Chart 默认模板（`infernex-default-aggregate-template`、`infernex-default-pd-template`）启用 cache-indexer、mooncake、pdOrchestrator、Eagle-Eye；**IGR 默认关闭**（`router.enabled: false`）。aggregate 与 pd 的对外网关、HTTPRoute、Router 片段需用户自行配置；未配置时**不提供**端到端对外路由，仅保证集群内组件就绪。
 
-**Admission**：无 `sourceRef` 的 `InferNexService` 经 validating webhook进行`InferNexService` 字段校验。
+**Admission**：无 `sourceRef` 的 `InferNexService` 经 validating webhook 进行 `InferNexService` 字段校验。
 
 ---
 
@@ -156,16 +156,19 @@ Chart 默认模板启用 cache-indexer、mooncake、pdOrchestrator、Eagle-Eye�
 
 以 Chart release（`internal/assets` + chart 模板）为准。除下表列出的版本/镜像外，其它版本暂未经过验证。
 
-| 组件 | 版本/标签 | 镜像 |
-| --- | --- | --- |
-| vLLM-Ascend | v0.13.0 | `quay.io/ascend/vllm-ascend:v0.13.0` |
-| mooncake-master | v0.13.0 | `hub.oepkgs.net/openfuyao/ascend/vllm-ascend:v0.13.0` |
-| mooncake-metadata | 7-alpine | `docker.io/library/redis` |
-| hermes-router | 0.22.0 | `cr.openfuyao.cn/openfuyao/hermes-router:0.22.0` |
-| cache-indexer | 0.21.1 | `cr.openfuyao.cn/openfuyao/cache-indexer` |
-| proxy-server | 0.22.2 | `cr.openfuyao.cn/openfuyao/proxy-server` |
-| elastic-scaler | 0.21.1 | `cr.openfuyao.cn/openfuyao/elastic-scaler` |
-| tidal | latest*（暂用 `latest`（补丁更新中），后续 release 将固定版本） | `cr.openfuyao.cn/openfuyao/tidal` |
-| resource-scaling-group | 0.21.0 | `cr.openfuyao.cn/openfuyao/resource-scaling-group` |
-| eagle-eye-hardware-monitor | 0.22.0 | `cr.openfuyao.cn/openfuyao/eagle-eye-hardware-monitor` |
-| eagle-eye-hardware-diagnosis | 0.22.0 | `cr.openfuyao.cn/openfuyao/eagle-eye-hardware-diagnosis` |
+
+| 组件                           | 版本/标签                                        | 镜像                                                       |
+| ---------------------------- | -------------------------------------------- | -------------------------------------------------------- |
+| vLLM-Ascend                  | v0.13.0                                      | `quay.io/ascend/vllm-ascend:v0.13.0`                     |
+| mooncake-master              | v0.13.0                                      | `hub.oepkgs.net/openfuyao/ascend/vllm-ascend:v0.13.0`    |
+| mooncake-metadata            | 7-alpine                                     | `docker.io/library/redis`                                |
+| hermes-router                | 0.22.0                                       | `cr.openfuyao.cn/openfuyao/hermes-router:0.22.0`         |
+| cache-indexer                | 0.21.1                                       | `cr.openfuyao.cn/openfuyao/cache-indexer`                |
+| proxy-server                 | 0.22.2                                       | `cr.openfuyao.cn/openfuyao/proxy-server`                 |
+| elastic-scaler               | 0.21.1                                       | `cr.openfuyao.cn/openfuyao/elastic-scaler`               |
+| tidal                        | latest*（暂用 `latest`（补丁更新中），后续 release 将固定版本） | `cr.openfuyao.cn/openfuyao/tidal`                        |
+| resource-scaling-group       | 0.21.0                                       | `cr.openfuyao.cn/openfuyao/resource-scaling-group`       |
+| eagle-eye-hardware-monitor   | 0.22.0                                       | `cr.openfuyao.cn/openfuyao/eagle-eye-hardware-monitor`   |
+| eagle-eye-hardware-diagnosis | 0.22.0                                       | `cr.openfuyao.cn/openfuyao/eagle-eye-hardware-diagnosis` |
+
+
