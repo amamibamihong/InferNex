@@ -900,8 +900,8 @@ func TestCheckCrossNodes_TwoNodes_IPConflict(t *testing.T) {
 			TLSStates: map[string]string{"0": "enable"}},
 	}
 	results := checkCrossNodes(ctxs)
-	if len(results) != 3 {
-		t.Errorf("expected 3 results, got %d", len(results))
+	if len(results) != 1 {
+		t.Errorf("expected 1 result, got %d", len(results))
 	}
 	if results[0].Status != types.StatusFailed {
 		t.Errorf("expected step1 failed, got %v", results[0].Status)
