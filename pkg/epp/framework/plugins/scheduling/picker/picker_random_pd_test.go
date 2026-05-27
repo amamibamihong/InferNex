@@ -1,0 +1,204 @@
+/*
+ * Copyright (c) 2024 Huawei Technologies Co., Ltd.
+ * openFuyao is licensed under Mulan PSL v2.
+ * You can use this software according to the terms and conditions of the Mulan PSL v2.
+ * You may obtain a copy of Mulan PSL v2 at:
+ *          http://license.coscl.org.cn/MulanPSL2
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
+ * EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
+ * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
+ * See the Mulan PSL v2 for more details.
+ */
+
+package picker
+
+import (
+	"context"
+	"math/rand"
+	"testing"
+
+	fwkplugin "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/plugin"
+	fwkscheduling "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/scheduling"
+
+	"hermes-router/pkg/epp/internal/pd"
+)
+
+const (
+	testRandomPDPickerName = "test-picker-random-pd"
+	testRandomSeed         = 12345 // Fixed seed for deterministic testing
+)
+
+func TestNewRandomPD(t *testing.T) {
+	picker := NewRandomPD(testRandomPDPickerName, context.Background())
+
+	if picker.typedName.Name != testRandomPDPickerName {
+		t.Errorf("expected name %s, got %s", testRandomPDPickerName, picker.typedName.Name)
+	}
+	if picker.typedName.Type != RandomPDType {
+		t.Errorf("expected type %s, got %s", RandomPDType, picker.typedName.Type)
+	}
+	if picker.rng == nil {
+		t.Error("expected non-nil rng")
+	}
+}
+
+// TestRandomPDTypedName tests TypedName method.
+const (
+	testRandomPDTypedNameName = "test-typed-name"
+)
+
+func TestRandomPDTypedName(t *testing.T) {
+	picker := &RandomPD{
+		typedName: fwkplugin.TypedName{Type: RandomPDType, Name: testRandomPDTypedNameName},
+	}
+
+	typedName := picker.TypedName()
+
+	if typedName.Type != RandomPDType {
+		t.Errorf("expected type %s, got %s", RandomPDType, typedName.Type)
+	}
+	if typedName.Name != testRandomPDTypedNameName {
+		t.Errorf("expected name %s, got %s", testRandomPDTypedNameName, typedName.Name)
+	}
+}
+
+// TestRandomPDWithName tests WithName method.
+const (
+	testRandomPDOriginalName = "original-name"
+	testRandomPDNewName      = "new-name"
+)
+
+func TestRandomPDWithName(t *testing.T) {
+	original := &RandomPD{
+		typedName: fwkplugin.TypedName{Type: RandomPDType, Name: testRandomPDOriginalName},
+	}
+
+	newPicker := original.WithName(testRandomPDNewName)
+
+	if newPicker.typedName.Name != testRandomPDNewName {
+		t.Errorf("expected name %s, got %s", testRandomPDNewName, newPicker.typedName.Name)
+	}
+	if original.typedName.Name != testRandomPDNewName {
+		t.Error("expected original picker to be modified")
+	}
+}
+
+// TestPickRandomSelection tests Pick with multiple groups and pods to verify selection.
+// Note: Since it's random, we can't strictly predict the output without fixing the seed,
+// but we can verify the structure of the result.
+const (
+	testGroupCount         = 3
+	testPodsPerGroup       = 2
+	testExpectedResultPods = 3 // leader + prefill + decode
+)
+
+func TestPickRandomSelection(t *testing.T) {
+	groups := createRandomTestGroups(testGroupCount, testPodsPerGroup)
+	state := fwkscheduling.NewCycleState()
+	state.Write(pd.PDGroupsCycleStateKey, &pd.PDGroupList{Groups: groups})
+
+	// Use fixed seed for deterministic behavior if needed, or just test valid structure
+	picker := &RandomPD{
+		typedName: fwkplugin.TypedName{Type: RandomPDType, Name: testRandomPDPickerName},
+		rng:       rand.New(rand.NewSource(testRandomSeed)),
+	}
+
+	result := picker.Pick(context.Background(), state, nil)
+
+	if result == nil {
+		t.Fatal("expected non-nil result")
+	}
+	if len(result.TargetEndpoints) != testExpectedResultPods {
+		t.Errorf("expected %d target pods, got %d", testExpectedResultPods, len(result.TargetEndpoints))
+	}
+
+	// Verify selected pods belong to one of the valid groups
+	leader := result.TargetEndpoints[0]
+	prefill := result.TargetEndpoints[1]
+	decode := result.TargetEndpoints[2]
+
+	found := false
+	for _, g := range groups {
+		if fwkscheduling.EndpointComparer(g.LeaderPod.Endpoint, leader) &&
+			containsPod(g.PrefillPods, prefill) &&
+			containsPod(g.DecodePods, decode) {
+			found = true
+			break
+		}
+	}
+
+	if !found {
+		t.Error("selected pods do not form a valid group combination from the input")
+	}
+}
+
+// TestPickEmptyState tests Pick with empty or missing state.
+func TestPickEmptyState(t *testing.T) {
+	picker := NewRandomPD(testRandomPDPickerName, context.Background())
+
+	// Case 1: Missing state key
+	state := fwkscheduling.NewCycleState()
+	result := picker.Pick(context.Background(), state, nil)
+	if result == nil || len(result.TargetEndpoints) != 0 {
+		t.Error("expected empty result for missing state key")
+	}
+
+	// Case 2: Empty group list
+	state.Write(pd.PDGroupsCycleStateKey, &pd.PDGroupList{Groups: []pd.PDGroup{}})
+	result = picker.Pick(context.Background(), state, nil)
+	if result == nil || len(result.TargetEndpoints) != 0 {
+		t.Error("expected empty result for empty group list")
+	}
+}
+
+// TestPickInvalidGroups tests Pick with groups missing required pods.
+func TestPickInvalidGroups(t *testing.T) {
+	picker := NewRandomPD(testRandomPDPickerName, context.Background())
+	state := fwkscheduling.NewCycleState()
+
+	// Group with no prefill pods
+	invalidGroup := pd.PDGroup{
+		ID:          "invalid-group",
+		LeaderPod:   newTestScoredPod("leader", "10.0.0.1", 0),
+		PrefillPods: []fwkscheduling.ScoredEndpoint{},
+		DecodePods:  []fwkscheduling.ScoredEndpoint{newTestScoredPod("decode", "10.0.0.2", 0)},
+	}
+	state.Write(pd.PDGroupsCycleStateKey, &pd.PDGroupList{Groups: []pd.PDGroup{invalidGroup}})
+
+	result := picker.Pick(context.Background(), state, nil)
+	if result == nil || len(result.TargetEndpoints) != 0 {
+		t.Error("expected empty result for group with no prefill pods")
+	}
+}
+
+// Helper functions
+func createRandomTestGroups(numGroups, podsPerGroup int) []pd.PDGroup {
+	groups := make([]pd.PDGroup, numGroups)
+	for i := 0; i < numGroups; i++ {
+		leader := newTestScoredPod("leader", "10.0.0.1", 0)
+		prefills := make([]fwkscheduling.ScoredEndpoint, podsPerGroup)
+		decodes := make([]fwkscheduling.ScoredEndpoint, podsPerGroup)
+
+		for j := 0; j < podsPerGroup; j++ {
+			prefills[j] = newTestScoredPod("prefill", "10.0.0.2", 0)
+			decodes[j] = newTestScoredPod("decode", "10.0.0.3", 0)
+		}
+
+		groups[i] = pd.PDGroup{
+			ID:          "group",
+			LeaderPod:   leader,
+			PrefillPods: prefills,
+			DecodePods:  decodes,
+		}
+	}
+	return groups
+}
+
+func containsPod(list []fwkscheduling.ScoredEndpoint, target fwkscheduling.Endpoint) bool {
+	for _, sp := range list {
+		if fwkscheduling.EndpointComparer(sp.Endpoint, target) {
+			return true
+		}
+	}
+	return false
+}
