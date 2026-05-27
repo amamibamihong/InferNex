@@ -1,7 +1,6 @@
-inferencepool:
-  inferenceExtension:
-    pluginsConfigFile: "epp-pd-bucket.yaml"
-    pluginsCustomConfig:
+inferenceExtension:
+  pluginsConfigFile: "epp-pd-bucket.yaml"
+  pluginsCustomConfig:
       epp-pd-bucket.yaml: |
         apiVersion: inference.networking.x-k8s.io/v1alpha1
         kind: EndpointPickerConfig
@@ -13,17 +12,18 @@ inferencepool:
             prefillValue: prefill
             decodeValue: decode
             leaderValue: leader
-        - type: scorer-pd-bucket
+        # pd-bucket-scorer is PD-only and should run after PD leader filtering.
+        - type: pd-bucket-scorer
           parameters:
             alpha: 1.0
             beta: 2.0
             decayFactor: 0.99
-            bucketSeperateLength: 200
+            bucketSeparateLength: 200
         - type: pd-header-handler
         schedulingProfiles:
         - name: default
           plugins:
           - pluginRef: filter-by-pd-label
-          - pluginRef: scorer-pd-bucket
+          - pluginRef: pd-bucket-scorer
             weight: 1
           - pluginRef: pd-header-handler

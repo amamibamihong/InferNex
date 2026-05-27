@@ -1,81 +1,153 @@
-enabled: true  # 是否启用
+# Condition anchor for parent chart toggle.
+# A parent chart (e.g. infernex) wires this via its Chart.yaml dependency:
+#   dependencies:
+#     - name: hermes-router
+#       condition: hermes-router.enabled
+# Setting `hermes-router.enabled: false` in the parent skips rendering entirely.
+# Standalone installs of this chart can ignore the field.
+enabled: true
 
 global:
-  image:
-    pullPolicy: IfNotPresent
   modelName: "Qwen/Qwen3-8B"
 
-image:
-  repository: "cr.openfuyao.cn/openfuyao/hermes-router" # 镜像仓库地址（EPP 和 hermes-router 共用）
-  tag: "latest" # 镜像版本
-
 inferenceExtension:
-  replicas: 1 # EPP 副本数
-  extProcPort: 9002 # 外部处理端口
-  env: [] # 环境变量
-  pluginsConfigFile: "epp-aggregate-kv-cache-aware.yaml" # 插件配置文件
+  replicas: 1
+  image:
+    registry: cr.openfuyao.cn
+    repository: openfuyao/hermes-router
+    tag: latest
+    pullPolicy: IfNotPresent
+  extProcPort: 9002
+  failureMode: "FailOpen"
+  env: []
+  pluginsConfigFile: "epp-aggregate-kv-cache-aware.yaml"
   pluginsCustomConfig:
     epp-aggregate-kv-cache-aware.yaml: |
       apiVersion: inference.networking.x-k8s.io/v1alpha1
       kind: EndpointPickerConfig
       plugins:
-      - type: scorer-aggregate-kv-cache-aware
+      - type: kvcache-aware-scorer
         parameters:
-          kvCacheHitNotRateWeight: 1.0
+          kvCacheNotHitRateWeight: 1.0
           xpuCacheUsageWeight: 1.0
           waitingRequestWeight: 1.0
-          kvCacheManagerIP: cache-indexer-service
-          kvCacheManagerPort: 8080
-          kvCacheManagerPath: /match_sort
-          kvCacheManagerTimeout: 10
       - type: picker-min-random
       schedulingProfiles:
       - name: default
         plugins:
-        - pluginRef: scorer-aggregate-kv-cache-aware
+        - pluginRef: kvcache-aware-scorer
         - pluginRef: picker-min-random
-  # 定义额外的容器端口
+  # Additional EPP container ports.
   extraContainerPorts: []
-  # 定义额外的服务端口
+  # Additional EPP service ports.
   extraServicePorts: []
-  # 命令行标志
+  extraContainers: []
+  volumes: []
+  volumeMounts: []
+  # Command-line flags passed to EPP.
   flags:
-    v: 1 # 日志详细程度
-  # Pod 亲和性配置
+    v: 1
   affinity: {}
-  # Pod 容忍度配置
   tolerations: []
-  # Sidecar 配置
+  # EPP main container resources.
+  # Defaults inherited from upstream GIE scale testing: requests sized for
+  # standard built-in scheduling plugins, p90 scheduler latency within 100ms.
+  # CPU limit intentionally unset so the scheduler can burst across all node
+  # CPUs under load spikes. Memory limit caps blast radius of leaks.
+  # Hermes Router adds tokenizer/prediction sidecars on top of these baselines;
+  # profile with pprof (https://pkg.go.dev/net/http/pprof) and right-size for
+  # your workload when adding heavy plugins.
+  resources:
+    requests:
+      cpu: "4"
+      memory: 8Gi
+    limits:
+      memory: 16Gi
   sidecar:
     enabled: false
-  # 监控配置
+  prediction:
+    enabled: false
+    socketPath: /var/run/hermes/prediction.sock
+    image:
+      repository: "hermes-router-prediction-sidecar"
+      tag: "latest"
+      pullPolicy: IfNotPresent
+    mock: true
+    mockTTFTMillis: 10
+    mockTPOTMillis: 1
+    artifactRoot: ""
+    targetModel: ""
+    modelVersion: ""
+    # Producer mode: "active" steers routing using predictor output, "shadow"
+    # records predictions for offline accuracy evaluation without ever feeding
+    # the scorer. Templates do not consume this value directly; the canonical
+    # source of truth is the prediction-producer entry inside
+    # pluginsCustomConfig. Kept here for operator documentation.
+    mode: shadow
+    timeout: 300ms
+    maxBatchSize: 128
+    # Prediction sidecar baseline. Tune up for non-mock workloads where the
+    # sidecar runs real models; CPU limit kept open for inference spikes.
+    resources:
+      requests:
+        cpu: "1"
+        memory: 1Gi
+      limits:
+        memory: 2Gi
+    extraArgs: []
+    env: []
+    volumeMounts: []
+    volumes: []
   monitoring:
-    interval: "10s" # 监控采集间隔
-    # Prometheus ServiceMonitor 配置
+    interval: "10s"
     prometheus:
-      enabled: false # 是否启用 Prometheus 监控
+      enabled: false
       auth:
-        enabled: true # 是否启用认证
-        # Service account token secret 名称
+        enabled: true
         secretName: inference-gateway-sa-metrics-reader-secret
-      # ServiceMonitor 的额外标签
       extraLabels: {}
-  # 链路追踪配置
   tracing:
-    enabled: false # 是否启用链路追踪
-    otelExporterEndpoint: "http://localhost:4317" # OpenTelemetry 导出端点
+    enabled: false
+    otelExporterEndpoint: "http://localhost:4317"
     sampling:
-      sampler: "parentbased_traceidratio" # 采样器类型
-      samplerArg: "0.1" # 采样参数
+      sampler: "parentbased_traceidratio"
+      samplerArg: "0.1"
+  latencyPredictor:
+    enabled: false
+  metricsDataSource:
+    scheme: "http"
+    path: "/metrics"
+    insecureSkipVerify: true
 
-inferencePool: # InferencePool 用于对接 GIE/Hermes-router，将流量导向推理后端
+inferencePool:
   # name: "vllm-qwen-qwen3-8b"
   targetPorts:
-    - number: 8000 # 推理服务端口（推理后端暴露的服务端口）
-  modelServerType: vllm # 推理后端类型（vllm, triton-tensorrt-llm）
+    - number: 8000
+  modelServerType: vllm
+  modelServerProtocol: http
+  parser: ""
+  apiVersion: inference.networking.k8s.io/v1
   # modelServers:
   #   matchLabels:
   #     openfuyao.com/model: qwen-qwen3-8b
 
-httpRoute: # 将 Hermes-router 的路由规则挂到指定的 Gateway 上
-  inferenceGatewayName: "inference-gateway" # GIE网关资源名称
+provider:
+  name: none
+  istio:
+    # DestinationRule apiVersion.
+    # Empty/unset defaults to "networking.istio.io/v1" (GA from Istio 1.22+).
+    # Override to "networking.istio.io/v1beta1" when targeting Istio <1.22.
+    # EnvoyFilter (used by retryConfig) stays on v1alpha3 in all cases —
+    # Istio has no GA channel for EnvoyFilter.
+    apiVersion: ""
+    destinationRule:
+      host: ""
+      trafficPolicy: {}
+    retryConfig:
+      enabled: false
+      retryOn: "connect-failure,refused-stream,unavailable,cancelled,retriable-status-codes,5xx,reset"
+      numRetries: 3
+
+httpRoute:
+  inferenceGatewayName: "inference-gateway"
+  requestTimeout: "300s"

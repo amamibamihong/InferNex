@@ -1,7 +1,6 @@
-inferencepool:
-  inferenceExtension:
-    pluginsConfigFile: "epp-random-pd.yaml"
-    pluginsCustomConfig:
+inferenceExtension:
+  pluginsConfigFile: "epp-random-pd.yaml"
+  pluginsCustomConfig:
       epp-random-pd.yaml: |
         apiVersion: inference.networking.x-k8s.io/v1alpha1
         kind: EndpointPickerConfig

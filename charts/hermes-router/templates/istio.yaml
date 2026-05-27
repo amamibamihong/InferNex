@@ -1,15 +1,17 @@
 {{- $provider := (index .Values "provider") | default (dict) -}}
 {{- $provIstio := (index $provider "istio") | default (dict) -}}
-{{- if and .Values.enabled $provIstio }}
-{{- /* 兼容 legacy .Values.istio，优先使用 provider.istio */ -}}
+{{- if (eq ((index $provider "name") | default "none") "istio") }}
+{{- /* Prefer provider.istio while keeping compatibility with legacy .Values.istio. */ -}}
 {{- $legacyIstio := .Values.istio | default (dict) -}}
 {{- $istio := coalesce $provIstio $legacyIstio (dict) -}}
 {{- $dr := (index $istio "destinationRule") | default (dict) -}}
 {{- $serviceName := include "gateway-api-inference-extension.name" . -}}
 {{- $defaultHost := printf "%s.%s.svc.cluster.local" $serviceName .Release.Namespace -}}
 {{- $host := (index $istio "host") | default $defaultHost -}}
+{{- /* DestinationRule apiVersion: defaults to v1 (Istio 1.22+ GA). Override to "networking.istio.io/v1beta1" for older clusters. */ -}}
+{{- $drApiVersion := (index $istio "apiVersion") | default "networking.istio.io/v1" -}}
 
-apiVersion: networking.istio.io/v1
+apiVersion: {{ $drApiVersion }}
 kind: DestinationRule
 metadata:
   name: {{ $serviceName }}
@@ -54,7 +56,7 @@ spec:
             name: "*:80"
             route:
               action: ROUTE
-              {{- /* Istio 生成的 route 名称格式: <namespace>.<httproute.metadata.name>.<ruleIndex>，与 httproute.yaml 中 name 一致 */}}
+              {{- /* Istio route names follow <namespace>.<httproute.metadata.name>.<ruleIndex>. */}}
               name: {{ printf "%s.%s-httproute.0" .Release.Namespace (default (include "gateway-api-inference-extension.inferencepool.name" .) .Values.inferencePool.name) | quote }}
       patch:
         operation: MERGE

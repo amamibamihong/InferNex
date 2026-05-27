@@ -1,7 +1,6 @@
-inferencepool:
-  inferenceExtension:
-    pluginsConfigFile: "epp-pd-kv-cache-aware.yaml"
-    pluginsCustomConfig:
+inferenceExtension:
+  pluginsConfigFile: "epp-pd-kv-cache-aware.yaml"
+  pluginsCustomConfig:
       epp-pd-kv-cache-aware.yaml: |
         apiVersion: inference.networking.x-k8s.io/v1alpha1
         kind: EndpointPickerConfig
@@ -13,24 +12,33 @@ inferencepool:
             prefillValue: prefill
             decodeValue: decode
             leaderValue: leader
-        - type: scorer-pd-kv-cache-aware
+        - type: pd-kvcache-aware-scorer
           parameters:
-            kvCacheHitNotRateWeight: 1.0
-            xpuCacheUsageWeight: 1.0
-            prefillWaitingRequestWeight: 1.0
-            decodeWaitingRequestWeight: 1.0
-            prefillPodScoreWeight: 1.0
-            decodePodScoreWeight: 1.0
-            kvCacheManagerIP: cache-indexer-service
-            kvCacheManagerPort: 8080
-            kvCacheManagerPath: /match_sort
-            kvCacheManagerTimeout: 10
-        - type: picker-pd-kv-cache-aware
+            prefillKVWeight: 1.0
+            prefillPrefixWeight: 1.0
+            prefillQueueWeight: 1.0
+            decodeRunningWeight: 0.0
+            decodeKVWeight: 0.0
+            decodeQueueWeight: 1.0
+            prefillScoreWeight: 1.0
+            decodeScoreWeight: 1.0
+        - type: prefix-cache-producer
+          parameters:
+            cacheIndexerAddress: http://cache-indexer-service:8080
+            l1Weight: 1.0
+            l3Weight: 0.0
+        - type: prefix-cache-filter
+          parameters:
+            threshold: 0.1
+            pFilter: 0.0
+        - type: min-score-picker
         - type: pd-header-handler
         schedulingProfiles:
         - name: default
           plugins:
           - pluginRef: filter-by-pd-label
-          - pluginRef: scorer-pd-kv-cache-aware
-          - pluginRef: picker-pd-kv-cache-aware
+          - pluginRef: prefix-cache-producer
+          - pluginRef: prefix-cache-filter
+          - pluginRef: pd-kvcache-aware-scorer
+          - pluginRef: min-score-picker
           - pluginRef: pd-header-handler
