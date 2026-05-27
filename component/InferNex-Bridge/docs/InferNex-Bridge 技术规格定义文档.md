@@ -31,8 +31,8 @@ KServe 路径下，推理引擎与路由面由 `LLMInferenceService` 及其配�
 
 | 组件名称 | 拉起侧 | 规格状态 |
 |----------|--------|----------|
-| vLLM-Ascend（推理引擎） | **KServe**（`LLMInferenceService` / 配置模板）或 **InferNex 原生**（`InferNexService`，二选一，由部署模式决定） | 目前由 KServe 侧负责，KServe 侧功能已验证；InferNex-Bridge 侧路径开发中 |
-| Hermes-Router | **KServe**（`LLMInferenceService` / 配置模板）或 **InferNex 原生**（`InferNexService`，二选一，由部署模式决定） | 目前由 KServe 侧负责，KServe 侧功能已验证；InferNex-Bridge 侧路径开发中 |
+| vLLM-Ascend（推理引擎） | **KServe**（`LLMInferenceService` / 配置模板）或 **InferNex 原生**（`InferNexService`，二选一，由部署模式决定） | **已实现**：LLMInferenceService 路径由 KServe 负责；InferNexService 直推路径由 InferNex-Bridge 调和 `<name>-engine-*` 工作负载 |
+| Hermes-Router | **KServe**（`LLMInferenceService` / 配置模板）或 **InferNex 原生**（`InferNexService`，二选一，由部署模式决定） | **已实现**：LLMInferenceService 路径由 KServe 负责；InferNexService 直推路径由 InferNex-Bridge 调和 `<name>-hermes-router` 工作负载 |
 | Proxy-Server（PD） | **InferNex-Bridge** | 功能已实现（PD模式下触发） |
 | Cache-Indexer | **InferNex-Bridge** | 功能已实现 |
 | Mooncake Master / Metadata（Redis） | **InferNex-Bridge** | 功能已实现 |
@@ -45,6 +45,11 @@ KServe 路径下，推理引擎与路由面由 `LLMInferenceService` 及其配�
 ### 2.1 推理工作负载副本与扩缩
 
 下表仅针对 **推理后端**（aggregate / prefill / decode 的 Deployment 或 KServe 等价工作负载）。**增强组件**（cache-indexer、hermes-router、proxy-server、mooncake、PD-Orchestrator 自身 Deployment 等）始终由 InferNex-Bridge 按 spec 声明式管副本，**不支持**仅靠外部 patch 其 Deployment 扩缩。
+
+推荐做法（按入口区分）：
+
+- **LLMInferenceService 路径**：通过 `LLMInferenceService.spec.replicas` / `LLMInferenceService.spec.prefill.replicas` 等字段声明期望副本，由 KServe 调和；不建议长期仅 patch 推理 Deployment 而不改 CR。
+- **InferNexService 直推路径**：若希望由外部扩缩组件（如 ElasticScaler）接管 engine 副本，需在 `spec.engine.*.replicas` 维持为「未声明」（字段省略/为 `null`）；一旦在任一层（用户 CR 或 baseRefs 模板）写了 `replicas`，InferNex-Bridge 将按该值持续收敛到 Deployment。
 
 | 部署入口 | 推理工作负载由谁 reconcile | 不填 `replicas`（merge 后仍为「未声明」） | 填写了 `replicas` |
 |----------|---------------------------|----------------------------------------|-------------------|
