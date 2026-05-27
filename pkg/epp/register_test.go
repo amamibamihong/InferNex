@@ -18,6 +18,8 @@ import (
 
 	fwkplugin "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/plugin"
 
+	extractorNPU "hermes-router/pkg/epp/framework/plugins/datalayer/extractor/npu"
+	sourceNPU "hermes-router/pkg/epp/framework/plugins/datalayer/source/npu"
 	requestprerequest "hermes-router/pkg/epp/framework/plugins/requestcontrol/prerequest"
 	schedulingfilter "hermes-router/pkg/epp/framework/plugins/scheduling/filter"
 	schedulingpicker "hermes-router/pkg/epp/framework/plugins/scheduling/picker"
@@ -42,14 +44,16 @@ func TestRegisterAllPluginsRegistersFactories(t *testing.T) {
 	RegisterAllPlugins()
 
 	expected := map[string]fwkplugin.FactoryFunc{
-		schedulingpicker.PickerMinRandomType: schedulingpicker.MinRandomFactory,
-		schedulingscorer.AggKVCacheAwareType: schedulingscorer.AggKVCacheAwareFactory,
-		schedulingscorer.PDKVCacheAwareType:  schedulingscorer.PDKVCacheAwareFactory,
-		schedulingpicker.PDKVCacheAwareType:  schedulingpicker.PDKVCacheAwareFactory,
-		schedulingfilter.ByPDLabelType:       schedulingfilter.ByPDLabelFactory,
-		requestprerequest.HeaderHandlerType:  requestprerequest.HeaderHandlerFactory,
-		schedulingscorer.PDBucketType:        schedulingscorer.PDBucketFactory,
-		schedulingpicker.RandomPDType:        schedulingpicker.RandomPDFactory,
+		schedulingpicker.PickerMinRandomType:  schedulingpicker.MinRandomFactory,
+		schedulingscorer.AggKVCacheAwareType:  schedulingscorer.AggKVCacheAwareFactory,
+		schedulingscorer.PDKVCacheAwareType:   schedulingscorer.PDKVCacheAwareFactory,
+		schedulingpicker.PDKVCacheAwareType:   schedulingpicker.PDKVCacheAwareFactory,
+		schedulingfilter.ByPDLabelType:        schedulingfilter.ByPDLabelFactory,
+		requestprerequest.HeaderHandlerType:   requestprerequest.HeaderHandlerFactory,
+		schedulingscorer.PDBucketType:         schedulingscorer.PDBucketFactory,
+		schedulingpicker.RandomPDType:         schedulingpicker.RandomPDFactory,
+		sourceNPU.NPUExporterSourceType:       sourceNPU.Factory,
+		extractorNPU.NPUExporterExtractorType: extractorNPU.Factory,
 	}
 
 	if got, want := len(fwkplugin.Registry), len(expected); got != want {

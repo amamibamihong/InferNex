@@ -16,6 +16,8 @@ package epp
 import (
 	fwkplugin "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/plugin"
 
+	extractorNPU "hermes-router/pkg/epp/framework/plugins/datalayer/extractor/npu"
+	sourceNPU "hermes-router/pkg/epp/framework/plugins/datalayer/source/npu"
 	requestprerequest "hermes-router/pkg/epp/framework/plugins/requestcontrol/prerequest"
 	schedulingfilter "hermes-router/pkg/epp/framework/plugins/scheduling/filter"
 	schedulingpicker "hermes-router/pkg/epp/framework/plugins/scheduling/picker"
@@ -35,4 +37,8 @@ func RegisterAllPlugins() {
 
 	// Request control plugins.
 	fwkplugin.Register(requestprerequest.HeaderHandlerType, requestprerequest.HeaderHandlerFactory)
+
+	// Datalayer plugins.
+	fwkplugin.Register(sourceNPU.NPUExporterSourceType, sourceNPU.Factory)
+	fwkplugin.Register(extractorNPU.NPUExporterExtractorType, extractorNPU.Factory)
 }
