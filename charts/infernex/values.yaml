@@ -201,7 +201,7 @@ cache-indexer:
   enabled: true
   image:
     repository: cr.openfuyao.cn/openfuyao/cache-indexer
-    tag: "go-refactor"
+    tag: "latest"
   resources: # cache-indexer 运行资源，生产环境可按集群规模调整
     requests:
       cpu: 100m
