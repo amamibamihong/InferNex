@@ -16,7 +16,7 @@ import (
 	"fmt"
 	"strings"
 
-	"hermes-router/pkg/epp/internal/durationconfig"
+	"hermes-router/pkg/epp/internal/utils"
 
 	metav1labels "k8s.io/apimachinery/pkg/labels"
 )
@@ -49,7 +49,7 @@ type Parameters struct {
 
 // Duration accepts either a Go duration string ("100ms") or a numeric
 // nanosecond value, mirroring how the GIE config loader serializes durations.
-type Duration = durationconfig.Duration
+type Duration = utils.Duration
 
 // applyDefaults fills zero-valued fields with package defaults. Required
 // fields with no sensible default are not touched here; Validate enforces them.

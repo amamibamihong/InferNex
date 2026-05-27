@@ -22,8 +22,10 @@ import (
 
 	attrnpu "hermes-router/pkg/epp/framework/plugins/datalayer/attribute/npu"
 	npusrc "hermes-router/pkg/epp/framework/plugins/datalayer/source/npu"
-	"hermes-router/pkg/epp/internal/durationconfig"
+	"hermes-router/pkg/epp/internal/utils"
 
+	"sigs.k8s.io/controller-runtime/pkg/log"
+	logutil "sigs.k8s.io/gateway-api-inference-extension/pkg/common/observability/logging"
 	fwkdl "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/datalayer"
 	fwkplugin "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/plugin"
 )
@@ -46,8 +48,8 @@ type Extractor struct {
 
 // Parameters is the user-facing extractor configuration.
 type Parameters struct {
-	AttributeKey string                  `json:"attributeKey"`
-	StaleAfter   durationconfig.Duration `json:"staleAfter"`
+	AttributeKey string         `json:"attributeKey"`
+	StaleAfter   utils.Duration `json:"staleAfter"`
 }
 
 // New constructs an Extractor. nowFn is exposed for test injection.
@@ -87,12 +89,20 @@ func (e *Extractor) ExpectedInputType() reflect.Type {
 	return npusrc.PodType
 }
 
-func (e *Extractor) Extract(_ context.Context, data any, ep fwkdl.Endpoint) error {
+func (e *Extractor) Extract(ctx context.Context, data any, ep fwkdl.Endpoint) error {
+	logger := log.FromContext(ctx).WithName("npu-extractor")
 	pod, ok := data.(npusrc.Pod)
 	if !ok {
 		return fmt.Errorf("npu extractor %q expected %s input, got %T", e.typedName.Name, npusrc.PodType, data)
 	}
 	if !pod.Matched {
+		logger.V(logutil.DEBUG).Info(
+			"NPU extractor received unmatched pod snapshot",
+			"namespace", pod.Namespace,
+			"pod", pod.PodName,
+			"deviceCount", pod.DeviceCount,
+			"observedAt", pod.ObservedAt,
+		)
 		// No fresh observation this cycle. Re-evaluate the previously published
 		// state so its DataStatus ages to Stale once it falls outside the
 		// staleAfter window; consumers reading the attribute therefore never
@@ -100,7 +110,19 @@ func (e *Extractor) Extract(_ context.Context, data any, ep fwkdl.Endpoint) erro
 		e.ageStoredState(ep)
 		return nil
 	}
-	ep.GetAttributes().Put(e.attributeKey, e.npuState(pod))
+	state := e.npuState(pod)
+	ep.GetAttributes().Put(e.attributeKey, state)
+	logger.V(logutil.DEBUG).Info(
+		"NPU extractor published aggregated state",
+		"namespace", pod.Namespace,
+		"pod", pod.PodName,
+		"deviceCount", state.DeviceCount,
+		"dataStatus", state.DataStatus,
+		"aiCoreUtilizationMax", state.AICoreUtilizationMax,
+		"hbmUtilizationMax", state.HBMUtilizationMax,
+		"hbmBandwidthUtilizationMax", state.HBMBandwidthUtilizationMax,
+		"observedAt", state.ObservationTime,
+	)
 	return nil
 }
 
