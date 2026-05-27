@@ -38,7 +38,7 @@ KServe 路径下，推理引擎与路由面由 `LLMInferenceService` 及其配�
 | Mooncake Master / Metadata（Redis） | **InferNex-Bridge** | 属于增强组件，由 InferNex-Bridge 负责全生命周期；其依赖的外部存储/网络可用性由集群与用户环境保障。 |
 | PD-Orchestrator（ElasticScaler / Tidal / RSG） | **InferNex-Bridge** | 由 InferNex-Bridge 负责部署与配置；推理副本扩缩的「声明式/外部接管」规则见 **§2.1**。 |
 | Eagle-Eye（Hardware Monitor / Diagnosis） | **InferNex-Bridge** | 由 InferNex-Bridge 负责部署与清理；若启用该组件，需用户/环境预先提供其依赖（如 NATS、kube-prometheus-stack、节点侧 hostPath/权限等）。 |
-| Istio / Envoy Gateway | **用户手动安装对应的网关控制器和网关** | KServe 与 InferNex-Bridge **不**管理网关控制器生命周期；当前支持范围以 Envoy Gateway / Gateway API / GIE CRD 的已验证组合为准。 |
+| Envoy Gateway | **用户手动安装 Envoy Gateway 控制器与 GatewayClass** | InferNex-Bridge **不**管理网关控制器生命周期；直推 InferNexService 且启用 IGR 时，InferNex-Bridge 可托管/自动生成 Gateway/HTTPRoute/InferencePool 等路由资源；LLMInferenceService 路径下网关与路由以 **KServe 侧配置与行为**为准。 |
 
 ---
 
