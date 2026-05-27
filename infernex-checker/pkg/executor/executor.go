@@ -82,7 +82,9 @@ func NewSSHClient(node types.NodeInfo) (*SSHClient, error) {
 
 	sshConn, chans, reqs, err := ssh.NewClientConn(conn, addr, cfg)
 	if err != nil {
-		conn.Close() //nolint:errcheck
+		if closeErr := conn.Close(); closeErr != nil {
+			return nil, fmt.Errorf("SSH handshake failed %s: %w (also failed to close connection: %v)", addr, err, closeErr)
+		}
 		return nil, fmt.Errorf("SSH handshake failed %s: %w", addr, err)
 	}
 
@@ -98,7 +100,7 @@ func (c *SSHClient) Run(cmd string) (stdout, stderr string, err error) {
 	if err != nil {
 		return "", "", fmt.Errorf("failed to create SSH session: %w", err)
 	}
-	defer session.Close() //nolint:errcheck
+	defer session.Close()
 
 	var outBuf, errBuf bytes.Buffer
 	session.Stdout = &outBuf
@@ -111,7 +113,7 @@ func (c *SSHClient) Run(cmd string) (stdout, stderr string, err error) {
 // Close closes the SSH connection
 func (c *SSHClient) Close() {
 	if c.client != nil {
-		c.client.Close() //nolint:errcheck
+		c.client.Close()
 	}
 }
 
@@ -131,7 +133,10 @@ type K8sClient struct {
 func NewSSHRunner(node types.NodeInfo) (CommandRunner, func(), error) {
 	client, err := NewSSHClient(node)
 	if err != nil {
-		return nil, func() {}, err
+		return nil, func() { /* no connection established, nothing to clean up */ }, err
+	}
+	if client == nil {
+		return nil, func() { /* no connection established, nothing to clean up */ }, fmt.Errorf("NewSSHClient returned nil client")
 	}
 	return client, func() { client.Close() }, nil
 }
