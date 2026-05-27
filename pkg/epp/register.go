@@ -19,27 +19,47 @@ import (
 	extractorNPU "hermes-router/pkg/epp/framework/plugins/datalayer/extractor/npu"
 	sourceNPU "hermes-router/pkg/epp/framework/plugins/datalayer/source/npu"
 	inflightproducer "hermes-router/pkg/epp/framework/plugins/requestcontrol/dataproducer/inflight"
+	pdgroupproducer "hermes-router/pkg/epp/framework/plugins/requestcontrol/dataproducer/pdgroup"
+	predictionproducer "hermes-router/pkg/epp/framework/plugins/requestcontrol/dataproducer/prediction"
+	predictionfeatureextractor "hermes-router/pkg/epp/framework/plugins/requestcontrol/dataproducer/predictionfeature"
+	prefixcacheproducer "hermes-router/pkg/epp/framework/plugins/requestcontrol/dataproducer/prefixcache"
 	tokenizerproducer "hermes-router/pkg/epp/framework/plugins/requestcontrol/dataproducer/tokenizer"
 	requestlifecycle "hermes-router/pkg/epp/framework/plugins/requestcontrol/lifecycle"
 	requestprerequest "hermes-router/pkg/epp/framework/plugins/requestcontrol/prerequest"
-	schedulingfilter "hermes-router/pkg/epp/framework/plugins/scheduling/filter"
-	schedulingpicker "hermes-router/pkg/epp/framework/plugins/scheduling/picker"
-	schedulingscorer "hermes-router/pkg/epp/framework/plugins/scheduling/scorer"
+	pdgroupfilter "hermes-router/pkg/epp/framework/plugins/scheduling/filter/pdgroup"
+	prefixcachefilter "hermes-router/pkg/epp/framework/plugins/scheduling/filter/prefixcache"
+	maxscorepicker "hermes-router/pkg/epp/framework/plugins/scheduling/picker/maxscore"
+	minscorepicker "hermes-router/pkg/epp/framework/plugins/scheduling/picker/minscore"
+	randompicker "hermes-router/pkg/epp/framework/plugins/scheduling/picker/random"
+	softmaxpotcpicker "hermes-router/pkg/epp/framework/plugins/scheduling/picker/softmaxpotc"
+	autokvawarescorer "hermes-router/pkg/epp/framework/plugins/scheduling/scorer/autokvaware"
+	bucketscorer "hermes-router/pkg/epp/framework/plugins/scheduling/scorer/bucket"
+	kvawarescorer "hermes-router/pkg/epp/framework/plugins/scheduling/scorer/kvaware"
+	pdkvawarescorer "hermes-router/pkg/epp/framework/plugins/scheduling/scorer/pdkvaware"
+	predictionscorer "hermes-router/pkg/epp/framework/plugins/scheduling/scorer/prediction"
 )
 
 // RegisterAllPlugins registers the factory functions of all plugins in this repository.
 func RegisterAllPlugins() {
 	// Scheduling plugins.
-	fwkplugin.Register(schedulingpicker.PickerMinRandomType, schedulingpicker.MinRandomFactory)
-	fwkplugin.Register(schedulingscorer.AggKVCacheAwareType, schedulingscorer.AggKVCacheAwareFactory)
-	fwkplugin.Register(schedulingscorer.PDKVCacheAwareType, schedulingscorer.PDKVCacheAwareFactory)
-	fwkplugin.Register(schedulingpicker.PDKVCacheAwareType, schedulingpicker.PDKVCacheAwareFactory)
-	fwkplugin.Register(schedulingfilter.ByPDLabelType, schedulingfilter.ByPDLabelFactory)
-	fwkplugin.Register(schedulingscorer.PDBucketType, schedulingscorer.PDBucketFactory)
-	fwkplugin.Register(schedulingpicker.RandomPDType, schedulingpicker.RandomPDFactory)
+	fwkplugin.Register(kvawarescorer.PluginType, kvawarescorer.Factory)
+	fwkplugin.Register(pdkvawarescorer.PluginType, pdkvawarescorer.Factory)
+	fwkplugin.Register(autokvawarescorer.PluginType, autokvawarescorer.Factory)
+	fwkplugin.Register(pdgroupfilter.PluginType, pdgroupfilter.Factory)
+	fwkplugin.Register(prefixcachefilter.PluginType, prefixcachefilter.Factory)
+	fwkplugin.Register(bucketscorer.PDBucketType, bucketscorer.PDBucketFactory)
+	fwkplugin.Register(predictionscorer.PluginType, predictionscorer.Factory)
+	fwkplugin.Register(randompicker.PluginType, randompicker.Factory)
+	fwkplugin.Register(minscorepicker.PluginType, minscorepicker.Factory)
+	fwkplugin.Register(maxscorepicker.PluginType, maxscorepicker.Factory)
+	fwkplugin.Register(softmaxpotcpicker.PluginType, softmaxpotcpicker.Factory)
 
 	// Request control plugins.
 	fwkplugin.Register(inflightproducer.PluginType, inflightproducer.Factory)
+	fwkplugin.Register(pdgroupproducer.PluginType, pdgroupproducer.Factory)
+	fwkplugin.Register(predictionfeatureextractor.PluginType, predictionfeatureextractor.Factory)
+	fwkplugin.Register(predictionproducer.PluginType, predictionproducer.Factory)
+	fwkplugin.Register(prefixcacheproducer.PluginType, prefixcacheproducer.Factory)
 	fwkplugin.Register(tokenizerproducer.PluginType, tokenizerproducer.Factory)
 	fwkplugin.Register(requestlifecycle.PluginType, requestlifecycle.Factory)
 	fwkplugin.Register(requestprerequest.HeaderHandlerType, requestprerequest.HeaderHandlerFactory)
