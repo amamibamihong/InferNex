@@ -129,11 +129,11 @@ type K8sClient struct {
 // Both configenv and hardware packages expose a package-level var of this type so tests
 // can override it to inject a fake runner without a real SSH connection.
 func NewSSHRunner(node types.NodeInfo) (CommandRunner, func(), error) {
-	ssh, err := NewSSHClient(node)
+	client, err := NewSSHClient(node)
 	if err != nil {
 		return nil, func() {}, err
 	}
-	return ssh, func() { ssh.Close() }, nil
+	return client, func() { client.Close() }, nil
 }
 
 // NewK8sClientForTest creates a K8sClient from an existing clientset, intended for unit tests only.
