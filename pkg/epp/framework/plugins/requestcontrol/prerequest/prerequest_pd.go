@@ -27,7 +27,7 @@ import (
 	fwkscheduling "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/scheduling"
 
 	"hermes-router/pkg/epp/internal/endpointmeta"
-	"hermes-router/pkg/epp/internal/requestutil"
+	"hermes-router/pkg/epp/internal/utils"
 )
 
 const (
@@ -69,14 +69,14 @@ func (handler *HeaderHandler) WithName(name string) *HeaderHandler {
 	return handler
 }
 
-// Route describes the leader/prefill/decode triplet resolved from the primary profile result.
+// Route describes the leader and the selected prefill/decode members resolved from the primary profile result.
 type Route struct {
 	Leader  *fwkdl.EndpointMetadata
 	Prefill *fwkdl.EndpointMetadata
 	Decode  *fwkdl.EndpointMetadata
 }
 
-// ExtractPrimaryRoute resolves the primary profile target endpoints into a PD route triplet.
+// ExtractPrimaryRoute resolves the selected leader endpoint into a PD route.
 func ExtractPrimaryRoute(ctx context.Context, schedulingResult *fwkscheduling.SchedulingResult) *Route {
 	logger := log.FromContext(ctx)
 	if schedulingResult == nil {
@@ -95,30 +95,42 @@ func ExtractPrimaryRoute(ctx context.Context, schedulingResult *fwkscheduling.Sc
 	}
 
 	logger.V(logutil.DEBUG).Info("prerequest_pd: Read scheduling result successfully")
-
-	prefillIdx, decodeIdx := 1, 2
-	if len(primaryProfileResult.TargetEndpoints) <= decodeIdx ||
-		primaryProfileResult.TargetEndpoints[prefillIdx] == nil ||
-		primaryProfileResult.TargetEndpoints[decodeIdx] == nil {
-		logger.Error(
-			fmt.Errorf("nil target endpoint in primaryProfileResult"),
-			"prefillIdx", prefillIdx, "decodeIdx", decodeIdx,
-		)
-		return nil
+	leader := primaryLeaderEndpoint(primaryProfileResult)
+	if route := selectedLeaderRoute(leader); route != nil {
+		return route
 	}
 
-	prefill := endpointmeta.EndpointMetadataOf(primaryProfileResult.TargetEndpoints[prefillIdx])
-	decode := endpointmeta.EndpointMetadataOf(primaryProfileResult.TargetEndpoints[decodeIdx])
+	logger.V(logutil.DEFAULT).Info("primary scheduling result does not contain a complete PD route",
+		"targets", len(primaryProfileResult.TargetEndpoints))
+	return nil
+}
+
+func selectedLeaderRoute(leader fwkscheduling.Endpoint) *Route {
+	if leader == nil {
+		return nil
+	}
+	info, ok := utils.GetDirect(leader)
+	if !ok || info == nil || info.SelectedPrefillPod == nil || info.SelectedPrefillPod.Endpoint == nil ||
+		info.SelectedDecodePod == nil || info.SelectedDecodePod.Endpoint == nil {
+		return nil
+	}
+	prefill := endpointmeta.EndpointMetadataOf(info.SelectedPrefillPod.Endpoint)
+	decode := endpointmeta.EndpointMetadataOf(info.SelectedDecodePod.Endpoint)
 	if prefill == nil || decode == nil {
 		return nil
 	}
-
-	var leader *fwkdl.EndpointMetadata
-	if len(primaryProfileResult.TargetEndpoints) > 0 && primaryProfileResult.TargetEndpoints[0] != nil {
-		leader = endpointmeta.EndpointMetadataOf(primaryProfileResult.TargetEndpoints[0])
+	return &Route{
+		Leader:  endpointmeta.EndpointMetadataOf(leader),
+		Prefill: prefill,
+		Decode:  decode,
 	}
+}
 
-	return &Route{Leader: leader, Prefill: prefill, Decode: decode}
+func primaryLeaderEndpoint(primaryProfileResult *fwkscheduling.ProfileRunResult) fwkscheduling.Endpoint {
+	if primaryProfileResult == nil || len(primaryProfileResult.TargetEndpoints) == 0 {
+		return nil
+	}
+	return primaryProfileResult.TargetEndpoints[0]
 }
 
 // InjectHeadersFromRoute writes the prefill/decode target addresses into the request headers.
@@ -138,8 +150,8 @@ func InjectHeadersFromRoute(
 	if request.Headers == nil {
 		request.Headers = make(map[string]string)
 	}
-	request.Headers[requestutil.PrefillPodHeader] = prefillHostPort
-	request.Headers[requestutil.DecodePodHeader] = decodeHostPort
+	request.Headers[utils.PrefillPodHeader] = prefillHostPort
+	request.Headers[utils.DecodePodHeader] = decodeHostPort
 
 	logger.Info("injected PD prefill/decode headers",
 		"prefill", prefillHostPort,

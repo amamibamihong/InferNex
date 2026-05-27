@@ -20,7 +20,7 @@ import (
 	fwkdl "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/datalayer"
 	fwkscheduling "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/scheduling"
 
-	"hermes-router/pkg/epp/internal/requestutil"
+	"hermes-router/pkg/epp/internal/utils"
 )
 
 const (
@@ -35,16 +35,22 @@ const (
 	testHeaderHandlerName  = "header-handler"
 )
 
-func TestExtractPrimaryRouteReadsTargetEndpoints(t *testing.T) {
+func TestExtractPrimaryRouteReadsSelectedLeaderPods(t *testing.T) {
+	leader := newTestEndpoint(testLeaderName, testLeaderAddress)
+	prefill := newTestEndpoint(testPrefillName, testPrefillAddress)
+	decode := newTestEndpoint(testDecodeName, testDecodeAddress)
+	utils.Set(leader, &utils.PDGroupInfo{
+		GroupID:            "group-a",
+		PrefillPods:        []fwkscheduling.ScoredEndpoint{{Endpoint: prefill, Score: 0}},
+		DecodePods:         []fwkscheduling.ScoredEndpoint{{Endpoint: decode, Score: 0}},
+		SelectedPrefillPod: &fwkscheduling.ScoredEndpoint{Endpoint: prefill, Score: 0},
+		SelectedDecodePod:  &fwkscheduling.ScoredEndpoint{Endpoint: decode, Score: 0},
+	})
 	schedulingResult := &fwkscheduling.SchedulingResult{
 		PrimaryProfileName: testPrimaryProfileName,
 		ProfileResults: map[string]*fwkscheduling.ProfileRunResult{
 			testPrimaryProfileName: {
-				TargetEndpoints: []fwkscheduling.Endpoint{
-					newTestEndpoint(testLeaderName, testLeaderAddress),
-					newTestEndpoint(testPrefillName, testPrefillAddress),
-					newTestEndpoint(testDecodeName, testDecodeAddress),
-				},
+				TargetEndpoints: []fwkscheduling.Endpoint{leader},
 			},
 		},
 	}
@@ -65,6 +71,31 @@ func TestExtractPrimaryRouteReadsTargetEndpoints(t *testing.T) {
 	}
 }
 
+func TestExtractPrimaryRouteRejectsIncompleteSelectedLeaderPods(t *testing.T) {
+	leader := newTestEndpoint(testLeaderName, testLeaderAddress)
+	prefill := newTestEndpoint(testPrefillName, testPrefillAddress)
+	decode := newTestEndpoint(testDecodeName, testDecodeAddress)
+	utils.Set(leader, &utils.PDGroupInfo{
+		GroupID:            "group-a",
+		PrefillPods:        []fwkscheduling.ScoredEndpoint{{Endpoint: prefill, Score: 0}},
+		DecodePods:         []fwkscheduling.ScoredEndpoint{{Endpoint: decode, Score: 0}},
+		SelectedPrefillPod: &fwkscheduling.ScoredEndpoint{Endpoint: prefill, Score: 0},
+	})
+	schedulingResult := &fwkscheduling.SchedulingResult{
+		PrimaryProfileName: testPrimaryProfileName,
+		ProfileResults: map[string]*fwkscheduling.ProfileRunResult{
+			testPrimaryProfileName: {
+				TargetEndpoints: []fwkscheduling.Endpoint{leader},
+			},
+		},
+	}
+
+	route := ExtractPrimaryRoute(context.Background(), schedulingResult)
+	if route != nil {
+		t.Fatalf("expected nil route for incomplete selected leader route, got %+v", route)
+	}
+}
+
 func TestInjectHeadersFromRouteSetsPrefillAndDecode(t *testing.T) {
 	request := &fwkscheduling.LLMRequest{}
 	route := &Route{
@@ -74,36 +105,42 @@ func TestInjectHeadersFromRouteSetsPrefillAndDecode(t *testing.T) {
 
 	InjectHeadersFromRoute(context.Background(), request, route)
 
-	if request.Headers[requestutil.PrefillPodHeader] != testPrefillAddress+":"+testEndpointPort {
-		t.Fatalf("expected prefill header to be set, got %q", request.Headers[requestutil.PrefillPodHeader])
+	if request.Headers[utils.PrefillPodHeader] != testPrefillAddress+":"+testEndpointPort {
+		t.Fatalf("expected prefill header to be set, got %q", request.Headers[utils.PrefillPodHeader])
 	}
-	if request.Headers[requestutil.DecodePodHeader] != testDecodeAddress+":"+testEndpointPort {
-		t.Fatalf("expected decode header to be set, got %q", request.Headers[requestutil.DecodePodHeader])
+	if request.Headers[utils.DecodePodHeader] != testDecodeAddress+":"+testEndpointPort {
+		t.Fatalf("expected decode header to be set, got %q", request.Headers[utils.DecodePodHeader])
 	}
 }
 
 func TestHeaderHandlerPreRequestInjectsHeaders(t *testing.T) {
 	handler := NewHeaderHandler().WithName(testHeaderHandlerName)
 	request := &fwkscheduling.LLMRequest{}
+	leader := newTestEndpoint(testLeaderName, testLeaderAddress)
+	prefill := newTestEndpoint(testPrefillName, testPrefillAddress)
+	decode := newTestEndpoint(testDecodeName, testDecodeAddress)
+	utils.Set(leader, &utils.PDGroupInfo{
+		GroupID:            "group-a",
+		PrefillPods:        []fwkscheduling.ScoredEndpoint{{Endpoint: prefill, Score: 0}},
+		DecodePods:         []fwkscheduling.ScoredEndpoint{{Endpoint: decode, Score: 0}},
+		SelectedPrefillPod: &fwkscheduling.ScoredEndpoint{Endpoint: prefill, Score: 0},
+		SelectedDecodePod:  &fwkscheduling.ScoredEndpoint{Endpoint: decode, Score: 0},
+	})
 	result := &fwkscheduling.SchedulingResult{
 		PrimaryProfileName: testPrimaryProfileName,
 		ProfileResults: map[string]*fwkscheduling.ProfileRunResult{
 			testPrimaryProfileName: {
-				TargetEndpoints: []fwkscheduling.Endpoint{
-					newTestEndpoint(testLeaderName, testLeaderAddress),
-					newTestEndpoint(testPrefillName, testPrefillAddress),
-					newTestEndpoint(testDecodeName, testDecodeAddress),
-				},
+				TargetEndpoints: []fwkscheduling.Endpoint{leader},
 			},
 		},
 	}
 
 	handler.PreRequest(context.Background(), request, result)
 
-	if request.Headers[requestutil.PrefillPodHeader] == "" {
+	if request.Headers[utils.PrefillPodHeader] == "" {
 		t.Fatal("expected prefill header to be injected")
 	}
-	if request.Headers[requestutil.DecodePodHeader] == "" {
+	if request.Headers[utils.DecodePodHeader] == "" {
 		t.Fatal("expected decode header to be injected")
 	}
 }
