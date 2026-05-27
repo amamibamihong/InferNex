@@ -44,7 +44,12 @@ KServe 路径下，推理引擎与路由面由 `LLMInferenceService` 及其配�
 
 ### 2.1 推理工作负载副本与扩缩
 
-下表仅针对 **推理后端**（aggregate / prefill / decode 的 Deployment 或 KServe 等价工作负载）。**增强组件**（cache-indexer、hermes-router、proxy-server、mooncake、PD-Orchestrator 自身 Deployment 等）始终由 InferNex-Bridge 按 spec 声明式管副本，**不支持**仅靠外部 patch 其 Deployment 扩缩。
+下表仅针对 **推理后端**（aggregate / prefill / decode 的 Deployment 或 KServe 等价工作负载）。
+
+说明（以代码行为为准）：
+
+- 当推理工作负载的 `replicas` 在合并后的 spec 中保持为「未声明」（字段省略/为 `null`）时，控制器会在首次创建时默认副本为 1；后续调和不会持续强制写回 `spec.replicas`，因此允许外部扩缩组件（如 ElasticScaler/HPA）对该 Deployment 执行扩缩。
+- 增强组件（cache-indexer、proxy-server、mooncake、PD-Orchestrator 等）由 InferNex-Bridge 负责其期望副本，默认会被调和为 `replicas=1`（除非在 spec 中显式声明副本），因此不属于“仅靠外部 patch Deployment 扩缩”的支持范围。
 
 推荐做法（按入口区分，作为支持范围约束）：
 
