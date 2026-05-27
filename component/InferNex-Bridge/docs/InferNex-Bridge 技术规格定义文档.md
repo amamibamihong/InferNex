@@ -27,18 +27,18 @@ KServe 路径下，推理引擎与路由面由 `LLMInferenceService` 及其配�
 
 ## 2. 组件能力与拉起侧
 
-入口与归纳见 §1。下表约定谁负责把该组件部署到集群里。
+入口与归纳见 §1。下表用于明确 **当前支持范围** 与 **责任边界**（谁负责拉起/调和、谁负责运行时保障）。
 
-| 组件名称 | 拉起侧 | 规格状态 |
+| 组件名称 | 拉起侧 | 支持范围与责任边界 |
 |----------|--------|----------|
-| vLLM-Ascend（推理引擎） | **KServe**（`LLMInferenceService` / 配置模板）或 **InferNex 原生**（`InferNexService`，二选一，由部署模式决定） | **已实现**：LLMInferenceService 路径由 KServe 负责；InferNexService 直推路径由 InferNex-Bridge 调和 `<name>-engine-*` 工作负载 |
-| Hermes-Router | **KServe**（`LLMInferenceService` / 配置模板）或 **InferNex 原生**（`InferNexService`，二选一，由部署模式决定） | **已实现**：LLMInferenceService 路径由 KServe 负责；InferNexService 直推路径由 InferNex-Bridge 调和 `<name>-hermes-router` 工作负载 |
-| Proxy-Server（PD） | **InferNex-Bridge** | 功能已实现（PD模式下触发） |
-| Cache-Indexer | **InferNex-Bridge** | 功能已实现 |
-| Mooncake Master / Metadata（Redis） | **InferNex-Bridge** | 功能已实现 |
-| PD-Orchestrator（ElasticScaler / Tidal / RSG） | **InferNex-Bridge** | 部署已实现；推理副本扩缩语义见 **§2.1**（ElasticScaler 等作为外部扩缩组件时的入口与限制） |
-| Eagle-Eye（Hardware Monitor / Diagnosis） | **InferNex-Bridge** | 已实现业务侧Monitor和Diagnosis的功能，如果用户需要使用Eagle-Eye，则需要预先安装Nats和Kube-Prometheus-Stack；默认开启该组件的部署，如不使用也不影响其他组件的运行 |
-| Istio / Envoy Gateway | **用户手动安装对应的网关控制器和网关** | KServe 与 InferNex-Bridge 不管理生命周期；目前暂时只支持Envoy网关 |
+| vLLM-Ascend（推理引擎） | **KServe**（`LLMInferenceService` / 配置模板）或 **InferNex 原生**（`InferNexService`，二选一，由部署模式决定） | LLMInferenceService 路径的推理工作负载由 **KServe** 负责调和与运行时保障；InferNex-Bridge 仅在该路径下管理增强组件与状态汇总。InferNexService 直推路径下，推理工作负载为 `<name>-engine-*`，由 **InferNex-Bridge** 调和。 |
+| Hermes-Router | **KServe**（`LLMInferenceService` / 配置模板）或 **InferNex 原生**（`InferNexService`，二选一，由部署模式决定） | LLMInferenceService 路径的 router 工作负载由 **KServe** 负责；InferNexService 直推路径的 `<name>-hermes-router` 由 **InferNex-Bridge** 调和。 |
+| Proxy-Server（PD） | **InferNex-Bridge** | 属于增强组件，由 InferNex-Bridge 在 PD 模式下按需创建/更新/清理。 |
+| Cache-Indexer | **InferNex-Bridge** | 属于增强组件，由 InferNex-Bridge 负责全生命周期与服务发现配置。 |
+| Mooncake Master / Metadata（Redis） | **InferNex-Bridge** | 属于增强组件，由 InferNex-Bridge 负责全生命周期；其依赖的外部存储/网络可用性由集群与用户环境保障。 |
+| PD-Orchestrator（ElasticScaler / Tidal / RSG） | **InferNex-Bridge** | 由 InferNex-Bridge 负责部署与配置；推理副本扩缩的「声明式/外部接管」规则见 **§2.1**。 |
+| Eagle-Eye（Hardware Monitor / Diagnosis） | **InferNex-Bridge** | 由 InferNex-Bridge 负责部署与清理；若启用该组件，需用户/环境预先提供其依赖（如 NATS、kube-prometheus-stack、节点侧 hostPath/权限等）。 |
+| Istio / Envoy Gateway | **用户手动安装对应的网关控制器和网关** | KServe 与 InferNex-Bridge **不**管理网关控制器生命周期；当前支持范围以 Envoy Gateway / Gateway API / GIE CRD 的已验证组合为准。 |
 
 ---
 
@@ -46,7 +46,7 @@ KServe 路径下，推理引擎与路由面由 `LLMInferenceService` 及其配�
 
 下表仅针对 **推理后端**（aggregate / prefill / decode 的 Deployment 或 KServe 等价工作负载）。**增强组件**（cache-indexer、hermes-router、proxy-server、mooncake、PD-Orchestrator 自身 Deployment 等）始终由 InferNex-Bridge 按 spec 声明式管副本，**不支持**仅靠外部 patch 其 Deployment 扩缩。
 
-推荐做法（按入口区分）：
+推荐做法（按入口区分，作为支持范围约束）：
 
 - **LLMInferenceService 路径**：通过 `LLMInferenceService.spec.replicas` / `LLMInferenceService.spec.prefill.replicas` 等字段声明期望副本，由 KServe 调和；不建议长期仅 patch 推理 Deployment 而不改 CR。
 - **InferNexService 直推路径**：若希望由外部扩缩组件（如 ElasticScaler）接管 engine 副本，需在 `spec.engine.*.replicas` 维持为「未声明」（字段省略/为 `null`）；一旦在任一层（用户 CR 或 baseRefs 模板）写了 `replicas`，InferNex-Bridge 将按该值持续收敛到 Deployment。
@@ -128,4 +128,17 @@ KServe 路径下，推理引擎与路由面由 `LLMInferenceService` 及其配�
 | eagle-eye-hardware-diagnosis | 0.22.0 | `cr.openfuyao.cn/openfuyao/eagle-eye-hardware-diagnosis` |
 
 表中 **镜像地址** 为不含标签的仓库路径；与 **默认版本** 拼接即为完整引用（`镜像地址:默认版本`）。
+
+---
+
+## 5. 验证范围与免责声明（重要）
+
+本规格用于限定当前版本的支持范围与责任边界。除非另有明确说明，InferNex-Bridge **仅对下列前提与组合**给出行为约束与问题归属：
+
+- **KServe 版本**：以文档中注明的版本（如 `0.17.0`）为基线；其它 KServe 版本的 API/行为差异可能导致链路不可用或语义不一致，视为 **未验证范围**。
+- **网关与 CRD**：需使用已验证的 Envoy Gateway / Gateway API / GIE（InferencePool 等）CRD 组合；其它网关实现或 CRD 版本差异不在本规格保证范围内。
+- **集群环境**：NPU 驱动、网络、存储、节点权限、依赖组件（如 NATS、kube-prometheus-stack）由用户/环境侧保障；由此导致的安装/运行失败不归因于 InferNex-Bridge。
+- **制品与配置**：以发布的 OCI Chart、镜像与默认值为准；若用户自行改动 Chart 值、模板或依赖组件配置导致行为变化，属于用户侧变更范围。
+
+若在上述已验证范围之外使用本组件，出现兼容性问题或行为差异，需由使用方自行评估并承担相应风险。
 
