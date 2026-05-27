@@ -875,11 +875,25 @@ func crossNodePingOne(src *NodeCheckContext, ctxs []*NodeCheckContext) []string 
 	return failed
 }
 
+type pingPath struct {
+	srcName  string
+	srcPhyID int
+	dstName  string
+	dstNic   string
+	dstIP    string
+}
+
 func pingToDestination(ssh executor.CommandRunner, src *NodeCheckContext, dstCtx *NodeCheckContext) []string {
 	var failed []string
 	for dstNic, dstIP := range dstCtx.HccnIPs {
 		for _, i := range src.PhyIDs {
-			if result := pingOnePath(ssh, src.Node.Name, i, dstCtx, dstNic, dstIP); result != "" {
+			if result := pingOnePath(ssh, pingPath{
+				srcName:  src.Node.Name,
+				srcPhyID: i,
+				dstName:  dstCtx.Node.Name,
+				dstNic:   dstNic,
+				dstIP:    dstIP,
+			}); result != "" {
 				failed = append(failed, result)
 			}
 		}
@@ -887,13 +901,13 @@ func pingToDestination(ssh executor.CommandRunner, src *NodeCheckContext, dstCtx
 	return failed
 }
 
-func pingOnePath(ssh executor.CommandRunner, srcName string, srcPhyID int,
-	dstCtx *NodeCheckContext, dstNic, dstIP string) string {
+func pingOnePath(ssh executor.CommandRunner, path pingPath) string {
 	stdout, _, err := ssh.Run(fmt.Sprintf("hccn_tool -i %d -ping -g address %s pkt %d",
-		srcPhyID, dstIP, hccnPingPacketCount))
+		path.srcPhyID, path.dstIP, hccnPingPacketCount))
 	if err != nil || strings.Contains(stdout, "Command execute failed") ||
 		strings.Contains(stdout, "100.00% packet loss") {
-		return fmt.Sprintf("%s:NPU%d -> %s:%s(%s)", srcName, srcPhyID, dstCtx.Node.Name, dstNic, dstIP)
+		return fmt.Sprintf("%s:NPU%d -> %s:%s(%s)",
+			path.srcName, path.srcPhyID, path.dstName, path.dstNic, path.dstIP)
 	}
 	return ""
 }
