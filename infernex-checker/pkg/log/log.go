@@ -28,6 +28,9 @@ var logFile *os.File
 
 // Init initializes the logger and writes to the specified file
 func Init(path string) error {
+	// Close any previously opened log file to avoid resource leak
+	Close()
+
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, logFileMode)
 	if err != nil {
 		return fmt.Errorf("failed to open log file: %w", err)
@@ -40,7 +43,11 @@ func Init(path string) error {
 // Close closes the log file
 func Close() {
 	if logFile != nil {
-		logFile.Close() //nolint:errcheck
+		if err := logFile.Close(); err != nil {
+			_, _ = fmt.Fprintf(os.Stderr, "failed to close log file: %v\n", err)
+		}
+		logFile = nil
+		logger = nil
 	}
 }
 
