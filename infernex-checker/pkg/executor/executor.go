@@ -83,7 +83,8 @@ func NewSSHClient(node types.NodeInfo) (*SSHClient, error) {
 	sshConn, chans, reqs, err := ssh.NewClientConn(conn, addr, cfg)
 	if err != nil {
 		if closeErr := conn.Close(); closeErr != nil {
-			return nil, fmt.Errorf("SSH handshake failed %s: %w (also failed to close connection: %v)", addr, err, closeErr)
+			return nil, fmt.Errorf("SSH handshake failed %s: %w (also failed to close connection: %v)",
+				addr, err, closeErr)
 		}
 		return nil, fmt.Errorf("SSH handshake failed %s: %w", addr, err)
 	}
@@ -136,7 +137,8 @@ func NewSSHRunner(node types.NodeInfo) (CommandRunner, func(), error) {
 		return nil, func() { /* no connection established, nothing to clean up */ }, err
 	}
 	if client == nil {
-		return nil, func() { /* no connection established, nothing to clean up */ }, fmt.Errorf("NewSSHClient returned nil client")
+		return nil, func() { /* no connection established, nothing to clean up */ },
+			fmt.Errorf("newSSHClient returned nil client")
 	}
 	return client, func() { client.Close() }, nil
 }
