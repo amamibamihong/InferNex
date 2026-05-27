@@ -125,6 +125,31 @@ func TestEndpointLabelValueReturnsMissingLabel(t *testing.T) {
 	}
 }
 
+func TestNormalizeLabelValuesTrimsDeduplicatesAndDropsEmpty(t *testing.T) {
+	got := NormalizeLabelValues([]string{" prefill ", "", "decode", "prefill", "   ", "decode"})
+	if len(got) != 2 {
+		t.Fatalf("expected 2 normalized values, got %d", len(got))
+	}
+	if got[0] != "prefill" || got[1] != "decode" {
+		t.Fatalf("unexpected normalized values: %#v", got)
+	}
+}
+
+func TestEndpointLabelValueAllowedMatchesConfiguredSet(t *testing.T) {
+	endpoint := newTestScoredEndpoint().Endpoint
+	allowed := LabelValueSet([]string{testRoleLabelValue})
+
+	if got, ok := EndpointLabelValueAllowed(endpoint, testRoleLabelKey, allowed); !ok || got != testRoleLabelValue {
+		t.Fatalf("expected allowed label %q, got value=%q ok=%t", testRoleLabelValue, got, ok)
+	}
+	if got, ok := EndpointLabelValueAllowed(endpoint, testRoleLabelKey, LabelValueSet([]string{"decode"})); ok || got != "" {
+		t.Fatalf("expected disallowed label lookup to fail, got value=%q ok=%t", got, ok)
+	}
+	if got, ok := EndpointLabelValueAllowed(endpoint, testRoleLabelKey, nil); !ok || got != testRoleLabelValue {
+		t.Fatalf("expected nil allowed set to accept existing label, got value=%q ok=%t", got, ok)
+	}
+}
+
 func TestCloneScoredEndpointDeepCopiesEndpointMetadata(t *testing.T) {
 	original := newTestScoredEndpoint()
 
@@ -217,17 +242,26 @@ func TestCloneScoredEndpointMaterializesNilMetrics(t *testing.T) {
 }
 
 func newTestScoredEndpoint() fwkscheduling.ScoredEndpoint {
+	return newTestScoredEndpointWithLabels(map[string]string{
+		testRoleLabelKey: testRoleLabelValue,
+	})
+}
+
+func newTestScoredEndpointWithLabels(labels map[string]string) fwkscheduling.ScoredEndpoint {
 	metrics := fwkdl.NewMetrics()
 	metrics.WaitingQueueSize = 2
+
+	copiedLabels := make(map[string]string, len(labels))
+	for key, value := range labels {
+		copiedLabels[key] = value
+	}
 
 	metadata := &fwkdl.EndpointMetadata{
 		NamespacedName: metav1types.NamespacedName{Namespace: testNamespace, Name: testEndpointName},
 		PodName:        testEndpointName,
 		Address:        testEndpointAddress,
 		Port:           testEndpointPort,
-		Labels: map[string]string{
-			testRoleLabelKey: testRoleLabelValue,
-		},
+		Labels:         copiedLabels,
 	}
 
 	return fwkscheduling.ScoredEndpoint{

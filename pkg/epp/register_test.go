@@ -20,7 +20,9 @@ import (
 
 	extractorNPU "hermes-router/pkg/epp/framework/plugins/datalayer/extractor/npu"
 	sourceNPU "hermes-router/pkg/epp/framework/plugins/datalayer/source/npu"
+	inflightproducer "hermes-router/pkg/epp/framework/plugins/requestcontrol/dataproducer/inflight"
 	tokenizerproducer "hermes-router/pkg/epp/framework/plugins/requestcontrol/dataproducer/tokenizer"
+	requestlifecycle "hermes-router/pkg/epp/framework/plugins/requestcontrol/lifecycle"
 	requestprerequest "hermes-router/pkg/epp/framework/plugins/requestcontrol/prerequest"
 	schedulingfilter "hermes-router/pkg/epp/framework/plugins/scheduling/filter"
 	schedulingpicker "hermes-router/pkg/epp/framework/plugins/scheduling/picker"
@@ -50,7 +52,9 @@ func TestRegisterAllPluginsRegistersFactories(t *testing.T) {
 		schedulingscorer.PDKVCacheAwareType:   schedulingscorer.PDKVCacheAwareFactory,
 		schedulingpicker.PDKVCacheAwareType:   schedulingpicker.PDKVCacheAwareFactory,
 		schedulingfilter.ByPDLabelType:        schedulingfilter.ByPDLabelFactory,
+		inflightproducer.PluginType:           inflightproducer.Factory,
 		tokenizerproducer.PluginType:          tokenizerproducer.Factory,
+		requestlifecycle.PluginType:           requestlifecycle.Factory,
 		requestprerequest.HeaderHandlerType:   requestprerequest.HeaderHandlerFactory,
 		schedulingscorer.PDBucketType:         schedulingscorer.PDBucketFactory,
 		schedulingpicker.RandomPDType:         schedulingpicker.RandomPDFactory,

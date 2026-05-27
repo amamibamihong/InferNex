@@ -18,7 +18,9 @@ import (
 
 	extractorNPU "hermes-router/pkg/epp/framework/plugins/datalayer/extractor/npu"
 	sourceNPU "hermes-router/pkg/epp/framework/plugins/datalayer/source/npu"
+	inflightproducer "hermes-router/pkg/epp/framework/plugins/requestcontrol/dataproducer/inflight"
 	tokenizerproducer "hermes-router/pkg/epp/framework/plugins/requestcontrol/dataproducer/tokenizer"
+	requestlifecycle "hermes-router/pkg/epp/framework/plugins/requestcontrol/lifecycle"
 	requestprerequest "hermes-router/pkg/epp/framework/plugins/requestcontrol/prerequest"
 	schedulingfilter "hermes-router/pkg/epp/framework/plugins/scheduling/filter"
 	schedulingpicker "hermes-router/pkg/epp/framework/plugins/scheduling/picker"
@@ -37,7 +39,9 @@ func RegisterAllPlugins() {
 	fwkplugin.Register(schedulingpicker.RandomPDType, schedulingpicker.RandomPDFactory)
 
 	// Request control plugins.
+	fwkplugin.Register(inflightproducer.PluginType, inflightproducer.Factory)
 	fwkplugin.Register(tokenizerproducer.PluginType, tokenizerproducer.Factory)
+	fwkplugin.Register(requestlifecycle.PluginType, requestlifecycle.Factory)
 	fwkplugin.Register(requestprerequest.HeaderHandlerType, requestprerequest.HeaderHandlerFactory)
 
 	// Datalayer plugins.
