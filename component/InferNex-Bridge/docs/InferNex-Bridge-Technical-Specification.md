@@ -159,10 +159,10 @@ Chart 默认模板（`infernex-default-aggregate-template`、`infernex-default-p
 
 | 组件                           | 版本/标签                                        | 镜像                                                       |
 | ---------------------------- | -------------------------------------------- | -------------------------------------------------------- |
-| vLLM-Ascend                  | v0.13.0                                      | `quay.io/ascend/vllm-ascend:v0.13.0`                     |
-| mooncake-master              | v0.13.0                                      | `hub.oepkgs.net/openfuyao/ascend/vllm-ascend:v0.13.0`    |
+| vLLM-Ascend                  | v0.13.0                                      | `quay.io/ascend/vllm-ascend`                             |
+| mooncake-master              | v0.13.0                                      | `hub.oepkgs.net/openfuyao/ascend/vllm-ascend`            |
 | mooncake-metadata            | 7-alpine                                     | `docker.io/library/redis`                                |
-| hermes-router                | 0.22.0                                       | `cr.openfuyao.cn/openfuyao/hermes-router:0.22.0`         |
+| hermes-router                | 0.22.0                                       | `cr.openfuyao.cn/openfuyao/hermes-router`                |
 | cache-indexer                | 0.21.1                                       | `cr.openfuyao.cn/openfuyao/cache-indexer`                |
 | proxy-server                 | 0.22.2                                       | `cr.openfuyao.cn/openfuyao/proxy-server`                 |
 | elastic-scaler               | 0.21.1                                       | `cr.openfuyao.cn/openfuyao/elastic-scaler`               |
