@@ -652,7 +652,9 @@ func checkH06SubnetConsistency(phyIDs []int, ipMap, maskMap map[string]string) t
 }
 
 // checkH07 checks single-node HCCS communication; returns check results and TLS state map
-func checkH07(ssh executor.CommandRunner, phyIDs []int, ipMap map[string]string) ([]types.CheckResult, map[string]string) {
+func checkH07(ssh executor.CommandRunner,
+	phyIDs []int,
+	ipMap map[string]string) ([]types.CheckResult, map[string]string) {
 	// step 1: TLS switch state consistency
 	r1, tlsStates := checkH07TLSConsistency(ssh, phyIDs)
 	if r1.Status == types.StatusFailed {
@@ -779,13 +781,19 @@ func checkCrossNodes(ctxs []*NodeCheckContext) []types.CheckResult {
 	}
 
 	// step 1: cross-node IP uniqueness
-	// step 2: cross-node TLS consistency
-	// step 3: cross-node connectivity
-	return []types.CheckResult{
-		crossNodeIPUniqueness(ctxs),
-		crossNodeTLSConsistency(ctxs),
-		crossNodeConnectivity(ctxs),
+	r1 := crossNodeIPUniqueness(ctxs)
+	if r1.Status == types.StatusFailed {
+		return []types.CheckResult{r1}
 	}
+
+	// step 2: cross-node TLS consistency
+	r2 := crossNodeTLSConsistency(ctxs)
+	if r2.Status == types.StatusFailed {
+		return []types.CheckResult{r1, r2}
+	}
+
+	// step 3: cross-node connectivity
+	return []types.CheckResult{r1, r2, crossNodeConnectivity(ctxs)}
 }
 
 func crossNodeIPUniqueness(ctxs []*NodeCheckContext) types.CheckResult {
