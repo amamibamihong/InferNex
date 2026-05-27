@@ -63,20 +63,21 @@ Hermes-router处理推理请求分为以下步骤：
    cd examples/2_kv_aware
    ```
 
-2. **配置 KV Cache 管理器**
-   确保 KV Cache 管理器服务 cache-indexer 已部署并正常运行。编辑 `charts/hermes-router/values.yaml`，配置 cache-indexer 管理器的连接信息：
+2. **配置 Prefix Cache 数据源**
+    确保 Prefix Cache 数据源已部署并能为请求控制阶段写入 endpoint 上的 `PrefixCacheMatchInfo`。KV Cache scorer 现在直接消费该属性，不再读取 scorer 侧的 manager 连接参数。对应配置示例如下：
    ```yaml
    pluginsCustomConfig:
      epp-aggregate-kv-cache-aware.yaml: |
        ...
        plugins:
-       - type: scorer-aggregate-kv-cache-aware
+       - type: kvcache-aware-scorer
          parameters:
-           kvCacheManagerIP: cache-indexer-service
-           kvCacheManagerPort: 8080
-           kvCacheManagerPath: /match_sort
-           kvCacheManagerTimeout: 10
+                kvCacheNotHitRateWeight: 1.0
+                xpuCacheUsageWeight: 1.0
+                waitingRequestWeight: 1.0
    ```
+
+    当前仓库提供 3 个 KV 感知 scorer：`kvcache-aware-scorer` 仅用于聚合部署，`pd-kvcache-aware-scorer` 仅用于 PD 分离部署，`auto-kvcache-aware-scorer` 自动识别两种 endpoint 形态并分别打分。
 
    如需开启容灾能力，详见[独立部署时开启容灾](https://gitcode.com/openFuyao/sig-ai-inference/blob/main/docs/zh/ai_inference_hermes_routing/user_guide/ai_inference_hermes_routing.md#%E7%8B%AC%E7%AB%8B%E9%83%A8%E7%BD%B2%E6%97%B6%E5%BC%80%E5%90%AF%E5%AE%B9%E7%81%BE)
 
