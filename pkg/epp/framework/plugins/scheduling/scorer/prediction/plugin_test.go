@@ -1,0 +1,382 @@
+/*
+ * Copyright (c) 2024 Huawei Technologies Co., Ltd.
+ * openFuyao is licensed under Mulan PSL v2.
+ * You can use this software according to the terms and conditions of the Mulan PSL v2.
+ * You may obtain a copy of Mulan PSL v2 at:
+ *          http://license.coscl.org.cn/MulanPSL2
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
+ * EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
+ * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
+ * See the Mulan PSL v2 for more details.
+ */
+
+package prediction
+
+import (
+	"context"
+	"encoding/json"
+	"math/rand"
+	"strings"
+	"testing"
+
+	metav1types "k8s.io/apimachinery/pkg/types"
+	fwkdl "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/datalayer"
+	fwkscheduling "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/scheduling"
+	latencyattr "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/plugins/datalayer/attribute/latency"
+	prefixattr "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/plugins/datalayer/attribute/prefix"
+
+	"hermes-router/pkg/epp/internal/utils"
+)
+
+func TestScoreUsesPredictedLatencyWhenAvailable(t *testing.T) {
+	scorer := NewPredictionScorer("prediction", PredictionScorerConfig{TTFTWeight: 3, TPOTWeight: 1, KVWeight: 1, QueueWeight: 1, PrefixWeight: 1})
+	fast := newTestEndpoint("fast", "10.0.70.2")
+	slow := newTestEndpoint("slow", "10.0.70.3")
+	setPrediction(fast, 1, 1)
+	setPrediction(slow, 3, 1)
+
+	scores := scorer.Score(context.Background(), fwkscheduling.NewCycleState(), nil, []fwkscheduling.Endpoint{fast, slow})
+
+	// Saturating latency badness: lat/(lat+1000). Fast: ttft=tpot=1ms → both
+	// 1/1001. Slow: ttft=3ms → 3/1003, tpot=1ms → 1/1001.
+	utils.AssertFloatClose(t, scores[fast], 1.0-1.0/1001.0)
+	utils.AssertFloatClose(t, scores[slow], 1.0-(3.0*(3.0/1003.0)+1.0/1001.0)/4.0)
+	if scores[fast] <= scores[slow] {
+		t.Fatalf("expected fast endpoint score %v to be greater than slow score %v", scores[fast], scores[slow])
+	}
+}
+
+func TestScoreFallsBackToSnapshotComposite(t *testing.T) {
+	scorer := NewPredictionScorer("prediction", PredictionScorerConfig{TTFTWeight: 0.6, TPOTWeight: 0.4, KVWeight: 1, QueueWeight: 1, PrefixWeight: 1})
+	good := newTestEndpoint("good", "10.0.71.2")
+	bad := newTestEndpoint("bad", "10.0.71.3")
+	setMetrics(good, 1, 20)
+	setMetrics(bad, 4, 80)
+	setPrefixScore(good, 3, 4)
+
+	scores := scorer.Score(context.Background(), fwkscheduling.NewCycleState(), nil, []fwkscheduling.Endpoint{good, bad})
+
+	// Fallback path averages KV, Queue, Prefix (Inflight weight 0 → skipped).
+	// good: (0.2 + 0.25 + 0.25)/3 ≈ 0.2333 → score ≈ 0.7667
+	// bad:  (0.8 + 1.0  + 1.0)/3  ≈ 0.9333 → score ≈ 0.0667
+	utils.AssertFloatClose(t, scores[good], 1.0-(0.2+0.25+0.25)/3.0)
+	utils.AssertFloatClose(t, scores[bad], 1.0-(0.8+1.0+1.0)/3.0)
+	if scores[good] <= scores[bad] {
+		t.Fatalf("expected good endpoint score %v to be greater than bad score %v", scores[good], scores[bad])
+	}
+}
+
+func TestScoreFallsBackForAllAggregateEndpointsWhenAnyPredictionIsMissing(t *testing.T) {
+	scorer := NewPredictionScorer("prediction", PredictionScorerConfig{TTFTWeight: 1, TPOTWeight: 1, KVWeight: 2, QueueWeight: 1, PrefixWeight: 1})
+	predicted := newTestEndpoint("predicted", "10.0.72.2")
+	fallback := newTestEndpoint("fallback", "10.0.72.3")
+	setPrediction(predicted, 2, 2)
+	setMetrics(predicted, 1, 10)
+	setPrefixScore(predicted, 1, 1)
+	setMetrics(fallback, 5, 50)
+	setPrefixScore(fallback, 1, 2)
+
+	scores := scorer.Score(context.Background(), fwkscheduling.NewCycleState(), nil, []fwkscheduling.Endpoint{predicted, fallback})
+
+	// Both pods drop to fallback because the fallback pod has no prediction.
+	// predicted: (2·0.1 + 1·0.2 + 1·0)/4 = 0.1 → score 0.9
+	// fallback:  (2·0.5 + 1·1.0 + 1·0.5)/4 = 0.625 → score 0.375
+	utils.AssertFloatClose(t, scores[predicted], 1.0-0.1)
+	utils.AssertFloatClose(t, scores[fallback], 1.0-0.625)
+	if len(scores) != 2 {
+		t.Fatalf("expected scores for both endpoints, got %d", len(scores))
+	}
+	if scores[predicted] <= scores[fallback] {
+		t.Fatalf("expected predicted endpoint fallback score %v to be greater than fallback score %v", scores[predicted], scores[fallback])
+	}
+}
+
+func TestScoreUsesPredictionForAllAggregateEndpointsOnlyWhenAllPredictionsExist(t *testing.T) {
+	scorer := NewPredictionScorer("prediction", PredictionScorerConfig{TTFTWeight: 0.6, TPOTWeight: 0.4, KVWeight: 1, QueueWeight: 1, PrefixWeight: 1})
+	fast := newTestEndpoint("fast", "10.0.72.4")
+	slow := newTestEndpoint("slow", "10.0.72.5")
+	setPrediction(fast, 200, 50)
+	setPrediction(slow, 400, 100)
+
+	scores := scorer.Score(context.Background(), fwkscheduling.NewCycleState(), nil, []fwkscheduling.Endpoint{fast, slow})
+
+	// Saturating latency badness:
+	// fast: ttft=200/1200=1/6, tpot=50/1050=1/21 → (0.6·1/6 + 0.4·1/21)/1
+	// slow: ttft=400/1400=2/7, tpot=100/1100=1/11 → (0.6·2/7 + 0.4·1/11)/1
+	utils.AssertFloatClose(t, scores[fast], 1.0-(0.6*(1.0/6.0)+0.4*(1.0/21.0)))
+	utils.AssertFloatClose(t, scores[slow], 1.0-(0.6*(2.0/7.0)+0.4*(1.0/11.0)))
+	if scores[fast] <= scores[slow] {
+		t.Fatalf("expected fast predicted endpoint score %v to be greater than slow score %v", scores[fast], scores[slow])
+	}
+}
+
+func TestScoreFallbackTreatsAllZeroQueueAsZeroBadness(t *testing.T) {
+	scorer := NewPredictionScorer("prediction", PredictionScorerConfig{TTFTWeight: 0.6, TPOTWeight: 0.4, KVWeight: 1, QueueWeight: 1, PrefixWeight: 1})
+	endpoint := newTestEndpoint("candidate", "10.0.73.2")
+	setMetrics(endpoint, 0, 0)
+
+	scores := scorer.Score(context.Background(), fwkscheduling.NewCycleState(), nil, []fwkscheduling.Endpoint{endpoint})
+
+	// Single cold pod with no queue or KV activity and no prefix info: kv=0,
+	// queue=0 (pool max is 0 → 0/0 = 0 in RelativeValue), prefix=1.
+	// Average over 3 active signals = 1/3 → score = 2/3.
+	utils.AssertFloatClose(t, scores[endpoint], 1.0-1.0/3.0)
+}
+
+func TestScoreReturnsOneForZeroLatency(t *testing.T) {
+	scorer := NewPredictionScorer("prediction", PredictionScorerConfig{TTFTWeight: 1, TPOTWeight: 1, KVWeight: 1, QueueWeight: 1, PrefixWeight: 1})
+	endpoint := newTestEndpoint("zero", "10.0.73.3")
+	setPrediction(endpoint, 0, 0)
+
+	scores := scorer.Score(context.Background(), fwkscheduling.NewCycleState(), nil, []fwkscheduling.Endpoint{endpoint})
+
+	utils.AssertFloatClose(t, scores[endpoint], 1.0)
+}
+
+func TestScoreUsesPDPredictionsPerGroup(t *testing.T) {
+	scorer := NewPredictionScorer("prediction", PredictionScorerConfig{TTFTWeight: 3, TPOTWeight: 1, KVWeight: 1, QueueWeight: 1, PrefixWeight: 1})
+	prefillA1 := scoredEndpoint(newTestEndpoint("prefill-a-1", "10.0.80.2"))
+	prefillA2 := scoredEndpoint(newTestEndpoint("prefill-a-2", "10.0.80.3"))
+	decodeA1 := scoredEndpoint(newTestEndpoint("decode-a-1", "10.0.80.4"))
+	decodeA2 := scoredEndpoint(newTestEndpoint("decode-a-2", "10.0.80.5"))
+	setPrediction(prefillA1.Endpoint, 10, 100)
+	setPrediction(prefillA2.Endpoint, 5, 100)
+	setPrediction(decodeA1.Endpoint, 100, 4)
+	setPrediction(decodeA2.Endpoint, 100, 2)
+	leaderA := newPDLeader("leader-a", "10.0.80.1", "group-a", []fwkscheduling.ScoredEndpoint{prefillA1, prefillA2}, []fwkscheduling.ScoredEndpoint{decodeA1, decodeA2})
+
+	prefillB := scoredEndpoint(newTestEndpoint("prefill-b", "10.0.81.2"))
+	decodeB := scoredEndpoint(newTestEndpoint("decode-b", "10.0.81.3"))
+	setPrediction(prefillB.Endpoint, 20, 100)
+	setPrediction(decodeB.Endpoint, 100, 4)
+	leaderB := newPDLeader("leader-b", "10.0.81.1", "group-b", []fwkscheduling.ScoredEndpoint{prefillB}, []fwkscheduling.ScoredEndpoint{decodeB})
+
+	scores := scorer.Score(context.Background(), fwkscheduling.NewCycleState(), nil, []fwkscheduling.Endpoint{leaderA, leaderB})
+
+	// Best prefill / decode per group go through saturating latency badness.
+	// groupA: prefillA2 ttft=5 → 5/1005, decodeA2 tpot=2 → 2/1002.
+	//   group = (3·5/1005 + 1·2/1002)/4
+	// groupB: prefillB ttft=20 → 20/1020, decodeB tpot=4 → 4/1004.
+	//   group = (3·20/1020 + 1·4/1004)/4
+	utils.AssertFloatClose(t, scores[leaderA], 1.0-(3.0*(5.0/1005.0)+1.0*(2.0/1002.0))/4.0)
+	utils.AssertFloatClose(t, scores[leaderB], 1.0-(3.0*(20.0/1020.0)+1.0*(4.0/1004.0))/4.0)
+	if scores[leaderA] <= scores[leaderB] {
+		t.Fatalf("expected predicted group-a score %v to be greater than group-b score %v", scores[leaderA], scores[leaderB])
+	}
+
+	infoA, ok := utils.Get(leaderA)
+	if !ok {
+		t.Fatal("expected PD group info on leader-a")
+	}
+	if infoA.SelectedPrefillPod == nil || infoA.SelectedPrefillPod.Endpoint.GetMetadata().PodName != "prefill-a-2" {
+		t.Fatalf("expected prefill-a-2 to be selected, got %+v", infoA.SelectedPrefillPod)
+	}
+	if infoA.SelectedDecodePod == nil || infoA.SelectedDecodePod.Endpoint.GetMetadata().PodName != "decode-a-2" {
+		t.Fatalf("expected decode-a-2 to be selected, got %+v", infoA.SelectedDecodePod)
+	}
+}
+
+func TestScoreUsesPerGroupFallbackWhenPredictionsMissing(t *testing.T) {
+	scorer := NewPredictionScorer("prediction", PredictionScorerConfig{TTFTWeight: 0.6, TPOTWeight: 0.4, KVWeight: 1, QueueWeight: 1, PrefixWeight: 1})
+	predictedPrefill := scoredEndpoint(newTestEndpoint("prefill-pred", "10.0.82.2"))
+	predictedDecode := scoredEndpoint(newTestEndpoint("decode-pred", "10.0.82.3"))
+	setPrediction(predictedPrefill.Endpoint, 10, 100)
+	setPrediction(predictedDecode.Endpoint, 100, 4)
+	leaderPredicted := newPDLeader("leader-pred", "10.0.82.1", "group-pred", []fwkscheduling.ScoredEndpoint{predictedPrefill}, []fwkscheduling.ScoredEndpoint{predictedDecode})
+
+	prefillPreferred := scoredEndpoint(newTestEndpoint("prefill-preferred", "10.0.83.2"))
+	prefillRejected := scoredEndpoint(newTestEndpoint("prefill-rejected", "10.0.83.3"))
+	decodeNoPrefix := scoredEndpoint(newTestEndpoint("decode-no-prefix", "10.0.83.4"))
+	decodeRichPrefix := scoredEndpoint(newTestEndpoint("decode-rich-prefix", "10.0.83.5"))
+	setMetrics(prefillPreferred.Endpoint, 1, 20)
+	setMetrics(prefillRejected.Endpoint, 4, 80)
+	setMetrics(decodeNoPrefix.Endpoint, 1, 10)
+	setMetrics(decodeRichPrefix.Endpoint, 1, 20)
+	setPrefixScore(prefillPreferred.Endpoint, 8, 10)
+	setPrefixScore(prefillRejected.Endpoint, 1, 10)
+	setPrefixScore(decodeRichPrefix.Endpoint, 10, 10)
+	leaderFallback := newPDLeader(
+		"leader-fallback",
+		"10.0.83.1",
+		"group-fallback",
+		[]fwkscheduling.ScoredEndpoint{prefillPreferred, prefillRejected},
+		[]fwkscheduling.ScoredEndpoint{decodeNoPrefix, decodeRichPrefix},
+	)
+
+	scores := scorer.Score(context.Background(), fwkscheduling.NewCycleState(), nil, []fwkscheduling.Endpoint{leaderPredicted, leaderFallback})
+
+	// leaderPredicted (predicted path): ttft=10 → 10/1010, tpot=4 → 4/1004.
+	//   group = (0.6·10/1010 + 0.4·4/1004) / 1
+	// leaderFallback (fallback path):
+	//   best prefill = prefillPreferred:
+	//     (1·0.2 + 1·0.25 + 1·0.2) / 3 = 0.65/3
+	//   best decode = decodeNoPrefix (prefix is not a decode signal):
+	//     (1·0.1 + 1·1.0) / 2 = 1.1/2 = 0.55
+	//   group = (0.6·0.65/3 + 0.4·0.55) / 1
+	utils.AssertFloatClose(t, scores[leaderPredicted], 1.0-(0.6*(10.0/1010.0)+0.4*(4.0/1004.0)))
+	utils.AssertFloatClose(t, scores[leaderFallback], 1.0-(0.6*(0.65/3.0)+0.4*0.55))
+	if scores[leaderPredicted] <= scores[leaderFallback] {
+		t.Fatalf("expected predicted group score %v to be greater than fallback group score %v", scores[leaderPredicted], scores[leaderFallback])
+	}
+
+	infoFallback, ok := utils.Get(leaderFallback)
+	if !ok {
+		t.Fatal("expected PD group info on fallback leader")
+	}
+	if infoFallback.SelectedPrefillPod == nil || infoFallback.SelectedPrefillPod.Endpoint.GetMetadata().PodName != "prefill-preferred" {
+		t.Fatalf("expected prefill-preferred to be selected, got %+v", infoFallback.SelectedPrefillPod)
+	}
+	if infoFallback.SelectedDecodePod == nil || infoFallback.SelectedDecodePod.Endpoint.GetMetadata().PodName != "decode-no-prefix" {
+		t.Fatalf("expected decode-no-prefix to be selected when decode prefix is ignored, got %+v", infoFallback.SelectedDecodePod)
+	}
+}
+
+func TestScoreRandomizesEqualPredictedGroupMembers(t *testing.T) {
+	scorer := NewPredictionScorer("prediction", PredictionScorerConfig{TTFTWeight: 1, TPOTWeight: 1, KVWeight: 1, QueueWeight: 1, PrefixWeight: 1})
+	scorer.rng = rand.New(rand.NewSource(1))
+	prefillFirst := scoredEndpoint(newTestEndpoint("prefill-first", "10.0.84.2"))
+	prefillSecond := scoredEndpoint(newTestEndpoint("prefill-second", "10.0.84.3"))
+	decodeFirst := scoredEndpoint(newTestEndpoint("decode-first", "10.0.84.4"))
+	decodeSecond := scoredEndpoint(newTestEndpoint("decode-second", "10.0.84.5"))
+	setPrediction(prefillFirst.Endpoint, 15, 100)
+	setPrediction(prefillSecond.Endpoint, 15, 100)
+	setPrediction(decodeFirst.Endpoint, 100, 6)
+	setPrediction(decodeSecond.Endpoint, 100, 6)
+	leader := newPDLeader(
+		"leader-equal-predicted",
+		"10.0.84.1",
+		"group-equal-predicted",
+		[]fwkscheduling.ScoredEndpoint{prefillFirst, prefillSecond},
+		[]fwkscheduling.ScoredEndpoint{decodeFirst, decodeSecond},
+	)
+
+	scorer.Score(context.Background(), fwkscheduling.NewCycleState(), nil, []fwkscheduling.Endpoint{leader})
+
+	info, ok := utils.Get(leader)
+	if !ok {
+		t.Fatal("expected PD group info on predicted leader")
+	}
+	if info.SelectedPrefillPod == nil || info.SelectedPrefillPod.Endpoint.GetMetadata().PodName != "prefill-second" {
+		t.Fatalf("expected second tied predicted prefill endpoint, got %+v", info.SelectedPrefillPod)
+	}
+	if info.SelectedDecodePod == nil || info.SelectedDecodePod.Endpoint.GetMetadata().PodName != "decode-second" {
+		t.Fatalf("expected second tied predicted decode endpoint, got %+v", info.SelectedDecodePod)
+	}
+}
+
+func TestScoreRandomizesEqualFallbackGroupMembers(t *testing.T) {
+	scorer := NewPredictionScorer("prediction", PredictionScorerConfig{TTFTWeight: 1, TPOTWeight: 1, KVWeight: 1, QueueWeight: 1, PrefixWeight: 1})
+	scorer.rng = rand.New(rand.NewSource(1))
+	prefillFirst := scoredEndpoint(newTestEndpoint("fallback-prefill-first", "10.0.85.2"))
+	prefillSecond := scoredEndpoint(newTestEndpoint("fallback-prefill-second", "10.0.85.3"))
+	decodeFirst := scoredEndpoint(newTestEndpoint("fallback-decode-first", "10.0.85.4"))
+	decodeSecond := scoredEndpoint(newTestEndpoint("fallback-decode-second", "10.0.85.5"))
+	setMetrics(prefillFirst.Endpoint, 2, 20)
+	setMetrics(prefillSecond.Endpoint, 2, 20)
+	setMetrics(decodeFirst.Endpoint, 3, 30)
+	setMetrics(decodeSecond.Endpoint, 3, 30)
+	leader := newPDLeader(
+		"leader-equal-fallback",
+		"10.0.85.1",
+		"group-equal-fallback",
+		[]fwkscheduling.ScoredEndpoint{prefillFirst, prefillSecond},
+		[]fwkscheduling.ScoredEndpoint{decodeFirst, decodeSecond},
+	)
+
+	scorer.Score(context.Background(), fwkscheduling.NewCycleState(), nil, []fwkscheduling.Endpoint{leader})
+
+	info, ok := utils.Get(leader)
+	if !ok {
+		t.Fatal("expected PD group info on fallback leader")
+	}
+	if info.SelectedPrefillPod == nil || info.SelectedPrefillPod.Endpoint.GetMetadata().PodName != "fallback-prefill-second" {
+		t.Fatalf("expected second tied fallback prefill endpoint, got %+v", info.SelectedPrefillPod)
+	}
+	if info.SelectedDecodePod == nil || info.SelectedDecodePod.Endpoint.GetMetadata().PodName != "fallback-decode-second" {
+		t.Fatalf("expected second tied fallback decode endpoint, got %+v", info.SelectedDecodePod)
+	}
+}
+
+func TestFactoryPreservesRawWeights(t *testing.T) {
+	// Weights are no longer normalized at construction time; WeightedBadness
+	// divides by their active sum at scoring time, so the raw configured
+	// values flow through untouched.
+	plugin, err := Factory("prediction", json.RawMessage(`{"ttftWeight":3,"tpotWeight":1,"kvWeight":2,"queueWeight":1,"prefixWeight":1,"inflightWeight":1}`), nil)
+	if err != nil {
+		t.Fatalf("Factory returned error: %v", err)
+	}
+	scorer, ok := plugin.(*PredictionScorer)
+	if !ok {
+		t.Fatalf("expected *PredictionScorer, got %T", plugin)
+	}
+	utils.AssertFloatClose(t, scorer.ttftWeight, 3)
+	utils.AssertFloatClose(t, scorer.tpotWeight, 1)
+	utils.AssertFloatClose(t, scorer.kvWeight, 2)
+	utils.AssertFloatClose(t, scorer.queueWeight, 1)
+	utils.AssertFloatClose(t, scorer.prefixWeight, 1)
+	utils.AssertFloatClose(t, scorer.inflightWeight, 1)
+	if scorer.Category() != fwkscheduling.Balance {
+		t.Fatalf("expected Balance category, got %q", scorer.Category())
+	}
+}
+
+func TestFactoryRejectsInvalidWeights(t *testing.T) {
+	tests := []struct {
+		name       string
+		parameters string
+		wantErr    string
+	}{
+		{name: "prediction weights sum to zero", parameters: `{"ttftWeight":0,"tpotWeight":0}`, wantErr: "ttftWeight and tpotWeight must sum to greater than 0"},
+		{name: "fallback weights sum to zero", parameters: `{"kvWeight":0,"queueWeight":0,"prefixWeight":0,"inflightWeight":0}`, wantErr: "kvWeight, queueWeight, prefixWeight, and inflightWeight must sum to greater than 0"},
+		{name: "negative weight", parameters: `{"ttftWeight":-1}`, wantErr: "weights must be greater than or equal to 0"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := Factory("prediction", json.RawMessage(tt.parameters), nil)
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Fatalf("expected error containing %q, got %v", tt.wantErr, err)
+			}
+		})
+	}
+}
+
+func newTestEndpoint(name, address string) fwkscheduling.Endpoint {
+	return fwkscheduling.NewEndpoint(
+		&fwkdl.EndpointMetadata{
+			NamespacedName: metav1types.NamespacedName{Namespace: "default", Name: name},
+			PodName:        name,
+			Address:        address,
+			Port:           "8000",
+		},
+		fwkdl.NewMetrics(),
+		fwkdl.NewAttributes(),
+	)
+}
+
+func scoredEndpoint(endpoint fwkscheduling.Endpoint) fwkscheduling.ScoredEndpoint {
+	return fwkscheduling.ScoredEndpoint{Endpoint: endpoint}
+}
+
+func newPDLeader(
+	name, address, groupID string,
+	prefills []fwkscheduling.ScoredEndpoint,
+	decodes []fwkscheduling.ScoredEndpoint,
+) fwkscheduling.Endpoint {
+	leader := newTestEndpoint(name, address)
+	utils.Set(leader, &utils.PDGroupInfo{GroupID: groupID, PrefillPods: prefills, DecodePods: decodes})
+	return leader
+}
+
+func setPrediction(endpoint fwkscheduling.Endpoint, ttft, tpot float64) {
+	endpoint.Put(latencyattr.LatencyPredictionInfoKey, latencyattr.NewLatencyPredictionInfo(true, true, 0, 0, ttft, tpot))
+}
+
+func setMetrics(endpoint fwkscheduling.Endpoint, waiting int, kvUsage float64) {
+	metrics := endpoint.GetMetrics()
+	metrics.WaitingQueueSize = waiting
+	metrics.KVCacheUsagePercent = kvUsage
+}
+
+func setPrefixScore(endpoint fwkscheduling.Endpoint, matchBlocks, totalBlocks int) {
+	endpoint.Put(prefixattr.PrefixCacheMatchInfoKey, prefixattr.NewPrefixCacheMatchInfo(matchBlocks, totalBlocks, 16))
+}
