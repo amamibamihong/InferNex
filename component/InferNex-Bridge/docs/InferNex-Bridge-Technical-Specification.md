@@ -1,0 +1,174 @@
+# InferNex-Bridge 技术规格说明文档
+
+## §0 文档性质
+
+本文件为 InferNex-Bridge 的**技术规格与责任边界契约**。设计依据见提案 [OFEP-0040-InferNex 接入 KServe 适配层](https://gitcode.com/openFuyao/ofep/blob/main/ofeps/sig-ai-inference/0040-ofep-Infernex%E6%8E%A5%E5%85%A5kserve%E9%80%82%E9%85%8D%E5%B1%82.md)。
+
+安装步骤与部署示例见用户手册；Webhook 补丁明细与镜像版本见**附录**。
+
+---
+
+## §1 环境前提
+
+
+| 部署入口                             | 详见       |
+| -------------------------------- | -------- |
+| `LLMInferenceService`（KServe 兼容） | **§1.1** |
+| `InferNexService`                | **§1.2** |
+
+
+下列基础设施 **由用户/集群安装维护**；InferNex-Bridge **不负责**，除非下文另有说明。
+
+### 1.1 `LLMInferenceService` 入口（KServe）
+
+InferNex-Bridge **仅**负责增强组件与 `LLMInferenceServiceConfig` 补丁（§5、附录 A）；**engine、Hermes Router、网关**由 **KServe** 调和。
+
+依赖 **KServe 0.17.0**（LLMInferenceService 模式）；其它 KServe 版本不在本规格保证范围内。集群须先满足 KServe LLMInferenceService 安装前提，详见 [KServe 0.17 LLMInferenceService Prerequisites](https://kserve.github.io/website/docs/0.17/install/llmisvc-install#prerequisites)，主要包括：
+
+- cert-manager
+- Gateway API CRDs and Extension CRDs
+- Envoy Gateway
+- Envoy AI Gateway
+- Gateway API resources（GatewayClass、Gateway）
+- LWS Operator（LeaderWorkerSet）- 按需安装
+- External Load Balancer（本地集群）- 按需安装
+
+**LLMInferenceServiceConfig 命名空间（必须遵循）**
+
+- KServe 预设模板（如 `kserve-config-llm-template`）须安装在 `kserve` 命名空间；`baseRefs` 默认从此解析。
+- InferNex-Bridge mutating webhook 在 `kserve` 与 **LLM 所在命名空间**补丁附录 A 名单内 Config；未装于 `kserve` 则无法补丁，可能导致兼容异常。
+- scheduler、router 等名单外 Config 由用户/KServe 侧负责。
+
+**InferNex-Bridge 额外前提**：已安装 controller 与 Webhook；Chart 默认 `InferNexServiceConfig` 模板（增强组件）；启用 Eagle-Eye 时需 NATS / kube-prometheus-stack。
+
+### 1.2 `InferNexService` 入口
+
+不经过 KServe LLMInferenceService，**§1.1 中 KServe LLMInferenceService 前置项非必需**（除非同时使用 `LLMInferenceService`）。
+
+
+| 依赖项                                                    | 说明                                                         |
+| ------------------------------------------------------ | ---------------------------------------------------------- |
+| **InferNex-Bridge**                                    | 已安装；`InferNexServiceConfig` 在 InferNex-Bridge 模板命名空间（§2.3） |
+| **Gateway API + GIE CRD、Envoy Gateway + GatewayClass** | 仅当需要对外暴露推理入口（启用 IGR）时需要；默认不启用 IGR 则不做端到端网关打通               |
+| **NATS / kube-prometheus-stack**                       | 仅启用 Eagle-Eye 时需要                                          |
+
+
+---
+
+## §2 架构与双入口
+
+
+| 入口                    | 触发条件                       | 推理 / Router         | 增强组件                |
+| --------------------- | -------------------------- | ------------------- | ------------------- |
+| `LLMInferenceService` | `infernex.io/runtime=true` | **KServe**          | **InferNex-Bridge** |
+| `InferNexService`     | 无 `spec.sourceRef`         | **InferNex-Bridge** | **InferNex-Bridge** |
+
+
+### 2.1 `LLMInferenceService` 入口
+
+带标签的 `LLMInferenceService` 会触发 InferNex-Bridge **自动创建同名** `InferNexService`（`spec.sourceRef` 指向该 LLM）。LLM 删除或去标签 → InferNex-Bridge **删除**该 `InferNexService` 及增强组件。
+
+- **勿**手工改该 `InferNexService` 的 `spec.engine` / router（InferNex-Bridge 不 reconcile engine/router）。
+- **Engine / Router**：`LLMInferenceService.baseRefs` → **LLMInferenceServiceConfig**，**KServe** 调和。
+- **增强组件**：上述 `InferNexService` reconcile；配置来自其 `baseRefs` → **InferNexServiceConfig**，或 Chart 默认模板 `infernex-default-aggregate-template`、`infernex-default-pd-template`。
+- `status` 中 engine/router Ready 标注 **managed by linked LLMInferenceService**，不作为 InferNex-Bridge 整体 Ready 条件。
+
+### 2.2 `InferNexService` 入口
+
+用户直接创建 `InferNexService`（可无 `sourceRef`）。InferNex-Bridge 负责 engine、Hermes、增强组件及可选 IGR 全生命周期。**默认不启用 IGR**（Chart 默认模板中 `spec.intelligentGatewayRouting.router.enabled=false`），仅部署集群内推理引擎与增强组件，**不保证**具备「集群外客户端 → Gateway → Hermes Router → Engine」的端到端访问能力。若需对外入口，须在 `InferNexService` 或 `InferNexServiceConfig` 中按 **aggregate / pd** 模式将 `router.enabled` 设为 `true`，并补齐 Gateway、HTTPRoute、InferencePool 与 Router 模板（配置差异见用户手册）。
+
+### 2.3 `baseRefs` 与 Config 命名空间
+
+
+| CR                    | `baseRefs` 引用                 | 命名空间                                                              |
+| --------------------- | ----------------------------- | ----------------------------------------------------------------- |
+| `InferNexService`     | **InferNexServiceConfig**     | InferNex-Bridge 模板 NS（`INFERNEX_TEMPLATE_NAMESPACE` / release NS） |
+| `LLMInferenceService` | **LLMInferenceServiceConfig** | 预设须在 `kserve`（§1.1）                                               |
+
+
+两套 Config **不可混用**。
+
+---
+
+## §3 组件归属
+
+
+| 组件                                                  | 谁 reconcile                                                       | 说明                                                            |
+| --------------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------- |
+| vLLM-Ascend                                         | LLM 入口：**KServe**；`InferNexService` 入口：**InferNex-Bridge**        | 镜像由 Config / CR 提供，即用户自行定义                                    |
+| Hermes-Router                                       | LLM 入口：**KServe**；`InferNexService` 入口：**InferNex-Bridge**        | 镜像由 Config / CR 提供，即用户自行定义                                    |
+| Proxy-Server、Cache-Indexer、Mooncake、PD-Orchestrator | **InferNex-Bridge**                                               | 增强组件；PD-Orchestrator 含 bundled CRD                            |
+| Eagle-Eye                                           | **InferNex-Bridge**（DaemonSet）                                    | 需 NATS、Prometheus 等前提                                         |
+| Envoy Gateway 控制器                                   | **用户**                                                            | InferNex-Bridge 不管理                                           |
+| IGR（Gateway / HTTPRoute / InferencePool）            | LLM 入口：**KServe**；`InferNexService` 入口且启用 IGR：**InferNex-Bridge** | InferNex-Bridge 托管 IGR 需无 `sourceRef` 且 `router.enabled=true` |
+
+
+Chart 默认模板（`infernex-default-aggregate-template`、`infernex-default-pd-template`）启用 cache-indexer、mooncake、pdOrchestrator、Eagle-Eye；**IGR 默认关闭**（`router.enabled: false`）。aggregate 与 pd 的对外网关、HTTPRoute、Router 片段需用户自行配置；未配置时**不提供**端到端对外路由，仅保证集群内组件就绪。
+
+**Admission**：无 `sourceRef` 的 `InferNexService` 经 validating webhook 进行 `InferNexService` 字段校验。
+
+---
+
+## §4 副本与扩缩（仅推理 engine）
+
+增强组件与 Hermes（`InferNexService` 入口）副本由 InferNex-Bridge **声明式**管理，不支持仅靠外部 patch。
+
+
+| 入口                    | reconcile 方         | 省略 `replicas`   | 填写 `replicas`                                                     |
+| --------------------- | ------------------- | --------------- | ----------------------------------------------------------------- |
+| `LLMInferenceService` | **KServe**          | 默认 1；**支持外部扩缩** | **不支持外部扩缩**：视为声明式期望值                                              |
+| `InferNexService`     | **InferNex-Bridge** | 默认 1；**支持外部扩缩** | **不支持外部扩缩**：视为声明式期望值，InferNex-Bridge 将按 CR/Config 持续收敛（外部改副本会被回滚） |
+
+
+「省略」= YAML 不写该字段（非 `0`）。`no-replicas` 类示例指 **engine** 省略 replicas；Router 仍可写 `replicas: 1`。任一层 Config 写了 `engine.*.replicas` 即视为已声明。
+
+---
+
+## §5 Admission 行为摘要
+
+**LLM Mutating Webhook**（`infernex.io/runtime=true`）：**不修改** LLM 对象；幂等地 patch `kserve` 与 **LLM 所在命名空间**内附录 A 名单 Config。`spec.model.uri` 等校验归 **KServe**，InferNex-Bridge 无 LLM validating webhook。
+
+**可能影响（简述）**：该 Webhook 会对名单内 `LLMInferenceServiceConfig` 做一次性兼容补丁（详见附录 A），包括清空 decode 路径的 `initContainers`、移除 `securityContext.capabilities.drop: ["ALL"]`。若你需要拉起 **LLM-D**（或需要保留特定权限配置），须在 `LLMInferenceService` 或 `LLMInferenceServiceConfig` 中**显式**补回对应的 `initContainers` 与 `securityContext`。
+
+**InferNexService Validating Webhook**：仅 **无** `sourceRef`（或非 LLM 的 sourceRef）时校验 **InferNexService** 字段合法性 。
+
+---
+
+## §6 适用范围与边界说明
+
+本规格描述 InferNex-Bridge 在 **§1 环境前提**满足时的对外交互契约（资源归属、Admission 行为、默认模板与组件调和边界）。若使用环境偏离这些前提（例如：KServe 版本非 0.17.0、未满足网关前提、用户侧改动 Chart/镜像、或在用户手册示例范围外组合使用），实际行为可能与本规格不一致，需要按现场配置与上游组件行为进行排查与验证。各组件经验证镜像见附录 B。
+
+---
+
+## 附录 A：Webhook 补丁明细
+
+**名单内 Config（6 个）**：`kserve-config-llm-template`、`kserve-config-llm-worker-data-parallel`、`kserve-config-llm-decode-template`、`kserve-config-llm-decode-worker-data-parallel`、`kserve-config-llm-prefill-template`、`kserve-config-llm-prefill-worker-data-parallel`。
+
+**补丁内容**：（1）清空 `spec.template.initContainers`（移除 LLM-D decode init）；（2）去掉各 Pod 路径 `securityContext.capabilities.drop` 中的 `ALL`。
+
+**不在名单内**：`kserve-config-llm-scheduler`、`kserve-config-llm-router-route` → InferNex-Bridge 不补丁。
+
+**恢复 LLM-D**：须在 `LLMInferenceService` 或 `LLMInferenceServiceConfig` 片段中**显式**补回 decode 路径的 `initContainers`，并按需补回相关 `securityContext`（例如 `capabilities.drop`）；勿仅覆盖回原始 Config 文件。
+
+---
+
+## 附录 B：默认镜像版本
+
+以 Chart release（`internal/assets` + chart 模板）为准。除下表列出的版本/镜像外，其它版本暂未经过验证。
+
+
+| 组件                           | 版本/标签                                        | 镜像                                                       |
+| ---------------------------- | -------------------------------------------- | -------------------------------------------------------- |
+| vLLM-Ascend                  | v0.13.0                                      | `quay.io/ascend/vllm-ascend`                             |
+| mooncake-master              | v0.13.0                                      | `hub.oepkgs.net/openfuyao/ascend/vllm-ascend`            |
+| mooncake-metadata            | 7-alpine                                     | `docker.io/library/redis`                                |
+| hermes-router                | 0.22.0                                       | `cr.openfuyao.cn/openfuyao/hermes-router`                |
+| cache-indexer                | 0.21.1                                       | `cr.openfuyao.cn/openfuyao/cache-indexer`                |
+| proxy-server                 | 0.22.2                                       | `cr.openfuyao.cn/openfuyao/proxy-server`                 |
+| elastic-scaler               | 0.21.1                                       | `cr.openfuyao.cn/openfuyao/elastic-scaler`               |
+| tidal                        | latest*（暂用 `latest`（补丁更新中），后续 release 将固定版本） | `cr.openfuyao.cn/openfuyao/tidal`                        |
+| resource-scaling-group       | 0.21.0                                       | `cr.openfuyao.cn/openfuyao/resource-scaling-group`       |
+| eagle-eye-hardware-monitor   | 0.22.0                                       | `cr.openfuyao.cn/openfuyao/eagle-eye-hardware-monitor`   |
+| eagle-eye-hardware-diagnosis | 0.22.0                                       | `cr.openfuyao.cn/openfuyao/eagle-eye-hardware-diagnosis` |
+
+
