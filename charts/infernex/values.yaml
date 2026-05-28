@@ -202,6 +202,17 @@ cache-indexer:
   image:
     repository: cr.openfuyao.cn/openfuyao/cache-indexer
     tag: "latest"
+  resources: # cache-indexer 运行资源，生产环境可按集群规模调整
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: "1"
+      memory: 2Gi
+  blockKey: # 需与 vLLM 的 PYTHONHASHSEED / hash algo / int hash 开关保持一致
+    pythonHashSeed: "0"
+    prefixCachingHashAlgo: sha256_cbor
+    useIntBlockHashes: true
   discovery:
     refreshInterval: 10s
     vllm:
@@ -209,7 +220,6 @@ cache-indexer:
     mooncakeMaster:
       httpPortName: http
       httpPort: 9003
-
   service:
     name: cache-indexer-service
     port: 8080
