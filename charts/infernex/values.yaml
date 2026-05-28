@@ -107,12 +107,12 @@ inference-backend:
       enable: true
 
   services:
-  - name: qwen3-8b-1p1d-01
+  - name: qwen3-8b-2p2d-01
     enabled: true
     mode: pd
     service:
       port: 8000
-    pdGroupID: "qwen3-8b-1p1d-01"
+    pdGroupID: "qwen3-8b-2p2d-01"
     kvTransferConfig:
       # kv_role、kv_rank、engine_id、tp_size、dp_size 等节点特定字段会自动填充，无需手动配置
       connectorConfig:
@@ -162,8 +162,6 @@ inference-backend:
             valueFrom:
               fieldRef:
                 fieldPath: status.podIP
-        tolerations:
-          - operator: Exists
         volumeMounts: []
         volumes: []
         extraArgs: []
@@ -183,8 +181,6 @@ inference-backend:
             valueFrom:
               fieldRef:
                 fieldPath: status.podIP
-        tolerations:
-          - operator: Exists
         volumeMounts: []
         volumes: []
         extraArgs: []
@@ -274,12 +270,12 @@ pd-orchestrator:
         resourceRef:
           apiVersion: leaderworkerset.x-k8s.io/v1
           kind: LeaderWorkerSet
-          name: qwen3-8b-1p1d-01-prefill
+          name: qwen3-8b-2p2d-01-prefill
       - name: decode
         resourceRef:
           apiVersion: leaderworkerset.x-k8s.io/v1
           kind: LeaderWorkerSet
-          name: qwen3-8b-1p1d-01-decode
+          name: qwen3-8b-2p2d-01-decode
       scalingStrategy:
         type: GroupReplication
         groupConfig: 
