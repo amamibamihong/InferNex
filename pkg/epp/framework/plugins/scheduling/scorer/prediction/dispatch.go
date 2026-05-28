@@ -40,7 +40,14 @@ func (s *PredictionScorer) dispatchPredictions(
 		logger.V(logutil.DEBUG).Info("Skipping prediction call because target model is empty")
 		return
 	}
-	inputs, endpointByInputID, groups := collectFeatureInputs(pods)
+	inputs, endpointByInputID, groups, stats := collectFeatureInputs(pods)
+	if stats.skippedMissingSnapshots > 0 {
+		logger.V(logutil.DEFAULT).Info(
+			"Prediction scorer skipped endpoints with missing or invalid feature snapshots; affected endpoints will fail open to fallback scoring",
+			"skippedEndpoints", stats.skippedMissingSnapshots,
+			"collectedInputs", len(inputs),
+		)
+	}
 	if len(inputs) == 0 {
 		logger.V(logutil.DEBUG).Info("Skipping prediction because no endpoint exposed a feature snapshot")
 		return
@@ -53,7 +60,14 @@ func (s *PredictionScorer) dispatchPredictions(
 		logger.V(logutil.DEBUG).Info("Skipping prediction because predictor client failed", "error", err.Error())
 		return
 	}
-	publishOutputs(outputs, endpointByInputID)
+	publishStats := publishOutputs(outputs, endpointByInputID)
+	if publishStats.invalidOutputs > 0 || publishStats.unknownInputIDs > 0 {
+		logger.V(logutil.DEFAULT).Info(
+			"Prediction scorer ignored predictor outputs that did not match the expected schema; affected endpoints will fail open to fallback scoring",
+			"invalidOutputs", publishStats.invalidOutputs,
+			"unknownInputIDs", publishStats.unknownInputIDs,
+		)
+	}
 	// PDGroupInfo comes from Endpoint.Get, which clones attributes. Write the
 	// updated group clone back so the scoring pass reads member predictions.
 	publishGroups(groups)
@@ -62,11 +76,16 @@ func (s *PredictionScorer) dispatchPredictions(
 // collectFeatureInputs reads PredictionInputKey from aggregate candidates and
 // PD group members, then renumbers each snapshot's InputID so predictor
 // responses can be correlated back to endpoints by batch-local position.
-func collectFeatureInputs(endpoints []fwkscheduling.Endpoint) ([]predictiondata.Input, map[int]fwkscheduling.Endpoint, []predictionGroup) {
+type featureCollectionStats struct {
+	skippedMissingSnapshots int
+}
+
+func collectFeatureInputs(endpoints []fwkscheduling.Endpoint) ([]predictiondata.Input, map[int]fwkscheduling.Endpoint, []predictionGroup, featureCollectionStats) {
 	inputs := make([]predictiondata.Input, 0, len(endpoints))
 	endpointByInputID := make(map[int]fwkscheduling.Endpoint, len(endpoints))
 	groups := make([]predictionGroup, 0)
 	seen := make(map[string]struct{}, len(endpoints))
+	stats := featureCollectionStats{}
 
 	appendEndpoint := func(endpoint fwkscheduling.Endpoint) {
 		if endpoint == nil {
@@ -79,6 +98,7 @@ func collectFeatureInputs(endpoints []fwkscheduling.Endpoint) ([]predictiondata.
 		seen[key] = struct{}{}
 		snapshot, ok := readInputSnapshot(endpoint)
 		if !ok {
+			stats.skippedMissingSnapshots++
 			return
 		}
 		input := snapshot.Input
@@ -95,7 +115,7 @@ func collectFeatureInputs(endpoints []fwkscheduling.Endpoint) ([]predictiondata.
 		}
 		appendEndpoint(endpoint)
 	}
-	return inputs, endpointByInputID, groups
+	return inputs, endpointByInputID, groups, stats
 }
 
 type predictionGroup struct {
@@ -147,10 +167,21 @@ func readInputSnapshot(endpoint fwkscheduling.Endpoint) (*predictioninputattr.In
 	return snapshot, true
 }
 
-func publishOutputs(outputs []predictiondata.Output, endpointByInputID map[int]fwkscheduling.Endpoint) {
+type publishOutputStats struct {
+	invalidOutputs  int
+	unknownInputIDs int
+}
+
+func publishOutputs(outputs []predictiondata.Output, endpointByInputID map[int]fwkscheduling.Endpoint) publishOutputStats {
+	stats := publishOutputStats{}
 	for _, output := range outputs {
 		endpoint, ok := endpointByInputID[output.InputID]
-		if !ok || !validPredictionOutput(output) {
+		if !ok {
+			stats.unknownInputIDs++
+			continue
+		}
+		if !validPredictionOutput(output) {
+			stats.invalidOutputs++
 			continue
 		}
 		endpoint.Put(
@@ -158,6 +189,7 @@ func publishOutputs(outputs []predictiondata.Output, endpointByInputID map[int]f
 			latencyattr.NewLatencyPredictionInfo(true, true, 0, 0, output.PredictedTTFTMillis, output.PredictedTPOTMillis),
 		)
 	}
+	return stats
 }
 
 func publishGroups(groups []predictionGroup) {

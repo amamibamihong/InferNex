@@ -31,6 +31,13 @@ type PDGroupInfo struct {
 	SelectedDecodePod  *fwkscheduling.ScoredEndpoint
 }
 
+type PDGroupMemberInspection struct {
+	MissingPrefillPredictions int
+	MissingDecodePredictions  int
+	MissingPrefillMetrics     int
+	MissingDecodeMetrics      int
+}
+
 func (info *PDGroupInfo) Clone() fwkdl.Cloneable {
 	if info == nil {
 		return (*PDGroupInfo)(nil)
@@ -52,6 +59,56 @@ func Validate(info *PDGroupInfo) error {
 		return fmt.Errorf("PDGroupInfo %s: decode pods cannot be empty", info.GroupID)
 	}
 	return nil
+}
+
+func InspectPDGroupMembers(
+	info *PDGroupInfo,
+	hasPrefillPrediction func(fwkscheduling.Endpoint) bool,
+	hasDecodePrediction func(fwkscheduling.Endpoint) bool,
+	hasMetrics func(fwkscheduling.Endpoint) bool,
+) PDGroupMemberInspection {
+	inspection := PDGroupMemberInspection{}
+	if hasPrefillPrediction == nil {
+		hasPrefillPrediction = func(fwkscheduling.Endpoint) bool { return false }
+	}
+	if hasDecodePrediction == nil {
+		hasDecodePrediction = func(fwkscheduling.Endpoint) bool { return false }
+	}
+	if hasMetrics == nil {
+		hasMetrics = func(fwkscheduling.Endpoint) bool { return false }
+	}
+	if info == nil {
+		return inspection
+	}
+	for _, prefill := range info.PrefillPods {
+		if !hasPrefillPrediction(prefill.Endpoint) {
+			inspection.MissingPrefillPredictions++
+		}
+		if !hasMetrics(prefill.Endpoint) {
+			inspection.MissingPrefillMetrics++
+		}
+	}
+	for _, decode := range info.DecodePods {
+		if !hasDecodePrediction(decode.Endpoint) {
+			inspection.MissingDecodePredictions++
+		}
+		if !hasMetrics(decode.Endpoint) {
+			inspection.MissingDecodeMetrics++
+		}
+	}
+	return inspection
+}
+
+func (inspection PDGroupMemberInspection) PredictionsAvailable() bool {
+	return inspection.MissingPrefillPredictions == 0 && inspection.MissingDecodePredictions == 0
+}
+
+func (inspection PDGroupMemberInspection) HasMissingPredictions() bool {
+	return inspection.MissingPrefillPredictions > 0 || inspection.MissingDecodePredictions > 0
+}
+
+func (inspection PDGroupMemberInspection) HasMissingMetrics() bool {
+	return inspection.MissingPrefillMetrics > 0 || inspection.MissingDecodeMetrics > 0
 }
 
 func Clone(info *PDGroupInfo) *PDGroupInfo {

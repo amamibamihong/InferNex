@@ -22,6 +22,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/go-logr/logr"
+	"sigs.k8s.io/controller-runtime/pkg/log"
+	logutil "sigs.k8s.io/gateway-api-inference-extension/pkg/common/observability/logging"
 	fwkdl "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/datalayer"
 	fwkplugin "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/plugin"
 	fwkscheduling "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/scheduling"
@@ -155,34 +158,83 @@ func (s *PredictionScorer) Score(
 	pods []fwkscheduling.Endpoint,
 ) map[fwkscheduling.Endpoint]float64 {
 	_ = state
+	logger := log.FromContext(nonNilContext(ctx)).WithName("PredictionScorer.Score")
 	s.dispatchPredictions(ctx, request, pods)
 	scores := make(map[fwkscheduling.Endpoint]float64, len(pods))
 	aggregatePods := aggregateEndpoints(pods)
 	aggregateMaxQueue := maxWaitingQueue(aggregatePods)
 	aggregateMaxInflight := score.MaxInflightTokens(aggregatePods)
-	aggregateUsePredictions := allPredictionsAvailable(aggregatePods)
+	missingAggregatePredictions := countMissingAggregatePredictions(aggregatePods)
+	aggregateUsePredictions := missingAggregatePredictions == 0
+	if missingAggregatePredictions > 0 {
+		logger.V(logutil.DEFAULT).Info(
+			"Prediction scorer fell back to snapshot scoring because some aggregate endpoints are missing valid predictions",
+			"aggregateEndpoints", len(aggregatePods),
+			"missingPredictions", missingAggregatePredictions,
+		)
+	}
 
 	for _, endpoint := range pods {
 		if info, ok := utils.GetDirect(endpoint); ok {
-			groupScore, updated := s.scoreGroup(info)
+			groupScore, updated := s.scoreGroup(logger, info)
 			utils.SetOwned(endpoint, updated)
 			if endpoint != nil {
 				scores[endpoint] = groupScore
 			}
 			continue
 		}
+		if !aggregateUsePredictions && !hasMetrics(endpoint) {
+			logger.V(logutil.DEFAULT).Info(
+				"Prediction scorer used zero-value metrics because endpoint metrics are missing",
+				"endpoint", endpointLogValue(endpoint),
+			)
+		}
 		scores[endpoint] = s.scoreAggregate(endpoint, aggregateMaxQueue, aggregateMaxInflight, aggregateUsePredictions)
 	}
 	return scores
 }
 
-func (s *PredictionScorer) scoreGroup(info *utils.PDGroupInfo) (float64, *utils.PDGroupInfo) {
+func (s *PredictionScorer) scoreGroup(logger logr.Logger, info *utils.PDGroupInfo) (float64, *utils.PDGroupInfo) {
 	updated := utils.Clone(info)
 	if err := utils.Validate(updated); err != nil {
+		logger.V(logutil.DEFAULT).Info(
+			"Prediction scorer failed open for PD group because group metadata is invalid",
+			"groupID", groupIDLogValue(updated),
+			"error", err.Error(),
+		)
 		return 0, updated
 	}
-	if groupPredictionsAvailable(updated) {
+	groupID := groupIDLogValue(updated)
+	inspection := utils.InspectPDGroupMembers(
+		updated,
+		func(endpoint fwkscheduling.Endpoint) bool {
+			_, ok := ttftPrediction(endpoint)
+			return ok
+		},
+		func(endpoint fwkscheduling.Endpoint) bool {
+			_, ok := tpotPrediction(endpoint)
+			return ok
+		},
+		hasMetrics,
+	)
+	if inspection.PredictionsAvailable() {
 		return s.scorePredictedGroup(updated)
+	}
+	if inspection.HasMissingPredictions() {
+		logger.V(logutil.DEFAULT).Info(
+			"Prediction scorer fell back to snapshot scoring because PD group members are missing valid predictions",
+			"groupID", groupID,
+			"missingPrefillPredictions", inspection.MissingPrefillPredictions,
+			"missingDecodePredictions", inspection.MissingDecodePredictions,
+		)
+	}
+	if inspection.HasMissingMetrics() {
+		logger.V(logutil.DEFAULT).Info(
+			"Prediction scorer used zero-value metrics for PD group members because metrics are missing",
+			"groupID", groupID,
+			"missingPrefillMetrics", inspection.MissingPrefillMetrics,
+			"missingDecodeMetrics", inspection.MissingDecodeMetrics,
+		)
 	}
 	return s.scoreFallbackGroup(updated)
 }
@@ -276,7 +328,7 @@ func (s *PredictionScorer) nextRandIntn(count int) int {
 }
 
 func (s *PredictionScorer) prefillBadness(endpoint fwkscheduling.Endpoint, maxQueue int, maxInflight float64) float64 {
-	metrics := endpointMetrics(endpoint)
+	metrics := zeroMetrics(endpoint)
 	badness, _ := score.WeightedBadness([]score.Signal{
 		{Name: "kv-cache-usage", Weight: s.kvWeight, Badness: metrics.KVCacheUsagePercent / 100.0},
 		{Name: "waiting-queue", Weight: s.queueWeight, Badness: relativeValue(metrics.WaitingQueueSize, maxQueue)},
@@ -287,7 +339,7 @@ func (s *PredictionScorer) prefillBadness(endpoint fwkscheduling.Endpoint, maxQu
 }
 
 func (s *PredictionScorer) decodeBadness(endpoint fwkscheduling.Endpoint, maxQueue int, maxInflight float64) float64 {
-	metrics := endpointMetrics(endpoint)
+	metrics := zeroMetrics(endpoint)
 	badness, _ := score.WeightedBadness([]score.Signal{
 		{Name: "kv-cache-usage", Weight: s.kvWeight, Badness: metrics.KVCacheUsagePercent / 100.0},
 		{Name: "waiting-queue", Weight: s.queueWeight, Badness: relativeValue(metrics.WaitingQueueSize, maxQueue)},
@@ -310,7 +362,7 @@ func (s *PredictionScorer) scoreAggregate(
 		})
 		return score.ScoreFromBadness(badness)
 	}
-	metrics := endpointMetrics(endpoint)
+	metrics := zeroMetrics(endpoint)
 	badness, _ := score.WeightedBadness([]score.Signal{
 		{Name: "kv-cache-usage", Weight: s.kvWeight, Badness: metrics.KVCacheUsagePercent / 100.0},
 		{Name: "waiting-queue", Weight: s.queueWeight, Badness: relativeValue(metrics.WaitingQueueSize, maxQueue)},
@@ -331,30 +383,14 @@ func aggregateEndpoints(pods []fwkscheduling.Endpoint) []fwkscheduling.Endpoint 
 	return aggregate
 }
 
-func allPredictionsAvailable(pods []fwkscheduling.Endpoint) bool {
+func countMissingAggregatePredictions(pods []fwkscheduling.Endpoint) int {
+	missing := 0
 	for _, endpoint := range pods {
 		if _, ok := aggregatePrediction(endpoint); !ok {
-			return false
+			missing++
 		}
 	}
-	return true
-}
-
-func groupPredictionsAvailable(info *utils.PDGroupInfo) bool {
-	if info == nil {
-		return false
-	}
-	for _, prefill := range info.PrefillPods {
-		if _, ok := ttftPrediction(prefill.Endpoint); !ok {
-			return false
-		}
-	}
-	for _, decode := range info.DecodePods {
-		if _, ok := tpotPrediction(decode.Endpoint); !ok {
-			return false
-		}
-	}
-	return true
+	return missing
 }
 
 // bestByPredictedTTFT picks the prefill pod whose predicted TTFT yields the
@@ -460,15 +496,27 @@ func predictionInfo(endpoint fwkscheduling.Endpoint) (*latencyattr.LatencyPredic
 	return prediction, true
 }
 
-func endpointMetrics(endpoint fwkscheduling.Endpoint) *fwkdl.Metrics {
+func endpointMetrics(endpoint fwkscheduling.Endpoint) (*fwkdl.Metrics, bool) {
 	if endpoint == nil {
-		return fwkdl.NewMetrics()
+		return nil, false
 	}
 	metrics := endpoint.GetMetrics()
 	if metrics == nil {
-		return fwkdl.NewMetrics()
+		return nil, false
 	}
-	return metrics
+	return metrics, true
+}
+
+func zeroMetrics(endpoint fwkscheduling.Endpoint) *fwkdl.Metrics {
+	if metrics, ok := endpointMetrics(endpoint); ok {
+		return metrics
+	}
+	return fwkdl.NewMetrics()
+}
+
+func hasMetrics(endpoint fwkscheduling.Endpoint) bool {
+	_, ok := endpointMetrics(endpoint)
+	return ok
 }
 
 func maxWaitingQueue(pods []fwkscheduling.Endpoint) int {
@@ -485,12 +533,39 @@ func maxWaitingQueue(pods []fwkscheduling.Endpoint) int {
 func maxWaitingQueueFromScored(pods []fwkscheduling.ScoredEndpoint) int {
 	maxQueue := 0
 	for _, pod := range pods {
-		metrics := endpointMetrics(pod.Endpoint)
+		metrics := zeroMetrics(pod.Endpoint)
 		if metrics.WaitingQueueSize > maxQueue {
 			maxQueue = metrics.WaitingQueueSize
 		}
 	}
 	return maxQueue
+}
+
+func groupIDLogValue(info *utils.PDGroupInfo) string {
+	if info == nil || strings.TrimSpace(info.GroupID) == "" {
+		return "<unknown>"
+	}
+	return info.GroupID
+}
+
+func endpointLogValue(endpoint fwkscheduling.Endpoint) string {
+	if endpoint == nil {
+		return "<nil>"
+	}
+	metadata := endpoint.GetMetadata()
+	if metadata == nil {
+		return endpoint.String()
+	}
+	if metadata.PodName != "" {
+		return metadata.PodName
+	}
+	if metadata.NamespacedName.Name != "" {
+		return metadata.NamespacedName.String()
+	}
+	if metadata.Address != "" {
+		return metadata.Address
+	}
+	return endpoint.String()
 }
 
 func relativeValue(value, max int) float64 {

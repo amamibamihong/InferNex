@@ -32,7 +32,7 @@ func TestCollectFeatureInputsRenumbersAndSkipsMissingSnapshots(t *testing.T) {
 	first := newTestEndpointWithInput("first-input", "10.0.90.2", predictiondata.Input{InputID: 42, ServerIP: "10.0.90.2"})
 	second := newTestEndpointWithInput("second-input", "10.0.90.3", predictiondata.Input{InputID: 42, ServerIP: "10.0.90.3"})
 
-	inputs, endpointByInputID, groups := collectFeatureInputs([]fwkscheduling.Endpoint{withoutInput, wrongType, first, second})
+	inputs, endpointByInputID, groups, _ := collectFeatureInputs([]fwkscheduling.Endpoint{withoutInput, wrongType, first, second})
 
 	if len(inputs) != 2 {
 		t.Fatalf("expected two collected inputs, got %+v", inputs)
@@ -53,7 +53,7 @@ func TestCollectFeatureInputsExpandsPDGroupMembers(t *testing.T) {
 	decode := scoredEndpoint(newTestEndpointWithInput("decode-input", "10.0.91.3", predictiondata.Input{PodType: predictiondata.PodTypeDecode}))
 	leader := newPDLeader("leader-input", "10.0.91.1", "group-input", []fwkscheduling.ScoredEndpoint{prefill}, []fwkscheduling.ScoredEndpoint{decode})
 
-	inputs, endpointByInputID, groups := collectFeatureInputs([]fwkscheduling.Endpoint{leader})
+	inputs, endpointByInputID, groups, _ := collectFeatureInputs([]fwkscheduling.Endpoint{leader})
 
 	if len(inputs) != 2 {
 		t.Fatalf("expected prefill and decode inputs, got %+v", inputs)
@@ -74,7 +74,7 @@ func TestCollectFeatureInputsDeduplicatesEndpoints(t *testing.T) {
 	decode := scoredEndpoint(newTestEndpointWithInput("decode-duplicate", "10.0.92.3", predictiondata.Input{PodType: predictiondata.PodTypeDecode}))
 	leader := newPDLeader("leader-duplicate", "10.0.92.1", "group-duplicate", []fwkscheduling.ScoredEndpoint{prefill}, []fwkscheduling.ScoredEndpoint{decode})
 
-	inputs, _, _ := collectFeatureInputs([]fwkscheduling.Endpoint{leader, prefill.Endpoint, decode.Endpoint})
+	inputs, _, _, _ := collectFeatureInputs([]fwkscheduling.Endpoint{leader, prefill.Endpoint, decode.Endpoint})
 
 	if len(inputs) != 2 {
 		t.Fatalf("expected duplicated group members to be collected once, got %+v", inputs)

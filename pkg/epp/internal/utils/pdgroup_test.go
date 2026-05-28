@@ -104,6 +104,86 @@ func TestValidateRejectsMissingMembers(t *testing.T) {
 	}
 }
 
+func TestInspectPDGroupMembersCountsMissingPredictionsAndMetrics(t *testing.T) {
+	prefillReady := newTestEndpoint("prefill-ready", nil)
+	prefillMissingPrediction := newTestEndpointWithoutMetrics("prefill-missing-prediction", nil)
+	decodeReady := newTestEndpoint("decode-ready", nil)
+	decodeMissingMetrics := newTestEndpointWithoutMetrics("decode-missing-metrics", nil)
+	info := &PDGroupInfo{
+		GroupID: "group-a",
+		PrefillPods: []fwkscheduling.ScoredEndpoint{
+			{Endpoint: prefillReady, Score: 0.1},
+			{Endpoint: prefillMissingPrediction, Score: 0.2},
+		},
+		DecodePods: []fwkscheduling.ScoredEndpoint{
+			{Endpoint: decodeReady, Score: 0.3},
+			{Endpoint: decodeMissingMetrics, Score: 0.4},
+		},
+	}
+
+	inspection := InspectPDGroupMembers(
+		info,
+		func(endpoint fwkscheduling.Endpoint) bool {
+			return endpoint != nil && endpoint.GetMetadata() != nil && endpoint.GetMetadata().PodName == "prefill-ready"
+		},
+		func(endpoint fwkscheduling.Endpoint) bool {
+			return endpoint != nil && endpoint.GetMetadata() != nil && endpoint.GetMetadata().PodName == "decode-ready"
+		},
+		func(endpoint fwkscheduling.Endpoint) bool {
+			return endpoint != nil && endpoint.GetMetrics() != nil
+		},
+	)
+
+	if inspection.MissingPrefillPredictions != 1 {
+		t.Fatalf("expected one missing prefill prediction, got %d", inspection.MissingPrefillPredictions)
+	}
+	if inspection.MissingDecodePredictions != 1 {
+		t.Fatalf("expected one missing decode prediction, got %d", inspection.MissingDecodePredictions)
+	}
+	if inspection.MissingPrefillMetrics != 1 {
+		t.Fatalf("expected one missing prefill metrics, got %d", inspection.MissingPrefillMetrics)
+	}
+	if inspection.MissingDecodeMetrics != 1 {
+		t.Fatalf("expected one missing decode metrics, got %d", inspection.MissingDecodeMetrics)
+	}
+	if inspection.PredictionsAvailable() {
+		t.Fatal("expected predictions to be incomplete")
+	}
+	if !inspection.HasMissingPredictions() {
+		t.Fatal("expected missing predictions to be reported")
+	}
+	if !inspection.HasMissingMetrics() {
+		t.Fatal("expected missing metrics to be reported")
+	}
+}
+
+func TestInspectPDGroupMembersReportsCompleteAvailability(t *testing.T) {
+	prefill := newTestEndpoint("prefill", nil)
+	decode := newTestEndpoint("decode", nil)
+	info := &PDGroupInfo{
+		GroupID:     "group-b",
+		PrefillPods: []fwkscheduling.ScoredEndpoint{{Endpoint: prefill, Score: 0.1}},
+		DecodePods:  []fwkscheduling.ScoredEndpoint{{Endpoint: decode, Score: 0.2}},
+	}
+
+	inspection := InspectPDGroupMembers(
+		info,
+		func(endpoint fwkscheduling.Endpoint) bool { return endpoint == prefill },
+		func(endpoint fwkscheduling.Endpoint) bool { return endpoint == decode },
+		func(endpoint fwkscheduling.Endpoint) bool { return endpoint != nil && endpoint.GetMetrics() != nil },
+	)
+
+	if !inspection.PredictionsAvailable() {
+		t.Fatal("expected predictions to be complete")
+	}
+	if inspection.HasMissingPredictions() {
+		t.Fatal("did not expect missing predictions")
+	}
+	if inspection.HasMissingMetrics() {
+		t.Fatal("did not expect missing metrics")
+	}
+}
+
 func newTestEndpoint(name string, labels map[string]string) fwkscheduling.Endpoint {
 	metadata := &fwkdl.EndpointMetadata{
 		NamespacedName: metav1types.NamespacedName{Namespace: "default", Name: name},
@@ -113,4 +193,15 @@ func newTestEndpoint(name string, labels map[string]string) fwkscheduling.Endpoi
 		Labels:         cloneLabels(labels),
 	}
 	return fwkscheduling.NewEndpoint(metadata, fwkdl.NewMetrics(), fwkdl.NewAttributes())
+}
+
+func newTestEndpointWithoutMetrics(name string, labels map[string]string) fwkscheduling.Endpoint {
+	metadata := &fwkdl.EndpointMetadata{
+		NamespacedName: metav1types.NamespacedName{Namespace: "default", Name: name},
+		PodName:        name,
+		Address:        name + ".svc.cluster.local",
+		Port:           "8080",
+		Labels:         cloneLabels(labels),
+	}
+	return fwkscheduling.NewEndpoint(metadata, nil, fwkdl.NewAttributes())
 }

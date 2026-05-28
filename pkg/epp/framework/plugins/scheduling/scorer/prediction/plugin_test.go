@@ -16,6 +16,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"math/rand"
 	"strings"
 	"testing"
@@ -165,6 +166,70 @@ func TestScoreDispatchSkipsPredictWhenFeaturesMissing(t *testing.T) {
 	}
 }
 
+func TestScoreLogsFailOpenReasonWhenFeatureSnapshotMissing(t *testing.T) {
+	ctx, sink := utils.ContextWithRecordingLogger()
+	client := &mockPredictorClient{
+		outputs: []PredictOutput{{InputID: 0, PredictedTTFTMillis: 1, PredictedTPOTMillis: 1}},
+	}
+	scorer := NewPredictionScorer("prediction", PredictionScorerConfig{
+		PredictorClient: client,
+		Timeout:         time.Second,
+		TTFTWeight:      1,
+		TPOTWeight:      1,
+		KVWeight:        1,
+		QueueWeight:     1,
+		PrefixWeight:    1,
+	})
+	withInput := newTestEndpointWithInput("with-input", "10.0.70.18", predictiondata.Input{ServerIP: "10.0.70.18"})
+	withoutInput := newTestEndpoint("without-input", "10.0.70.19")
+	setMetrics(withInput, 0, 0)
+	setMetrics(withoutInput, 0, 0)
+
+	scorer.Score(ctx, fwkscheduling.NewCycleState(), &fwkscheduling.LLMRequest{TargetModel: "test-model"}, []fwkscheduling.Endpoint{withInput, withoutInput})
+
+	entry := sink.LastInfo("Prediction scorer skipped endpoints with missing or invalid feature snapshots; affected endpoints will fail open to fallback scoring")
+	if entry.Message == "" {
+		t.Fatal("expected fail-open log for missing feature snapshots")
+	}
+	if got := entry.Keys["skippedEndpoints"]; got != 1 {
+		t.Fatalf("expected one skipped endpoint in log, got %#v", got)
+	}
+	if got := entry.Keys["collectedInputs"]; got != 1 {
+		t.Fatalf("expected one collected input in log, got %#v", got)
+	}
+}
+
+func TestScoreLogsFailOpenReasonWhenPredictorOutputInvalid(t *testing.T) {
+	ctx, sink := utils.ContextWithRecordingLogger()
+	client := &mockPredictorClient{
+		outputs: []PredictOutput{{InputID: 0, PredictedTTFTMillis: math.NaN(), PredictedTPOTMillis: 1}},
+	}
+	scorer := NewPredictionScorer("prediction", PredictionScorerConfig{
+		PredictorClient: client,
+		Timeout:         time.Second,
+		TTFTWeight:      1,
+		TPOTWeight:      1,
+		KVWeight:        1,
+		QueueWeight:     1,
+		PrefixWeight:    1,
+	})
+	endpoint := newTestEndpointWithInput("invalid-output", "10.0.70.20", predictiondata.Input{ServerIP: "10.0.70.20"})
+	setMetrics(endpoint, 0, 0)
+
+	scores := scorer.Score(ctx, fwkscheduling.NewCycleState(), &fwkscheduling.LLMRequest{TargetModel: "test-model"}, []fwkscheduling.Endpoint{endpoint})
+
+	if got := scores[endpoint]; got == 0 {
+		t.Fatalf("expected fallback score after invalid predictor output, got %v", got)
+	}
+	entry := sink.LastInfo("Prediction scorer ignored predictor outputs that did not match the expected schema; affected endpoints will fail open to fallback scoring")
+	if entry.Message == "" {
+		t.Fatal("expected fail-open log for invalid predictor outputs")
+	}
+	if got := entry.Keys["invalidOutputs"]; got != 1 {
+		t.Fatalf("expected one invalid output in log, got %#v", got)
+	}
+}
+
 func TestScoreFallsBackToSnapshotComposite(t *testing.T) {
 	scorer := NewPredictionScorer("prediction", PredictionScorerConfig{TTFTWeight: 0.6, TPOTWeight: 0.4, KVWeight: 1, QueueWeight: 1, PrefixWeight: 1})
 	good := newTestEndpoint("good", "10.0.71.2")
@@ -240,6 +305,25 @@ func TestScoreFallbackTreatsAllZeroQueueAsZeroBadness(t *testing.T) {
 	// queue=0 (pool max is 0 → 0/0 = 0 in RelativeValue), prefix=1.
 	// Average over 3 active signals = 1/3 → score = 2/3.
 	utils.AssertFloatClose(t, scores[endpoint], 1.0-1.0/3.0)
+}
+
+func TestScoreLogsFailOpenReasonWhenMetricsMissing(t *testing.T) {
+	ctx, sink := utils.ContextWithRecordingLogger()
+	scorer := NewPredictionScorer("prediction", PredictionScorerConfig{TTFTWeight: 1, TPOTWeight: 1, KVWeight: 1, QueueWeight: 1, PrefixWeight: 1})
+	endpoint := newTestEndpointWithoutMetrics("missing-metrics", "10.0.73.4")
+
+	scores := scorer.Score(ctx, fwkscheduling.NewCycleState(), nil, []fwkscheduling.Endpoint{endpoint})
+
+	if got := scores[endpoint]; got == 0 {
+		t.Fatalf("expected zero-metrics fail-open score, got %v", got)
+	}
+	entry := sink.LastInfo("Prediction scorer used zero-value metrics because endpoint metrics are missing")
+	if entry.Message == "" {
+		t.Fatal("expected fail-open log for missing metrics")
+	}
+	if got := entry.Keys["endpoint"]; got != "missing-metrics" {
+		t.Fatalf("expected endpoint name in log, got %#v", got)
+	}
 }
 
 func TestScoreReturnsOneForZeroLatency(t *testing.T) {
@@ -563,6 +647,19 @@ func newTestEndpoint(name, address string) fwkscheduling.Endpoint {
 			Port:           "8000",
 		},
 		fwkdl.NewMetrics(),
+		fwkdl.NewAttributes(),
+	)
+}
+
+func newTestEndpointWithoutMetrics(name, address string) fwkscheduling.Endpoint {
+	return fwkscheduling.NewEndpoint(
+		&fwkdl.EndpointMetadata{
+			NamespacedName: metav1types.NamespacedName{Namespace: "default", Name: name},
+			PodName:        name,
+			Address:        address,
+			Port:           "8000",
+		},
+		nil,
 		fwkdl.NewAttributes(),
 	)
 }
