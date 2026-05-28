@@ -1,5 +1,5 @@
 inferenceGateway:
-  enabled: true
+  enabled: false
   name: "inference-gateway"
   className: "istio"
   listeners:
@@ -22,7 +22,7 @@ global:
   cachePath: "/home/llm_cache" # 推理侧缓存目录（如 HuggingFace / vLLM 的下载与编译缓存）
 
 hermes-router: 
-  enabled: true
+  enabled: false
 
   image:
     repository: "cr.openfuyao.cn/openfuyao/hermes-router"
@@ -186,7 +186,7 @@ inference-backend:
 
 # cache indexer
 cache-indexer:
-  enabled: true
+  enabled: false
   app:
     serviceDiscovery: 
       labelSelector: "openfuyao.com/engine=vllm" # 推理后端的推理引擎标识 Label
@@ -202,7 +202,7 @@ cache-indexer:
 
 
 eagle-eye:
-  enabled: true
+  enabled: false
 
   hardware-monitor:
     images:
@@ -237,8 +237,8 @@ pd-orchestrator:
       apiVersion: autoscaling.openfuyao.com/v1alpha1
 
     trigger:
-      scalingAlgorithm: HPA
-      # 设置 HPA 扩缩资源指标
+      scalingAlgorithm: apa
+      # 设置 apa 扩缩资源指标
       resource:
         metricsName: cpu
         targetType: Utilization
