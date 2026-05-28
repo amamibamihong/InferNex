@@ -1,3 +1,15 @@
+#############################################
+# Copyright (c) 2024 Huawei Technologies Co., Ltd.
+# openFuyao is licensed under Mulan PSL v2.
+# You can use this software according to the terms and conditions of the Mulan PSL v2.
+# You may obtain a copy of Mulan PSL v2 at:
+#         http://license.coscl.org.cn/MulanPSL2
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
+# EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
+# MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
+# See the Mulan PSL v2 for more details.
+#############################################
+
 # Condition anchor for parent chart toggle.
 # A parent chart (e.g. infernex) wires this via its Chart.yaml dependency:
 #   dependencies:
@@ -20,23 +32,14 @@ inferenceExtension:
   extProcPort: 9002
   failureMode: "FailOpen"
   env: []
-  pluginsConfigFile: "epp-aggregate-kv-cache-aware.yaml"
-  pluginsCustomConfig:
-    epp-aggregate-kv-cache-aware.yaml: |
-      apiVersion: inference.networking.x-k8s.io/v1alpha1
-      kind: EndpointPickerConfig
-      plugins:
-      - type: kvcache-aware-scorer
-        parameters:
-          kvCacheNotHitRateWeight: 1.0
-          xpuCacheUsageWeight: 1.0
-          waitingRequestWeight: 1.0
-      - type: picker-min-random
-      schedulingProfiles:
-      - name: default
-        plugins:
-        - pluginRef: kvcache-aware-scorer
-        - pluginRef: picker-min-random
+  pluginsConfigFile: "default-plugins.yaml"
+  routing:
+    deploymentMode: aggregate
+    profile: kv-cache-aware
+    kvCacheAware:
+      kvCacheNotHitRateWeight: 1.0
+      xpuCacheUsageWeight: 1.0
+      waitingRequestWeight: 1.0
   # Additional EPP container ports.
   extraContainerPorts: []
   # Additional EPP service ports.

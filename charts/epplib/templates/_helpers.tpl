@@ -24,9 +24,9 @@ global.modelName for model-oriented releases.
 */}}
 {{- define "gateway-api-inference-extension.inferencepool.name" -}}
 {{- if and .Values.inferencePool .Values.inferencePool.name -}}
-{{- .Values.inferencePool.name | lower | trim | trunc 63 | trimSuffix "-" -}}
+{{- .Values.inferencePool.name | replace "/" "-" | replace "." "-" | lower | trim | trunc 63 | trimSuffix "-" -}}
 {{- else if and .Values.global .Values.global.modelName -}}
-{{- .Values.global.modelName | replace "/" "-" | lower | trim | trunc 63 | trimSuffix "-" -}}
+{{- .Values.global.modelName | replace "/" "-" | replace "." "-" | lower | trim | trunc 63 | trimSuffix "-" -}}
 {{- else -}}
 {{- .Release.Name -}}
 {{- end -}}

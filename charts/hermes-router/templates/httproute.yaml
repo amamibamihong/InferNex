@@ -1,6 +1,6 @@
 {{- if .Values.httpRoute }}
 {{ include "gateway-api-inference-extension.validations.inferencepool.name" $ }}
-{{- $inferencePoolName := default (include "gateway-api-inference-extension.inferencepool.name" .) .Values.inferencePool.name }}
+{{- $inferencePoolName := include "gateway-api-inference-extension.inferencepool.name" . }}
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:

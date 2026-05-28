@@ -72,5 +72,8 @@ callers can include unconditionally.
 {{- if $cfg.enabled }}
 - name: {{ include "inference-extension.tokenizer.socketVolumeName" . }}
   emptyDir: {}
+{{- with $cfg.volumes }}
+{{ tpl (toYaml .) $ }}
+{{- end }}
 {{- end }}
 {{- end -}}

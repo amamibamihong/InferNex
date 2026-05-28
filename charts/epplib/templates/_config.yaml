@@ -1,4 +1,16 @@
+{{/*
+ * Copyright (c) 2024 Huawei Technologies Co., Ltd.
+ * openFuyao is licensed under Mulan PSL v2.
+ * You can use this software according to the terms and conditions of the Mulan PSL v2.
+ * You may obtain a copy of Mulan PSL v2 at:
+ *          http://license.coscl.org.cn/MulanPSL2
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
+ * EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
+ * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
+ * See the Mulan PSL v2 for more details.
+ */}}
 {{- define "inference-extension.config" -}}
+{{- include "gateway-api-inference-extension.routing.validate" . }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -21,9 +33,17 @@ data:
     {{- else if and .Values.inferencePool .Values.inferencePool.parser }}
       {{- $parserType = .Values.inferencePool.parser }}
     {{- end }}
+    {{- $routing := include "gateway-api-inference-extension.routing.state" . | fromYaml }}
     apiVersion: inference.networking.x-k8s.io/v1alpha1
     kind: EndpointPickerConfig
     plugins:
+    {{- if $routing.enabled }}
+{{ include "gateway-api-inference-extension.routing.commonPlugins" . | indent 4 }}
+    {{- if $parserType }}
+    - type: {{ $parserType }}
+    {{- end }}
+{{ include "gateway-api-inference-extension.routing.strategyPlugins" . | indent 4 }}
+    {{- else }}
     - type: queue-scorer
     - type: kv-cache-utilization-scorer
     - type: prefix-cache-scorer
@@ -44,6 +64,7 @@ data:
     {{- if $parserType }}
     - type: {{ $parserType }}
     {{- end }}
+    {{- end }}
     {{- if .Values.inferenceExtension.latencyPredictor.enabled }}
     - type: predicted-latency-producer
     # Two-gate prefix cache affinity: strict (0.99) runs before the SLO tier
@@ -63,6 +84,11 @@ data:
     - type: slo-headroom-tier-filter
     - type: latency-slo-admitter
     {{- end }}
+    {{- $dataLayer := include "gateway-api-inference-extension.routing.dataLayer" . }}
+    {{- if $dataLayer }}
+    dataLayer:
+  {{ $dataLayer | indent 6 }}
+    {{- end }}
     schedulingProfiles:
     {{- if .Values.inferenceExtension.latencyPredictor.enabled }}
     - name: default
@@ -73,6 +99,8 @@ data:
       - pluginRef: loose-affinity-filter
       - pluginRef: latency-scorer
       - pluginRef: weighted-random-picker
+    {{- else if $routing.enabled }}
+{{ include "gateway-api-inference-extension.routing.schedulingProfiles" . | indent 4 }}
     {{- else }}
     - name: default
       plugins:

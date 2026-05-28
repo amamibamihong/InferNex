@@ -1,5 +1,5 @@
 {{ include "gateway-api-inference-extension.validations.inferencepool.name" $ }}
-{{- $inferencePoolName := default (include "gateway-api-inference-extension.inferencepool.name" .) .Values.inferencePool.name }}
+{{- $inferencePoolName := include "gateway-api-inference-extension.inferencepool.name" . }}
 apiVersion: {{ .Values.inferencePool.apiVersion | default "inference.networking.k8s.io/v1" | quote }}
 kind: InferencePool
 metadata:

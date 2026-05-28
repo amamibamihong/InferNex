@@ -57,7 +57,7 @@ spec:
             route:
               action: ROUTE
               {{- /* Istio route names follow <namespace>.<httproute.metadata.name>.<ruleIndex>. */}}
-              name: {{ printf "%s.%s-httproute.0" .Release.Namespace (default (include "gateway-api-inference-extension.inferencepool.name" .) .Values.inferencePool.name) | quote }}
+              name: {{ printf "%s.%s-httproute.0" .Release.Namespace (include "gateway-api-inference-extension.inferencepool.name" .) | quote }}
       patch:
         operation: MERGE
         value:
