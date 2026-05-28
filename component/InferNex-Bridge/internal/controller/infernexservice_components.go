@@ -20,6 +20,7 @@ import (
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
@@ -499,7 +500,10 @@ func (r *InferNexServiceReconciler) getLLMInferenceServiceConfig(
 		cfg.SetKind("LLMInferenceServiceConfig")
 		cfg.SetAPIVersion(apiVersion)
 		if err := r.Get(ctx, types.NamespacedName{Namespace: namespace, Name: name}, cfg); err != nil {
-			if apierrors.IsNotFound(err) {
+			// Skip versions the cluster does not serve (RESTMapper miss) the same as NotFound,
+			// so the fallback loop reaches the next API version. Without IsNoMatchError handling,
+			// an unserved v1alpha1 (storage=v1alpha2 clusters) leaks "no matches for kind" up.
+			if apierrors.IsNotFound(err) || meta.IsNoMatchError(err) {
 				continue
 			}
 			return nil, err
