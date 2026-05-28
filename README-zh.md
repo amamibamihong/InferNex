@@ -57,12 +57,14 @@
 ### Helm部署
 
 1. 拉取项目安装包。
+    
     ```bash
     helm pull oci://cr.openfuyao.cn/charts/infernex --version xxx
     ```
     其中`xxx`需替换为具体项目安装包版本，如`0.22.1`。拉取得到的安装包为压缩包形式。
 
 2. 解压安装包。
+    
     ```bash
     tar -xzvf infernex-xxx.tgz
     ```
@@ -86,6 +88,7 @@
 2. 安装部署。
 
    以命名空间`ai-inference`、release名称`infernex`为例，在`InferNex`同级目录下执行如下命令：
+   
    ```bash
    cd InferNex/charts/infernex
    helm dependency build
@@ -93,22 +96,23 @@
    ```
 
 ### 详细配置
-详细配置说明请参考InferNex用户手册的[配置AI推理集成部署](https://gitcode.com/openFuyao/sig-ai-inference/blob/main/docs/zh/ai_inference_infernex/user_guide/ai_inference_infernex.md#%E9%85%8D%E7%BD%AEai%E6%8E%A8%E7%90%86%E9%9B%86%E6%88%90%E9%83%A8%E7%BD%B2)章节。
 
+详细配置说明请参考InferNex用户手册的[配置AI推理集成部署](https://gitcode.com/openFuyao/sig-ai-inference/blob/main/docs/zh/ai_inference_infernex/user_guide/ai_inference_infernex.md#%E9%85%8D%E7%BD%AEai%E6%8E%A8%E7%90%86%E9%9B%86%E6%88%90%E9%83%A8%E7%BD%B2)章节。
 
 ## Performance
 
-- **工具&智能体应用场景**：典型负载为预先设计、篇幅较长且在不同请求间高度重复的系统提示词。使用 Mooncake toolagent trace 验证，共 23608 条请求，理论前缀命中率约 63%，输入/输出均值约 8596/182 token。以随机路由为性能基线，开启 KVCache 感知路由后，聚合侧 TTFT 平均降幅约 37%、E2EL 平均降幅约 9%，PD 侧 TTFT 平均降幅约 24%、E2EL 平均降幅约 19%，性能显著提升。
-- **多轮对话系统提示词复用场景**：多用户多轮、每用户独立长规则（系统提示复用），960 条请求 / 32 用户，系统提示 4096 token、问题 128 token，并发 16 条/秒。以随机路由为性能基线，开启 KVCache 感知路由后，聚合侧 TTFT 平均降幅约 46%、E2EL 平均降幅约 17%，PD 侧 TTFT 平均降幅约 27%、E2EL 平均降幅约 20%，其中聚合场景性能显著提升，PD 场景平均延迟亦有明显改善。
+- **工具&智能体应用场景**：典型负载为预先设计、篇幅较长且在不同请求间高度重复的系统提示词。使用Mooncake toolagent trac验证，共23608条请求，理论前缀命中率约63%，输入/输出均值约8596/182 token。以随机路由为性能基线，开启KVCache感知路由后，聚合侧TTFT平均降幅约37%、E2EL平均降幅约9%，PD侧TTFT平均降幅约24%、E2EL平均降幅约19%，性能显著提升。
+- **多轮对话系统提示词复用场景**：多用户多轮、每用户独立长规则（系统提示复用），960条请求/32用户，系统提示4096 token、问题128token，并发16条/秒。以随机路由为性能基线，开启KVCache感知路由后，聚合侧 TTFT平均降幅约46%、E2EL平均降幅约17%，PD侧TTFT平均降幅约27%、E2EL平均降幅约20%，其中聚合场景性能显著提升，PD场景平均延迟亦有明显改善。
 - **长短文本请求场景**：在覆盖博客文章、报告撰写等场景等4种数据集测试中，保持总NPU卡数一致的情况下，以使用同构配置（4组1P1D）的Random策略为性能基线，采用异构配置（2个PD组，资源配比差异化）的PD Bucket策略TPS提升幅度为16%~28%，性能显著提升。
-- **推理可观测体系**：Pod资源占用CPU <20m，MEM 3000~3500M；秒级上报功能发布方平均**采集时长<10ms**，订阅方平均日志**接收时延<1ms**。详细可见[eagle-eye性能测试报告](https://gitcode.com/openFuyao/sig-ai-inference/blob/main/reports/performance/eagle-eye%E6%80%A7%E8%83%BD%E6%B5%8B%E8%AF%95%E6%8A%A5%E5%91%8A-v26.03.md).
+- **推理可观测体系**：Pod资源占用CPU <20m，MEM 3000~3500M；秒级上报功能发布方平均**采集时长<10ms**，订阅方平均日志**接收时延<1ms**。详细可见[eagle-eye性能测试报告](https://gitcode.com/openFuyao/sig-ai-inference/blob/main/reports/performance/eagle-eye%E6%80%A7%E8%83%BD%E6%B5%8B%E8%AF%95%E6%8A%A5%E5%91%8A-v26.03.md)。
 
 > 详细可见[InferNex性能测试报告](https://gitcode.com/openFuyao/sig-ai-inference/blob/main/reports/performance/InferNex%E6%95%B4%E4%BD%93%E6%80%A7%E8%83%BD%E6%B5%8B%E8%AF%95%E6%8A%A5%E5%91%8A-v26.03.md)。
 
 ## Roadmap
- - [26-06] Hermes-router 智能路由支持基于实例资源饱和状态的感知与调度、PD 分离架构下的实例间二级调度。
- - [26-06] InferNex-Deployer 完善持续集成链路，增加强大模型 PD 分离与多实例部署的生产级验证。
- - [26-06] Elastic-scaler 侧重作业分发加速（权重、镜像、进程启动），支撑高性能弹性场景，同时补齐事件信号驱动的伸缩与算力感知策略。
- - [26-X] Eagle-Eye 近实时可观测将扩展动态网络资源指标，延伸硬件健康与亚健康感知，适配 A5 代际规格并推进错误码标准化。
- - [26-X] KVCacheX 覆盖 Cache-indexer / conductor 与灵衢使能等相关方向；规划纳入 DSA 与 Hybrid Attention KV offloading 等能力的迭代增强。
- - [26-X] 规划 KServe 对接适配，便于统一管理 predictive、LLM 等不同类型推理 Serving 及 InferNex、llm-d 等算力栈流量；并与 vLLM-ascend 社区协同发布基于 InferNex 的推荐部署案例。
+
+ - [26-06] Hermes-router智能路由支持基于实例资源饱和状态的感知与调度、PD分离架构下的实例间二级调度。
+ - [26-06] InferNex-Deployer完善持续集成链路，增加强大模型PD分离与多实例部署的生产级验证。
+ - [26-06] Elastic-scaler侧重作业分发加速（权重、镜像、进程启动），支撑高性能弹性场景，同时补齐事件信号驱动的伸缩与算力感知策略。
+ - [26-X] Eagle-Eye近实时可观测将扩展动态网络资源指标，延伸硬件健康与亚健康感知，适配A5代际规格并推进错误码标准化。
+ - [26-X] KVCacheX覆盖Cache-indexer/conductor与灵衢使能等相关方向；规划纳入DSA与Hybrid Attention KV offloading等能力的迭代增强。
+ - [26-X] 规划KServe对接适配，便于统一管理predictive、LLM等不同类型推理Serving及InferNex、llm-d等算力栈流量；并与vLLM-ascend社区协同发布基于InferNex的推荐部署案例。
