@@ -78,12 +78,9 @@ inferenceExtension:
     artifactRoot: ""
     targetModel: ""
     modelVersion: ""
-    # Producer mode: "active" steers routing using predictor output, "shadow"
-    # records predictions for offline accuracy evaluation without ever feeding
-    # the scorer. Templates do not consume this value directly; the canonical
-    # source of truth is the prediction-producer entry inside
-    # pluginsCustomConfig. Kept here for operator documentation.
-    mode: shadow
+    # Scorer predictor call budget. Profiles that configure prediction-scorer
+    # with predictorAddress use this timeout and batch size unless they
+    # override the values inline.
     timeout: 300ms
     maxBatchSize: 128
     # Prediction sidecar baseline. Tune up for non-mock workloads where the

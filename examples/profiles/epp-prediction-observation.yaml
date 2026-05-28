@@ -7,9 +7,8 @@ inferenceExtension:
       pullPolicy: IfNotPresent
     socketPath: /var/run/hermes/prediction.sock
     mock: true
-    # Documentation of the producer mode used by the embedded plugin profile
-    # below. Switch to "active" once shadow-mode evaluation passes muster.
-    mode: shadow
+    timeout: 500ms
+    maxBatchSize: 128
   pluginsConfigFile: "epp-prediction-observation.yaml"
   pluginsCustomConfig:
     epp-prediction-observation.yaml: |
@@ -33,17 +32,13 @@ inferenceExtension:
       # prediction inputs alongside ground-truth latency for offline accuracy
       # evaluation.
       - type: prediction-feature-extractor
-      # Shadow mode: the producer calls the predictor and publishes outputs
-      # under the shadow attribute key only. The scorer never sees shadow
-      # predictions, so routing is unaffected; the lifecycle tracker captures
-      # the shadow prediction alongside the actual TTFT/latency for offline
-      # accuracy comparison.
-      - type: prediction-producer
+      # The scorer calls the predictor, writes active prediction attributes,
+      # and falls back to local load signals if the predictor is unavailable.
+      - type: prediction-scorer
         parameters:
           predictorAddress: unix://{{ .Values.inferenceExtension.prediction.socketPath }}
-          mode: shadow
-          timeout: 300ms
-          maxBatchSize: 128
+          timeout: {{ .Values.inferenceExtension.prediction.timeout }}
+          maxBatchSize: {{ .Values.inferenceExtension.prediction.maxBatchSize }}
       - type: metrics-data-source
         parameters:
           scheme: http
@@ -81,5 +76,5 @@ inferenceExtension:
         - pluginRef: inflight-data-producer
         - pluginRef: prefix-cache-producer
         - pluginRef: prediction-feature-extractor
-        - pluginRef: prediction-producer
+        - pluginRef: prediction-scorer
         - pluginRef: picker-min-random

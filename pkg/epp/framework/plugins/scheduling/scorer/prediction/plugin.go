@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/rand"
+	"strings"
 	"sync"
 	"time"
 
@@ -43,29 +44,39 @@ const (
 )
 
 type pluginParameters struct {
-	TTFTWeight     *float64 `json:"ttftWeight,omitempty"`
-	TPOTWeight     *float64 `json:"tpotWeight,omitempty"`
-	KVWeight       *float64 `json:"kvWeight,omitempty"`
-	QueueWeight    *float64 `json:"queueWeight,omitempty"`
-	PrefixWeight   *float64 `json:"prefixWeight,omitempty"`
-	InflightWeight *float64 `json:"inflightWeight,omitempty"`
+	PredictorAddress string          `json:"predictorAddress,omitempty"`
+	Timeout          *utils.Duration `json:"timeout,omitempty"`
+	MaxBatchSize     int             `json:"maxBatchSize,omitempty"`
+	TTFTWeight       *float64        `json:"ttftWeight,omitempty"`
+	TPOTWeight       *float64        `json:"tpotWeight,omitempty"`
+	KVWeight         *float64        `json:"kvWeight,omitempty"`
+	QueueWeight      *float64        `json:"queueWeight,omitempty"`
+	PrefixWeight     *float64        `json:"prefixWeight,omitempty"`
+	InflightWeight   *float64        `json:"inflightWeight,omitempty"`
 }
 
 // PredictionScorerConfig configures prediction-mode and fallback-mode weights.
 // InflightWeight only contributes on the fallback path; the predicted path
 // already encodes load via the latency model.
 type PredictionScorerConfig struct {
-	TTFTWeight     float64
-	TPOTWeight     float64
-	KVWeight       float64
-	QueueWeight    float64
-	PrefixWeight   float64
-	InflightWeight float64
+	PredictorAddress string
+	Timeout          time.Duration
+	MaxBatchSize     int
+	PredictorClient  PredictorClient
+	TTFTWeight       float64
+	TPOTWeight       float64
+	KVWeight         float64
+	QueueWeight      float64
+	PrefixWeight     float64
+	InflightWeight   float64
 }
 
 // PredictionScorer ranks endpoints by predicted latency when available, otherwise by local snapshots.
 type PredictionScorer struct {
 	typedName      fwkplugin.TypedName
+	client         PredictorClient
+	timeout        time.Duration
+	maxBatchSize   int
 	ttftWeight     float64
 	tpotWeight     float64
 	kvWeight       float64
@@ -79,19 +90,46 @@ type PredictionScorer struct {
 var _ fwkscheduling.Scorer = (*PredictionScorer)(nil)
 
 // Factory constructs a scorer from user parameters.
-func Factory(name string, raw json.RawMessage, _ fwkplugin.Handle) (fwkplugin.Plugin, error) {
+func Factory(name string, raw json.RawMessage, handle fwkplugin.Handle) (fwkplugin.Plugin, error) {
 	config, err := parseAndValidateParameters(raw)
 	if err != nil {
 		return nil, fmt.Errorf("prediction scorer %q: %w", name, err)
 	}
-	return NewPredictionScorer(name, config), nil
+	scorer, err := newPredictionScorer(name, config)
+	if err != nil {
+		return nil, fmt.Errorf("prediction scorer %q: %w", name, err)
+	}
+	registerShutdownClose(handle, scorer.client)
+	return scorer, nil
 }
 
 // NewPredictionScorer creates a scorer from already-resolved configuration.
 func NewPredictionScorer(name string, config PredictionScorerConfig) *PredictionScorer {
+	scorer, err := newPredictionScorer(name, config)
+	if err != nil {
+		panic(fmt.Sprintf("prediction scorer %q: %v", name, err))
+	}
+	return scorer
+}
+
+func newPredictionScorer(name string, config PredictionScorerConfig) (*PredictionScorer, error) {
 	resolved := resolveConfig(config)
+	if resolved.PredictorClient == nil && resolved.PredictorAddress != "" {
+		client, err := NewGRPCPredictorClient(GRPCPredictorConfig{
+			Address:        resolved.PredictorAddress,
+			Timeout:        resolved.Timeout,
+			MaxMessageSize: defaultMaxMessageSize,
+		})
+		if err != nil {
+			return nil, err
+		}
+		resolved.PredictorClient = client
+	}
 	return &PredictionScorer{
 		typedName:      fwkplugin.TypedName{Type: PluginType, Name: name},
+		client:         resolved.PredictorClient,
+		timeout:        resolved.Timeout,
+		maxBatchSize:   resolved.MaxBatchSize,
 		ttftWeight:     resolved.TTFTWeight,
 		tpotWeight:     resolved.TPOTWeight,
 		kvWeight:       resolved.KVWeight,
@@ -99,7 +137,7 @@ func NewPredictionScorer(name string, config PredictionScorerConfig) *Prediction
 		prefixWeight:   resolved.PrefixWeight,
 		inflightWeight: resolved.InflightWeight,
 		rng:            rand.New(rand.NewSource(time.Now().UnixNano())),
-	}
+	}, nil
 }
 
 func (s *PredictionScorer) TypedName() fwkplugin.TypedName {
@@ -116,9 +154,8 @@ func (s *PredictionScorer) Score(
 	request *fwkscheduling.LLMRequest,
 	pods []fwkscheduling.Endpoint,
 ) map[fwkscheduling.Endpoint]float64 {
-	_ = ctx
 	_ = state
-	_ = request
+	s.dispatchPredictions(ctx, request, pods)
 	scores := make(map[fwkscheduling.Endpoint]float64, len(pods))
 	aggregatePods := aggregateEndpoints(pods)
 	aggregateMaxQueue := maxWaitingQueue(aggregatePods)
@@ -473,6 +510,19 @@ func parseAndValidateParameters(raw json.RawMessage) (PredictionScorerConfig, er
 		}
 	}
 	config := resolveConfig(PredictionScorerConfig{})
+	config.PredictorAddress = strings.TrimSpace(params.PredictorAddress)
+	if params.Timeout != nil {
+		if params.Timeout.Std() <= 0 {
+			return PredictionScorerConfig{}, fmt.Errorf("timeout must be greater than 0")
+		}
+		config.Timeout = params.Timeout.Std()
+	}
+	if params.MaxBatchSize < 0 {
+		return PredictionScorerConfig{}, fmt.Errorf("maxBatchSize must be greater than or equal to 0")
+	}
+	if params.MaxBatchSize > 0 {
+		config.MaxBatchSize = params.MaxBatchSize
+	}
 	if params.TTFTWeight != nil {
 		config.TTFTWeight = *params.TTFTWeight
 	}
@@ -491,6 +541,9 @@ func parseAndValidateParameters(raw json.RawMessage) (PredictionScorerConfig, er
 	if params.InflightWeight != nil {
 		config.InflightWeight = *params.InflightWeight
 	}
+	if config.PredictorAddress != "" && !strings.HasPrefix(config.PredictorAddress, "unix://") {
+		return PredictionScorerConfig{}, fmt.Errorf("predictorAddress must use unix://")
+	}
 	if config.TTFTWeight < 0 || config.TPOTWeight < 0 || config.KVWeight < 0 || config.QueueWeight < 0 || config.PrefixWeight < 0 || config.InflightWeight < 0 {
 		return PredictionScorerConfig{}, fmt.Errorf("weights must be greater than or equal to 0")
 	}
@@ -505,6 +558,12 @@ func parseAndValidateParameters(raw json.RawMessage) (PredictionScorerConfig, er
 
 func resolveConfig(config PredictionScorerConfig) PredictionScorerConfig {
 	resolved := config
+	if resolved.Timeout <= 0 {
+		resolved.Timeout = defaultTimeout
+	}
+	if resolved.MaxBatchSize <= 0 {
+		resolved.MaxBatchSize = defaultMaxBatchSize
+	}
 	if resolved.TTFTWeight+resolved.TPOTWeight <= 0 {
 		resolved.TTFTWeight = defaultTTFTWeight
 		resolved.TPOTWeight = defaultTPOTWeight
@@ -532,4 +591,23 @@ func prefixCacheScoreFromEndpoint(endpoint fwkscheduling.Endpoint) float64 {
 		return 0
 	}
 	return utils.ComputePrefixCacheScore(matchInfo.MatchBlocks(), matchInfo.TotalBlocks())
+}
+
+type closeablePredictorClient interface {
+	Close() error
+}
+
+func registerShutdownClose(handle fwkplugin.Handle, client PredictorClient) {
+	closer, ok := client.(closeablePredictorClient)
+	if !ok || closer == nil || handle == nil {
+		return
+	}
+	ctx := handle.Context()
+	if ctx == nil {
+		return
+	}
+	go func() {
+		<-ctx.Done()
+		_ = closer.Close()
+	}()
 }

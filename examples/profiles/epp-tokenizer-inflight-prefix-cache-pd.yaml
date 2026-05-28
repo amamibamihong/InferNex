@@ -43,10 +43,10 @@ inferenceExtension:
             in:
               openfuyao.com/pdRole:
               - prefill
-      # Feature extraction without a predictor sidecar — assembles prediction
+      # Feature extraction without a predictor sidecar assembles prediction
       # inputs so the lifecycle tracker can persist them as offline training
-      # data. Wire prediction-producer alongside this entry once a trained
-      # model is available.
+      # data. Add predictorAddress to prediction-scorer once a trained model is
+      # available; until then it falls back to local load signals.
       - type: prediction-feature-extractor
         parameters:
           pdLabelName: openfuyao.com/pdRole

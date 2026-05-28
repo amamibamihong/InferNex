@@ -18,9 +18,9 @@ import (
 	"hermes-router/pkg/epp/internal/predictiondata"
 )
 
-// PredictorClient isolates the producer from the transport implementation.
-// Tests inject fakes through this interface so the producer's batching and
-// publishing logic can be exercised without spinning up a real sidecar.
+// PredictorClient isolates the scorer from the transport implementation.
+// Tests inject fakes through this interface so batching, publishing, and
+// scoring can be exercised without spinning up a real sidecar.
 type PredictorClient interface {
 	Predict(ctx context.Context, targetModel string, inputs []predictiondata.Input) ([]predictiondata.Output, error)
 }

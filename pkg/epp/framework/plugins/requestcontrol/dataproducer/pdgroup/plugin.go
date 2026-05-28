@@ -149,7 +149,10 @@ func (p *PDGroupProducer) PrepareRequestData(
 			PrefillPods: group.prefills,
 			DecodePods:  group.decodes,
 		}
-		utils.Set(group.leaders[rand.Intn(len(group.leaders))], info)
+		// Store the freshly assembled group without cloning so later PrepareData
+		// plugins that add endpoint attributes remain visible when the group is
+		// read and cloned by scheduling plugins.
+		utils.SetOwned(group.leaders[rand.Intn(len(group.leaders))], info)
 	}
 
 	return nil

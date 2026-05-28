@@ -31,7 +31,6 @@ import (
 	prefixattr "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/plugins/datalayer/attribute/prefix"
 
 	npuattr "hermes-router/pkg/epp/framework/plugins/datalayer/attribute/npu"
-	shadowlatencyattr "hermes-router/pkg/epp/framework/plugins/datalayer/attribute/shadowlatency"
 	"hermes-router/pkg/epp/framework/plugins/requestcontrol/prerequest"
 	internalinflight "hermes-router/pkg/epp/internal/inflight"
 	"hermes-router/pkg/epp/internal/utils"
@@ -140,7 +139,7 @@ func (t *RequestLifecycleTracker) PreRequest(
 	predictionInputs, missingFeatureReasons := selectedPredictionInputs(selected)
 	inputTokenLength := requestInputTokens(request)
 
-	cacheScore, prediction, shadowPrediction, predictionMode := selectedRoutingSnapshot(selected)
+	cacheScore, prediction, predictionMode := selectedRoutingSnapshot(selected)
 
 	t.store.StartRequest(internalinflight.RequestStart{
 		RequestID:             request.RequestId,
@@ -151,7 +150,6 @@ func (t *RequestLifecycleTracker) PreRequest(
 		DispatchInflight:      t.store.Snapshot(selected.GetMetadata()),
 		PrefixCacheScore:      cacheScore,
 		Prediction:            prediction,
-		ShadowPrediction:      shadowPrediction,
 		PredictionMode:        predictionMode,
 		SelectedRoute:         selectedRouteSnapshot(t.store, selected),
 		PredictionInputs:      predictionInputs,
@@ -289,9 +287,8 @@ func prefixCacheScore(endpoint fwkscheduling.Endpoint) float64 {
 }
 
 // readLatencyAttribute fetches a LatencyPredictionInfo payload from the given
-// attribute key. Active and shadow keys share the same payload type, so this
-// helper is parameterized on the key and reused by both call sites. A missing
-// key returns the zero value, matching the upstream attribute convention.
+// attribute key. A missing key returns the zero value, matching the upstream
+// attribute convention.
 func readLatencyAttribute(endpoint fwkscheduling.Endpoint, key string) internalinflight.LatencyPrediction {
 	if endpoint == nil {
 		return internalinflight.LatencyPrediction{}
@@ -314,10 +311,6 @@ func latencyPrediction(endpoint fwkscheduling.Endpoint) internalinflight.Latency
 	return readLatencyAttribute(endpoint, latencyattr.LatencyPredictionInfoKey)
 }
 
-func shadowLatencyPrediction(endpoint fwkscheduling.Endpoint) internalinflight.LatencyPrediction {
-	return readLatencyAttribute(endpoint, shadowlatencyattr.Key)
-}
-
 // pdPrediction combines a prefill TTFT and a decode TPOT into a single
 // LatencyPrediction for disaggregated routes. Missing sides contribute zero,
 // so the result may be partial (only TTFT or only TPOT populated) when one
@@ -329,13 +322,12 @@ func pdPrediction(prefill, decode fwkscheduling.Endpoint, key string) internalin
 	}
 }
 
-// selectedRoutingSnapshot extracts cache score plus both prediction streams in
-// a single PD-or-aggregate branch so PreRequest visits the disaggregation
+// selectedRoutingSnapshot extracts cache score and active prediction in a
+// single PD-or-aggregate branch so PreRequest visits the disaggregation
 // decision exactly once per request.
 func selectedRoutingSnapshot(selected fwkscheduling.Endpoint) (
 	cacheScore float64,
 	active internalinflight.LatencyPrediction,
-	shadow internalinflight.LatencyPrediction,
 	mode string,
 ) {
 	if info, ok := utils.GetDirect(selected); ok && info.SelectedPrefillPod != nil && info.SelectedDecodePod != nil {
@@ -343,31 +335,23 @@ func selectedRoutingSnapshot(selected fwkscheduling.Endpoint) (
 		decodeEP := info.SelectedDecodePod.Endpoint
 		cacheScore = prefixCacheScore(prefillEP)
 		active = pdPrediction(prefillEP, decodeEP, latencyattr.LatencyPredictionInfoKey)
-		shadow = pdPrediction(prefillEP, decodeEP, shadowlatencyattr.Key)
 	} else {
 		cacheScore = prefixCacheScore(selected)
 		active = latencyPrediction(selected)
-		shadow = shadowLatencyPrediction(selected)
 	}
-	mode = derivePredictionMode(active, shadow)
+	mode = derivePredictionMode(active)
 	return
 }
 
-// derivePredictionMode picks the label that reflects what the scorer actually
-// saw. Active wins over shadow because the scorer reads only the active key —
-// shadow records are written purely for offline evaluation and never feed
-// routing decisions. A real predictor's output is effectively never exactly
-// zero, so a zero-value check is a sufficient presence signal in practice.
-func derivePredictionMode(active, shadow internalinflight.LatencyPrediction) string {
+// derivePredictionMode records whether the scorer had an active prediction.
+// A real predictor's output is effectively never exactly zero, so a zero-value
+// check is a sufficient presence signal in practice.
+func derivePredictionMode(active internalinflight.LatencyPrediction) string {
 	zero := internalinflight.LatencyPrediction{}
-	switch {
-	case active != zero:
+	if active != zero {
 		return internalinflight.PredictionModeActive
-	case shadow != zero:
-		return internalinflight.PredictionModeShadow
-	default:
-		return ""
 	}
+	return ""
 }
 
 func outputLength(response *requestcontrol.Response) int {

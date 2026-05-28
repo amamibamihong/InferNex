@@ -30,7 +30,6 @@ import (
 	sourceNPU "hermes-router/pkg/epp/framework/plugins/datalayer/source/npu"
 	inflightproducer "hermes-router/pkg/epp/framework/plugins/requestcontrol/dataproducer/inflight"
 	pdgroupproducer "hermes-router/pkg/epp/framework/plugins/requestcontrol/dataproducer/pdgroup"
-	predictionproducer "hermes-router/pkg/epp/framework/plugins/requestcontrol/dataproducer/prediction"
 	predictionfeatureextractor "hermes-router/pkg/epp/framework/plugins/requestcontrol/dataproducer/predictionfeature"
 	prefixcacheproducer "hermes-router/pkg/epp/framework/plugins/requestcontrol/dataproducer/prefixcache"
 	tokenizerproducer "hermes-router/pkg/epp/framework/plugins/requestcontrol/dataproducer/tokenizer"
@@ -77,7 +76,6 @@ func TestRegisterAllPluginsRegistersFactories(t *testing.T) {
 		inflightproducer.PluginType:           inflightproducer.Factory,
 		pdgroupproducer.PluginType:            pdgroupproducer.Factory,
 		predictionfeatureextractor.PluginType: predictionfeatureextractor.Factory,
-		predictionproducer.PluginType:         predictionproducer.Factory,
 		predictionscorer.PluginType:           predictionscorer.Factory,
 		prefixcacheproducer.PluginType:        prefixcacheproducer.Factory,
 		randompicker.PluginType:               randompicker.Factory,

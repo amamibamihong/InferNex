@@ -13,29 +13,17 @@
 package tokenizer
 
 import (
-	"context"
 	"testing"
-	"time"
 
 	datalayer "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/datalayer"
 	fwkplugin "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/plugin"
 
 	tokenizedpromptattr "hermes-router/pkg/epp/framework/plugins/datalayer/attribute/tokenizedprompt"
 	inflightproducer "hermes-router/pkg/epp/framework/plugins/requestcontrol/dataproducer/inflight"
-	predictionproducer "hermes-router/pkg/epp/framework/plugins/requestcontrol/dataproducer/prediction"
 	predictionfeatureextractor "hermes-router/pkg/epp/framework/plugins/requestcontrol/dataproducer/predictionfeature"
 	prefixcacheproducer "hermes-router/pkg/epp/framework/plugins/requestcontrol/dataproducer/prefixcache"
 	internalinflight "hermes-router/pkg/epp/internal/inflight"
-	"hermes-router/pkg/epp/internal/predictiondata"
 )
-
-// stubPredictorClient lets the producer construct without a real gRPC stack
-// while the DAG ordering test exercises only Produces/Consumes declarations.
-type stubPredictorClient struct{}
-
-func (stubPredictorClient) Predict(context.Context, string, []predictiondata.Input) ([]predictiondata.Output, error) {
-	return nil, nil
-}
 
 func TestProducesAndConsumesDeclarations(t *testing.T) {
 	plugin := &TokenizerPlugin{typedName: fwkplugin.TypedName{Type: PluginType, Name: "tokenizer"}}
@@ -66,13 +54,8 @@ func TestValidateAndOrderDataDependenciesOrdersTokenizerBeforeConsumers(t *testi
 	if err != nil {
 		t.Fatalf("failed to construct feature extractor: %v", err)
 	}
-	predictionPlugin := predictionproducer.NewPredictionProducer("prediction", predictionproducer.PredictionProducerConfig{
-		Timeout:         3 * time.Second,
-		PredictorClient: stubPredictorClient{},
-	})
 
 	ordered, err := datalayer.ValidateAndOrderDataDependencies([]fwkplugin.Plugin{
-		predictionPlugin,
 		extractorPlugin,
 		prefixCachePlugin,
 		inflightPlugin,
@@ -86,13 +69,10 @@ func TestValidateAndOrderDataDependenciesOrdersTokenizerBeforeConsumers(t *testi
 	mustAppearBefore(t, ordered, tokenizerPlugin.TypedName().String(), prefixCachePlugin.TypedName().String())
 	mustAppearBefore(t, ordered, tokenizerPlugin.TypedName().String(), extractorPlugin.TypedName().String())
 
-	// After the producer slim-down, the extractor is the single owner of
-	// feature assembly. Every raw-signal producer must run before it, and the
-	// predictor must run after it because the producer only consumes
-	// PredictionInputKey now.
+	// The extractor is the single owner of feature assembly. Every raw-signal
+	// producer must run before it so the serialized input snapshot is complete.
 	mustAppearBefore(t, ordered, inflightPlugin.TypedName().String(), extractorPlugin.TypedName().String())
 	mustAppearBefore(t, ordered, prefixCachePlugin.TypedName().String(), extractorPlugin.TypedName().String())
-	mustAppearBefore(t, ordered, extractorPlugin.TypedName().String(), predictionPlugin.TypedName().String())
 }
 
 func mustAppearBefore(t *testing.T, ordered []string, first, second string) {

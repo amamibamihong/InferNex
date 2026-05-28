@@ -26,7 +26,11 @@ import (
 	"hermes-router/pkg/epp/internal/predictiondata"
 )
 
-const defaultMaxMessageSize = 16 * 1024 * 1024
+const (
+	defaultTimeout        = 500 * time.Millisecond
+	defaultMaxBatchSize   = 128
+	defaultMaxMessageSize = 16 * 1024 * 1024
+)
 
 type GRPCPredictorConfig struct {
 	Address        string
@@ -118,12 +122,9 @@ func (c *GRPCPredictorClient) Predict(ctx context.Context, targetModel string, i
 }
 
 // withTimeout applies the client's default per-RPC deadline only when the
-// caller has not already supplied one. The producer wraps the request context
-// with its own per-call budget before reaching here; double-wrapping would
-// just create a redundant context. Direct callers that pass a deadline-less
-// context (for example tests or future producers) still get the client-side
-// timeout as defense-in-depth so a hung sidecar cannot block the caller
-// forever.
+// caller has not already supplied one. The scorer wraps the request context
+// with its own total budget before reaching here; direct callers that pass a
+// deadline-less context still get a defensive timeout.
 func (c *GRPCPredictorClient) withTimeout(ctx context.Context) (context.Context, context.CancelFunc) {
 	if ctx == nil {
 		ctx = context.Background()

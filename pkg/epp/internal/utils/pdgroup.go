@@ -98,8 +98,11 @@ func Get(endpoint fwkscheduling.Endpoint) (*PDGroupInfo, bool) {
 	return Clone(info), true
 }
 
-// GetDirect returns the stored PDGroupInfo without cloning it.
-// Callers must treat the returned object as read-only.
+// GetDirect returns the PDGroupInfo value from the endpoint without applying
+// the extra repository-level Clone used by Get. The framework's Endpoint.Get
+// may already have cloned the stored attribute.
+// Callers must treat the returned object as read-only unless they write it
+// back with SetOwned.
 func GetDirect(endpoint fwkscheduling.Endpoint) (*PDGroupInfo, bool) {
 	if endpoint == nil {
 		return nil, false

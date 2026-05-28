@@ -43,11 +43,9 @@ const (
 // PredictionMode labels which prediction stream (if any) was attached to a
 // request at scheduling time. The empty value means no prediction was recorded
 // — either no predictor was running or the predictor produced no output for
-// the selected endpoint. Active wins when both keys are present so the field
-// always reflects what the scorer actually used.
+// the selected endpoint.
 const (
 	PredictionModeActive = "active"
-	PredictionModeShadow = "shadow"
 )
 
 var stores sync.Map
@@ -88,7 +86,6 @@ type RequestMetaData struct {
 	DispatchInflight      Load                            `json:"-"`
 	PrefixCacheScore      float64                         `json:"prefixCacheScore,omitempty"`
 	Prediction            LatencyPrediction               `json:"prediction,omitempty"`
-	ShadowPrediction      LatencyPrediction               `json:"shadowPrediction,omitempty"`
 	PredictionMode        string                          `json:"predictionMode,omitempty"`
 	SelectedRoute         *SelectedRoute                  `json:"selectedRoute,omitempty"`
 	PredictionInputs      map[string]predictiondata.Input `json:"predictionInputs,omitempty"`
@@ -104,7 +101,6 @@ type RequestStart struct {
 	DispatchInflight      Load
 	PrefixCacheScore      float64
 	Prediction            LatencyPrediction
-	ShadowPrediction      LatencyPrediction
 	PredictionMode        string
 	SelectedRoute         *SelectedRoute
 	PredictionInputs      map[string]predictiondata.Input
@@ -398,7 +394,6 @@ func (s *Store) StartRequest(start RequestStart) {
 			DispatchInflight:      start.DispatchInflight,
 			PrefixCacheScore:      start.PrefixCacheScore,
 			Prediction:            start.Prediction,
-			ShadowPrediction:      start.ShadowPrediction,
 			PredictionMode:        start.PredictionMode,
 			SelectedRoute:         ensureSelectedRoute(start.SelectedRoute, string(selectedKey)),
 			PredictionInputs:      copyPredictionInputs(start.PredictionInputs),

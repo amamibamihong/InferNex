@@ -31,7 +31,6 @@ import (
 
 	npuattr "hermes-router/pkg/epp/framework/plugins/datalayer/attribute/npu"
 	predictioninputattr "hermes-router/pkg/epp/framework/plugins/datalayer/attribute/predictioninput"
-	shadowlatencyattr "hermes-router/pkg/epp/framework/plugins/datalayer/attribute/shadowlatency"
 	inflightproducer "hermes-router/pkg/epp/framework/plugins/requestcontrol/dataproducer/inflight"
 	internalinflight "hermes-router/pkg/epp/internal/inflight"
 	"hermes-router/pkg/epp/internal/predictiondata"
@@ -665,63 +664,6 @@ func TestPreRequestRecordsActiveModeWhenOnlyActiveKeyPresent(t *testing.T) {
 	if active.MetaData.Prediction.TTFTMillis != 25 || active.MetaData.Prediction.TPOTMillis != 3 {
 		t.Fatalf("unexpected active prediction: %+v", active.MetaData.Prediction)
 	}
-	if active.MetaData.ShadowPrediction != (internalinflight.LatencyPrediction{}) {
-		t.Fatalf("expected shadow prediction zero, got %+v", active.MetaData.ShadowPrediction)
-	}
-}
-
-func TestPreRequestRecordsShadowModeWhenOnlyShadowKeyPresent(t *testing.T) {
-	store := internalinflight.StoreForName("lifecycle-mode-shadow-only")
-	t.Cleanup(func() { _ = store.Close() })
-	tracker := NewRequestLifecycleTracker("tracker", store)
-	endpoint := newTestEndpoint("only-shadow", "10.0.40.2")
-	endpoint.Put(shadowlatencyattr.Key, shadowlatencyattr.NewInfo(true, true, 0, 0, 18, 2))
-	request := newTestRequest("req-shadow-only", []uint32{1, 2, 3, 4})
-
-	tracker.PreRequest(context.Background(), request, newSchedulingResult(endpoint))
-
-	active := store.ActiveRequest(request.RequestId)
-	if active == nil {
-		t.Fatal("expected active request metadata")
-	}
-	if active.MetaData.PredictionMode != internalinflight.PredictionModeShadow {
-		t.Fatalf("expected mode %q, got %q", internalinflight.PredictionModeShadow, active.MetaData.PredictionMode)
-	}
-	if active.MetaData.ShadowPrediction.TTFTMillis != 18 || active.MetaData.ShadowPrediction.TPOTMillis != 2 {
-		t.Fatalf("unexpected shadow prediction: %+v", active.MetaData.ShadowPrediction)
-	}
-	if active.MetaData.Prediction != (internalinflight.LatencyPrediction{}) {
-		t.Fatalf("expected active prediction zero so the scorer's view is preserved, got %+v", active.MetaData.Prediction)
-	}
-}
-
-func TestPreRequestPrefersActiveWhenBothKeysPresent(t *testing.T) {
-	store := internalinflight.StoreForName("lifecycle-mode-both")
-	t.Cleanup(func() { _ = store.Close() })
-	tracker := NewRequestLifecycleTracker("tracker", store)
-	endpoint := newTestEndpoint("both-keys", "10.0.40.3")
-	endpoint.Put(latencyattr.LatencyPredictionInfoKey, latencyattr.NewLatencyPredictionInfo(true, true, 0, 0, 40, 4))
-	endpoint.Put(shadowlatencyattr.Key, shadowlatencyattr.NewInfo(true, true, 0, 0, 42, 5))
-	request := newTestRequest("req-both", []uint32{1, 2, 3, 4})
-
-	tracker.PreRequest(context.Background(), request, newSchedulingResult(endpoint))
-
-	active := store.ActiveRequest(request.RequestId)
-	if active == nil {
-		t.Fatal("expected active request metadata")
-	}
-	// Active wins on the mode label because the scorer reads the active key.
-	// Shadow stays present alongside it so offline analyzers can still compare
-	// the two streams on the same request.
-	if active.MetaData.PredictionMode != internalinflight.PredictionModeActive {
-		t.Fatalf("expected active to win mode label, got %q", active.MetaData.PredictionMode)
-	}
-	if active.MetaData.Prediction.TTFTMillis != 40 {
-		t.Fatalf("expected active TTFT 40ms, got %v", active.MetaData.Prediction.TTFTMillis)
-	}
-	if active.MetaData.ShadowPrediction.TTFTMillis != 42 {
-		t.Fatalf("expected shadow TTFT 42ms preserved, got %v", active.MetaData.ShadowPrediction.TTFTMillis)
-	}
 }
 
 func TestPreRequestRecordsEmptyModeWhenNeitherKeyPresent(t *testing.T) {
@@ -742,61 +684,6 @@ func TestPreRequestRecordsEmptyModeWhenNeitherKeyPresent(t *testing.T) {
 	}
 	if active.MetaData.Prediction != (internalinflight.LatencyPrediction{}) {
 		t.Fatalf("expected zero active prediction, got %+v", active.MetaData.Prediction)
-	}
-	if active.MetaData.ShadowPrediction != (internalinflight.LatencyPrediction{}) {
-		t.Fatalf("expected zero shadow prediction, got %+v", active.MetaData.ShadowPrediction)
-	}
-}
-
-func TestPreRequestRecordsShadowPredictionForPDRoute(t *testing.T) {
-	store := internalinflight.StoreForName("lifecycle-mode-shadow-pd")
-	t.Cleanup(func() { _ = store.Close() })
-	tracker := NewRequestLifecycleTracker("tracker", store)
-	leader := newTestEndpoint("leader-shadow", "10.0.41.1")
-	prefill := newTestEndpoint("prefill-shadow", "10.0.41.2")
-	decode := newTestEndpoint("decode-shadow", "10.0.41.3")
-	prefill.Put(shadowlatencyattr.Key, shadowlatencyattr.NewInfo(true, true, 0, 0, 33, 0))
-	decode.Put(shadowlatencyattr.Key, shadowlatencyattr.NewInfo(true, true, 0, 0, 0, 7))
-	setSelectedPDRoute(leader, prefill, decode)
-	request := newTestRequest("req-shadow-pd", []uint32{1, 2, 3, 4})
-
-	tracker.PreRequest(context.Background(), request, newSchedulingResult(leader))
-
-	active := store.ActiveRequest(request.RequestId)
-	if active == nil {
-		t.Fatal("expected active request metadata")
-	}
-	if active.MetaData.PredictionMode != internalinflight.PredictionModeShadow {
-		t.Fatalf("expected shadow mode, got %q", active.MetaData.PredictionMode)
-	}
-	// Shadow follows the same PD composition rule as active: TTFT from prefill,
-	// TPOT from decode. Verifying it independently guards against regressions
-	// that special-case shadow read paths.
-	if active.MetaData.ShadowPrediction.TTFTMillis != 33 {
-		t.Fatalf("expected shadow TTFT 33ms from prefill, got %v", active.MetaData.ShadowPrediction.TTFTMillis)
-	}
-	if active.MetaData.ShadowPrediction.TPOTMillis != 7 {
-		t.Fatalf("expected shadow TPOT 7ms from decode, got %v", active.MetaData.ShadowPrediction.TPOTMillis)
-	}
-}
-
-func TestRequestMetaDataJSONIncludesShadowFields(t *testing.T) {
-	record := internalinflight.RequestMetaData{
-		SchemaVersion:    internalinflight.CompletedRecordSchemaV1,
-		RequestID:        "req-json",
-		ShadowPrediction: internalinflight.LatencyPrediction{TTFTMillis: 12, TPOTMillis: 2},
-		PredictionMode:   internalinflight.PredictionModeShadow,
-	}
-	encoded, err := json.Marshal(record)
-	if err != nil {
-		t.Fatalf("marshal failed: %v", err)
-	}
-	payload := string(encoded)
-	if !strings.Contains(payload, `"shadowPrediction"`) {
-		t.Fatalf("expected shadowPrediction field in JSON, got %s", payload)
-	}
-	if !strings.Contains(payload, `"predictionMode":"shadow"`) {
-		t.Fatalf("expected predictionMode=shadow in JSON, got %s", payload)
 	}
 }
 

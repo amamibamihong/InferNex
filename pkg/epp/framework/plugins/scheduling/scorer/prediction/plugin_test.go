@@ -15,16 +15,20 @@ package prediction
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"math/rand"
 	"strings"
 	"testing"
+	"time"
 
 	metav1types "k8s.io/apimachinery/pkg/types"
 	fwkdl "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/datalayer"
+	fwkplugin "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/plugin"
 	fwkscheduling "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/scheduling"
 	latencyattr "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/plugins/datalayer/attribute/latency"
 	prefixattr "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/plugins/datalayer/attribute/prefix"
 
+	"hermes-router/pkg/epp/internal/predictiondata"
 	"hermes-router/pkg/epp/internal/utils"
 )
 
@@ -43,6 +47,121 @@ func TestScoreUsesPredictedLatencyWhenAvailable(t *testing.T) {
 	utils.AssertFloatClose(t, scores[slow], 1.0-(3.0*(3.0/1003.0)+1.0/1001.0)/4.0)
 	if scores[fast] <= scores[slow] {
 		t.Fatalf("expected fast endpoint score %v to be greater than slow score %v", scores[fast], scores[slow])
+	}
+}
+
+func TestScoreDispatchesPredictionsBeforeScoring(t *testing.T) {
+	client := &mockPredictorClient{
+		outputs: []PredictOutput{
+			{InputID: 0, PredictedTTFTMillis: 1, PredictedTPOTMillis: 1},
+			{InputID: 1, PredictedTTFTMillis: 3, PredictedTPOTMillis: 1},
+		},
+	}
+	scorer := NewPredictionScorer("prediction", PredictionScorerConfig{
+		PredictorClient: client,
+		Timeout:         time.Second,
+		TTFTWeight:      3,
+		TPOTWeight:      1,
+		KVWeight:        1,
+		QueueWeight:     1,
+		PrefixWeight:    1,
+	})
+	fast := newTestEndpointWithInput("fast-dispatch", "10.0.70.12", predictiondata.Input{ServerIP: "10.0.70.12"})
+	slow := newTestEndpointWithInput("slow-dispatch", "10.0.70.13", predictiondata.Input{ServerIP: "10.0.70.13"})
+
+	scores := scorer.Score(context.Background(), fwkscheduling.NewCycleState(), &fwkscheduling.LLMRequest{TargetModel: "test-model"}, []fwkscheduling.Endpoint{fast, slow})
+
+	if client.calls != 1 {
+		t.Fatalf("expected one prediction call, got %d", client.calls)
+	}
+	assertPrediction(t, fast, 1, 1)
+	assertPrediction(t, slow, 3, 1)
+	if scores[fast] <= scores[slow] {
+		t.Fatalf("expected dispatched prediction to make fast endpoint win, got fast=%v slow=%v", scores[fast], scores[slow])
+	}
+}
+
+func TestScoreDispatchFailsOpenOnPredictError(t *testing.T) {
+	client := &mockPredictorClient{err: errors.New("sidecar unavailable")}
+	scorer := NewPredictionScorer("prediction", PredictionScorerConfig{
+		PredictorClient: client,
+		Timeout:         time.Second,
+		TTFTWeight:      1,
+		TPOTWeight:      1,
+		KVWeight:        1,
+		QueueWeight:     1,
+		PrefixWeight:    1,
+	})
+	endpoint := newTestEndpointWithInput("error-dispatch", "10.0.70.14", predictiondata.Input{ServerIP: "10.0.70.14"})
+	setMetrics(endpoint, 0, 0)
+
+	scores := scorer.Score(context.Background(), fwkscheduling.NewCycleState(), &fwkscheduling.LLMRequest{TargetModel: "test-model"}, []fwkscheduling.Endpoint{endpoint})
+
+	if _, ok := endpoint.Get(latencyattr.LatencyPredictionInfoKey); ok {
+		t.Fatal("expected no prediction attribute when predictor fails")
+	}
+	if got := scores[endpoint]; got == 0 {
+		t.Fatalf("expected fallback score after predictor failure, got %v", got)
+	}
+}
+
+func TestScoreDispatchFailsOpenOnTimeout(t *testing.T) {
+	client := &mockPredictorClient{delay: time.Second}
+	scorer := NewPredictionScorer("prediction", PredictionScorerConfig{
+		PredictorClient: client,
+		Timeout:         5 * time.Millisecond,
+		TTFTWeight:      1,
+		TPOTWeight:      1,
+		KVWeight:        1,
+		QueueWeight:     1,
+		PrefixWeight:    1,
+	})
+	endpoint := newTestEndpointWithInput("timeout-dispatch", "10.0.70.15", predictiondata.Input{ServerIP: "10.0.70.15"})
+
+	scorer.Score(context.Background(), fwkscheduling.NewCycleState(), &fwkscheduling.LLMRequest{TargetModel: "test-model"}, []fwkscheduling.Endpoint{endpoint})
+
+	if _, ok := endpoint.Get(latencyattr.LatencyPredictionInfoKey); ok {
+		t.Fatal("expected no prediction attribute when predictor times out")
+	}
+}
+
+func TestScoreDispatchSkipsPredictWhenTargetModelMissing(t *testing.T) {
+	client := &mockPredictorClient{}
+	scorer := NewPredictionScorer("prediction", PredictionScorerConfig{
+		PredictorClient: client,
+		Timeout:         time.Second,
+		TTFTWeight:      1,
+		TPOTWeight:      1,
+		KVWeight:        1,
+		QueueWeight:     1,
+		PrefixWeight:    1,
+	})
+	endpoint := newTestEndpointWithInput("missing-model", "10.0.70.16", predictiondata.Input{ServerIP: "10.0.70.16"})
+
+	scorer.Score(context.Background(), fwkscheduling.NewCycleState(), &fwkscheduling.LLMRequest{}, []fwkscheduling.Endpoint{endpoint})
+
+	if client.calls != 0 {
+		t.Fatalf("expected no prediction call without target model, got %d", client.calls)
+	}
+}
+
+func TestScoreDispatchSkipsPredictWhenFeaturesMissing(t *testing.T) {
+	client := &mockPredictorClient{}
+	scorer := NewPredictionScorer("prediction", PredictionScorerConfig{
+		PredictorClient: client,
+		Timeout:         time.Second,
+		TTFTWeight:      1,
+		TPOTWeight:      1,
+		KVWeight:        1,
+		QueueWeight:     1,
+		PrefixWeight:    1,
+	})
+	endpoint := newTestEndpoint("missing-feature", "10.0.70.17")
+
+	scorer.Score(context.Background(), fwkscheduling.NewCycleState(), &fwkscheduling.LLMRequest{TargetModel: "test-model"}, []fwkscheduling.Endpoint{endpoint})
+
+	if client.calls != 0 {
+		t.Fatalf("expected no prediction call without feature input, got %d", client.calls)
 	}
 }
 
@@ -176,6 +295,53 @@ func TestScoreUsesPDPredictionsPerGroup(t *testing.T) {
 	}
 }
 
+func TestScoreDispatchesPredictionsForPDGroupMembers(t *testing.T) {
+	client := &mockPredictorClient{
+		outputs: []PredictOutput{
+			{InputID: 0, PredictedTTFTMillis: 10, PredictedTPOTMillis: 100},
+			{InputID: 1, PredictedTTFTMillis: 5, PredictedTPOTMillis: 100},
+			{InputID: 2, PredictedTTFTMillis: 100, PredictedTPOTMillis: 4},
+			{InputID: 3, PredictedTTFTMillis: 100, PredictedTPOTMillis: 2},
+		},
+	}
+	scorer := NewPredictionScorer("prediction", PredictionScorerConfig{
+		PredictorClient: client,
+		Timeout:         time.Second,
+		TTFTWeight:      3,
+		TPOTWeight:      1,
+		KVWeight:        1,
+		QueueWeight:     1,
+		PrefixWeight:    1,
+	})
+	prefillA1 := scoredEndpoint(newTestEndpointWithInput("dispatch-prefill-a-1", "10.0.80.12", predictiondata.Input{PodType: predictiondata.PodTypePrefill}))
+	prefillA2 := scoredEndpoint(newTestEndpointWithInput("dispatch-prefill-a-2", "10.0.80.13", predictiondata.Input{PodType: predictiondata.PodTypePrefill}))
+	decodeA1 := scoredEndpoint(newTestEndpointWithInput("dispatch-decode-a-1", "10.0.80.14", predictiondata.Input{PodType: predictiondata.PodTypeDecode}))
+	decodeA2 := scoredEndpoint(newTestEndpointWithInput("dispatch-decode-a-2", "10.0.80.15", predictiondata.Input{PodType: predictiondata.PodTypeDecode}))
+	leader := newPDLeader(
+		"dispatch-leader-a",
+		"10.0.80.11",
+		"group-dispatch-a",
+		[]fwkscheduling.ScoredEndpoint{prefillA1, prefillA2},
+		[]fwkscheduling.ScoredEndpoint{decodeA1, decodeA2},
+	)
+
+	scorer.Score(context.Background(), fwkscheduling.NewCycleState(), &fwkscheduling.LLMRequest{TargetModel: "test-model"}, []fwkscheduling.Endpoint{leader})
+
+	if client.calls != 1 {
+		t.Fatalf("expected one prediction call for PD members, got %d", client.calls)
+	}
+	info, ok := utils.Get(leader)
+	if !ok {
+		t.Fatal("expected PD group info on leader")
+	}
+	if info.SelectedPrefillPod == nil || info.SelectedPrefillPod.Endpoint.GetMetadata().PodName != "dispatch-prefill-a-2" {
+		t.Fatalf("expected dispatched prediction to select second prefill, got %+v", info.SelectedPrefillPod)
+	}
+	if info.SelectedDecodePod == nil || info.SelectedDecodePod.Endpoint.GetMetadata().PodName != "dispatch-decode-a-2" {
+		t.Fatalf("expected dispatched prediction to select second decode, got %+v", info.SelectedDecodePod)
+	}
+}
+
 func TestScoreUsesPerGroupFallbackWhenPredictionsMissing(t *testing.T) {
 	scorer := NewPredictionScorer("prediction", PredictionScorerConfig{TTFTWeight: 0.6, TPOTWeight: 0.4, KVWeight: 1, QueueWeight: 1, PrefixWeight: 1})
 	predictedPrefill := scoredEndpoint(newTestEndpoint("prefill-pred", "10.0.82.2"))
@@ -301,7 +467,7 @@ func TestFactoryPreservesRawWeights(t *testing.T) {
 	// Weights are no longer normalized at construction time; WeightedBadness
 	// divides by their active sum at scoring time, so the raw configured
 	// values flow through untouched.
-	plugin, err := Factory("prediction", json.RawMessage(`{"ttftWeight":3,"tpotWeight":1,"kvWeight":2,"queueWeight":1,"prefixWeight":1,"inflightWeight":1}`), nil)
+	plugin, err := Factory("prediction", json.RawMessage(`{"predictorAddress":"unix:///tmp/predict.sock","timeout":"750ms","maxBatchSize":16,"ttftWeight":3,"tpotWeight":1,"kvWeight":2,"queueWeight":1,"prefixWeight":1,"inflightWeight":1}`), nil)
 	if err != nil {
 		t.Fatalf("Factory returned error: %v", err)
 	}
@@ -315,6 +481,12 @@ func TestFactoryPreservesRawWeights(t *testing.T) {
 	utils.AssertFloatClose(t, scorer.queueWeight, 1)
 	utils.AssertFloatClose(t, scorer.prefixWeight, 1)
 	utils.AssertFloatClose(t, scorer.inflightWeight, 1)
+	if scorer.timeout != 750*time.Millisecond {
+		t.Fatalf("expected configured timeout, got %v", scorer.timeout)
+	}
+	if scorer.maxBatchSize != 16 {
+		t.Fatalf("expected configured max batch size, got %d", scorer.maxBatchSize)
+	}
 	if scorer.Category() != fwkscheduling.Balance {
 		t.Fatalf("expected Balance category, got %q", scorer.Category())
 	}
@@ -329,6 +501,9 @@ func TestFactoryRejectsInvalidWeights(t *testing.T) {
 		{name: "prediction weights sum to zero", parameters: `{"ttftWeight":0,"tpotWeight":0}`, wantErr: "ttftWeight and tpotWeight must sum to greater than 0"},
 		{name: "fallback weights sum to zero", parameters: `{"kvWeight":0,"queueWeight":0,"prefixWeight":0,"inflightWeight":0}`, wantErr: "kvWeight, queueWeight, prefixWeight, and inflightWeight must sum to greater than 0"},
 		{name: "negative weight", parameters: `{"ttftWeight":-1}`, wantErr: "weights must be greater than or equal to 0"},
+		{name: "non unix address", parameters: `{"predictorAddress":"tcp://localhost:9000"}`, wantErr: "predictorAddress must use unix://"},
+		{name: "zero timeout", parameters: `{"predictorAddress":"unix:///tmp/p.sock","timeout":"0s"}`, wantErr: "timeout must be greater than 0"},
+		{name: "negative max batch size", parameters: `{"predictorAddress":"unix:///tmp/p.sock","maxBatchSize":-1}`, wantErr: "maxBatchSize must be greater than or equal to 0"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -337,6 +512,45 @@ func TestFactoryRejectsInvalidWeights(t *testing.T) {
 				t.Fatalf("expected error containing %q, got %v", tt.wantErr, err)
 			}
 		})
+	}
+}
+
+func TestFactoryAllowsFallbackOnlyConfiguration(t *testing.T) {
+	plugin, err := Factory("prediction", json.RawMessage(`{}`), nil)
+	if err != nil {
+		t.Fatalf("expected fallback-only scorer configuration to be valid, got %v", err)
+	}
+	scorer, ok := plugin.(*PredictionScorer)
+	if !ok {
+		t.Fatalf("expected *PredictionScorer, got %T", plugin)
+	}
+	if scorer.client != nil {
+		t.Fatalf("expected no predictor client without predictorAddress, got %T", scorer.client)
+	}
+}
+
+func TestFactoryRegistersPredictorCloseOnHandleContextDone(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	client := &mockPredictorClient{closed: make(chan struct{})}
+	scorer, err := newPredictionScorer("prediction", PredictionScorerConfig{
+		PredictorClient: client,
+		Timeout:         time.Second,
+		TTFTWeight:      1,
+		TPOTWeight:      1,
+		KVWeight:        1,
+		QueueWeight:     1,
+		PrefixWeight:    1,
+	})
+	if err != nil {
+		t.Fatalf("unexpected scorer construction error: %v", err)
+	}
+	registerShutdownClose(fwkplugin.NewEppHandle(ctx, nil), scorer.client)
+
+	cancel()
+	select {
+	case <-client.closed:
+	case <-time.After(time.Second):
+		t.Fatal("expected predictor client to close when handle context is done")
 	}
 }
 
@@ -379,4 +593,73 @@ func setMetrics(endpoint fwkscheduling.Endpoint, waiting int, kvUsage float64) {
 
 func setPrefixScore(endpoint fwkscheduling.Endpoint, matchBlocks, totalBlocks int) {
 	endpoint.Put(prefixattr.PrefixCacheMatchInfoKey, prefixattr.NewPrefixCacheMatchInfo(matchBlocks, totalBlocks, 16))
+}
+
+type mockPredictorClient struct {
+	outputs []PredictOutput
+	err     error
+	delay   time.Duration
+	inputs  []PredictInput
+	batches [][]PredictInput
+	models  []string
+	calls   int
+	closed  chan struct{}
+}
+
+func (m *mockPredictorClient) Predict(ctx context.Context, targetModel string, inputs []PredictInput) ([]PredictOutput, error) {
+	m.calls++
+	m.models = append(m.models, targetModel)
+	batch := append([]PredictInput(nil), inputs...)
+	m.batches = append(m.batches, batch)
+	m.inputs = append(m.inputs, inputs...)
+	if m.delay > 0 {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(m.delay):
+		}
+	}
+	if m.err != nil {
+		return nil, m.err
+	}
+	if m.outputs != nil {
+		return append([]PredictOutput(nil), m.outputs...), nil
+	}
+	outputs := make([]PredictOutput, 0, len(inputs))
+	for _, input := range inputs {
+		outputs = append(outputs, PredictOutput{
+			InputID:             input.InputID,
+			ServerIP:            input.ServerIP,
+			PredictedTTFTMillis: inputIDLatency(input.InputID),
+			PredictedTPOTMillis: 1,
+		})
+	}
+	return outputs, nil
+}
+
+func (m *mockPredictorClient) Close() error {
+	if m == nil || m.closed == nil {
+		return nil
+	}
+	close(m.closed)
+	return nil
+}
+
+func inputIDLatency(inputID int) float64 {
+	return float64(inputID + 1)
+}
+
+func assertPrediction(t *testing.T, endpoint fwkscheduling.Endpoint, wantTTFT, wantTPOT float64) {
+	t.Helper()
+	value, ok := endpoint.Get(latencyattr.LatencyPredictionInfoKey)
+	if !ok {
+		t.Fatal("expected active prediction attribute")
+	}
+	info, ok := value.(*latencyattr.LatencyPredictionInfo)
+	if !ok || info == nil {
+		t.Fatalf("expected *LatencyPredictionInfo, got %T", value)
+	}
+	if info.TTFT() != wantTTFT || info.TPOT() != wantTPOT {
+		t.Fatalf("unexpected prediction: ttft=%v tpot=%v want %v/%v", info.TTFT(), info.TPOT(), wantTTFT, wantTPOT)
+	}
 }

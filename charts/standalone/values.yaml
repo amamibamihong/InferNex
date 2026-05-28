@@ -38,11 +38,10 @@ inferenceExtension:
       - type: prefix-cache-producer
         parameters:
           cacheIndexerAddress: http://cache-indexer-service:8080
-      # Feature extraction without a predictor sidecar — assembles prediction
+      # Feature extraction without a predictor sidecar assembles prediction
       # inputs so the lifecycle tracker can persist them as offline training
-      # data. Add a prediction-producer entry alongside this once a trained
-      # model is available; until then the scorer falls back to load-based
-      # ranking.
+      # data. Add predictorAddress to prediction-scorer once a trained model is
+      # available; until then it falls back to local load signals.
       - type: prediction-feature-extractor
         parameters:
       - type: prefix-cache-filter

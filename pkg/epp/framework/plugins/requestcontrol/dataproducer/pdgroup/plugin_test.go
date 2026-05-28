@@ -21,6 +21,7 @@ import (
 	fwkdl "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/datalayer"
 	fwkplugin "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/plugin"
 	fwkscheduling "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/scheduling"
+	latencyattr "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/plugins/datalayer/attribute/latency"
 
 	"hermes-router/pkg/epp/internal/utils"
 )
@@ -114,6 +115,32 @@ func TestPrepareRequestDataPublishesGroupInfoToUniqueLeader(t *testing.T) {
 	}
 	if _, ok := utils.Get(aggregate); ok {
 		t.Fatal("did not expect aggregate endpoint to receive PDGroupInfo")
+	}
+}
+
+func TestPrepareRequestDataKeepsMemberAttributesVisibleAfterGroupCreation(t *testing.T) {
+	producer := New(testFactoryName, Config{
+		RoleLabelName:  testRoleLabel,
+		GroupLabelName: testGroupLabel,
+		PrefillValue:   testPrefillValue,
+		DecodeValue:    testDecodeValue,
+		LeaderValue:    testLeaderValue,
+	})
+	leader := newTestEndpoint("leader-late-attr", map[string]string{testRoleLabel: testLeaderValue, testGroupLabel: testValidGroupID})
+	prefill := newTestEndpoint("prefill-late-attr", map[string]string{testRoleLabel: testPrefillValue, testGroupLabel: testValidGroupID})
+	decode := newTestEndpoint("decode-late-attr", map[string]string{testRoleLabel: testDecodeValue, testGroupLabel: testValidGroupID})
+
+	if err := producer.PrepareRequestData(context.Background(), nil, []fwkscheduling.Endpoint{leader, prefill, decode}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	prefill.Put(latencyattr.LatencyPredictionInfoKey, latencyattr.NewLatencyPredictionInfo(true, true, 0, 0, 11, 1))
+
+	info, ok := utils.GetDirect(leader)
+	if !ok || len(info.PrefillPods) != 1 {
+		t.Fatalf("expected leader group info, got %+v", info)
+	}
+	if _, ok := info.PrefillPods[0].Endpoint.Get(latencyattr.LatencyPredictionInfoKey); !ok {
+		t.Fatal("expected member attributes added after PD group creation to be visible through group info")
 	}
 }
 
