@@ -173,7 +173,7 @@ Get model name for labels (formatted)
 {{- $modelName = .Values.global.modelName }}
 {{- end }}
 {{- if $modelName }}
-{{- $modelName | replace "/" "-" | lower }}
+{{- $modelName | replace "/" "-" | replace "." "-" | lower }}
 {{- else }}
 {{- "" }}
 {{- end }}
