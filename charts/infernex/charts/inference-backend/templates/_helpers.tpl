@@ -129,6 +129,19 @@ Get proxy server image tag
 {{- end }}
 
 {{/*
+Merged pd.proxyServer config. Defaults enabled=true and discoveryInterval=10; user map overlays without dropping unset keys.
+Pass dict: proxyServer (optional .pd.proxyServer map).
+*/}}
+{{- define "vllm.pdProxyServerConfig" -}}
+{{- $defaults := dict "enabled" true "discoveryInterval" 10 -}}
+{{- if .proxyServer -}}
+{{- mergeOverwrite $defaults .proxyServer | toJson -}}
+{{- else -}}
+{{- $defaults | toJson -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
 Get complete proxy server image (repository:tag)
 */}}
 {{- define "vllm.proxy.image" -}}
@@ -426,9 +439,10 @@ The master Deployment is shared per release; only one resource profile is applie
 {{- end -}}
 {{- end -}}
 {{- end -}}
-{{- if $picked -}}
-{{- toYaml $resources -}}
+{{- if not $picked -}}
+{{- $resources = dict "requests" (dict "cpu" "8") "limits" (dict "cpu" "8") -}}
 {{- end -}}
+{{- toYaml $resources -}}
 {{- end }}
 
 {{/*

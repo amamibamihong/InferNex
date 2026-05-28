@@ -1,9 +1,7 @@
 {{- range .Values.services }}
-{{- $proxyCfg := dict "enabled" true "discoveryInterval" 10 }}
-{{- if and (eq .mode "pd") (hasKey . "pd") }}
-{{- $proxyCfg = default (dict "enabled" true "discoveryInterval" 10) .pd.proxyServer }}
-{{- end }}
-{{- if and .enabled (eq .mode "pd") (index $proxyCfg "enabled") }}
+{{- if and .enabled (eq .mode "pd") (hasKey . "pd") }}
+{{- $proxyCfg := include "vllm.pdProxyServerConfig" (dict "proxyServer" .pd.proxyServer) | fromJson }}
+{{- if $proxyCfg.enabled }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -40,7 +38,6 @@ spec:
       imagePullSecrets:
         {{- $.Values.global.imagePullSecrets | toYaml | nindent 8 }}
       {{- end }}
-      {{- $proxyServer := default (dict "discoveryInterval" 10) .pd.proxyServer }}
       containers:
       - name: proxy-server
         image: {{ include "vllm.proxy.image" (dict "Values" $.Values) | quote }}
@@ -58,14 +55,15 @@ spec:
             --decoder-port-name decode-port \
             --namespace {{ $.Release.Namespace }} \
             --port 8000 \
-            --discovery-interval {{ $proxyServer.discoveryInterval }}
+            --discovery-interval {{ $proxyCfg.discoveryInterval }}
         ports:
         - name: proxy-port
           containerPort: 8000
-        {{- with $proxyServer.resources }}
+        {{- with $proxyCfg.resources }}
         resources:
           {{- toYaml . | nindent 10 }}
         {{- end }}
+{{- end }}
 {{- end }}
 {{- end }}
 

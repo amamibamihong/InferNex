@@ -198,6 +198,7 @@ services:
         extraArgs: [] # decode 节点额外的 vLLM 启动参数，例如: ["--dtype float16", "--max-num-seqs 256"]
       
       proxyServer:
+        enabled: true
         discoveryInterval: 10
         resources:
           requests:
