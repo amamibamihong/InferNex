@@ -41,7 +41,7 @@ Hermes-router处理推理请求分为以下步骤：
 
 ## 快速开始
 
-这里演示在PD分离架构下部署 Hermes-router，路由策略使用 kv-cache-aware 。
+这里演示在聚合架构下部署 Hermes-router，路由策略使用 kv-cache-aware。
 
 ### 场景说明
 
@@ -53,28 +53,29 @@ Hermes-router处理推理请求分为以下步骤：
 
 - **gateway**: 部署 Kubernetes Gateway 资源
 - **hermes-router**: 部署 Hermes-router 和 InferencePool，配置 KV Cache 感知路由策略
-- **vllm-pd**: 部署 PD 分离的 vLLM 服务
-- **vllm**: 部署标准的聚合 vLLM 服务（可选）
+- **vllm**: 部署标准的聚合 vLLM 服务（本示例使用）
+- **vllm-pd**: 部署 PD 分离的 vLLM 服务（可选）
 
 ### 开始部署
 
-1. **进入示例目录**
+1. **进入仓库根目录**
    ```bash
-   cd examples/2_kv_aware
+   cd /path/to/hermes-router
    ```
 
 2. **配置 Prefix Cache 数据源**
     确保 Prefix Cache 数据源已部署并能为请求控制阶段写入 endpoint 上的 `PrefixCacheMatchInfo`。KV Cache scorer 现在直接消费该属性，不再读取 scorer 侧的 manager 连接参数。对应配置示例如下：
    ```yaml
-   pluginsCustomConfig:
-     epp-aggregate-kv-cache-aware.yaml: |
-       ...
-       plugins:
-       - type: kvcache-aware-scorer
-         parameters:
-                kvCacheNotHitRateWeight: 1.0
-                xpuCacheUsageWeight: 1.0
-                waitingRequestWeight: 1.0
+   inferenceExtension:
+     pluginsConfigFile: default-plugins.yaml
+     routing:
+       enabled: true
+       deploymentMode: aggregate
+       profile: kv-cache-aware
+       kvCacheAware:
+         kvCacheNotHitRateWeight: 1.0
+         xpuCacheUsageWeight: 1.0
+         waitingRequestWeight: 1.0
    ```
 
     当前仓库提供 3 个 KV 感知 scorer：`kvcache-aware-scorer` 仅用于聚合部署，`pd-kvcache-aware-scorer` 仅用于 PD 分离部署，`auto-kvcache-aware-scorer` 自动识别两种 endpoint 形态并分别打分。
@@ -83,6 +84,9 @@ Hermes-router处理推理请求分为以下步骤：
 
 3. **部署服务**
    ```bash
+   # 更新本地 chart 依赖
+   helm dependency update charts/hermes-router
+
    # 部署 Gateway
    helm install inference-gateway ./charts/gateway -n <namespace> --create-namespace
    
@@ -90,7 +94,7 @@ Hermes-router处理推理请求分为以下步骤：
    helm install vllm ./charts/vllm -n <namespace>
    
    # 部署 Hermes-router
-   helm install vllm-qwen-qwen3-8b ./charts/hermes-router -n <namespace> -f ../profiles/epp-aggregate-kv-cache-aware.yaml
+   helm install vllm-qwen-qwen3-8b ./charts/hermes-router -n <namespace> -f examples/profiles/aggregate-kv-cache-aware.yaml
    ```
 4. **验证部署**（可选）
    ```bash

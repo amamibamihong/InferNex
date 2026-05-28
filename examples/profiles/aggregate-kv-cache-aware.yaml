@@ -1,0 +1,9 @@
+inferenceExtension:
+  pluginsConfigFile: default-plugins.yaml
+  routing:
+    deploymentMode: aggregate
+    profile: kv-cache-aware
+    kvCacheAware:
+      kvCacheNotHitRateWeight: 1.0
+      xpuCacheUsageWeight: 1.0
+      waitingRequestWeight: 1.0
