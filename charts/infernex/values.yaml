@@ -237,8 +237,8 @@ pd-orchestrator:
       apiVersion: autoscaling.openfuyao.com/v1alpha1
 
     trigger:
-      scalingAlgorithm: HPA
-      # 设置 HPA 扩缩资源指标
+      scalingAlgorithm: apa
+      # 设置 apa 扩缩资源指标
       resource:
         metricsName: cpu
         targetType: Utilization
