@@ -18,8 +18,9 @@ import (
 	"fmt"
 	"strings"
 
-	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -149,11 +150,18 @@ func (h *llmInferenceServiceMutatingHandler) tryMutateConfigInNamespace(
 	configName string,
 ) (bool, error) {
 	cfg := &unstructured.Unstructured{}
-	cfg.SetAPIVersion("serving.kserve.io/v1alpha1")
+	// LLMInferenceServiceConfig storage version is v1alpha2 on modern KServe clusters;
+	// v1alpha1 is often unserved (KServe drops it for Config). Use v1alpha2 directly
+	// so the RESTMapper resolves on clusters where v1alpha1 is no longer served.
+	cfg.SetAPIVersion("serving.kserve.io/v1alpha2")
 	cfg.SetKind("LLMInferenceServiceConfig")
 	key := types.NamespacedName{Namespace: namespace, Name: configName}
 	if err := h.client.Get(ctx, key, cfg); err != nil {
 		if client.IgnoreNotFound(err) == nil {
+			return false, nil
+		}
+		// Be tolerant of unserved API versions in older mixed clusters.
+		if meta.IsNoMatchError(err) {
 			return false, nil
 		}
 		return false, err
