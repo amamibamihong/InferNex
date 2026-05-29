@@ -50,6 +50,7 @@ func (r *InferNexServiceReconciler) reconcileComponentService(
 	sel := componentServiceSelector(owner, component, plan)
 	target := firstContainerTargetPort(component, plan.Template)
 	serviceComponent := managedServiceComponentLabel(owner, component)
+	singleton := isSingletonComponentService(component)
 	for _, name := range componentServiceNames(owner, component) {
 		svc := &corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: owner.Namespace}}
 		if _, err := controllerutil.CreateOrUpdate(ctx, r.Client, svc, func() error {
@@ -57,12 +58,34 @@ func (r *InferNexServiceReconciler) reconcileComponentService(
 			svc.Spec.Type = corev1.ServiceTypeClusterIP
 			svc.Spec.Selector = sel
 			svc.Spec.Ports = componentServicePorts(component, plan, target)
+			if singleton {
+				// Singleton Services (mooncake-master, mooncake-metadata) have hardcoded
+				// chart-compatible DNS names (mooncake-master-service, redis-service) and
+				// are referenced by engine pods via fixed URLs (redis://redis-service:6379).
+				// Multiple InferNexServices in the same namespace must share them, so we
+				// can't use a controller owner reference (only one Controller=true allowed).
+				// Use additive non-controller owner refs; K8s GC removes the Service once
+				// all InferNexService owners are deleted.
+				return controllerutil.SetOwnerReference(owner, svc, r.Scheme)
+			}
 			return controllerutil.SetControllerReference(owner, svc, r.Scheme)
 		}); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// isSingletonComponentService reports whether the Service for a component is a
+// namespace-scoped singleton shared across all InferNexServices in the namespace
+// (rather than per-CR). Singletons keep chart-compatible fixed DNS names so that
+// engine pod env can hardcode references like redis://redis-service:6379.
+func isSingletonComponentService(component string) bool {
+	switch component {
+	case "mooncake-master", "mooncake-metadata":
+		return true
+	}
+	return false
 }
 
 func (r *InferNexServiceReconciler) pruneComponentServices(
@@ -144,6 +167,12 @@ func shouldKeepComponentService(owner *infernexv1alpha1.InferNexService, compone
 func shouldKeepManagedService(owner *infernexv1alpha1.InferNexService, desired map[string]componentPlan, component, serviceName string) bool {
 	if owner == nil {
 		return false
+	}
+	if isSingletonComponentService(component) {
+		// Singletons are owned additively by every InferNexService in the namespace; the
+		// per-owner pruner must not delete them on intent change (other owners may still
+		// rely on the fixed DNS name). K8s GC removes them only when all owners are gone.
+		return true
 	}
 	if component == pdWorkloadServiceComponent {
 		for _, key := range []string{"engine-pd-prefill", "engine-pd-decode"} {
