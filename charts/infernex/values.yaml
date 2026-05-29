@@ -28,46 +28,95 @@ global:
 hermes-router: 
   enabled: true
 
-  image:
-    repository: "cr.openfuyao.cn/openfuyao/hermes-router"
-    tag: "latest"
-
   inferenceExtension:
     replicas: 1
-    pluginsConfigFile: "epp-pd-kv-cache-aware.yaml"
-    pluginsCustomConfig:
-      epp-pd-kv-cache-aware.yaml: |
-        apiVersion: inference.networking.x-k8s.io/v1alpha1
-        kind: EndpointPickerConfig
-        plugins:
-        - type: filter-by-pd-label
-          parameters:
-            pdLabelName: openfuyao.com/pdRole
-            pdGroupLabelName: openfuyao.com/pdGroupID
-            prefillValue: prefill
-            decodeValue: decode
-            leaderValue: leader
-        - type: scorer-pd-kv-cache-aware
-          parameters:
-            kvCacheHitNotRateWeight: 1.0
-            xpuCacheUsageWeight: 1.0
-            prefillWaitingRequestWeight: 1.0
-            decodeWaitingRequestWeight: 1.0
-            prefillPodScoreWeight: 1.0
-            decodePodScoreWeight: 1.0
-            kvCacheManagerIP: cache-indexer-service
-            kvCacheManagerPort: 8080
-            kvCacheManagerPath: /kv-cache/hit-rate
-            kvCacheManagerTimeout: 10
-        - type: picker-pd-kv-cache-aware
-        - type: pd-header-handler
-        schedulingProfiles:
-        - name: default
-          plugins:
-          - pluginRef: filter-by-pd-label
-          - pluginRef: scorer-pd-kv-cache-aware
-          - pluginRef: picker-pd-kv-cache-aware
-          - pluginRef: pd-header-handler
+    image:
+      registry: cr.openfuyao.cn/openfuyao
+      repository: hermes-router-epp
+      tag: latest
+    pluginsConfigFile: "default-plugins.yaml"
+    routing:
+      deploymentMode: pd
+      # Supported profiles: "" (disabled), random, kv-cache-aware, bucket (pd only), prediction.
+      profile: kv-cache-aware
+      pd:
+        pdLabelName: openfuyao.com/pdRole
+        pdGroupLabelName: openfuyao.com/pdGroupID
+        prefillValue: prefill
+        decodeValue: decode
+        leaderValue: leader
+      tokenizer:
+        # Provide a tokenizer backend on this UDS path, for example by enabling
+        # inferenceExtension.tokenizer in an environment-specific override.
+        model: Qwen/Qwen3-8B
+        socketPath: /var/run/tokenizer/tokenizer.sock
+      kvCacheAware:
+        prefillKVUsageWeight: 1.0
+        prefillPrefixWeight: 1.0
+        prefillQueueWeight: 1.0
+        prefillInflightWeight: 1.0
+        decodeKVUsageWeight: 1.0
+        decodeQueueWeight: 1.0
+        decodeInflightWeight: 1.0
+        prefillScoreWeight: 1.0
+        decodeScoreWeight: 1.0
+      requestTracking:
+        storeName: hermes-inflight
+        persistence:
+          enabled: false
+          flushThreshold: 100
+          outputPath: /tmp/hermes-inflight/completed.jsonl
+      cacheIndexer:
+        address: http://cache-indexer-service:8080
+
+    tokenizer:
+      enabled: true
+      image: "cr.openfuyao.cn/openfuyao/hermes-router-tokenizer:latest"
+      # routing.tokenizer.socketPath defaults to this socket when the sidecar is enabled.
+      socketPath: /var/run/tokenizer/tokenizer.sock
+      provider: huggingface
+      extraArgs: []
+      extraEnv: []
+      # Extra tokenizer-sidecar-only mounts. Use this when you want to mount a
+      # hostPath or PVC into the tokenizer container without affecting the main
+      # EPP container. If TOKENIZER_CACHE_DIR is not set here, the sidecar image
+      # default remains in effect: /workspace/.cache/huggingface/hub.
+      volumeMounts:
+        - name: tokenizer-cache
+          mountPath: /workspace/.cache/huggingface/hub
+      # Extra tokenizer-sidecar pod volumes. Use this for tokenizer-local cache
+      # or model artifacts without routing them through the main EPP container.
+      volumes:
+        - name: tokenizer-cache
+          hostPath:
+            path: /home/llm_cache/huggingface/hub
+            type: Directory
+      resources: {}
+    prediction:
+      enabled: false
+      image:
+        repository: cr.openfuyao.cn/openfuyao/hermes-router-prediction
+        tag: latest
+      socketPath: /var/run/hermes/prediction.sock
+      timeout: 1s
+      maxBatchSize: 128
+      # artifactRoot must be the parent directory that contains:
+      #   Qwen/Qwen3-8B/baseline-conversation-data/
+      artifactRoot: /models/hermes
+      targetModel: "Qwen/Qwen3-8B"
+      modelVersion: "baseline-conversation-data"
+      # Provide artifact mounts via an environment-specific override when
+      # enabling non-mock prediction, for example with a PVC or a node-local
+      # hostPath. No machine-local default is shipped here.
+      volumeMounts:
+        - name: prediction-model
+          mountPath: /models/hermes
+      volumes:
+        - name: prediction-model
+          # This default hostPath volume is effectively a no-op, since the directory is
+          # expected to be empty on each machine. Override this with an actual model
+          # volume in your environment-specific values when enabling prediction.
+          emptyDir: {}
 
   inferencePool:
     targetPorts:
@@ -78,6 +127,7 @@ hermes-router:
     inferenceGatewayName: "inference-gateway"
 
   provider:
+    name: istio
     istio:
       destinationRule:
         trafficPolicy:
@@ -85,7 +135,7 @@ hermes-router:
             mode: SIMPLE         
             insecureSkipVerify: true
       retryConfig:
-        enabled: true
+        enabled: false
         retryOn: "connect-failure,refused-stream,unavailable,cancelled,retriable-status-codes,5xx,reset"
         numRetries: 3
 
