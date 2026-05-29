@@ -57,9 +57,9 @@ func TestFactoryBuildsProducerWithValidatedConfig(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	producer, ok := plugin.(*PDGroupProducer)
+	producer, ok := plugin.(*Producer)
 	if !ok {
-		t.Fatalf("expected *PDGroupProducer, got %T", plugin)
+		t.Fatalf("expected *Producer, got %T", plugin)
 	}
 	if producer.roleLabelName != testRoleLabel || producer.groupLabelName != testGroupLabel || producer.prefillValue != testPrefillValue || producer.decodeValue != testDecodeValue || producer.leaderValue != testLeaderValue {
 		t.Fatalf("unexpected producer config: %+v", producer)

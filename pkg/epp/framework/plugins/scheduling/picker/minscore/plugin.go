@@ -10,10 +10,10 @@
  * See the Mulan PSL v2 for more details.
  */
 
+// Package minscore provides the min-score endpoint picker plugin.
 package minscore
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -26,15 +26,18 @@ import (
 	"hermes-router/pkg/epp/internal/utils"
 )
 
+// PluginType is the registered plugin type identifier.
 const PluginType = "min-score-picker"
 
-type MinScorePicker struct {
+// Picker describes Picker data used by Hermes Router.
+type Picker struct {
 	typedName fwkplugin.TypedName
 	rng       *rand.Rand
 }
 
-var _ fwkscheduling.Picker = (*MinScorePicker)(nil)
+var _ fwkscheduling.Picker = (*Picker)(nil)
 
+// Factory constructs a plugin instance from raw parameters.
 func Factory(name string, raw json.RawMessage, _ fwkplugin.Handle) (fwkplugin.Plugin, error) {
 	if err := parseParameters(raw); err != nil {
 		return nil, fmt.Errorf("min-score picker %q: %w", name, err)
@@ -42,18 +45,21 @@ func Factory(name string, raw json.RawMessage, _ fwkplugin.Handle) (fwkplugin.Pl
 	return New(name), nil
 }
 
-func New(name string) *MinScorePicker {
-	return &MinScorePicker{
+// New constructs a plugin instance with validated configuration.
+func New(name string) *Picker {
+	return &Picker{
 		typedName: fwkplugin.TypedName{Type: PluginType, Name: name},
 		rng:       rand.New(rand.NewSource(time.Now().UnixNano())),
 	}
 }
 
-func (p *MinScorePicker) TypedName() fwkplugin.TypedName {
+// TypedName returns the framework plugin type and instance name.
+func (p *Picker) TypedName() fwkplugin.TypedName {
 	return p.typedName
 }
 
-func (p *MinScorePicker) Pick(
+// Pick selects target endpoints from scored candidates.
+func (p *Picker) Pick(
 	ctx context.Context,
 	cycleState *fwkscheduling.CycleState,
 	scoredPods []*fwkscheduling.ScoredEndpoint,
@@ -65,10 +71,7 @@ func (p *MinScorePicker) Pick(
 	}
 
 	p.ensureRNG()
-	candidates := scoredPods
-	if utils.IsScoredPDMode(scoredPods) {
-		candidates = utils.PreparePDCandidates(scoredPods, p.rng)
-	}
+	candidates := utils.PreparePickerCandidates(scoredPods, p.rng)
 	if len(candidates) == 0 {
 		return &fwkscheduling.ProfileRunResult{}
 	}
@@ -81,7 +84,7 @@ func (p *MinScorePicker) Pick(
 	return &fwkscheduling.ProfileRunResult{TargetEndpoints: []fwkscheduling.Endpoint{selected.Endpoint}}
 }
 
-func (p *MinScorePicker) ensureRNG() {
+func (p *Picker) ensureRNG() {
 	if p.rng == nil {
 		p.rng = rand.New(rand.NewSource(time.Now().UnixNano()))
 	}
@@ -98,6 +101,8 @@ func minScoreCandidates(scoredPods []*fwkscheduling.ScoredEndpoint) []*fwkschedu
 			winners = []*fwkscheduling.ScoredEndpoint{scoredPod}
 		case scoredPod.Score == minScore:
 			winners = append(winners, scoredPod)
+		default:
+			// Higher scores are not winning candidates.
 		}
 	}
 
@@ -105,18 +110,5 @@ func minScoreCandidates(scoredPods []*fwkscheduling.ScoredEndpoint) []*fwkschedu
 }
 
 func parseParameters(raw json.RawMessage) error {
-	trimmed := bytes.TrimSpace(raw)
-	if len(trimmed) == 0 {
-		return nil
-	}
-	if bytes.Equal(trimmed, []byte("null")) {
-		return fmt.Errorf("invalid parameters: explicit null is not allowed")
-	}
-	var params struct{}
-	decoder := json.NewDecoder(bytes.NewReader(trimmed))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&params); err != nil {
-		return fmt.Errorf("invalid parameters: %w", err)
-	}
-	return nil
+	return utils.ValidateEmptyPluginParameters(raw)
 }

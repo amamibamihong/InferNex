@@ -32,12 +32,17 @@ const (
 	defaultMaxMessageSize = 16 * 1024 * 1024
 )
 
+// GRPCPredictorConfig describes GRPCPredictorConfig data used by Hermes Router.
 type GRPCPredictorConfig struct {
-	Address        string
-	Timeout        time.Duration
+	// Address stores the Address value.
+	Address string
+	// Timeout stores the Timeout value.
+	Timeout time.Duration
+	// MaxMessageSize stores the MaxMessageSize value.
 	MaxMessageSize int
 }
 
+// GRPCPredictorClient describes GRPCPredictorClient data used by Hermes Router.
 type GRPCPredictorClient struct {
 	conn    *grpc.ClientConn
 	client  pb.PredictionServiceClient
@@ -46,6 +51,7 @@ type GRPCPredictorClient struct {
 
 var _ PredictorClient = (*GRPCPredictorClient)(nil)
 
+// NewGRPCPredictorClient constructs a GRPCPredictorClient instance.
 func NewGRPCPredictorClient(config GRPCPredictorConfig) (*GRPCPredictorClient, error) {
 	socketPath, err := socketPathFromAddress(config.Address)
 	if err != nil {
@@ -94,6 +100,7 @@ func socketPathFromAddress(address string) (string, error) {
 	return socketPath, nil
 }
 
+// Close releases resources held by the receiver.
 func (c *GRPCPredictorClient) Close() error {
 	if c == nil || c.conn == nil {
 		return nil
@@ -101,7 +108,12 @@ func (c *GRPCPredictorClient) Close() error {
 	return c.conn.Close()
 }
 
-func (c *GRPCPredictorClient) Predict(ctx context.Context, targetModel string, inputs []predictiondata.Input) ([]predictiondata.Output, error) {
+// Predict provides the exported Predict operation.
+func (c *GRPCPredictorClient) Predict(
+	ctx context.Context,
+	targetModel string,
+	inputs []predictiondata.Input,
+) ([]predictiondata.Output, error) {
 	if c == nil || c.client == nil {
 		return nil, fmt.Errorf("prediction grpc client is not initialized")
 	}
@@ -130,7 +142,9 @@ func (c *GRPCPredictorClient) withTimeout(ctx context.Context) (context.Context,
 		ctx = context.Background()
 	}
 	if _, hasDeadline := ctx.Deadline(); hasDeadline {
-		return ctx, func() {}
+		return ctx, func() {
+			// The caller owns cancellation when it already supplied a deadline.
+		}
 	}
 	return context.WithTimeout(ctx, c.timeout)
 }

@@ -10,6 +10,7 @@
  * See the Mulan PSL v2 for more details.
  */
 
+// Package npu provides NPU data-layer source, extractor, and attribute support.
 package npu
 
 import (
@@ -31,9 +32,11 @@ const (
 	deviceLabelKey = "id"
 )
 
-// PodType is the reflect.Type of Pod, used by the GIE runtime to validate
+// PodType returns the reflect.Type of Pod, used by the GIE runtime to validate
 // extractor compatibility against this source's OutputType.
-var PodType = reflect.TypeFor[Pod]()
+func PodType() reflect.Type {
+	return reflect.TypeFor[Pod]()
+}
 
 // Device is a single NPU device's per-poll utilization snapshot. Target is
 // the exporter URL the sample was scraped from; deviceID is exporter-local
@@ -97,15 +100,21 @@ func buildPod(params Parameters, namespace, podName string, results []targetResu
 		// double-counting one (family, deviceID), without collapsing the
 		// same deviceID coming from two different exporter targets.
 		seenSamples := map[string]struct{}{}
-		applySamples(deviceMap, seenSamples, &maxSampleTS,
-			result.target, result.families, familyAICoreUtilization, params, namespace, podName,
-			func(d *Device, v float64) { d.AICoreUtilization = v })
-		applySamples(deviceMap, seenSamples, &maxSampleTS,
-			result.target, result.families, familyHBMUtilization, params, namespace, podName,
-			func(d *Device, v float64) { d.HBMUtilization = v })
-		applySamples(deviceMap, seenSamples, &maxSampleTS,
-			result.target, result.families, familyHBMBandwidthUtilization, params, namespace, podName,
-			func(d *Device, v float64) { d.HBMBandwidthUtilization = v })
+		context := sampleApplyContext{
+			deviceMap:   deviceMap,
+			seenSamples: seenSamples,
+			maxSampleTS: &maxSampleTS,
+			target:      result.target,
+			families:    result.families,
+			params:      params,
+			namespace:   namespace,
+			podName:     podName,
+		}
+		applySamples(context, familyAICoreUtilization, func(d *Device, v float64) { d.AICoreUtilization = v })
+		applySamples(context, familyHBMUtilization, func(d *Device, v float64) { d.HBMUtilization = v })
+		applySamples(context, familyHBMBandwidthUtilization, func(d *Device, v float64) {
+			d.HBMBandwidthUtilization = v
+		})
 	}
 
 	pod.Devices = sortedDevices(deviceMap)
@@ -126,50 +135,61 @@ type deviceKey struct {
 // applySamples walks one Prometheus family, filters samples down to the
 // target pod, and folds each unique (family, deviceID) sample for the given
 // exporter target into deviceMap via the assign callback.
-func applySamples(
-	deviceMap map[deviceKey]*Device,
-	seenSamples map[string]struct{},
-	maxSampleTS *time.Time,
-	target string,
-	families map[string]*dto.MetricFamily,
-	family string,
-	params Parameters,
-	namespace, podName string,
-	assign func(*Device, float64),
-) {
-	mf := families[family]
+type sampleApplyContext struct {
+	deviceMap   map[deviceKey]*Device
+	seenSamples map[string]struct{}
+	maxSampleTS *time.Time
+	target      string
+	families    map[string]*dto.MetricFamily
+	params      Parameters
+	namespace   string
+	podName     string
+}
+
+func applySamples(context sampleApplyContext, family string, assign func(*Device, float64)) {
+	if !context.ready(assign) {
+		return
+	}
+	mf := context.families[family]
 	if mf == nil || mf.GetType() != dto.MetricType_GAUGE {
 		return
 	}
 	for _, metric := range mf.GetMetric() {
-		ns, pod, deviceID := requiredLabels(metric.GetLabel(), params.NamespaceLabelKey, params.PodLabelKey)
-		if ns != namespace || pod != podName {
+		ns, pod, deviceID := requiredLabels(metric.GetLabel(), context.params.NamespaceLabelKey, context.params.PodLabelKey)
+		if ns != context.namespace || pod != context.podName {
 			continue
 		}
 		if deviceID == "" || metric.GetGauge() == nil {
 			continue
 		}
 		dedupeKey := family + "\x00" + deviceID
-		if _, ok := seenSamples[dedupeKey]; ok {
+		if _, ok := context.seenSamples[dedupeKey]; ok {
 			continue
 		}
-		seenSamples[dedupeKey] = struct{}{}
+		context.seenSamples[dedupeKey] = struct{}{}
 
-		key := deviceKey{target: target, id: deviceID}
-		device, ok := deviceMap[key]
+		key := deviceKey{target: context.target, id: deviceID}
+		device, ok := context.deviceMap[key]
 		if !ok {
-			device = &Device{Target: target, ID: deviceID}
-			deviceMap[key] = device
+			device = &Device{Target: context.target, ID: deviceID}
+			context.deviceMap[key] = device
 		}
 		assign(device, metric.GetGauge().GetValue())
 
 		if ts := metric.GetTimestampMs(); ts > 0 {
 			observedAt := time.UnixMilli(ts)
-			if observedAt.After(*maxSampleTS) {
-				*maxSampleTS = observedAt
+			if observedAt.After(*context.maxSampleTS) {
+				*context.maxSampleTS = observedAt
 			}
 		}
 	}
+}
+
+func (context sampleApplyContext) ready(assign func(*Device, float64)) bool {
+	return context.deviceMap != nil &&
+		context.seenSamples != nil &&
+		context.maxSampleTS != nil &&
+		assign != nil
 }
 
 // requiredLabels does a single linear scan of a sample's label list and
@@ -186,6 +206,8 @@ func requiredLabels(labels []*dto.LabelPair, namespaceKey, podKey string) (names
 			pod = label.GetValue()
 		case deviceLabelKey:
 			deviceID = label.GetValue()
+		default:
+			// Ignore labels that are not part of pod/device identity.
 		}
 	}
 	return namespace, pod, deviceID

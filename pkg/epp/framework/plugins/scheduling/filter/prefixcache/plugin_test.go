@@ -31,7 +31,7 @@ import (
 )
 
 func TestFilterKeepsAboveThresholdEndpoints(t *testing.T) {
-	filter := NewPrefixCacheFilter("filter", PrefixCacheFilterConfig{Threshold: 0.5, PFilter: 0.8, MaxTTFTPenaltyMs: 5000})
+	filter := New("filter", Config{Threshold: 0.5, PFilter: 0.8, MaxTTFTPenaltyMs: 5000})
 	filter.randFloat = func() float64 { return 0.1 }
 	stickyA := newTestEndpoint("sticky-a", "10.0.60.2")
 	stickyB := newTestEndpoint("sticky-b", "10.0.60.3")
@@ -44,7 +44,7 @@ func TestFilterKeepsAboveThresholdEndpoints(t *testing.T) {
 }
 
 func TestFilterFailOpensWhenEverythingIsFiltered(t *testing.T) {
-	filter := NewPrefixCacheFilter("filter", PrefixCacheFilterConfig{Threshold: 0.5, PFilter: 1.0, MaxTTFTPenaltyMs: 0})
+	filter := New("filter", Config{Threshold: 0.5, PFilter: 1.0, MaxTTFTPenaltyMs: 0})
 	filter.randFloat = func() float64 { return 0.0 }
 	endpointA := newTestEndpoint("cold-a", "10.0.61.2")
 	endpointB := newTestEndpoint("cold-b", "10.0.61.3")
@@ -55,7 +55,7 @@ func TestFilterFailOpensWhenEverythingIsFiltered(t *testing.T) {
 }
 
 func TestFilterBreaksStickinessWhenTTFTPenaltyTooHigh(t *testing.T) {
-	filter := NewPrefixCacheFilter("filter", PrefixCacheFilterConfig{Threshold: 0.5, PFilter: 1.0, MaxTTFTPenaltyMs: 5000})
+	filter := New("filter", Config{Threshold: 0.5, PFilter: 1.0, MaxTTFTPenaltyMs: 5000})
 	filter.randFloat = func() float64 { return 0.0 }
 	sticky := newTestEndpoint("sticky", "10.0.62.2")
 	nonSticky := newTestEndpoint("cold", "10.0.62.3")
@@ -69,7 +69,7 @@ func TestFilterBreaksStickinessWhenTTFTPenaltyTooHigh(t *testing.T) {
 }
 
 func TestFilterKeepsStickyAndProbabilisticallyFiltersNonSticky(t *testing.T) {
-	filter := NewPrefixCacheFilter("filter", PrefixCacheFilterConfig{Threshold: 0.5, PFilter: 0.8, MaxTTFTPenaltyMs: 5000})
+	filter := New("filter", Config{Threshold: 0.5, PFilter: 0.8, MaxTTFTPenaltyMs: 5000})
 	randValues := []float64{0.2, 0.95}
 	filter.randFloat = func() float64 {
 		value := randValues[0]
@@ -87,7 +87,7 @@ func TestFilterKeepsStickyAndProbabilisticallyFiltersNonSticky(t *testing.T) {
 }
 
 func TestFilterDoesNotBreakStickinessWhenTTFTGateDisabled(t *testing.T) {
-	filter := NewPrefixCacheFilter("filter", PrefixCacheFilterConfig{Threshold: 0.5, PFilter: 1.0, MaxTTFTPenaltyMs: 0})
+	filter := New("filter", Config{Threshold: 0.5, PFilter: 1.0, MaxTTFTPenaltyMs: 0})
 	filter.randFloat = func() float64 { return 0.0 }
 	sticky := newTestEndpoint("sticky", "10.0.62.4")
 	nonSticky := newTestEndpoint("cold", "10.0.62.5")
@@ -101,7 +101,7 @@ func TestFilterDoesNotBreakStickinessWhenTTFTGateDisabled(t *testing.T) {
 }
 
 func TestFilterKeepsStickinessWhenTTFTPenaltyBelowThreshold(t *testing.T) {
-	filter := NewPrefixCacheFilter("filter", PrefixCacheFilterConfig{Threshold: 0.5, PFilter: 1.0, MaxTTFTPenaltyMs: 5000})
+	filter := New("filter", Config{Threshold: 0.5, PFilter: 1.0, MaxTTFTPenaltyMs: 5000})
 	filter.randFloat = func() float64 { return 0.0 }
 	sticky := newTestEndpoint("sticky", "10.0.62.9")
 	nonSticky := newTestEndpoint("cold", "10.0.62.10")
@@ -115,7 +115,7 @@ func TestFilterKeepsStickinessWhenTTFTPenaltyBelowThreshold(t *testing.T) {
 }
 
 func TestFilterSkipsTTFTGateWhenPredictionsMissing(t *testing.T) {
-	filter := NewPrefixCacheFilter("filter", PrefixCacheFilterConfig{Threshold: 0.5, PFilter: 1.0, MaxTTFTPenaltyMs: 5000})
+	filter := New("filter", Config{Threshold: 0.5, PFilter: 1.0, MaxTTFTPenaltyMs: 5000})
 	filter.randFloat = func() float64 { return 0.0 }
 	sticky := newTestEndpoint("sticky", "10.0.63.2")
 	nonSticky := newTestEndpoint("cold", "10.0.63.3")
@@ -152,9 +152,9 @@ func TestFactoryPreservesZeroTTFTPenalty(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Factory returned error: %v", err)
 	}
-	filter, ok := plugin.(*PrefixCacheFilter)
+	filter, ok := plugin.(*Filter)
 	if !ok {
-		t.Fatalf("expected *PrefixCacheFilter, got %T", plugin)
+		t.Fatalf("expected *Filter, got %T", plugin)
 	}
 	if filter.maxTTFTPenaltyMs != 0 {
 		t.Fatalf("expected maxTTFTPenaltyMs to remain 0, got %v", filter.maxTTFTPenaltyMs)
@@ -164,7 +164,7 @@ func TestFactoryPreservesZeroTTFTPenalty(t *testing.T) {
 func TestFilterStatisticallyMatchesPFilter(t *testing.T) {
 	const runs = 10000
 	const pFilter = 0.8
-	filter := NewPrefixCacheFilter("filter", PrefixCacheFilterConfig{Threshold: 0.5, PFilter: pFilter, MaxTTFTPenaltyMs: 0})
+	filter := New("filter", Config{Threshold: 0.5, PFilter: pFilter, MaxTTFTPenaltyMs: 0})
 	seed := uint64(1)
 	filter.randFloat = func() float64 {
 		seed = seed*6364136223846793005 + 1
@@ -187,7 +187,7 @@ func TestFilterStatisticallyMatchesPFilter(t *testing.T) {
 }
 
 func TestFilterSupportsConcurrentUse(t *testing.T) {
-	filter := NewPrefixCacheFilter("filter", PrefixCacheFilterConfig{Threshold: 0.5, PFilter: 0.5, MaxTTFTPenaltyMs: 0})
+	filter := New("filter", Config{Threshold: 0.5, PFilter: 0.5, MaxTTFTPenaltyMs: 0})
 	sticky := newTestEndpoint("sticky", "10.0.62.12")
 	nonSticky := newTestEndpoint("cold", "10.0.62.13")
 	setPrefixScore(sticky, 4, 4)
@@ -206,7 +206,7 @@ func TestFilterSupportsConcurrentUse(t *testing.T) {
 }
 
 func TestFilterUsesBestPrefillPrefixScoreForPDLeaders(t *testing.T) {
-	filter := NewPrefixCacheFilter("filter", PrefixCacheFilterConfig{Threshold: 0.5, PFilter: 1.0, MaxTTFTPenaltyMs: 0})
+	filter := New("filter", Config{Threshold: 0.5, PFilter: 1.0, MaxTTFTPenaltyMs: 0})
 	leaderSticky := newTestEndpoint("leader-sticky", "10.0.64.2")
 	leaderCold := newTestEndpoint("leader-cold", "10.0.64.3")
 
@@ -236,7 +236,7 @@ func TestFilterUsesBestPrefillPrefixScoreForPDLeaders(t *testing.T) {
 }
 
 func TestFilterUsesBestPrefillTTFTForPDLeaders(t *testing.T) {
-	filter := NewPrefixCacheFilter("filter", PrefixCacheFilterConfig{Threshold: 0.5, PFilter: 1.0, MaxTTFTPenaltyMs: 5000})
+	filter := New("filter", Config{Threshold: 0.5, PFilter: 1.0, MaxTTFTPenaltyMs: 5000})
 	leaderSticky := newTestEndpoint("leader-sticky", "10.0.65.2")
 	leaderCold := newTestEndpoint("leader-cold", "10.0.65.3")
 

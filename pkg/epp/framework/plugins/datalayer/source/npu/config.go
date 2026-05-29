@@ -16,9 +16,9 @@ import (
 	"fmt"
 	"strings"
 
-	"hermes-router/pkg/epp/internal/utils"
-
 	metav1labels "k8s.io/apimachinery/pkg/labels"
+
+	"hermes-router/pkg/epp/internal/utils"
 )
 
 const (
@@ -28,6 +28,7 @@ const (
 	defaultExporterNamespace        = "npu-exporter"
 	defaultExporterPodLabelSelector = "app=npu-exporter"
 	defaultExporterPort             = 8082
+	maxTCPPort                      = 65535
 )
 
 // Parameters is the user-facing configuration for the NPU exporter datasource.
@@ -94,8 +95,8 @@ func (p Parameters) Validate() error {
 	if _, err := metav1labels.Parse(p.ExporterPodLabelSelector); err != nil {
 		return fmt.Errorf("exporterPodLabelSelector must be a valid label selector: %w", err)
 	}
-	if p.ExporterPort <= 0 || p.ExporterPort > 65535 {
-		return fmt.Errorf("exporterPort must be between 1 and 65535")
+	if p.ExporterPort <= 0 || p.ExporterPort > maxTCPPort {
+		return fmt.Errorf("exporterPort must be between 1 and %d", maxTCPPort)
 	}
 	if p.CacheTTL.Std() <= 0 {
 		return fmt.Errorf("cacheTTL must be positive")

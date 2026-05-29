@@ -29,7 +29,7 @@ import (
 )
 
 type initOutcome struct {
-	result Tokenizer
+	result Backend
 	err    error
 	block  <-chan struct{}
 }
@@ -44,8 +44,8 @@ func (t *closeTrackingTokenizer) Close() error {
 	return nil
 }
 
-func newTestPlugin(tokenizer Tokenizer, backend string) *TokenizerPlugin {
-	return &TokenizerPlugin{
+func newTestPlugin(tokenizer Backend, backend string) *Plugin {
+	return &Plugin{
 		tokenizer: tokenizer,
 		backend:   backend,
 		state:     initStateReady,
@@ -64,7 +64,7 @@ func waitForCondition(t *testing.T, timeout time.Duration, check func() bool) {
 	t.Fatal("expected condition to become true")
 }
 
-func newTestPluginWithInitSequence(outcomes ...initOutcome) *TokenizerPlugin {
+func newTestPluginWithInitSequence(outcomes ...initOutcome) *Plugin {
 	if len(outcomes) == 0 {
 		outcomes = []initOutcome{{result: &FakeTokenizer{}}}
 	}
@@ -74,7 +74,7 @@ func newTestPluginWithInitSequence(outcomes ...initOutcome) *TokenizerPlugin {
 		nextOutcome int
 	)
 
-	plugin := &TokenizerPlugin{
+	plugin := &Plugin{
 		typedName: fwkplugin.TypedName{Type: PluginType, Name: "test-tokenizer"},
 		backend:   defaultBackend,
 		model:     "test-model",
@@ -90,7 +90,7 @@ func newTestPluginWithInitSequence(outcomes ...initOutcome) *TokenizerPlugin {
 		},
 	}
 
-	plugin.newTokenizer = func(ctx context.Context, _ GRPCTokenizerConfig) (Tokenizer, error) {
+	plugin.newTokenizer = func(ctx context.Context, _ GRPCTokenizerConfig) (Backend, error) {
 		mu.Lock()
 		index := nextOutcome
 		if index < len(outcomes)-1 {
@@ -124,7 +124,7 @@ func TestPrepareRequestData_NilRequest(t *testing.T) {
 func TestPrepareRequestData_AlreadyTokenized(t *testing.T) {
 	existing := &fwkscheduling.TokenizedPrompt{TokenIDs: []uint32{99}}
 	plugin := newTestPlugin(&FakeTokenizer{
-		TokenizeFn: func(_ context.Context, _ TokenizeRequest) (*TokenizationResult, error) {
+		TokenizeFn: func(_ context.Context, _ Request) (*TokenizationResult, error) {
 			t.Fatal("Tokenize should not be called when request.TokenizedPrompt is already set")
 			return nil, nil
 		},
@@ -147,7 +147,7 @@ func TestPrepareRequestData_AlreadyTokenized(t *testing.T) {
 
 func TestPrepareRequestData_CompletionHFUsesTokenize(t *testing.T) {
 	plugin := newTestPlugin(&FakeTokenizer{
-		TokenizeFn: func(_ context.Context, req TokenizeRequest) (*TokenizationResult, error) {
+		TokenizeFn: func(_ context.Context, req Request) (*TokenizationResult, error) {
 			if req.Model != "completion-model" {
 				t.Fatalf("unexpected model %q", req.Model)
 			}
@@ -260,7 +260,7 @@ func TestPrepareRequestData_ChatCompletionUsesChatComplete(t *testing.T) {
 func TestPrepareRequestDataLogsTokenizationSummary(t *testing.T) {
 	ctx, sink := utils.ContextWithRecordingLogger()
 	plugin := newTestPlugin(&FakeTokenizer{
-		TokenizeFn: func(_ context.Context, req TokenizeRequest) (*TokenizationResult, error) {
+		TokenizeFn: func(_ context.Context, req Request) (*TokenizationResult, error) {
 			if req.Model != "summary-model" {
 				t.Fatalf("unexpected model %q", req.Model)
 			}
@@ -322,7 +322,7 @@ func TestPrepareRequestDataAlreadyTokenizedLogsDebugSkip(t *testing.T) {
 func TestPrepareRequestDataRuntimeFailureLogsAndFailsOpen(t *testing.T) {
 	ctx, sink := utils.ContextWithRecordingLogger()
 	plugin := newTestPlugin(&FakeTokenizer{
-		TokenizeFn: func(_ context.Context, _ TokenizeRequest) (*TokenizationResult, error) {
+		TokenizeFn: func(_ context.Context, _ Request) (*TokenizationResult, error) {
 			return nil, fmt.Errorf("sidecar unavailable")
 		},
 	}, "hf")
@@ -382,7 +382,7 @@ func TestFactoryStartsBackgroundInitWorker(t *testing.T) {
 	if err != nil {
 		t.Fatalf("expected Factory to start background init worker, got %v", err)
 	}
-	plugin := pluginValue.(*TokenizerPlugin)
+	plugin := pluginValue.(*Plugin)
 
 	select {
 	case <-initializeStarted:
@@ -400,7 +400,7 @@ func TestPrepareRequestDataWaitsForReadyTokenizerWithoutStartingInit(t *testing.
 	releaseInitialize := make(chan struct{})
 	plugin := newTestPluginWithInitSequence(initOutcome{
 		result: &FakeTokenizer{
-			TokenizeFn: func(_ context.Context, req TokenizeRequest) (*TokenizationResult, error) {
+			TokenizeFn: func(_ context.Context, req Request) (*TokenizationResult, error) {
 				if req.Model != "wait-model" {
 					t.Fatalf("unexpected model %q", req.Model)
 				}
@@ -419,7 +419,7 @@ func TestPrepareRequestDataWaitsForReadyTokenizerWithoutStartingInit(t *testing.
 		initCallsMu sync.Mutex
 		initCalls   int
 	)
-	plugin.newTokenizer = func(ctx context.Context, cfg GRPCTokenizerConfig) (Tokenizer, error) {
+	plugin.newTokenizer = func(ctx context.Context, cfg GRPCTokenizerConfig) (Backend, error) {
 		initCallsMu.Lock()
 		initCalls++
 		callNumber := initCalls
@@ -599,7 +599,7 @@ func TestRegisterShutdownCloseClosesTokenizer(t *testing.T) {
 	defer cancel()
 
 	closer := &closeTrackingTokenizer{FakeTokenizer: &FakeTokenizer{}}
-	plugin := &TokenizerPlugin{
+	plugin := &Plugin{
 		initCtx:   initCtx,
 		tokenizer: closer,
 		state:     initStateReady,

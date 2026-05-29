@@ -10,9 +10,8 @@
  * See the Mulan PSL v2 for more details.
  */
 
-package utils
-
 // Package utils provides shared test-only constructors and runtime utilities for EPP plugins.
+package utils
 
 import (
 	"context"
@@ -32,37 +31,53 @@ import (
 )
 
 const (
-	TestNamespace     = "default"
+	// TestNamespace is an exported constant used by Hermes Router.
+	TestNamespace = "default"
+	// TestInferencePort is an exported constant used by Hermes Router.
 	TestInferencePort = "8000"
-	TestMetricsPort   = "9090"
+	// TestMetricsPort is an exported constant used by Hermes Router.
+	TestMetricsPort = "9090"
+	floatTolerance  = 1e-9
 )
 
+// RecordedLogEntry describes RecordedLogEntry data used by Hermes Router.
 type RecordedLogEntry struct {
+	// Message stores the Message value.
 	Message string
-	Error   string
-	Keys    map[string]any
+	// Error stores the Error value.
+	Error string
+	// Keys stores the Keys value.
+	Keys map[string]any
 }
 
+// RecordingSink describes RecordingSink data used by Hermes Router.
 type RecordingSink struct {
 	mu     sync.Mutex
 	infos  []RecordedLogEntry
 	errors []RecordedLogEntry
 }
 
+// ContextWithRecordingLogger provides the exported ContextWithRecordingLogger operation.
 func ContextWithRecordingLogger() (context.Context, *RecordingSink) {
 	sink := &RecordingSink{}
 	logger := logr.New(sink)
 	return log.IntoContext(context.Background(), logger), sink
 }
 
-func (s *RecordingSink) Init(logr.RuntimeInfo) {}
+// Init provides the exported Init operation.
+func (s *RecordingSink) Init(logr.RuntimeInfo) {
+	// RecordingSink has no runtime state to initialize.
+}
 
+// Enabled provides the exported Enabled operation.
 func (s *RecordingSink) Enabled(int) bool { return true }
 
+// Info provides the exported Info operation.
 func (s *RecordingSink) Info(_ int, msg string, keysAndValues ...any) {
 	s.record(&s.infos, RecordedLogEntry{Message: msg, Keys: keyValuesMap(keysAndValues)})
 }
 
+// Error provides the exported Error operation.
 func (s *RecordingSink) Error(err error, msg string, keysAndValues ...any) {
 	entry := RecordedLogEntry{Message: msg, Keys: keyValuesMap(keysAndValues)}
 	if err != nil {
@@ -71,10 +86,13 @@ func (s *RecordingSink) Error(err error, msg string, keysAndValues ...any) {
 	s.record(&s.errors, entry)
 }
 
+// WithValues provides the exported WithValues operation.
 func (s *RecordingSink) WithValues(...any) logr.LogSink { return s }
 
+// WithName provides the exported WithName operation.
 func (s *RecordingSink) WithName(string) logr.LogSink { return s }
 
+// LastInfo provides the exported LastInfo operation.
 func (s *RecordingSink) LastInfo(message string) RecordedLogEntry {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -86,6 +104,7 @@ func (s *RecordingSink) LastInfo(message string) RecordedLogEntry {
 	return RecordedLogEntry{}
 }
 
+// LastError provides the exported LastError operation.
 func (s *RecordingSink) LastError(message string) RecordedLogEntry {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -97,10 +116,12 @@ func (s *RecordingSink) LastError(message string) RecordedLogEntry {
 	return RecordedLogEntry{}
 }
 
+// NewHandle constructs a Handle instance.
 func NewHandle() fwkplugin.Handle {
 	return fwkplugin.NewEppHandle(context.Background(), func() []metav1types.NamespacedName { return nil })
 }
 
+// NewEndpoint constructs a Endpoint instance.
 func NewEndpoint(name, address, port string, labels map[string]string) fwkscheduling.Endpoint {
 	metrics := fwkdl.NewMetrics()
 	metadata := &fwkdl.EndpointMetadata{
@@ -114,18 +135,28 @@ func NewEndpoint(name, address, port string, labels map[string]string) fwkschedu
 	return fwkscheduling.NewEndpoint(metadata, metrics, fwkdl.NewAttributes())
 }
 
+// ScoredEndpointMetrics carries the scored test endpoint metrics.
+type ScoredEndpointMetrics struct {
+	// Score is the initial scheduling score.
+	Score float64
+	// Waiting is the waiting queue size metric.
+	Waiting int
+	// KVUsage is the KV cache usage percent metric.
+	KVUsage float64
+	// Running is the running request count metric.
+	Running int
+}
+
+// NewScoredEndpoint constructs a ScoredEndpoint instance.
 func NewScoredEndpoint(
 	name, address, port string,
-	score float64,
-	waiting int,
-	kvUsage float64,
-	running int,
+	scoredMetrics ScoredEndpointMetrics,
 	labels map[string]string,
 ) fwkscheduling.ScoredEndpoint {
 	metrics := fwkdl.NewMetrics()
-	metrics.WaitingQueueSize = waiting
-	metrics.KVCacheUsagePercent = kvUsage
-	metrics.RunningRequestsSize = running
+	metrics.WaitingQueueSize = scoredMetrics.Waiting
+	metrics.KVCacheUsagePercent = scoredMetrics.KVUsage
+	metrics.RunningRequestsSize = scoredMetrics.Running
 	metadata := &fwkdl.EndpointMetadata{
 		NamespacedName: metav1types.NamespacedName{Namespace: TestNamespace, Name: name},
 		PodName:        name,
@@ -136,10 +167,11 @@ func NewScoredEndpoint(
 	}
 	return fwkscheduling.ScoredEndpoint{
 		Endpoint: fwkscheduling.NewEndpoint(metadata, metrics, fwkdl.NewAttributes()),
-		Score:    score,
+		Score:    scoredMetrics.Score,
 	}
 }
 
+// NewCompletionsRequest constructs a CompletionsRequest instance.
 func NewCompletionsRequest(requestID, model, prompt string) *fwkscheduling.LLMRequest {
 	return &fwkscheduling.LLMRequest{
 		RequestId:   requestID,
@@ -151,6 +183,7 @@ func NewCompletionsRequest(requestID, model, prompt string) *fwkscheduling.LLMRe
 	}
 }
 
+// NewChatRequest constructs a ChatRequest instance.
 func NewChatRequest(requestID, model string, messages ...string) *fwkscheduling.LLMRequest {
 	chatMessages := make([]fwkscheduling.Message, 0, len(messages))
 	for _, message := range messages {
@@ -166,6 +199,7 @@ func NewChatRequest(requestID, model string, messages ...string) *fwkscheduling.
 	}
 }
 
+// MustSplitHostPort provides the exported MustSplitHostPort operation.
 func MustSplitHostPort(t *testing.T, rawURL string) (string, int) {
 	t.Helper()
 	parsed, err := url.Parse(rawURL)
@@ -183,6 +217,7 @@ func MustSplitHostPort(t *testing.T, rawURL string) (string, int) {
 	return hostname, port
 }
 
+// NewSchedulingResult constructs a SchedulingResult instance.
 func NewSchedulingResult(targets ...fwkscheduling.Endpoint) *fwkscheduling.SchedulingResult {
 	return &fwkscheduling.SchedulingResult{
 		PrimaryProfileName: "primary",
@@ -194,13 +229,15 @@ func NewSchedulingResult(targets ...fwkscheduling.Endpoint) *fwkscheduling.Sched
 	}
 }
 
+// EndOfStreamResponse provides the exported EndOfStreamResponse operation.
 func EndOfStreamResponse() *fwkreq.Response {
 	return &fwkreq.Response{EndOfStream: true}
 }
 
+// AssertFloatClose provides the exported AssertFloatClose operation.
 func AssertFloatClose(t *testing.T, got, want float64) {
 	t.Helper()
-	if math.Abs(got-want) > 1e-9 {
+	if math.Abs(got-want) > floatTolerance {
 		t.Fatalf("expected %v, got %v", want, got)
 	}
 }
@@ -224,12 +261,14 @@ func (s *RecordingSink) record(target *[]RecordedLogEntry, entry RecordedLogEntr
 
 func keyValuesMap(keysAndValues []any) map[string]any {
 	result := map[string]any{}
-	for index := 0; index+1 < len(keysAndValues); index += 2 {
-		key, ok := keysAndValues[index].(string)
+	for len(keysAndValues) >= 2 {
+		key, ok := keysAndValues[0].(string)
 		if !ok {
+			keysAndValues = keysAndValues[2:]
 			continue
 		}
-		result[key] = keysAndValues[index+1]
+		result[key] = keysAndValues[1]
+		keysAndValues = keysAndValues[2:]
 	}
 	return result
 }

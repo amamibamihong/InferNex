@@ -39,6 +39,7 @@ import (
 )
 
 const (
+	// PDBucketType is an exported constant used by Hermes Router.
 	PDBucketType = "pd-bucket-scorer"
 
 	epsilon            = 1e-6
@@ -69,6 +70,7 @@ func (p *scorerPDBucketParameters) bucketSeparateLength() float64 {
 
 var _ fwkscheduling.Scorer = &PDBucket{}
 
+// PDBucketFactory provides the exported PDBucketFactory operation.
 func PDBucketFactory(name string, rawParameters json.RawMessage, handle fwkplugin.Handle) (fwkplugin.Plugin, error) {
 	parameters := scorerPDBucketParameters{}
 	if rawParameters != nil {
@@ -83,19 +85,23 @@ func PDBucketFactory(name string, rawParameters json.RawMessage, handle fwkplugi
 	return NewPDBucket(handle.Context(), &parameters).WithName(name), nil
 }
 
+// TypedName returns the framework plugin type and instance name.
 func (pdb *PDBucket) TypedName() fwkplugin.TypedName {
 	return pdb.typedName
 }
 
+// Category returns the scheduling scorer category.
 func (pdb *PDBucket) Category() fwkscheduling.ScorerCategory {
 	return fwkscheduling.Balance
 }
 
+// WithName provides the exported WithName operation.
 func (pdb *PDBucket) WithName(name string) *PDBucket {
 	pdb.typedName.Name = name
 	return pdb
 }
 
+// NewPDBucket constructs a PDBucket instance.
 func NewPDBucket(ctx context.Context, params *scorerPDBucketParameters) *PDBucket {
 	logger := log.FromContext(ctx).WithName("PDBucket.NewPDBucket")
 
@@ -135,6 +141,7 @@ func validateParams(params *scorerPDBucketParameters) error {
 	return nil
 }
 
+// PDBucket describes PDBucket data used by Hermes Router.
 type PDBucket struct {
 	typedName                fwkplugin.TypedName
 	alpha                    float64
@@ -219,7 +226,8 @@ func (pdb *PDBucket) prepareLeaderGroups(logger logr.Logger, pods []fwkschedulin
 
 		selectedPrefill, _ := pdb.pickMinInflightPod(updated.PrefillPods)
 		selectedDecode, _ := pdb.pickMinInflightPod(updated.DecodePods)
-		if selectedPrefill == nil || selectedPrefill.Endpoint == nil || selectedDecode == nil || selectedDecode.Endpoint == nil {
+		if selectedPrefill == nil || selectedPrefill.Endpoint == nil ||
+			selectedDecode == nil || selectedDecode.Endpoint == nil {
 			logger.V(logutil.DEFAULT).Info("pd group info has no selectable execution pods",
 				"groupID", updated.GroupID,
 				"leaderPod", endpointmeta.EndpointPodName(pod))
@@ -378,6 +386,7 @@ func (pdb *PDBucket) bucketSeparateLength() float64 {
 	return math.Float64frombits(pdb.bucketSeparateLengthBits.Load())
 }
 
+// Score assigns scheduling scores to candidate endpoints.
 func (pdb *PDBucket) Score(
 	ctx context.Context,
 	cycleState *fwkscheduling.CycleState,
@@ -433,6 +442,8 @@ func (pdb *PDBucket) pickMinInflightPod(pods []fwkscheduling.ScoredEndpoint) (*f
 			tiedIndices = []int{i}
 		case tokens == minTokens:
 			tiedIndices = append(tiedIndices, i)
+		default:
+			// Endpoints with more in-flight tokens are not tied for the minimum.
 		}
 	}
 
@@ -468,4 +479,3 @@ func (pdb *PDBucket) prefillTPSum(endpoint fwkscheduling.Endpoint) float64 {
 	}
 	return float64(typedValue)
 }
-

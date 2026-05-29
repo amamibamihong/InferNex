@@ -10,6 +10,7 @@
  * See the Mulan PSL v2 for more details.
  */
 
+// Package prefixcache provides prefix-cache request data and scheduling filters.
 package prefixcache
 
 import (
@@ -24,12 +25,13 @@ import (
 	fwkplugin "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/plugin"
 	fwkscheduling "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/scheduling"
 	latencyattr "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/plugins/datalayer/attribute/latency"
-	prefixattr "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/plugins/datalayer/attribute/prefix"
 
+	"hermes-router/pkg/epp/internal/score"
 	"hermes-router/pkg/epp/internal/utils"
 )
 
 const (
+	// PluginType is the registered plugin type identifier.
 	PluginType              = "prefix-cache-filter"
 	defaultThreshold        = 0.5
 	defaultPFilter          = 0.8
@@ -42,15 +44,18 @@ type pluginParameters struct {
 	MaxTTFTPenaltyMs *float64 `json:"maxTTFTPenaltyMs,omitempty"`
 }
 
-// PrefixCacheFilterConfig configures probabilistic stickiness and the TTFT gate.
-type PrefixCacheFilterConfig struct {
-	Threshold        float64
-	PFilter          float64
+// Config configures probabilistic stickiness and the TTFT gate.
+type Config struct {
+	// Threshold stores the Threshold value.
+	Threshold float64
+	// PFilter stores the PFilter value.
+	PFilter float64
+	// MaxTTFTPenaltyMs stores the MaxTTFTPenaltyMs value.
 	MaxTTFTPenaltyMs float64
 }
 
-// PrefixCacheFilter preserves sticky endpoints while allowing load-driven escape hatches.
-type PrefixCacheFilter struct {
+// Filter preserves sticky endpoints while allowing load-driven escape hatches.
+type Filter struct {
 	typedName        fwkplugin.TypedName
 	threshold        float64
 	pFilter          float64
@@ -60,7 +65,7 @@ type PrefixCacheFilter struct {
 	randFloat        func() float64
 }
 
-var _ fwkscheduling.Filter = (*PrefixCacheFilter)(nil)
+var _ fwkscheduling.Filter = (*Filter)(nil)
 
 // Factory constructs the filter from EPP plugin parameters.
 func Factory(name string, raw json.RawMessage, _ fwkplugin.Handle) (fwkplugin.Plugin, error) {
@@ -68,13 +73,13 @@ func Factory(name string, raw json.RawMessage, _ fwkplugin.Handle) (fwkplugin.Pl
 	if err != nil {
 		return nil, fmt.Errorf("prefix cache filter %q: %w", name, err)
 	}
-	return NewPrefixCacheFilter(name, config), nil
+	return New(name, config), nil
 }
 
-// NewPrefixCacheFilter creates a filter using resolved config defaults.
-func NewPrefixCacheFilter(name string, config PrefixCacheFilterConfig) *PrefixCacheFilter {
+// New creates a filter using resolved config defaults.
+func New(name string, config Config) *Filter {
 	rng := rand.New(rand.NewSource(time.Now().UnixNano()))
-	return &PrefixCacheFilter{
+	return &Filter{
 		typedName:        fwkplugin.TypedName{Type: PluginType, Name: name},
 		threshold:        config.Threshold,
 		pFilter:          config.PFilter,
@@ -83,12 +88,14 @@ func NewPrefixCacheFilter(name string, config PrefixCacheFilterConfig) *PrefixCa
 	}
 }
 
-func (f *PrefixCacheFilter) TypedName() fwkplugin.TypedName {
+// TypedName returns the framework plugin type and instance name.
+func (f *Filter) TypedName() fwkplugin.TypedName {
 	return f.typedName
 }
 
-// Filter keeps sticky endpoints, probabilistically removes cold endpoints, and optionally breaks stickiness when TTFT is too high.
-func (f *PrefixCacheFilter) Filter(
+// Filter keeps sticky endpoints, probabilistically removes cold endpoints, and
+// optionally breaks stickiness when TTFT is too high.
+func (f *Filter) Filter(
 	ctx context.Context,
 	state *fwkscheduling.CycleState,
 	request *fwkscheduling.LLMRequest,
@@ -119,7 +126,7 @@ func (f *PrefixCacheFilter) Filter(
 	return filtered
 }
 
-func (f *PrefixCacheFilter) partitionPods(pods []fwkscheduling.Endpoint) ([]fwkscheduling.Endpoint, []fwkscheduling.Endpoint) {
+func (f *Filter) partitionPods(pods []fwkscheduling.Endpoint) ([]fwkscheduling.Endpoint, []fwkscheduling.Endpoint) {
 	stickyPods := make([]fwkscheduling.Endpoint, 0, len(pods))
 	nonStickyPods := make([]fwkscheduling.Endpoint, 0, len(pods))
 	for _, endpoint := range pods {
@@ -132,11 +139,11 @@ func (f *PrefixCacheFilter) partitionPods(pods []fwkscheduling.Endpoint) ([]fwks
 	return stickyPods, nonStickyPods
 }
 
-func (f *PrefixCacheFilter) shouldKeepNonSticky() bool {
+func (f *Filter) shouldKeepNonSticky() bool {
 	return f.nextRandFloat() >= f.pFilter
 }
 
-func (f *PrefixCacheFilter) nextRandFloat() float64 {
+func (f *Filter) nextRandFloat() float64 {
 	if f.randFloat != nil {
 		return f.randFloat()
 	}
@@ -148,7 +155,7 @@ func (f *PrefixCacheFilter) nextRandFloat() float64 {
 	return f.rng.Float64()
 }
 
-func (f *PrefixCacheFilter) shouldBreakStickiness(stickyPods, nonStickyPods []fwkscheduling.Endpoint) bool {
+func (f *Filter) shouldBreakStickiness(stickyPods, nonStickyPods []fwkscheduling.Endpoint) bool {
 	if f.maxTTFTPenaltyMs <= 0 || len(stickyPods) == 0 || len(nonStickyPods) == 0 {
 		return false
 	}
@@ -218,16 +225,16 @@ func latencyPrediction(endpoint fwkscheduling.Endpoint) (*latencyattr.LatencyPre
 	return prediction, true
 }
 
-func parseAndValidateParameters(raw json.RawMessage) (PrefixCacheFilterConfig, error) {
+func parseAndValidateParameters(raw json.RawMessage) (Config, error) {
 	params := pluginParameters{}
 	if len(raw) > 0 {
 		decoder := json.NewDecoder(bytes.NewReader(raw))
 		decoder.DisallowUnknownFields()
 		if err := decoder.Decode(&params); err != nil {
-			return PrefixCacheFilterConfig{}, fmt.Errorf("invalid parameters: %w", err)
+			return Config{}, fmt.Errorf("invalid parameters: %w", err)
 		}
 	}
-	config := PrefixCacheFilterConfig{
+	config := Config{
 		Threshold:        defaultThreshold,
 		PFilter:          defaultPFilter,
 		MaxTTFTPenaltyMs: defaultMaxTTFTPenaltyMs,
@@ -242,42 +249,30 @@ func parseAndValidateParameters(raw json.RawMessage) (PrefixCacheFilterConfig, e
 		config.MaxTTFTPenaltyMs = *params.MaxTTFTPenaltyMs
 	}
 	if config.Threshold < 0 || config.Threshold > 1 {
-		return PrefixCacheFilterConfig{}, fmt.Errorf("threshold must be between 0 and 1")
+		return Config{}, fmt.Errorf("threshold must be between 0 and 1")
 	}
 	if config.PFilter < 0 || config.PFilter > 1 {
-		return PrefixCacheFilterConfig{}, fmt.Errorf("pFilter must be between 0 and 1")
+		return Config{}, fmt.Errorf("pFilter must be between 0 and 1")
 	}
 	if config.MaxTTFTPenaltyMs < 0 {
-		return PrefixCacheFilterConfig{}, fmt.Errorf("maxTTFTPenaltyMs must be greater than or equal to 0")
+		return Config{}, fmt.Errorf("maxTTFTPenaltyMs must be greater than or equal to 0")
 	}
 	return config, nil
-}
-
-func prefixCacheScoreFromEndpoint(endpoint fwkscheduling.Endpoint) float64 {
-	value, ok := endpoint.Get(prefixattr.PrefixCacheMatchInfoKey)
-	if !ok {
-		return 0
-	}
-	matchInfo, ok := value.(*prefixattr.PrefixCacheMatchInfo)
-	if !ok || matchInfo == nil {
-		return 0
-	}
-	return utils.ComputePrefixCacheScore(matchInfo.MatchBlocks(), matchInfo.TotalBlocks())
 }
 
 func effectivePrefixScore(endpoint fwkscheduling.Endpoint) float64 {
 	if info, ok := utils.GetDirect(endpoint); ok && utils.Validate(info) == nil {
 		return maxPrefillPrefixScore(info.PrefillPods)
 	}
-	return prefixCacheScoreFromEndpoint(endpoint)
+	return score.PrefixCacheScoreFromEndpoint(endpoint)
 }
 
 func maxPrefillPrefixScore(pods []fwkscheduling.ScoredEndpoint) float64 {
 	maxScore := 0.0
 	for _, pod := range pods {
-		score := prefixCacheScoreFromEndpoint(pod.Endpoint)
-		if score > maxScore {
-			maxScore = score
+		prefixScore := score.PrefixCacheScoreFromEndpoint(pod.Endpoint)
+		if prefixScore > maxScore {
+			maxScore = prefixScore
 		}
 	}
 	return maxScore

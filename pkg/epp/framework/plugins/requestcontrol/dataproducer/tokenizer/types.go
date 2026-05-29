@@ -30,8 +30,8 @@ type InitializeRequest struct {
 	TokenizerName string
 }
 
-// TokenizeRequest carries plain-text tokenization inputs.
-type TokenizeRequest struct {
+// Request carries plain-text tokenization inputs.
+type Request struct {
 	Model            string
 	Prompt           string
 	AddSpecialTokens bool
@@ -85,11 +85,11 @@ type ChatCompleteRequest struct {
 	MediaIOKWargsJSON      string
 }
 
-// Tokenizer abstracts the transport used by the plugin.
-type Tokenizer interface {
+// Backend abstracts the transport used by the plugin.
+type Backend interface {
 	Close() error
 	Initialize(ctx context.Context, request InitializeRequest) error
-	Tokenize(ctx context.Context, request TokenizeRequest) (*TokenizationResult, error)
+	Tokenize(ctx context.Context, request Request) (*TokenizationResult, error)
 	Complete(ctx context.Context, request CompleteRequest) (*TokenizationResult, error)
 	ChatComplete(ctx context.Context, request ChatCompleteRequest) (*TokenizationResult, error)
 }

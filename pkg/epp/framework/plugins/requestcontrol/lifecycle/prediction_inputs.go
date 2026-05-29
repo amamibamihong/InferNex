@@ -17,18 +17,17 @@ import (
 
 	predictioninputattr "hermes-router/pkg/epp/framework/plugins/datalayer/attribute/predictioninput"
 	"hermes-router/pkg/epp/internal/predictiondata"
-	"hermes-router/pkg/epp/internal/utils"
 )
 
 func selectedPredictionInputs(selected fwkscheduling.Endpoint) (map[string]predictiondata.Input, map[string]string) {
 	if selected == nil {
 		return nil, nil
 	}
-	if info, ok := utils.GetDirect(selected); ok && info != nil && info.SelectedPrefillPod != nil && info.SelectedPrefillPod.Endpoint != nil && info.SelectedDecodePod != nil && info.SelectedDecodePod.Endpoint != nil {
+	if prefillEP, decodeEP, ok := selectedPDRouteEndpoints(selected); ok {
 		inputs := make(map[string]predictiondata.Input, 2)
 		reasons := make(map[string]string, 2)
-		collectPredictionInput(predictiondata.RolePrefill, info.SelectedPrefillPod.Endpoint, inputs, reasons)
-		collectPredictionInput(predictiondata.RoleDecode, info.SelectedDecodePod.Endpoint, inputs, reasons)
+		collectPredictionInput(predictiondata.RolePrefill, prefillEP, inputs, reasons)
+		collectPredictionInput(predictiondata.RoleDecode, decodeEP, inputs, reasons)
 		return emptyToNil(inputs), emptyStringMapToNil(reasons)
 	}
 
@@ -38,16 +37,25 @@ func selectedPredictionInputs(selected fwkscheduling.Endpoint) (map[string]predi
 	return emptyToNil(inputs), emptyStringMapToNil(reasons)
 }
 
-func collectPredictionInput(role string, endpoint fwkscheduling.Endpoint, inputs map[string]predictiondata.Input, reasons map[string]string) {
+func collectPredictionInput(
+	role string,
+	endpoint fwkscheduling.Endpoint,
+	inputs map[string]predictiondata.Input,
+	reasons map[string]string,
+) {
 	if endpoint == nil {
 		return
 	}
 	if input, ok := predictionInput(endpoint); ok {
-		inputs[role] = input
+		if inputs != nil {
+			inputs[role] = input
+		}
 		return
 	}
 	if reason, ok := missingFeatureReason(endpoint); ok {
-		reasons[role] = reason
+		if reasons != nil {
+			reasons[role] = reason
+		}
 	}
 }
 

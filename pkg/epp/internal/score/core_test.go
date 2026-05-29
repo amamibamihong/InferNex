@@ -80,7 +80,7 @@ func TestWeightedBadnessAveragesActiveSignals(t *testing.T) {
 
 func TestWeightedBadnessSkipsNonPositiveWeights(t *testing.T) {
 	signals := []Signal{
-		{Name: "kv", Weight: 0, Badness: 1},   // skipped
+		{Name: "kv", Weight: 0, Badness: 1},     // skipped
 		{Name: "queue", Weight: -1, Badness: 1}, // skipped
 		{Name: "inflight", Weight: 2, Badness: 0.3},
 	}
@@ -104,7 +104,7 @@ func TestWeightedBadnessReturnsFalseWhenAllSkipped(t *testing.T) {
 func TestWeightedBadnessClampsPerSignalBadness(t *testing.T) {
 	signals := []Signal{
 		{Name: "out-of-range", Weight: 1, Badness: 1.5}, // clamped to 1
-		{Name: "negative", Weight: 1, Badness: -0.2},     // clamped to 0
+		{Name: "negative", Weight: 1, Badness: -0.2},    // clamped to 0
 	}
 	got, ok := WeightedBadness(signals)
 	if !ok {
@@ -117,8 +117,8 @@ func TestWeightedBadnessClampsPerSignalBadness(t *testing.T) {
 func TestSelectBestPrefillRandomizesEqualBadness(t *testing.T) {
 	rng := rand.New(rand.NewSource(1))
 	weights := PrefillWeights{KVWeight: 1, PrefixWeight: 1, QueueWeight: 1, InflightWeight: 1}
-	first := utils.NewScoredEndpoint("prefill-a", "10.0.31.1", utils.TestInferencePort, 0, 2, 20, 0, nil)
-	second := utils.NewScoredEndpoint("prefill-b", "10.0.31.2", utils.TestInferencePort, 0, 2, 20, 0, nil)
+	first := utils.NewScoredEndpoint("prefill-a", "10.0.31.1", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 2, KVUsage: 20, Running: 0}, nil)
+	second := utils.NewScoredEndpoint("prefill-b", "10.0.31.2", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 2, KVUsage: 20, Running: 0}, nil)
 
 	selected, badness := SelectBestPrefill([]fwkscheduling.ScoredEndpoint{first, second}, 2, 0, weights, rng.Intn)
 
@@ -136,10 +136,15 @@ func TestSelectBestPrefillRandomizesEqualBadness(t *testing.T) {
 func TestSelectBestDecodeRandomizesEqualBadness(t *testing.T) {
 	rng := rand.New(rand.NewSource(1))
 	weights := DecodeWeights{RunningWeight: 1, KVWeight: 1, QueueWeight: 1, InflightWeight: 1}
-	first := utils.NewScoredEndpoint("decode-a", "10.0.32.1", utils.TestInferencePort, 0, 3, 30, 4, nil)
-	second := utils.NewScoredEndpoint("decode-b", "10.0.32.2", utils.TestInferencePort, 0, 3, 30, 4, nil)
+	first := utils.NewScoredEndpoint("decode-a", "10.0.32.1", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 3, KVUsage: 30, Running: 4}, nil)
+	second := utils.NewScoredEndpoint("decode-b", "10.0.32.2", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 3, KVUsage: 30, Running: 4}, nil)
 
-	selected, badness := SelectBestDecode([]fwkscheduling.ScoredEndpoint{first, second}, 4, 3, 0, weights, rng.Intn)
+	selected, badness := SelectBestDecode(
+		[]fwkscheduling.ScoredEndpoint{first, second},
+		DecodeLimits{MaxRunning: 4, MaxQueue: 3},
+		weights,
+		rng.Intn,
+	)
 
 	if selected == nil || selected.Endpoint == nil {
 		t.Fatal("expected a selected decode endpoint")

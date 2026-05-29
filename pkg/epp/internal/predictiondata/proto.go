@@ -10,10 +10,12 @@
  * See the Mulan PSL v2 for more details.
  */
 
+// Package predictiondata provides shared prediction request and response types.
 package predictiondata
 
 import pb "hermes-router/api/prediction/v1"
 
+// InputToProto provides the exported InputToProto operation.
 func InputToProto(input Input) *pb.PredictInput {
 	return &pb.PredictInput{
 		InputId:              int32(input.InputID),
@@ -31,6 +33,7 @@ func InputToProto(input Input) *pb.PredictInput {
 	}
 }
 
+// InputFromProto provides the exported InputFromProto operation.
 func InputFromProto(input *pb.PredictInput) Input {
 	if input == nil {
 		return Input{}
@@ -51,6 +54,7 @@ func InputFromProto(input *pb.PredictInput) Input {
 	}
 }
 
+// OutputToProto provides the exported OutputToProto operation.
 func OutputToProto(output Output) *pb.PredictOutput {
 	return &pb.PredictOutput{
 		InputId:             int32(output.InputID),
@@ -60,6 +64,7 @@ func OutputToProto(output Output) *pb.PredictOutput {
 	}
 }
 
+// OutputFromProto provides the exported OutputFromProto operation.
 func OutputFromProto(output *pb.PredictOutput) Output {
 	if output == nil {
 		return Output{}

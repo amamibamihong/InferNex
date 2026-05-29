@@ -10,6 +10,7 @@
  * See the Mulan PSL v2 for more details.
  */
 
+// Package npu provides NPU data-layer source, extractor, and attribute support.
 package npu
 
 import (
@@ -22,50 +23,67 @@ import (
 // extractor publishes the current NPU state for a pod.
 const DefaultStateAttributeKey = "NPUStateKey"
 
-// NPUDataStatus describes whether the published state is fresh enough to act on.
-type NPUDataStatus string
+// DataStatus describes whether the published state is fresh enough to act on.
+type DataStatus string
 
 const (
-	NPUDataPresent NPUDataStatus = "Present"
-	NPUDataStale   NPUDataStatus = "Stale"
+	// DataPresent is an exported constant used by Hermes Router.
+	DataPresent DataStatus = "Present"
+	// DataStale is an exported constant used by Hermes Router.
+	DataStale DataStatus = "Stale"
 )
 
-// NPUState is the per-endpoint, pod-scoped NPU snapshot stored on
+// State is the per-endpoint, pod-scoped NPU snapshot stored on
 // Endpoint.GetAttributes(). All utilization values are percentages (0-100).
-type NPUState struct {
-	ObservationTime            time.Time
-	DataStatus                 NPUDataStatus
-	DeviceCount                int
-	AICoreUtilizationAvg       float64
-	AICoreUtilizationMax       float64
-	HBMUtilizationAvg          float64
-	HBMUtilizationMax          float64
+type State struct {
+	// ObservationTime stores the ObservationTime value.
+	ObservationTime time.Time
+	// DataStatus stores the DataStatus value.
+	DataStatus DataStatus
+	// DeviceCount stores the DeviceCount value.
+	DeviceCount int
+	// AICoreUtilizationAvg stores the AICoreUtilizationAvg value.
+	AICoreUtilizationAvg float64
+	// AICoreUtilizationMax stores the AICoreUtilizationMax value.
+	AICoreUtilizationMax float64
+	// HBMUtilizationAvg stores the HBMUtilizationAvg value.
+	HBMUtilizationAvg float64
+	// HBMUtilizationMax stores the HBMUtilizationMax value.
+	HBMUtilizationMax float64
+	// HBMBandwidthUtilizationAvg stores the HBMBandwidthUtilizationAvg value.
 	HBMBandwidthUtilizationAvg float64
+	// HBMBandwidthUtilizationMax stores the HBMBandwidthUtilizationMax value.
 	HBMBandwidthUtilizationMax float64
-	Devices                    []NPUDeviceState
+	// Devices stores the Devices value.
+	Devices []DeviceState
 }
 
-// NPUDeviceState mirrors a single device's per-poll utilization snapshot.
+// DeviceState mirrors a single device's per-poll utilization snapshot.
 // (Target, DeviceID) is the device identity: DeviceID is exporter-local and
 // the same value can legitimately appear under different Targets when a pod
 // spans multiple nodes.
-type NPUDeviceState struct {
-	Target                  string
-	DeviceID                string
-	AICoreUtilization       float64
-	HBMUtilization          float64
+type DeviceState struct {
+	// Target stores the Target value.
+	Target string
+	// DeviceID stores the DeviceID value.
+	DeviceID string
+	// AICoreUtilization stores the AICoreUtilization value.
+	AICoreUtilization float64
+	// HBMUtilization stores the HBMUtilization value.
+	HBMUtilization float64
+	// HBMBandwidthUtilization stores the HBMBandwidthUtilization value.
 	HBMBandwidthUtilization float64
 }
 
 // Clone deep-copies the Devices slice so callers cannot mutate stored state
 // through the cloned pointer.
-func (s *NPUState) Clone() fwkdl.Cloneable {
+func (s *State) Clone() fwkdl.Cloneable {
 	if s == nil {
-		return (*NPUState)(nil)
+		return (*State)(nil)
 	}
 	cloned := *s
 	if s.Devices != nil {
-		cloned.Devices = make([]NPUDeviceState, len(s.Devices))
+		cloned.Devices = make([]DeviceState, len(s.Devices))
 		copy(cloned.Devices, s.Devices)
 	}
 	return &cloned

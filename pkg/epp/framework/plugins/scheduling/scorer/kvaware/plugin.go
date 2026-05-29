@@ -27,6 +27,7 @@ import (
 )
 
 const (
+	// PluginType is the registered plugin type identifier.
 	PluginType                     = "kvcache-aware-scorer"
 	defaultKVCacheNotHitRateWeight = 1.0
 	defaultXPUCacheUsageWeight     = 1.0
@@ -51,13 +52,19 @@ type pluginParameters struct {
 	DeprecatedKVCacheManagerPort          int      `json:"kvCacheManagerPort,omitempty"`
 }
 
+// Parameters describes Parameters data used by Hermes Router.
 type Parameters struct {
+	// KVCacheNotHitRateWeight stores the KVCacheNotHitRateWeight value.
 	KVCacheNotHitRateWeight float64
-	XPUCacheUsageWeight     float64
-	WaitingRequestWeight    float64
-	InflightWeight          float64
+	// XPUCacheUsageWeight stores the XPUCacheUsageWeight value.
+	XPUCacheUsageWeight float64
+	// WaitingRequestWeight stores the WaitingRequestWeight value.
+	WaitingRequestWeight float64
+	// InflightWeight stores the InflightWeight value.
+	InflightWeight float64
 }
 
+// KVCacheAwareScorer describes KVCacheAwareScorer data used by Hermes Router.
 type KVCacheAwareScorer struct {
 	typedName fwkplugin.TypedName
 	params    Parameters
@@ -65,6 +72,7 @@ type KVCacheAwareScorer struct {
 
 var _ fwkscheduling.Scorer = (*KVCacheAwareScorer)(nil)
 
+// Factory constructs a plugin instance from raw parameters.
 func Factory(name string, raw json.RawMessage, _ fwkplugin.Handle) (fwkplugin.Plugin, error) {
 	params, err := parseAndValidateParameters(raw)
 	if err != nil {
@@ -73,6 +81,7 @@ func Factory(name string, raw json.RawMessage, _ fwkplugin.Handle) (fwkplugin.Pl
 	return New(name, params), nil
 }
 
+// New constructs a plugin instance with validated configuration.
 func New(name string, params Parameters) *KVCacheAwareScorer {
 	return &KVCacheAwareScorer{
 		typedName: fwkplugin.TypedName{Type: PluginType, Name: name},
@@ -80,14 +89,17 @@ func New(name string, params Parameters) *KVCacheAwareScorer {
 	}
 }
 
+// TypedName returns the framework plugin type and instance name.
 func (s *KVCacheAwareScorer) TypedName() fwkplugin.TypedName {
 	return s.typedName
 }
 
+// Category returns the scheduling scorer category.
 func (s *KVCacheAwareScorer) Category() fwkscheduling.ScorerCategory {
 	return fwkscheduling.Affinity
 }
 
+// Score assigns scheduling scores to candidate endpoints.
 func (s *KVCacheAwareScorer) Score(
 	ctx context.Context,
 	state *fwkscheduling.CycleState,
@@ -106,7 +118,7 @@ func (s *KVCacheAwareScorer) Score(
 		if endpoint == nil {
 			continue
 		}
-		scores[endpoint] = score.ScoreAggregate(endpoint, maxQueue, maxInflight, s.aggregateWeights())
+		scores[endpoint] = score.Aggregate(endpoint, maxQueue, maxInflight, s.aggregateWeights())
 	}
 
 	return scores
@@ -138,6 +150,8 @@ func parseAndValidateParameters(raw json.RawMessage) (Parameters, error) {
 		params.KVCacheNotHitRateWeight = *decoded.KVCacheNotHitRateWeight
 	} else if decoded.LegacyKVCacheHitNotRateWeight != nil {
 		params.KVCacheNotHitRateWeight = *decoded.LegacyKVCacheHitNotRateWeight
+	} else {
+		// Keep the default weight when neither current nor legacy parameter is set.
 	}
 	if decoded.XPUCacheUsageWeight != nil {
 		params.XPUCacheUsageWeight = *decoded.XPUCacheUsageWeight
@@ -155,7 +169,8 @@ func parseAndValidateParameters(raw json.RawMessage) (Parameters, error) {
 }
 
 func validateParameters(params Parameters) error {
-	if params.KVCacheNotHitRateWeight < 0 || params.XPUCacheUsageWeight < 0 || params.WaitingRequestWeight < 0 || params.InflightWeight < 0 {
+	if params.KVCacheNotHitRateWeight < 0 || params.XPUCacheUsageWeight < 0 ||
+		params.WaitingRequestWeight < 0 || params.InflightWeight < 0 {
 		return fmt.Errorf("weights must be greater than or equal to 0")
 	}
 	if params.KVCacheNotHitRateWeight+params.XPUCacheUsageWeight+params.WaitingRequestWeight+params.InflightWeight <= 0 {

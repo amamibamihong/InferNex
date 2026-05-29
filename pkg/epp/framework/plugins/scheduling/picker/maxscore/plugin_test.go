@@ -31,9 +31,9 @@ func TestFactory(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	picker, ok := plugin.(*MaxScorePicker)
+	picker, ok := plugin.(*Picker)
 	if !ok {
-		t.Fatalf("expected *MaxScorePicker, got %T", plugin)
+		t.Fatalf("expected *Picker, got %T", plugin)
 	}
 	if picker.TypedName().Type != PluginType {
 		t.Fatalf("expected plugin type %q, got %q", PluginType, picker.TypedName().Type)
@@ -50,7 +50,7 @@ func TestFactoryRejectsInvalidParameters(t *testing.T) {
 }
 
 func TestPickChoosesOneHighestScoreCandidate(t *testing.T) {
-	picker := &MaxScorePicker{typedName: fwkplugin.TypedName{Type: PluginType, Name: "max-score"}, rng: rand.New(rand.NewSource(1))}
+	picker := &Picker{typedName: fwkplugin.TypedName{Type: PluginType, Name: "max-score"}, rng: rand.New(rand.NewSource(1))}
 	first := newMaxScoreTestScoredPod("pod-a", 1.2)
 	second := newMaxScoreTestScoredPod("pod-b", 2.4)
 	third := newMaxScoreTestScoredPod("pod-c", 0.8)
@@ -65,7 +65,7 @@ func TestPickChoosesOneHighestScoreCandidate(t *testing.T) {
 }
 
 func TestPickPreparesPDCandidates(t *testing.T) {
-	picker := &MaxScorePicker{typedName: fwkplugin.TypedName{Type: PluginType, Name: "max-score"}, rng: rand.New(rand.NewSource(1))}
+	picker := &Picker{typedName: fwkplugin.TypedName{Type: PluginType, Name: "max-score"}, rng: rand.New(rand.NewSource(1))}
 	invalidLeader := newMaxScoreTestEndpoint("leader-invalid")
 	utils.Set(invalidLeader, &utils.PDGroupInfo{GroupID: "invalid"})
 

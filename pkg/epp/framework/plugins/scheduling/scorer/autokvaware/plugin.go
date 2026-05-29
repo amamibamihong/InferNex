@@ -10,10 +10,10 @@
  * See the Mulan PSL v2 for more details.
  */
 
+// Package autokvaware provides the automatic KV-cache-aware scorer plugin.
 package autokvaware
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -29,6 +29,7 @@ import (
 )
 
 const (
+	// PluginType is the registered plugin type identifier.
 	PluginType                     = "auto-kvcache-aware-scorer"
 	defaultKVCacheNotHitRateWeight = 1.0
 	defaultXPUCacheUsageWeight     = 1.0
@@ -65,23 +66,39 @@ type pluginParameters struct {
 	DeprecatedKVCacheManagerPort          int      `json:"kvCacheManagerPort,omitempty"`
 }
 
+// Config describes Config data used by Hermes Router.
 type Config struct {
+	// KVCacheNotHitRateWeight stores the KVCacheNotHitRateWeight value.
 	KVCacheNotHitRateWeight float64
-	XPUCacheUsageWeight     float64
-	WaitingRequestWeight    float64
-	InflightWeight          float64
-	PrefillKVWeight         float64
-	PrefillPrefixWeight     float64
-	PrefillQueueWeight      float64
-	PrefillInflightWeight   float64
-	DecodeRunningWeight     float64
-	DecodeKVWeight          float64
-	DecodeQueueWeight       float64
-	DecodeInflightWeight    float64
-	PrefillScoreWeight      float64
-	DecodeScoreWeight       float64
+	// XPUCacheUsageWeight stores the XPUCacheUsageWeight value.
+	XPUCacheUsageWeight float64
+	// WaitingRequestWeight stores the WaitingRequestWeight value.
+	WaitingRequestWeight float64
+	// InflightWeight stores the InflightWeight value.
+	InflightWeight float64
+	// PrefillKVWeight stores the PrefillKVWeight value.
+	PrefillKVWeight float64
+	// PrefillPrefixWeight stores the PrefillPrefixWeight value.
+	PrefillPrefixWeight float64
+	// PrefillQueueWeight stores the PrefillQueueWeight value.
+	PrefillQueueWeight float64
+	// PrefillInflightWeight stores the PrefillInflightWeight value.
+	PrefillInflightWeight float64
+	// DecodeRunningWeight stores the DecodeRunningWeight value.
+	DecodeRunningWeight float64
+	// DecodeKVWeight stores the DecodeKVWeight value.
+	DecodeKVWeight float64
+	// DecodeQueueWeight stores the DecodeQueueWeight value.
+	DecodeQueueWeight float64
+	// DecodeInflightWeight stores the DecodeInflightWeight value.
+	DecodeInflightWeight float64
+	// PrefillScoreWeight stores the PrefillScoreWeight value.
+	PrefillScoreWeight float64
+	// DecodeScoreWeight stores the DecodeScoreWeight value.
+	DecodeScoreWeight float64
 }
 
+// AutoKVCacheAwareScorer describes AutoKVCacheAwareScorer data used by Hermes Router.
 type AutoKVCacheAwareScorer struct {
 	typedName fwkplugin.TypedName
 	config    Config
@@ -91,6 +108,7 @@ type AutoKVCacheAwareScorer struct {
 
 var _ fwkscheduling.Scorer = (*AutoKVCacheAwareScorer)(nil)
 
+// Factory constructs a plugin instance from raw parameters.
 func Factory(name string, raw json.RawMessage, _ fwkplugin.Handle) (fwkplugin.Plugin, error) {
 	config, err := parseAndValidateParameters(raw)
 	if err != nil {
@@ -99,6 +117,7 @@ func Factory(name string, raw json.RawMessage, _ fwkplugin.Handle) (fwkplugin.Pl
 	return New(name, config), nil
 }
 
+// New constructs a plugin instance with validated configuration.
 func New(name string, config Config) *AutoKVCacheAwareScorer {
 	return &AutoKVCacheAwareScorer{
 		typedName: fwkplugin.TypedName{Type: PluginType, Name: name},
@@ -107,14 +126,17 @@ func New(name string, config Config) *AutoKVCacheAwareScorer {
 	}
 }
 
+// TypedName returns the framework plugin type and instance name.
 func (s *AutoKVCacheAwareScorer) TypedName() fwkplugin.TypedName {
 	return s.typedName
 }
 
+// Category returns the scheduling scorer category.
 func (s *AutoKVCacheAwareScorer) Category() fwkscheduling.ScorerCategory {
 	return fwkscheduling.Balance
 }
 
+// Score assigns scheduling scores to candidate endpoints.
 func (s *AutoKVCacheAwareScorer) Score(
 	ctx context.Context,
 	state *fwkscheduling.CycleState,
@@ -131,7 +153,13 @@ func (s *AutoKVCacheAwareScorer) Score(
 
 	for _, endpoint := range pods {
 		if info, ok := utils.GetDirect(endpoint); ok {
-			groupScore, updated, ok := score.ScorePDGroup(info, s.prefillWeights(), s.decodeWeights(), s.groupWeights(), s.nextRandIntn)
+			groupScore, updated, ok := score.PDGroup(
+				info,
+				s.prefillWeights(),
+				s.decodeWeights(),
+				s.groupWeights(),
+				s.nextRandIntn,
+			)
 			if !ok {
 				continue
 			}
@@ -144,7 +172,7 @@ func (s *AutoKVCacheAwareScorer) Score(
 		if endpoint == nil {
 			continue
 		}
-		scores[endpoint] = score.ScoreAggregate(endpoint, maxAggregateQueue, maxAggregateInflight, s.aggregateWeights())
+		scores[endpoint] = score.Aggregate(endpoint, maxAggregateQueue, maxAggregateInflight, s.aggregateWeights())
 	}
 
 	return scores
@@ -198,18 +226,16 @@ func (s *AutoKVCacheAwareScorer) groupWeights() score.GroupWeights {
 
 func parseAndValidateParameters(raw json.RawMessage) (Config, error) {
 	params := pluginParameters{}
-	if len(raw) > 0 {
-		decoder := json.NewDecoder(bytes.NewReader(raw))
-		decoder.DisallowUnknownFields()
-		if err := decoder.Decode(&params); err != nil {
-			return Config{}, fmt.Errorf("invalid parameters: %w", err)
-		}
+	if err := utils.DecodePluginParameters(raw, &params); err != nil {
+		return Config{}, err
 	}
 	config := resolveConfig(Config{})
 	if params.KVCacheNotHitRateWeight != nil {
 		config.KVCacheNotHitRateWeight = *params.KVCacheNotHitRateWeight
 	} else if params.LegacyKVCacheHitNotRateWeight != nil {
 		config.KVCacheNotHitRateWeight = *params.LegacyKVCacheHitNotRateWeight
+	} else {
+		// Keep the default weight when neither current nor legacy parameter is set.
 	}
 	if params.XPUCacheUsageWeight != nil {
 		config.XPUCacheUsageWeight = *params.XPUCacheUsageWeight
@@ -284,7 +310,10 @@ func resolveConfig(config Config) Config {
 }
 
 func aggregateBadnessSum(config Config) float64 {
-	return config.KVCacheNotHitRateWeight + config.XPUCacheUsageWeight + config.WaitingRequestWeight + config.InflightWeight
+	return config.KVCacheNotHitRateWeight +
+		config.XPUCacheUsageWeight +
+		config.WaitingRequestWeight +
+		config.InflightWeight
 }
 
 func prefillBadnessSum(config Config) float64 {
@@ -296,16 +325,41 @@ func decodeBadnessSum(config Config) float64 {
 }
 
 func validWeights(config Config) bool {
-	if config.KVCacheNotHitRateWeight < 0 || config.XPUCacheUsageWeight < 0 || config.WaitingRequestWeight < 0 || config.InflightWeight < 0 ||
-		config.PrefillKVWeight < 0 || config.PrefillPrefixWeight < 0 || config.PrefillQueueWeight < 0 || config.PrefillInflightWeight < 0 ||
-		config.DecodeRunningWeight < 0 || config.DecodeKVWeight < 0 || config.DecodeQueueWeight < 0 || config.DecodeInflightWeight < 0 ||
-		config.PrefillScoreWeight < 0 || config.DecodeScoreWeight < 0 {
+	if hasNegativeWeight(autoWeights(config)...) {
 		return false
 	}
 	return aggregateBadnessSum(config) > 0 &&
 		prefillBadnessSum(config) > 0 &&
 		decodeBadnessSum(config) > 0 &&
 		config.PrefillScoreWeight+config.DecodeScoreWeight > 0
+}
+
+func autoWeights(config Config) []float64 {
+	return []float64{
+		config.KVCacheNotHitRateWeight,
+		config.XPUCacheUsageWeight,
+		config.WaitingRequestWeight,
+		config.InflightWeight,
+		config.PrefillKVWeight,
+		config.PrefillPrefixWeight,
+		config.PrefillQueueWeight,
+		config.PrefillInflightWeight,
+		config.DecodeRunningWeight,
+		config.DecodeKVWeight,
+		config.DecodeQueueWeight,
+		config.DecodeInflightWeight,
+		config.PrefillScoreWeight,
+		config.DecodeScoreWeight,
+	}
+}
+
+func hasNegativeWeight(weights ...float64) bool {
+	for _, weight := range weights {
+		if weight < 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func aggregateEndpoints(pods []fwkscheduling.Endpoint) []fwkscheduling.Endpoint {

@@ -111,8 +111,8 @@ func TestFactoryValidationErrors(t *testing.T) {
 
 func TestExpectedInputType(t *testing.T) {
 	e := New(testExtractorName, testAttributeKey, testStaleAfter)
-	if got := e.ExpectedInputType(); got != npusrc.PodType {
-		t.Fatalf("ExpectedInputType() = %v, want %v", got, npusrc.PodType)
+	if got := e.ExpectedInputType(); got != npusrc.PodType() {
+		t.Fatalf("ExpectedInputType() = %v, want %v", got, npusrc.PodType())
 	}
 }
 
@@ -155,7 +155,7 @@ func TestExtractUnmatchedAgesStoredStateToStale(t *testing.T) {
 		if err := e.Extract(context.Background(), freshPod, ep); err != nil {
 			t.Fatalf("seed Extract: %v", err)
 		}
-		if got := extractedState(t, ep).DataStatus; got != attrnpu.NPUDataPresent {
+		if got := extractedState(t, ep).DataStatus; got != attrnpu.DataPresent {
 			t.Fatalf("seeded DataStatus = %q, want Present", got)
 		}
 
@@ -166,7 +166,7 @@ func TestExtractUnmatchedAgesStoredStateToStale(t *testing.T) {
 		if err := e.Extract(context.Background(), npusrc.Pod{Matched: false}, ep); err != nil {
 			t.Fatalf("unmatched Extract: %v", err)
 		}
-		if got := extractedState(t, ep).DataStatus; got != attrnpu.NPUDataStale {
+		if got := extractedState(t, ep).DataStatus; got != attrnpu.DataStale {
 			t.Fatalf("aged DataStatus = %q, want Stale", got)
 		}
 	})
@@ -184,7 +184,7 @@ func TestExtractUnmatchedAgesStoredStateToStale(t *testing.T) {
 		if err := e.Extract(context.Background(), npusrc.Pod{Matched: false}, ep); err != nil {
 			t.Fatalf("unmatched Extract: %v", err)
 		}
-		if got := extractedState(t, ep).DataStatus; got != attrnpu.NPUDataPresent {
+		if got := extractedState(t, ep).DataStatus; got != attrnpu.DataPresent {
 			t.Fatalf("DataStatus = %q, want Present at boundary", got)
 		}
 	})
@@ -236,7 +236,7 @@ func TestExtractMatchedPodOverwritesStaleState(t *testing.T) {
 	if err := e.Extract(context.Background(), firstPod, ep); err != nil {
 		t.Fatalf("seed Extract: %v", err)
 	}
-	if got := extractedState(t, ep).DataStatus; got != attrnpu.NPUDataPresent {
+	if got := extractedState(t, ep).DataStatus; got != attrnpu.DataPresent {
 		t.Fatalf("seeded DataStatus = %q, want Present", got)
 	}
 
@@ -245,7 +245,7 @@ func TestExtractMatchedPodOverwritesStaleState(t *testing.T) {
 	if err := e.Extract(context.Background(), npusrc.Pod{Matched: false}, ep); err != nil {
 		t.Fatalf("age Extract: %v", err)
 	}
-	if got := extractedState(t, ep).DataStatus; got != attrnpu.NPUDataStale {
+	if got := extractedState(t, ep).DataStatus; got != attrnpu.DataStale {
 		t.Fatalf("aged DataStatus = %q, want Stale", got)
 	}
 
@@ -256,7 +256,7 @@ func TestExtractMatchedPodOverwritesStaleState(t *testing.T) {
 		t.Fatalf("refresh Extract: %v", err)
 	}
 	state := extractedState(t, ep)
-	if state.DataStatus != attrnpu.NPUDataPresent {
+	if state.DataStatus != attrnpu.DataPresent {
 		t.Fatalf("refreshed DataStatus = %q, want Present", state.DataStatus)
 	}
 	if !state.ObservationTime.Equal(refreshObservedAt) {
@@ -278,15 +278,15 @@ func TestExtractMatchedPodOverwritesStaleState(t *testing.T) {
 	}
 }
 
-func extractedState(t *testing.T, ep fwkdl.Endpoint) *attrnpu.NPUState {
+func extractedState(t *testing.T, ep fwkdl.Endpoint) *attrnpu.State {
 	t.Helper()
 	value, ok := ep.GetAttributes().Get(testAttributeKey)
 	if !ok {
 		t.Fatalf("expected attribute %q to be set", testAttributeKey)
 	}
-	state, ok := value.(*attrnpu.NPUState)
+	state, ok := value.(*attrnpu.State)
 	if !ok || state == nil {
-		t.Fatalf("attribute %q is %T, want non-nil *NPUState", testAttributeKey, value)
+		t.Fatalf("attribute %q is %T, want non-nil *State", testAttributeKey, value)
 	}
 	return state
 }
@@ -319,7 +319,7 @@ func TestExtractMatchedPodPublishesState(t *testing.T) {
 		}
 		state := extractedState(t, ep)
 
-		if state.DataStatus != attrnpu.NPUDataPresent {
+		if state.DataStatus != attrnpu.DataPresent {
 			t.Fatalf("DataStatus = %q, want Present", state.DataStatus)
 		}
 		if state.DeviceCount != pod.DeviceCount {
@@ -355,7 +355,7 @@ func TestExtractMatchedPodPublishesState(t *testing.T) {
 			t.Fatalf("Extract: %v", err)
 		}
 		state := extractedState(t, ep)
-		if state.DataStatus != attrnpu.NPUDataStale {
+		if state.DataStatus != attrnpu.DataStale {
 			t.Fatalf("DataStatus = %q, want Stale", state.DataStatus)
 		}
 	})
@@ -380,7 +380,7 @@ func TestExtractClampsFutureObservationTime(t *testing.T) {
 	if !state.ObservationTime.Equal(now) {
 		t.Fatalf("expected ObservationTime clamped to now (%v), got %v", now, state.ObservationTime)
 	}
-	if state.DataStatus != attrnpu.NPUDataPresent {
+	if state.DataStatus != attrnpu.DataPresent {
 		t.Fatalf("clamped state should be Present, got %s", state.DataStatus)
 	}
 
@@ -389,7 +389,7 @@ func TestExtractClampsFutureObservationTime(t *testing.T) {
 	if err := e.Extract(context.Background(), npusrc.Pod{Matched: false}, ep); err != nil {
 		t.Fatalf("age Extract: %v", err)
 	}
-	if got := extractedState(t, ep).DataStatus; got != attrnpu.NPUDataStale {
+	if got := extractedState(t, ep).DataStatus; got != attrnpu.DataStale {
 		t.Fatalf("expected aged to Stale, got %s", got)
 	}
 }
@@ -411,7 +411,7 @@ func TestExtractAllocatesFreshStatePerCall(t *testing.T) {
 	s1 := extractedState(t, ep1)
 	s2 := extractedState(t, ep2)
 	if s1 == s2 {
-		t.Fatalf("expected distinct *NPUState pointers, got identical %p", s1)
+		t.Fatalf("expected distinct *State pointers, got identical %p", s1)
 	}
 }
 

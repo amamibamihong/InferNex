@@ -17,10 +17,10 @@ import (
 	"fmt"
 )
 
-// FakeTokenizer implements Tokenizer for unit tests.
+// FakeTokenizer implements Backend for unit tests.
 type FakeTokenizer struct {
 	InitializeFn   func(ctx context.Context, req InitializeRequest) error
-	TokenizeFn     func(ctx context.Context, req TokenizeRequest) (*TokenizationResult, error)
+	TokenizeFn     func(ctx context.Context, req Request) (*TokenizationResult, error)
 	CompleteFn     func(ctx context.Context, req CompleteRequest) (*TokenizationResult, error)
 	ChatCompleteFn func(ctx context.Context, req ChatCompleteRequest) (*TokenizationResult, error)
 	CloseFn        func() error
@@ -36,7 +36,7 @@ func (f *FakeTokenizer) Close() error {
 	return nil
 }
 
-var _ Tokenizer = (*FakeTokenizer)(nil)
+var _ Backend = (*FakeTokenizer)(nil)
 
 func (f *FakeTokenizer) Initialize(ctx context.Context, req InitializeRequest) error {
 	if f.InitializeFn != nil {
@@ -45,7 +45,7 @@ func (f *FakeTokenizer) Initialize(ctx context.Context, req InitializeRequest) e
 	return fmt.Errorf("Initialize not configured")
 }
 
-func (f *FakeTokenizer) Tokenize(ctx context.Context, req TokenizeRequest) (*TokenizationResult, error) {
+func (f *FakeTokenizer) Tokenize(ctx context.Context, req Request) (*TokenizationResult, error) {
 	if f.TokenizeFn != nil {
 		return f.TokenizeFn(ctx, req)
 	}

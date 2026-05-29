@@ -37,7 +37,7 @@ func TestPrepareRequestDataPublishesPrefixCacheMatchInfo(t *testing.T) {
 		t:            t,
 		responseBody: `{"server_score_list":[{"server_ip":"10.0.40.2","l1_hit_ratio":0.75,"l3_hit_ratio":0.50},{"server_ip":"10.0.40.3","l1_hit_ratio":0.25,"l3_hit_ratio":0.50}],"message":"","status":0}`,
 	}
-	producer := NewPrefixCacheProducer("producer", PrefixCacheProducerConfig{
+	producer := New("producer", Config{
 		CacheIndexerAddress: "http://cache-indexer:8080",
 		BlockSize:           4,
 		Timeout:             3 * time.Second,
@@ -70,7 +70,7 @@ func TestPrepareRequestDataPublishesPrefixCacheMatchInfo(t *testing.T) {
 
 func TestPrepareRequestDataSkipsIndexerWhenTokenIDsMissing(t *testing.T) {
 	client := &mockHTTPClient{t: t}
-	producer := NewPrefixCacheProducer("producer", PrefixCacheProducerConfig{
+	producer := New("producer", Config{
 		CacheIndexerAddress: "http://cache-indexer:8080",
 		BlockSize:           4,
 		Timeout:             3 * time.Second,
@@ -96,7 +96,7 @@ func TestPrepareRequestDataClampsRatiosAndSkipsUnknownIPs(t *testing.T) {
 		t:            t,
 		responseBody: `{"server_score_list":[{"server_ip":"10.0.42.2","l1_hit_ratio":1.5,"l3_hit_ratio":-0.1},{"server_ip":"10.0.42.99","l1_hit_ratio":0.8,"l3_hit_ratio":0.8}],"message":"","status":0}`,
 	}
-	producer := NewPrefixCacheProducer("producer", PrefixCacheProducerConfig{
+	producer := New("producer", Config{
 		CacheIndexerAddress: "http://cache-indexer:8080",
 		BlockSize:           4,
 		Timeout:             3 * time.Second,
@@ -123,7 +123,7 @@ func TestPrepareRequestDataFiltersByTargetPodSelector(t *testing.T) {
 		t:            t,
 		responseBody: `{"server_score_list":[{"server_ip":"10.0.42.2","l1_hit_ratio":1.0,"l3_hit_ratio":1.0}],"message":"","status":0}`,
 	}
-	producer := NewPrefixCacheProducer("producer", PrefixCacheProducerConfig{
+	producer := New("producer", Config{
 		CacheIndexerAddress: "http://cache-indexer:8080",
 		BlockSize:           4,
 		Timeout:             3 * time.Second,
@@ -166,7 +166,7 @@ func TestPrepareRequestDataLogsCacheIndexerScoresAndSummary(t *testing.T) {
 		t:            t,
 		responseBody: `{"server_score_list":[{"server_ip":"10.0.40.2","l1_hit_ratio":0.75,"l3_hit_ratio":0.50},{"server_ip":"10.0.40.3","l1_hit_ratio":0.25,"l3_hit_ratio":0.50},{"server_ip":"10.0.40.4","l1_hit_ratio":0.10,"l3_hit_ratio":0.90},{"server_ip":"10.0.40.5","l1_hit_ratio":0.00,"l3_hit_ratio":0.00}],"message":"","status":0}`,
 	}
-	producer := NewPrefixCacheProducer("producer", PrefixCacheProducerConfig{
+	producer := New("producer", Config{
 		CacheIndexerAddress: "http://cache-indexer:8080",
 		BlockSize:           4,
 		Timeout:             3 * time.Second,
@@ -212,7 +212,7 @@ func TestPrepareRequestDataLogsCacheIndexerScoresAndSummary(t *testing.T) {
 
 func TestPrepareRequestDataLogsSkipWhenTokenIDsMissing(t *testing.T) {
 	ctx, sink := utils.ContextWithRecordingLogger()
-	producer := NewPrefixCacheProducer("producer", PrefixCacheProducerConfig{
+	producer := New("producer", Config{
 		CacheIndexerAddress: "http://cache-indexer:8080",
 		BlockSize:           4,
 		Timeout:             3 * time.Second,
@@ -235,7 +235,7 @@ func TestPrepareRequestDataLogsSkipWhenTokenIDsMissing(t *testing.T) {
 
 func TestPrepareRequestDataLogsErrorWhenIndexerFails(t *testing.T) {
 	ctx, sink := utils.ContextWithRecordingLogger()
-	producer := NewPrefixCacheProducer("producer", PrefixCacheProducerConfig{
+	producer := New("producer", Config{
 		CacheIndexerAddress: "http://cache-indexer:8080",
 		BlockSize:           4,
 		Timeout:             3 * time.Second,
@@ -258,7 +258,7 @@ func TestPrepareRequestDataSkipsEndpointsOutsideTargetRoles(t *testing.T) {
 		t:            t,
 		responseBody: `{"server_score_list":[{"server_ip":"10.0.42.2","l1_hit_ratio":0.8,"l3_hit_ratio":0.2}],"message":"","status":0}`,
 	}
-	producer := NewPrefixCacheProducer("producer", PrefixCacheProducerConfig{
+	producer := New("producer", Config{
 		CacheIndexerAddress: "http://cache-indexer:8080",
 		BlockSize:           4,
 		Timeout:             3 * time.Second,
@@ -288,7 +288,7 @@ func TestPrepareRequestDataSkipsEndpointsOutsideTargetRoles(t *testing.T) {
 
 func TestPrepareRequestDataFailsOpenOnIndexerError(t *testing.T) {
 	client := &mockHTTPClient{t: t, err: errors.New("boom")}
-	producer := NewPrefixCacheProducer("producer", PrefixCacheProducerConfig{
+	producer := New("producer", Config{
 		CacheIndexerAddress: "http://cache-indexer:8080",
 		BlockSize:           4,
 		Timeout:             3 * time.Second,
@@ -312,7 +312,7 @@ func TestPrepareRequestDataFailsOpenOnIndexerErrorStatus(t *testing.T) {
 		t:            t,
 		responseBody: `{"server_score_list":[],"message":"internal error","status":1}`,
 	}
-	producer := NewPrefixCacheProducer("producer", PrefixCacheProducerConfig{
+	producer := New("producer", Config{
 		CacheIndexerAddress: "http://cache-indexer:8080",
 		BlockSize:           4,
 		Timeout:             3 * time.Second,
@@ -332,7 +332,7 @@ func TestPrepareRequestDataFailsOpenOnIndexerErrorStatus(t *testing.T) {
 }
 
 func TestFetchHitRatesReturnsErrorForNonZeroIndexerStatus(t *testing.T) {
-	producer := NewPrefixCacheProducer("producer", PrefixCacheProducerConfig{
+	producer := New("producer", Config{
 		CacheIndexerAddress: "http://cache-indexer:8080",
 		BlockSize:           4,
 		Timeout:             3 * time.Second,
@@ -358,7 +358,7 @@ func TestFetchHitRatesReturnsErrorForNonZeroIndexerStatus(t *testing.T) {
 }
 
 func TestFetchHitRatesIncludesHTTPErrorBody(t *testing.T) {
-	producer := NewPrefixCacheProducer("producer", PrefixCacheProducerConfig{
+	producer := New("producer", Config{
 		CacheIndexerAddress: "http://cache-indexer:8080",
 		BlockSize:           4,
 		Timeout:             3 * time.Second,
@@ -386,7 +386,7 @@ func TestFetchHitRatesIncludesHTTPErrorBody(t *testing.T) {
 
 func TestPrepareRequestDataSkipsIndexerWhenEndpointsEmpty(t *testing.T) {
 	client := &mockHTTPClient{t: t}
-	producer := NewPrefixCacheProducer("producer", PrefixCacheProducerConfig{
+	producer := New("producer", Config{
 		CacheIndexerAddress: "http://cache-indexer:8080",
 		BlockSize:           4,
 		Timeout:             3 * time.Second,
@@ -470,7 +470,7 @@ func TestFactoryRejectsInvalidWeightsAndAddress(t *testing.T) {
 }
 
 func TestProducesAndConsumesDeclarations(t *testing.T) {
-	producer := NewPrefixCacheProducer("producer", PrefixCacheProducerConfig{
+	producer := New("producer", Config{
 		CacheIndexerAddress: "http://cache-indexer:8080",
 		BlockSize:           4,
 		Timeout:             3 * time.Second,
@@ -499,13 +499,13 @@ func TestProducesAndConsumesDeclarations(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected consumed key %q", tokenizedpromptattr.TokenizedPromptKey)
 	}
-	if _, ok := consumed.(tokenizedpromptattr.TokenizedPromptInfo); !ok {
+	if _, ok := consumed.(tokenizedpromptattr.Info); !ok {
 		t.Fatalf("expected consumed value to be TokenizedPromptInfo, got %T", consumed)
 	}
 }
 
 func TestNewPrefixCacheProducerDefaultHTTPClientUsesContextDeadlineOnly(t *testing.T) {
-	producer := NewPrefixCacheProducer("producer", PrefixCacheProducerConfig{
+	producer := New("producer", Config{
 		CacheIndexerAddress: "http://cache-indexer:8080",
 		BlockSize:           4,
 		Timeout:             3 * time.Second,

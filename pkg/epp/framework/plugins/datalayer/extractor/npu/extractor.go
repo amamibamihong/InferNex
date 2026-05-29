@@ -10,6 +10,7 @@
  * See the Mulan PSL v2 for more details.
  */
 
+// Package npu provides NPU data-layer source, extractor, and attribute support.
 package npu
 
 import (
@@ -20,14 +21,14 @@ import (
 	"reflect"
 	"time"
 
-	attrnpu "hermes-router/pkg/epp/framework/plugins/datalayer/attribute/npu"
-	npusrc "hermes-router/pkg/epp/framework/plugins/datalayer/source/npu"
-	"hermes-router/pkg/epp/internal/utils"
-
 	"sigs.k8s.io/controller-runtime/pkg/log"
 	logutil "sigs.k8s.io/gateway-api-inference-extension/pkg/common/observability/logging"
 	fwkdl "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/datalayer"
 	fwkplugin "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/plugin"
+
+	attrnpu "hermes-router/pkg/epp/framework/plugins/datalayer/attribute/npu"
+	npusrc "hermes-router/pkg/epp/framework/plugins/datalayer/source/npu"
+	"hermes-router/pkg/epp/internal/utils"
 )
 
 // NPUExporterExtractorType is the registered plugin type identifier for the
@@ -36,7 +37,7 @@ const NPUExporterExtractorType = "npu-exporter-extractor"
 
 var _ fwkdl.Extractor = (*Extractor)(nil)
 
-// Extractor converts a npusrc.Pod snapshot into an *NPUState attribute on
+// Extractor converts a npusrc.Pod snapshot into an *State attribute on
 // the endpoint. Matched=false snapshots are no-ops so the previously stored
 // value remains visible to downstream consumers.
 type Extractor struct {
@@ -48,8 +49,10 @@ type Extractor struct {
 
 // Parameters is the user-facing extractor configuration.
 type Parameters struct {
-	AttributeKey string         `json:"attributeKey"`
-	StaleAfter   utils.Duration `json:"staleAfter"`
+	// AttributeKey stores the AttributeKey value.
+	AttributeKey string `json:"attributeKey"`
+	// StaleAfter stores the StaleAfter value.
+	StaleAfter utils.Duration `json:"staleAfter"`
 }
 
 // New constructs an Extractor. nowFn is exposed for test injection.
@@ -81,19 +84,22 @@ func Factory(name string, raw json.RawMessage, _ fwkplugin.Handle) (fwkplugin.Pl
 	return New(name, params.AttributeKey, params.StaleAfter.Std()), nil
 }
 
+// TypedName returns the framework plugin type and instance name.
 func (e *Extractor) TypedName() fwkplugin.TypedName {
 	return e.typedName
 }
 
+// ExpectedInputType returns the data type accepted by the extractor.
 func (e *Extractor) ExpectedInputType() reflect.Type {
-	return npusrc.PodType
+	return npusrc.PodType()
 }
 
+// Extract publishes data-layer attributes for an endpoint.
 func (e *Extractor) Extract(ctx context.Context, data any, ep fwkdl.Endpoint) error {
 	logger := log.FromContext(ctx).WithName("npu-extractor")
 	pod, ok := data.(npusrc.Pod)
 	if !ok {
-		return fmt.Errorf("npu extractor %q expected %s input, got %T", e.typedName.Name, npusrc.PodType, data)
+		return fmt.Errorf("npu extractor %q expected %s input, got %T", e.typedName.Name, npusrc.PodType(), data)
 	}
 	if !pod.Matched {
 		logger.V(logutil.DEBUG).Info(
@@ -126,22 +132,22 @@ func (e *Extractor) Extract(ctx context.Context, data any, ep fwkdl.Endpoint) er
 	return nil
 }
 
-// ageStoredState transitions a previously stored *NPUState to NPUDataStale
+// ageStoredState transitions a previously stored *State to DataStale
 // when its ObservationTime is now older than staleAfter.
 func (e *Extractor) ageStoredState(ep fwkdl.Endpoint) {
 	value, ok := ep.GetAttributes().Get(e.attributeKey)
 	if !ok {
 		return
 	}
-	state, ok := value.(*attrnpu.NPUState)
+	state, ok := value.(*attrnpu.State)
 	if !ok || state == nil {
 		return
 	}
-	if state.DataStatus == attrnpu.NPUDataStale {
+	if state.DataStatus == attrnpu.DataStale {
 		return
 	}
 	_, status := e.normalizeObservation(state.ObservationTime)
-	if status == attrnpu.NPUDataPresent {
+	if status == attrnpu.DataPresent {
 		return
 	}
 	aged := *state
@@ -149,10 +155,10 @@ func (e *Extractor) ageStoredState(ep fwkdl.Endpoint) {
 	ep.GetAttributes().Put(e.attributeKey, &aged)
 }
 
-func (e *Extractor) npuState(pod npusrc.Pod) *attrnpu.NPUState {
+func (e *Extractor) npuState(pod npusrc.Pod) *attrnpu.State {
 	observed, status := e.normalizeObservation(pod.ObservedAt)
 	devices := convertDevices(pod.Devices)
-	return &attrnpu.NPUState{
+	return &attrnpu.State{
 		ObservationTime:            observed,
 		DataStatus:                 status,
 		DeviceCount:                len(devices),
@@ -168,24 +174,24 @@ func (e *Extractor) npuState(pod npusrc.Pod) *attrnpu.NPUState {
 
 // normalizeObservation returns the clamped observation time callers should
 // persist, plus the status to publish for that observation.
-func (e *Extractor) normalizeObservation(observationTime time.Time) (time.Time, attrnpu.NPUDataStatus) {
+func (e *Extractor) normalizeObservation(observationTime time.Time) (time.Time, attrnpu.DataStatus) {
 	now := e.nowFn()
 	if observationTime.After(now) {
 		observationTime = now
 	}
 	if now.Sub(observationTime) > e.staleAfter {
-		return observationTime, attrnpu.NPUDataStale
+		return observationTime, attrnpu.DataStale
 	}
-	return observationTime, attrnpu.NPUDataPresent
+	return observationTime, attrnpu.DataPresent
 }
 
-func convertDevices(devices []npusrc.Device) []attrnpu.NPUDeviceState {
-	out := make([]attrnpu.NPUDeviceState, 0, len(devices))
+func convertDevices(devices []npusrc.Device) []attrnpu.DeviceState {
+	out := make([]attrnpu.DeviceState, 0, len(devices))
 	for _, device := range devices {
 		if device.ID == "" {
 			continue
 		}
-		out = append(out, attrnpu.NPUDeviceState{
+		out = append(out, attrnpu.DeviceState{
 			Target:                  device.Target,
 			DeviceID:                device.ID,
 			AICoreUtilization:       device.AICoreUtilization,

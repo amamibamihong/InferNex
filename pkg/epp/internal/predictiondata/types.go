@@ -13,36 +13,58 @@
 package predictiondata
 
 const (
+	// PodTypeAggregate is an exported constant used by Hermes Router.
 	PodTypeAggregate = "aggregate"
-	PodTypePrefill   = "prefill"
-	PodTypeDecode    = "decode"
+	// PodTypePrefill is an exported constant used by Hermes Router.
+	PodTypePrefill = "prefill"
+	// PodTypeDecode is an exported constant used by Hermes Router.
+	PodTypeDecode = "decode"
 
-	RoleLeader  = "leader"
+	// RoleLeader is an exported constant used by Hermes Router.
+	RoleLeader = "leader"
+	// RolePrefill is an exported constant used by Hermes Router.
 	RolePrefill = "prefill"
-	RoleDecode  = "decode"
+	// RoleDecode is an exported constant used by Hermes Router.
+	RoleDecode = "decode"
 )
 
 // Input is the normalized prediction feature row shared by online prediction,
 // lifecycle persistence, and offline training.
 type Input struct {
-	InputID              int     `json:"inputId"`
-	PodType              string  `json:"podType"`
-	InputTokenLength     int     `json:"inputTokenLength"`
-	PrefixCacheScore     float64 `json:"prefixCacheScore"`
-	NumRequestWaiting    int     `json:"numRequestWaiting"`
-	NumRequestRunning    int     `json:"numRequestRunning"`
-	KVCacheUsage         float64 `json:"kvCacheUsage"`
-	InflightTokens       int     `json:"inflightTokens"`
-	HBMUtilization       float64 `json:"hbmUtilization"`
-	AICoreUtilization    float64 `json:"aiCoreUtilization"`
+	// InputID stores the InputID value.
+	InputID int `json:"inputId"`
+	// PodType stores the PodType value.
+	PodType string `json:"podType"`
+	// InputTokenLength stores the InputTokenLength value.
+	InputTokenLength int `json:"inputTokenLength"`
+	// PrefixCacheScore stores the PrefixCacheScore value.
+	PrefixCacheScore float64 `json:"prefixCacheScore"`
+	// NumRequestWaiting stores the NumRequestWaiting value.
+	NumRequestWaiting int `json:"numRequestWaiting"`
+	// NumRequestRunning stores the NumRequestRunning value.
+	NumRequestRunning int `json:"numRequestRunning"`
+	// KVCacheUsage stores the KVCacheUsage value.
+	KVCacheUsage float64 `json:"kvCacheUsage"`
+	// InflightTokens stores the InflightTokens value.
+	InflightTokens int `json:"inflightTokens"`
+	// HBMUtilization stores the HBMUtilization value.
+	HBMUtilization float64 `json:"hbmUtilization"`
+	// AICoreUtilization stores the AICoreUtilization value.
+	AICoreUtilization float64 `json:"aiCoreUtilization"`
+	// BandwidthUtilization stores the BandwidthUtilization value.
 	BandwidthUtilization float64 `json:"bandwidthUtilization"`
-	ServerIP             string  `json:"serverIP"`
+	// ServerIP stores the ServerIP value.
+	ServerIP string `json:"serverIP"`
 }
 
 // Output is the sidecar prediction row correlated back to Input by InputID.
 type Output struct {
-	InputID             int     `json:"inputId"`
-	ServerIP            string  `json:"serverIP"`
+	// InputID stores the InputID value.
+	InputID int `json:"inputId"`
+	// ServerIP stores the ServerIP value.
+	ServerIP string `json:"serverIP"`
+	// PredictedTTFTMillis stores the PredictedTTFTMillis value.
 	PredictedTTFTMillis float64 `json:"predictedTTFTMillis"`
+	// PredictedTPOTMillis stores the PredictedTPOTMillis value.
 	PredictedTPOTMillis float64 `json:"predictedTPOTMillis"`
 }

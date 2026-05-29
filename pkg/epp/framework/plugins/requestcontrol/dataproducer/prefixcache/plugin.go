@@ -10,6 +10,7 @@
  * See the Mulan PSL v2 for more details.
  */
 
+// Package prefixcache provides prefix-cache request data and scheduling filters.
 package prefixcache
 
 import (
@@ -37,6 +38,7 @@ import (
 )
 
 const (
+	// PluginType is the registered plugin type identifier.
 	PluginType                 = "prefix-cache-producer"
 	defaultBlockSize           = 128
 	defaultTimeout             = 3 * time.Second
@@ -61,21 +63,30 @@ type pluginParameters struct {
 	TargetPodRoles      []string                          `json:"targetPodRoles,omitempty"`
 }
 
-// PrefixCacheProducerConfig controls runtime access to cache-indexer.
-type PrefixCacheProducerConfig struct {
+// Config controls runtime access to cache-indexer.
+type Config struct {
+	// CacheIndexerAddress stores the CacheIndexerAddress value.
 	CacheIndexerAddress string
-	BlockSize           int
-	Timeout             time.Duration
-	L1Weight            float64
-	L3Weight            float64
-	TargetPodSelector   *endpointmeta.LabelSelectorConfig
-	TargetPodRoleLabel  string
-	TargetPodRoles      []string
-	HTTPClient          httpClient
+	// BlockSize stores the BlockSize value.
+	BlockSize int
+	// Timeout stores the Timeout value.
+	Timeout time.Duration
+	// L1Weight stores the L1Weight value.
+	L1Weight float64
+	// L3Weight stores the L3Weight value.
+	L3Weight float64
+	// TargetPodSelector stores the TargetPodSelector value.
+	TargetPodSelector *endpointmeta.LabelSelectorConfig
+	// TargetPodRoleLabel stores the TargetPodRoleLabel value.
+	TargetPodRoleLabel string
+	// TargetPodRoles stores the TargetPodRoles value.
+	TargetPodRoles []string
+	// HTTPClient stores the HTTPClient value.
+	HTTPClient httpClient
 }
 
-// PrefixCacheProducer enriches candidate endpoints with prefix cache match info.
-type PrefixCacheProducer struct {
+// Producer enriches candidate endpoints with prefix cache match info.
+type Producer struct {
 	typedName       fwkplugin.TypedName
 	client          httpClient
 	cacheIndexerURL *url.URL
@@ -87,7 +98,7 @@ type PrefixCacheProducer struct {
 	hasSelector     bool
 }
 
-var _ requestcontrol.PrepareDataPlugin = (*PrefixCacheProducer)(nil)
+var _ requestcontrol.PrepareDataPlugin = (*Producer)(nil)
 
 // Factory constructs a prefix cache producer with validated parameters.
 func Factory(name string, raw json.RawMessage, _ fwkplugin.Handle) (fwkplugin.Plugin, error) {
@@ -95,25 +106,29 @@ func Factory(name string, raw json.RawMessage, _ fwkplugin.Handle) (fwkplugin.Pl
 	if err != nil {
 		return nil, fmt.Errorf("prefix cache producer %q: %w", name, err)
 	}
-	return newPrefixCacheProducer(name, config)
+	return newProducer(name, config)
 }
 
-// NewPrefixCacheProducer builds a producer from runtime config.
-func NewPrefixCacheProducer(name string, config PrefixCacheProducerConfig) *PrefixCacheProducer {
-	producer, err := newPrefixCacheProducer(name, config)
+// New builds a producer from runtime config.
+func New(name string, config Config) *Producer {
+	producer, err := newProducer(name, config)
 	if err != nil {
 		panic(fmt.Sprintf("prefix cache producer %q: %v", name, err))
 	}
 	return producer
 }
 
-func newPrefixCacheProducer(name string, config PrefixCacheProducerConfig) (*PrefixCacheProducer, error) {
+func newProducer(name string, config Config) (*Producer, error) {
 	resolved := resolveConfig(config)
-	selector, hasSelector, err := endpointmeta.CompileProducerTargetSelector(resolved.TargetPodSelector, resolved.TargetPodRoleLabel, resolved.TargetPodRoles)
+	selector, hasSelector, err := endpointmeta.CompileProducerTargetSelector(
+		resolved.TargetPodSelector,
+		resolved.TargetPodRoleLabel,
+		resolved.TargetPodRoles,
+	)
 	if err != nil {
 		return nil, err
 	}
-	return &PrefixCacheProducer{
+	return &Producer{
 		typedName:       fwkplugin.TypedName{Type: PluginType, Name: name},
 		client:          resolved.HTTPClient,
 		cacheIndexerURL: parseCacheIndexerURL(resolved.CacheIndexerAddress),
@@ -127,26 +142,26 @@ func newPrefixCacheProducer(name string, config PrefixCacheProducerConfig) (*Pre
 }
 
 // TypedName returns the plugin identity.
-func (p *PrefixCacheProducer) TypedName() fwkplugin.TypedName {
+func (p *Producer) TypedName() fwkplugin.TypedName {
 	return p.typedName
 }
 
 // Produces declares the prefix cache match info contract.
-func (p *PrefixCacheProducer) Produces() map[string]any {
+func (p *Producer) Produces() map[string]any {
 	return map[string]any{
 		prefixattr.PrefixCacheMatchInfoKey: prefixattr.PrefixCacheMatchInfo{},
 	}
 }
 
 // Consumes declares the tokenized prompt contract required for cache lookup.
-func (p *PrefixCacheProducer) Consumes() map[string]any {
+func (p *Producer) Consumes() map[string]any {
 	return map[string]any{
-		tokenizedpromptattr.TokenizedPromptKey: tokenizedpromptattr.TokenizedPromptInfo{},
+		tokenizedpromptattr.TokenizedPromptKey: tokenizedpromptattr.Info{},
 	}
 }
 
 // PrepareRequestData queries cache-indexer and publishes per-endpoint cache match info.
-func (p *PrefixCacheProducer) PrepareRequestData(
+func (p *Producer) PrepareRequestData(
 	ctx context.Context,
 	request *fwkscheduling.LLMRequest,
 	endpoints []fwkscheduling.Endpoint,
@@ -154,7 +169,7 @@ func (p *PrefixCacheProducer) PrepareRequestData(
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	logger := log.FromContext(ctx).WithName("PrefixCacheProducer.PrepareRequestData")
+	logger := log.FromContext(ctx).WithName("Producer.PrepareRequestData")
 	start := time.Now()
 	if p == nil || p.client == nil || p.cacheIndexerURL == nil {
 		return nil
@@ -233,7 +248,10 @@ func (p *PrefixCacheProducer) PrepareRequestData(
 		combined := p.l1Weight*clamp(score.L1HitRatio) + p.l3Weight*clamp(score.L3HitRatio)
 		matchBlocks := int(math.Round(float64(totalBlocks) * combined))
 		for _, endpoint := range matchedEndpoints {
-			endpoint.Put(prefixattr.PrefixCacheMatchInfoKey, prefixattr.NewPrefixCacheMatchInfo(matchBlocks, totalBlocks, p.blockSize))
+			endpoint.Put(
+				prefixattr.PrefixCacheMatchInfoKey,
+				prefixattr.NewPrefixCacheMatchInfo(matchBlocks, totalBlocks, p.blockSize),
+			)
 		}
 	}
 	logger.V(logutil.DEBUG).Info(
@@ -244,7 +262,7 @@ func (p *PrefixCacheProducer) PrepareRequestData(
 	return nil
 }
 
-func (p *PrefixCacheProducer) fetchHitRates(ctx context.Context, payload hitRateRequest) (*hitRateResponse, error) {
+func (p *Producer) fetchHitRates(ctx context.Context, payload hitRateRequest) (*hitRateResponse, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -255,7 +273,12 @@ func (p *PrefixCacheProducer) fetchHitRates(ctx context.Context, payload hitRate
 	if err != nil {
 		return nil, fmt.Errorf("marshal cache-indexer request: %w", err)
 	}
-	request, err := http.NewRequestWithContext(requestCtx, http.MethodPost, p.cacheIndexerURL.String(), bytes.NewReader(body))
+	request, err := http.NewRequestWithContext(
+		requestCtx,
+		http.MethodPost,
+		p.cacheIndexerURL.String(),
+		bytes.NewReader(body),
+	)
 	if err != nil {
 		return nil, fmt.Errorf("build cache-indexer request: %w", err)
 	}
@@ -266,8 +289,10 @@ func (p *PrefixCacheProducer) fetchHitRates(ctx context.Context, payload hitRate
 		return nil, fmt.Errorf("call cache-indexer: %w", err)
 	}
 	defer func() {
-		_, _ = io.Copy(io.Discard, response.Body)
-		_ = response.Body.Close()
+		if err := drainAndCloseBody(response.Body); err != nil {
+			// Cleanup failures do not change the already-decoded cache-indexer result.
+			return
+		}
 	}()
 	if response.StatusCode < http.StatusOK || response.StatusCode >= http.StatusMultipleChoices {
 		bodyPreview, err := io.ReadAll(io.LimitReader(response.Body, maxHTTPErrorBodyBytes))
@@ -294,25 +319,37 @@ func (p *PrefixCacheProducer) fetchHitRates(ctx context.Context, payload hitRate
 	return decoded, nil
 }
 
-func parseAndValidateParameters(raw json.RawMessage) (PrefixCacheProducerConfig, error) {
+func drainAndCloseBody(body io.ReadCloser) error {
+	if body == nil {
+		return nil
+	}
+	_, drainErr := io.Copy(io.Discard, body)
+	closeErr := body.Close()
+	if drainErr != nil {
+		return drainErr
+	}
+	return closeErr
+}
+
+func parseAndValidateParameters(raw json.RawMessage) (Config, error) {
 	if len(raw) == 0 {
-		return PrefixCacheProducerConfig{}, fmt.Errorf("cacheIndexerAddress is required")
+		return Config{}, fmt.Errorf("cacheIndexerAddress is required")
 	}
 	params := pluginParameters{}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&params); err != nil {
-		return PrefixCacheProducerConfig{}, fmt.Errorf("invalid parameters: %w", err)
+		return Config{}, fmt.Errorf("invalid parameters: %w", err)
 	}
 	if strings.TrimSpace(params.CacheIndexerAddress) == "" {
-		return PrefixCacheProducerConfig{}, fmt.Errorf("cacheIndexerAddress is required")
+		return Config{}, fmt.Errorf("cacheIndexerAddress is required")
 	}
 	parsedURL, err := url.Parse(params.CacheIndexerAddress)
 	if err != nil || parsedURL.Scheme == "" || parsedURL.Host == "" {
-		return PrefixCacheProducerConfig{}, fmt.Errorf("cacheIndexerAddress must be a valid URL with scheme")
+		return Config{}, fmt.Errorf("cacheIndexerAddress must be a valid URL with scheme")
 	}
 
-	config := PrefixCacheProducerConfig{
+	config := Config{
 		CacheIndexerAddress: params.CacheIndexerAddress,
 		BlockSize:           defaultBlockSize,
 		Timeout:             defaultTimeout,
@@ -321,42 +358,46 @@ func parseAndValidateParameters(raw json.RawMessage) (PrefixCacheProducerConfig,
 	}
 	if params.BlockSize != nil {
 		if *params.BlockSize <= 0 {
-			return PrefixCacheProducerConfig{}, fmt.Errorf("blockSize must be greater than 0")
+			return Config{}, fmt.Errorf("blockSize must be greater than 0")
 		}
 		config.BlockSize = *params.BlockSize
 	}
 	if params.Timeout != nil {
 		if params.Timeout.Std() <= 0 {
-			return PrefixCacheProducerConfig{}, fmt.Errorf("timeout must be greater than 0")
+			return Config{}, fmt.Errorf("timeout must be greater than 0")
 		}
 		config.Timeout = params.Timeout.Std()
 	}
 	if params.L1Weight != nil {
 		if *params.L1Weight < 0 {
-			return PrefixCacheProducerConfig{}, fmt.Errorf("l1Weight must be greater than or equal to 0")
+			return Config{}, fmt.Errorf("l1Weight must be greater than or equal to 0")
 		}
 		config.L1Weight = *params.L1Weight
 	}
 	if params.L3Weight != nil {
 		if *params.L3Weight < 0 {
-			return PrefixCacheProducerConfig{}, fmt.Errorf("l3Weight must be greater than or equal to 0")
+			return Config{}, fmt.Errorf("l3Weight must be greater than or equal to 0")
 		}
 		config.L3Weight = *params.L3Weight
 	}
 	if config.L1Weight == 0 && config.L3Weight == 0 {
-		return PrefixCacheProducerConfig{}, fmt.Errorf("at least one of l1Weight or l3Weight must be greater than 0")
+		return Config{}, fmt.Errorf("at least one of l1Weight or l3Weight must be greater than 0")
 	}
 	config.TargetPodSelector = params.TargetPodSelector
 	config.TargetPodRoleLabel = strings.TrimSpace(params.TargetPodRoleLabel)
 	config.TargetPodRoles = endpointmeta.NormalizeLabelValues(params.TargetPodRoles)
-	if _, _, err := endpointmeta.CompileProducerTargetSelector(config.TargetPodSelector, config.TargetPodRoleLabel, config.TargetPodRoles); err != nil {
-		return PrefixCacheProducerConfig{}, err
+	if _, _, err := endpointmeta.CompileProducerTargetSelector(
+		config.TargetPodSelector,
+		config.TargetPodRoleLabel,
+		config.TargetPodRoles,
+	); err != nil {
+		return Config{}, err
 	}
 
 	return resolveConfig(config), nil
 }
 
-func resolveConfig(config PrefixCacheProducerConfig) PrefixCacheProducerConfig {
+func resolveConfig(config Config) Config {
 	resolved := config
 	if resolved.BlockSize <= 0 {
 		resolved.BlockSize = defaultBlockSize

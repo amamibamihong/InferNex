@@ -32,19 +32,20 @@ func TestCollectFeatureInputsRenumbersAndSkipsMissingSnapshots(t *testing.T) {
 	first := newTestEndpointWithInput("first-input", "10.0.90.2", predictiondata.Input{InputID: 42, ServerIP: "10.0.90.2"})
 	second := newTestEndpointWithInput("second-input", "10.0.90.3", predictiondata.Input{InputID: 42, ServerIP: "10.0.90.3"})
 
-	inputs, endpointByInputID, groups, _ := collectFeatureInputs([]fwkscheduling.Endpoint{withoutInput, wrongType, first, second})
+	features := collectFeatureInputs([]fwkscheduling.Endpoint{withoutInput, wrongType, first, second})
 
-	if len(inputs) != 2 {
-		t.Fatalf("expected two collected inputs, got %+v", inputs)
+	if len(features.inputs) != 2 {
+		t.Fatalf("expected two collected inputs, got %+v", features.inputs)
 	}
-	if len(groups) != 0 {
-		t.Fatalf("expected no PD groups, got %+v", groups)
+	if len(features.groups) != 0 {
+		t.Fatalf("expected no PD groups, got %+v", features.groups)
 	}
-	if inputs[0].InputID != 0 || inputs[1].InputID != 1 {
-		t.Fatalf("expected inputs to be renumbered by batch position, got %+v", inputs)
+	if features.inputs[0].InputID != 0 || features.inputs[1].InputID != 1 {
+		t.Fatalf("expected inputs to be renumbered by batch position, got %+v", features.inputs)
 	}
-	if endpointByInputID[0].GetMetadata().PodName != "first-input" || endpointByInputID[1].GetMetadata().PodName != "second-input" {
-		t.Fatalf("unexpected endpoint mapping: %+v", endpointByInputID)
+	if features.endpointByInputID[0].GetMetadata().PodName != "first-input" ||
+		features.endpointByInputID[1].GetMetadata().PodName != "second-input" {
+		t.Fatalf("unexpected endpoint mapping: %+v", features.endpointByInputID)
 	}
 }
 
@@ -53,19 +54,21 @@ func TestCollectFeatureInputsExpandsPDGroupMembers(t *testing.T) {
 	decode := scoredEndpoint(newTestEndpointWithInput("decode-input", "10.0.91.3", predictiondata.Input{PodType: predictiondata.PodTypeDecode}))
 	leader := newPDLeader("leader-input", "10.0.91.1", "group-input", []fwkscheduling.ScoredEndpoint{prefill}, []fwkscheduling.ScoredEndpoint{decode})
 
-	inputs, endpointByInputID, groups, _ := collectFeatureInputs([]fwkscheduling.Endpoint{leader})
+	features := collectFeatureInputs([]fwkscheduling.Endpoint{leader})
 
-	if len(inputs) != 2 {
-		t.Fatalf("expected prefill and decode inputs, got %+v", inputs)
+	if len(features.inputs) != 2 {
+		t.Fatalf("expected prefill and decode inputs, got %+v", features.inputs)
 	}
-	if len(groups) != 1 || groups[0].leader != leader {
-		t.Fatalf("expected one collected PD group, got %+v", groups)
+	if len(features.groups) != 1 || features.groups[0].leader != leader {
+		t.Fatalf("expected one collected PD group, got %+v", features.groups)
 	}
-	if inputs[0].PodType != predictiondata.PodTypePrefill || inputs[1].PodType != predictiondata.PodTypeDecode {
-		t.Fatalf("expected PD member order prefill then decode, got %+v", inputs)
+	if features.inputs[0].PodType != predictiondata.PodTypePrefill ||
+		features.inputs[1].PodType != predictiondata.PodTypeDecode {
+		t.Fatalf("expected PD member order prefill then decode, got %+v", features.inputs)
 	}
-	if endpointByInputID[0].GetMetadata().PodName != "prefill-input" || endpointByInputID[1].GetMetadata().PodName != "decode-input" {
-		t.Fatalf("unexpected endpoint mapping: %+v", endpointByInputID)
+	if features.endpointByInputID[0].GetMetadata().PodName != "prefill-input" ||
+		features.endpointByInputID[1].GetMetadata().PodName != "decode-input" {
+		t.Fatalf("unexpected endpoint mapping: %+v", features.endpointByInputID)
 	}
 }
 
@@ -74,10 +77,10 @@ func TestCollectFeatureInputsDeduplicatesEndpoints(t *testing.T) {
 	decode := scoredEndpoint(newTestEndpointWithInput("decode-duplicate", "10.0.92.3", predictiondata.Input{PodType: predictiondata.PodTypeDecode}))
 	leader := newPDLeader("leader-duplicate", "10.0.92.1", "group-duplicate", []fwkscheduling.ScoredEndpoint{prefill}, []fwkscheduling.ScoredEndpoint{decode})
 
-	inputs, _, _, _ := collectFeatureInputs([]fwkscheduling.Endpoint{leader, prefill.Endpoint, decode.Endpoint})
+	features := collectFeatureInputs([]fwkscheduling.Endpoint{leader, prefill.Endpoint, decode.Endpoint})
 
-	if len(inputs) != 2 {
-		t.Fatalf("expected duplicated group members to be collected once, got %+v", inputs)
+	if len(features.inputs) != 2 {
+		t.Fatalf("expected duplicated group members to be collected once, got %+v", features.inputs)
 	}
 }
 

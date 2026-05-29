@@ -10,6 +10,7 @@
  * See the Mulan PSL v2 for more details.
  */
 
+// Package pdgroup provides PD group request data and scheduling filters.
 package pdgroup
 
 import (
@@ -24,14 +25,17 @@ import (
 	"hermes-router/pkg/epp/internal/utils"
 )
 
+// PluginType is the registered plugin type identifier.
 const PluginType = "pd-group-filter"
 
-type PDGroupFilter struct {
+// Filter describes Filter data used by Hermes Router.
+type Filter struct {
 	typedName fwkplugin.TypedName
 }
 
-var _ fwkscheduling.Filter = (*PDGroupFilter)(nil)
+var _ fwkscheduling.Filter = (*Filter)(nil)
 
+// Factory constructs a plugin instance from raw parameters.
 func Factory(name string, raw json.RawMessage, _ fwkplugin.Handle) (fwkplugin.Plugin, error) {
 	if err := parseParameters(raw); err != nil {
 		return nil, fmt.Errorf("pd group filter %q: %w", name, err)
@@ -39,15 +43,18 @@ func Factory(name string, raw json.RawMessage, _ fwkplugin.Handle) (fwkplugin.Pl
 	return New(name), nil
 }
 
-func New(name string) *PDGroupFilter {
-	return &PDGroupFilter{typedName: fwkplugin.TypedName{Type: PluginType, Name: name}}
+// New constructs a plugin instance with validated configuration.
+func New(name string) *Filter {
+	return &Filter{typedName: fwkplugin.TypedName{Type: PluginType, Name: name}}
 }
 
-func (f *PDGroupFilter) TypedName() fwkplugin.TypedName {
+// TypedName returns the framework plugin type and instance name.
+func (f *Filter) TypedName() fwkplugin.TypedName {
 	return f.typedName
 }
 
-func (f *PDGroupFilter) Filter(
+// Filter removes endpoints that do not satisfy the plugin policy.
+func (f *Filter) Filter(
 	ctx context.Context,
 	state *fwkscheduling.CycleState,
 	request *fwkscheduling.LLMRequest,

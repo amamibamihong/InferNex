@@ -301,7 +301,7 @@ func TestGRPCTokenizerTokenize(t *testing.T) {
 		},
 	})
 
-	result, err := client.Tokenize(context.Background(), TokenizeRequest{Model: "test-model", Prompt: "hello world"})
+	result, err := client.Tokenize(context.Background(), Request{Model: "test-model", Prompt: "hello world"})
 	if err != nil {
 		t.Fatalf("tokenize failed: %v", err)
 	}

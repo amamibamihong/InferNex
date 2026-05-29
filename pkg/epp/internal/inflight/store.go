@@ -29,12 +29,17 @@ import (
 )
 
 const (
-	DefaultAttributeKey         = "inflight_load"
-	DefaultStoreName            = "default"
+	// DefaultAttributeKey is an exported constant used by Hermes Router.
+	DefaultAttributeKey = "inflight_load"
+	// DefaultStoreName is an exported constant used by Hermes Router.
+	DefaultStoreName = "default"
+	// CompletedRecordSchemaV1 is an exported constant used by Hermes Router.
 	CompletedRecordSchemaV1     = 1
 	defaultFlushThreshold       = 500
 	defaultFlushInterval        = time.Minute
 	defaultCompletedBufferLimit = 1024
+	completedDirPerm            = 0o755
+	completedFilePerm           = 0o644
 	// Expire abandoned requests so their inflight contribution cannot leak forever.
 	defaultRequestTimeout = 5 * time.Minute
 	defaultRequestSweep   = time.Minute
@@ -45,16 +50,20 @@ const (
 // — either no predictor was running or the predictor produced no output for
 // the selected endpoint.
 const (
+	// PredictionModeActive is an exported constant used by Hermes Router.
 	PredictionModeActive = "active"
 )
 
 var stores sync.Map
 
+// EndpointKey describes EndpointKey data used by Hermes Router.
 type EndpointKey string
 
 // Load is the per-endpoint inflight snapshot published to endpoint attributes.
 type Load struct {
-	Tokens   int
+	// Tokens stores the Tokens value.
+	Tokens int
+	// Requests stores the Requests value.
 	Requests int
 }
 
@@ -67,59 +76,104 @@ func (l *Load) Clone() fwkdl.Cloneable {
 	return &cloned
 }
 
+// LatencyPrediction describes LatencyPrediction data used by Hermes Router.
 type LatencyPrediction struct {
-	TTFTMillis         float64 `json:"ttftMillis,omitempty"`
-	TPOTMillis         float64 `json:"tpotMillis,omitempty"`
+	// TTFTMillis stores the TTFTMillis value.
+	TTFTMillis float64 `json:"ttftMillis,omitempty"`
+	// TPOTMillis stores the TPOTMillis value.
+	TPOTMillis float64 `json:"tpotMillis,omitempty"`
+	// TotalLatencyMillis stores the TotalLatencyMillis value.
 	TotalLatencyMillis float64 `json:"totalLatencyMillis,omitempty"`
 }
 
+// RequestMetaData describes RequestMetaData data used by Hermes Router.
 type RequestMetaData struct {
-	SchemaVersion         int                             `json:"schemaVersion"`
-	RequestID             string                          `json:"requestId"`
-	Model                 string                          `json:"model,omitempty"`
-	CompletedAt           time.Time                       `json:"completedAt,omitempty"`
-	InputTokenLength      int                             `json:"inputTokenLength,omitempty"`
-	OutputLength          int                             `json:"outputLength,omitempty"`
-	SelectedEndpoint      EndpointKey                     `json:"-"`
-	TTFTMillis            float64                         `json:"ttftMillis,omitempty"`
-	TotalLatencyMillis    float64                         `json:"totalLatencyMillis,omitempty"`
-	DispatchInflight      Load                            `json:"-"`
-	PrefixCacheScore      float64                         `json:"prefixCacheScore,omitempty"`
-	Prediction            LatencyPrediction               `json:"prediction,omitempty"`
-	PredictionMode        string                          `json:"predictionMode,omitempty"`
-	SelectedRoute         *SelectedRoute                  `json:"selectedRoute,omitempty"`
-	PredictionInputs      map[string]predictiondata.Input `json:"predictionInputs,omitempty"`
-	MissingFeatureReasons map[string]string               `json:"missingFeatureReasons,omitempty"`
+	// SchemaVersion stores the SchemaVersion value.
+	SchemaVersion int `json:"schemaVersion"`
+	// RequestID stores the RequestID value.
+	RequestID string `json:"requestId"`
+	// Model stores the Model value.
+	Model string `json:"model,omitempty"`
+	// CompletedAt stores the CompletedAt value.
+	CompletedAt time.Time `json:"completedAt,omitempty"`
+	// InputTokenLength stores the InputTokenLength value.
+	InputTokenLength int `json:"inputTokenLength,omitempty"`
+	// OutputLength stores the OutputLength value.
+	OutputLength int `json:"outputLength,omitempty"`
+	// SelectedEndpoint stores the SelectedEndpoint value.
+	SelectedEndpoint EndpointKey `json:"-"`
+	// TTFTMillis stores the TTFTMillis value.
+	TTFTMillis float64 `json:"ttftMillis,omitempty"`
+	// TotalLatencyMillis stores the TotalLatencyMillis value.
+	TotalLatencyMillis float64 `json:"totalLatencyMillis,omitempty"`
+	// DispatchInflight stores the DispatchInflight value.
+	DispatchInflight Load `json:"-"`
+	// PrefixCacheScore stores the PrefixCacheScore value.
+	PrefixCacheScore float64 `json:"prefixCacheScore,omitempty"`
+	// Prediction stores the Prediction value.
+	Prediction LatencyPrediction `json:"prediction,omitempty"`
+	// PredictionMode stores the PredictionMode value.
+	PredictionMode string `json:"predictionMode,omitempty"`
+	// SelectedRoute stores the SelectedRoute value.
+	SelectedRoute *SelectedRoute `json:"selectedRoute,omitempty"`
+	// PredictionInputs stores the PredictionInputs value.
+	PredictionInputs map[string]predictiondata.Input `json:"predictionInputs,omitempty"`
+	// MissingFeatureReasons stores the MissingFeatureReasons value.
+	MissingFeatureReasons map[string]string `json:"missingFeatureReasons,omitempty"`
 }
 
+// RequestStart describes RequestStart data used by Hermes Router.
 type RequestStart struct {
-	RequestID             string
-	Model                 string
-	InputTokenLength      int
-	SelectedEndpoint      *fwkdl.EndpointMetadata
-	TrackedEndpoints      []*fwkdl.EndpointMetadata
-	DispatchInflight      Load
-	PrefixCacheScore      float64
-	Prediction            LatencyPrediction
-	PredictionMode        string
-	SelectedRoute         *SelectedRoute
-	PredictionInputs      map[string]predictiondata.Input
+	// RequestID stores the RequestID value.
+	RequestID string
+	// Model stores the Model value.
+	Model string
+	// InputTokenLength stores the InputTokenLength value.
+	InputTokenLength int
+	// SelectedEndpoint stores the SelectedEndpoint value.
+	SelectedEndpoint *fwkdl.EndpointMetadata
+	// TrackedEndpoints stores the TrackedEndpoints value.
+	TrackedEndpoints []*fwkdl.EndpointMetadata
+	// DispatchInflight stores the DispatchInflight value.
+	DispatchInflight Load
+	// PrefixCacheScore stores the PrefixCacheScore value.
+	PrefixCacheScore float64
+	// Prediction stores the Prediction value.
+	Prediction LatencyPrediction
+	// PredictionMode stores the PredictionMode value.
+	PredictionMode string
+	// SelectedRoute stores the SelectedRoute value.
+	SelectedRoute *SelectedRoute
+	// PredictionInputs stores the PredictionInputs value.
+	PredictionInputs map[string]predictiondata.Input
+	// MissingFeatureReasons stores the MissingFeatureReasons value.
 	MissingFeatureReasons map[string]string
-	StartedAt             time.Time
+	// StartedAt stores the StartedAt value.
+	StartedAt time.Time
 }
 
+// RequestCompletion describes RequestCompletion data used by Hermes Router.
 type RequestCompletion struct {
-	RequestID        string
-	CompletedAt      time.Time
-	OutputLength     int
+	// RequestID stores the RequestID value.
+	RequestID string
+	// CompletedAt stores the CompletedAt value.
+	CompletedAt time.Time
+	// OutputLength stores the OutputLength value.
+	OutputLength int
+	// SelectedEndpoint stores the SelectedEndpoint value.
 	SelectedEndpoint *fwkdl.EndpointMetadata
 }
 
+// PersistenceConfig describes PersistenceConfig data used by Hermes Router.
 type PersistenceConfig struct {
-	Enabled        bool
+	// Enabled stores the Enabled value.
+	Enabled bool
+	// FlushThreshold stores the FlushThreshold value.
 	FlushThreshold int
-	FlushInterval  time.Duration
-	OutputPath     string
+	// FlushInterval stores the FlushInterval value.
+	FlushInterval time.Duration
+	// OutputPath stores the OutputPath value.
+	OutputPath string
 }
 
 // completedBatchWriter writes one detached batch. On error, retryFrom is the
@@ -130,7 +184,9 @@ type completedBatchWriter interface {
 
 type fileCompletedBatchWriter struct{}
 
+// ActiveRequest describes ActiveRequest data used by Hermes Router.
 type ActiveRequest struct {
+	// MetaData stores the MetaData value.
 	MetaData RequestMetaData
 }
 
@@ -226,6 +282,7 @@ func newNamedStore(name string, cfg PersistenceConfig) *Store {
 	return store
 }
 
+// ConfigurePersistence provides the exported ConfigurePersistence operation.
 func (s *Store) ConfigurePersistence(cfg PersistenceConfig) {
 	if s == nil {
 		return
@@ -246,6 +303,7 @@ func (s *Store) ConfigurePersistence(cfg PersistenceConfig) {
 	s.ensureExpiryLoopLocked()
 }
 
+// ConfigureLogger provides the exported ConfigureLogger operation.
 func (s *Store) ConfigureLogger(logger logr.Logger) {
 	if s == nil {
 		return
@@ -256,6 +314,7 @@ func (s *Store) ConfigureLogger(logger logr.Logger) {
 	s.logger = logger
 }
 
+// Flush writes pending completed request metadata.
 func (s *Store) Flush() error {
 	if s == nil {
 		return nil
@@ -264,6 +323,7 @@ func (s *Store) Flush() error {
 	return s.flushCompleted(true)
 }
 
+// Close releases resources held by the receiver.
 func (s *Store) Close() error {
 	if s == nil {
 		return nil
@@ -312,6 +372,7 @@ func (s *Store) Close() error {
 	return err
 }
 
+// LastFlushError provides the exported LastFlushError operation.
 func (s *Store) LastFlushError() error {
 	if s == nil {
 		return nil
@@ -322,6 +383,7 @@ func (s *Store) LastFlushError() error {
 	return s.lastFlushErr
 }
 
+// DroppedCompletedCount provides the exported DroppedCompletedCount operation.
 func (s *Store) DroppedCompletedCount() uint64 {
 	if s == nil {
 		return 0
@@ -332,6 +394,7 @@ func (s *Store) DroppedCompletedCount() uint64 {
 	return s.droppedCompleted
 }
 
+// FlushFailureCount provides the exported FlushFailureCount operation.
 func (s *Store) FlushFailureCount() uint64 {
 	if s == nil {
 		return 0
@@ -342,6 +405,7 @@ func (s *Store) FlushFailureCount() uint64 {
 	return s.flushFailures
 }
 
+// ActiveRequest provides the exported ActiveRequest operation.
 func (s *Store) ActiveRequest(reqID string) *ActiveRequest {
 	if s == nil || reqID == "" {
 		return nil
@@ -358,6 +422,7 @@ func (s *Store) ActiveRequest(reqID string) *ActiveRequest {
 	return &ActiveRequest{MetaData: state.metaData}
 }
 
+// StartRequest provides the exported StartRequest operation.
 func (s *Store) StartRequest(start RequestStart) {
 	if s == nil || start.RequestID == "" {
 		return
@@ -404,6 +469,7 @@ func (s *Store) StartRequest(start RequestStart) {
 	s.add(state)
 }
 
+// MarkFirstChunk provides the exported MarkFirstChunk operation.
 func (s *Store) MarkFirstChunk(reqID string, chunkAt time.Time) {
 	if s == nil || reqID == "" {
 		return
@@ -426,6 +492,7 @@ func (s *Store) MarkFirstChunk(reqID string, chunkAt time.Time) {
 	s.requests[reqID] = state
 }
 
+// CompleteRequest provides the exported CompleteRequest operation.
 func (s *Store) CompleteRequest(done RequestCompletion) {
 	if s == nil || done.RequestID == "" {
 		return
@@ -462,6 +529,7 @@ func (s *Store) CompleteRequest(done RequestCompletion) {
 	s.limitCompletedLocked()
 }
 
+// DrainCompleted provides the exported DrainCompleted operation.
 func (s *Store) DrainCompleted(limit int) []RequestMetaData {
 	if s == nil {
 		return nil
@@ -483,6 +551,7 @@ func (s *Store) DrainCompleted(limit int) []RequestMetaData {
 	return drained
 }
 
+// ApplyEndpointEvent provides the exported ApplyEndpointEvent operation.
 func (s *Store) ApplyEndpointEvent(event fwkdl.EndpointEvent, at time.Time) {
 	if s == nil || event.Endpoint == nil {
 		return
@@ -700,13 +769,25 @@ func (s *Store) runAsyncFlusher(notify <-chan struct{}, stop <-chan struct{}, do
 	for {
 		timedFlush := s.timedFlushChannel()
 		select {
-		case <-notify:
-			_ = s.flushCompleted(false)
-		case <-timedFlush:
-			_ = s.flushCompleted(true)
+		case _, ok := <-notify:
+			if !ok {
+				return
+			}
+			s.flushCompletedFromAsync(false)
+		case _, ok := <-timedFlush:
+			if !ok {
+				continue
+			}
+			s.flushCompletedFromAsync(true)
 		case <-stop:
 			return
 		}
+	}
+}
+
+func (s *Store) flushCompletedFromAsync(force bool) {
+	if err := s.flushCompleted(force); err != nil {
+		s.logger.V(logutil.DEBUG).Error(err, "Async completed request metadata flush failed")
 	}
 }
 
@@ -732,41 +813,47 @@ func (s *Store) flushCompleted(force bool) error {
 	s.flushMu.Lock()
 	defer s.flushMu.Unlock()
 
-	batch, cfg, writer, err := s.prepareCompletedFlush(force)
-	if err != nil || len(batch) == 0 {
+	plan, err := s.prepareCompletedFlush(force)
+	if err != nil || len(plan.batch) == 0 {
 		return err
 	}
 
-	retryFrom, err := writer.WriteCompletedBatch(cfg, batch)
+	retryFrom, err := plan.writer.WriteCompletedBatch(plan.cfg, plan.batch)
 	if err != nil {
-		s.recordFlushFailure(err, retryRecords(batch, retryFrom))
+		s.recordFlushFailure(err, retryRecords(plan.batch, retryFrom))
 		return err
 	}
 	s.recordFlushSuccess()
 	return nil
 }
 
-func (s *Store) prepareCompletedFlush(force bool) ([]RequestMetaData, PersistenceConfig, completedBatchWriter, error) {
+type completedFlushPlan struct {
+	batch  []RequestMetaData
+	cfg    PersistenceConfig
+	writer completedBatchWriter
+}
+
+func (s *Store) prepareCompletedFlush(force bool) (completedFlushPlan, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	if len(s.completed) == 0 {
 		s.lastFlushErr = nil
-		return nil, PersistenceConfig{}, nil, nil
+		return completedFlushPlan{}, nil
 	}
 	if !s.persistence.Enabled {
 		s.limitCompletedLocked()
-		return nil, PersistenceConfig{}, nil, nil
+		return completedFlushPlan{}, nil
 	}
 	if s.persistence.OutputPath == "" {
 		err := fmt.Errorf("persistence output path is required when persistence is enabled")
 		s.setLastFlushErrorLocked(err, "failed to flush completed request metadata")
 		s.limitCompletedLocked()
-		return nil, PersistenceConfig{}, nil, err
+		return completedFlushPlan{}, err
 	}
 	s.limitCompletedLocked()
 	if !force && !s.shouldFlushCompletedLocked() {
-		return nil, PersistenceConfig{}, nil, nil
+		return completedFlushPlan{}, nil
 	}
 	s.lastFlushAt = s.now()
 
@@ -776,7 +863,7 @@ func (s *Store) prepareCompletedFlush(force bool) ([]RequestMetaData, Persistenc
 	}
 	batch := s.completed
 	s.completed = make([]RequestMetaData, 0, defaultFlushThreshold)
-	return batch, s.persistence, writer, nil
+	return completedFlushPlan{batch: batch, cfg: s.persistence, writer: writer}, nil
 }
 
 func retryRecords(batch []RequestMetaData, retryFrom int) []RequestMetaData {
@@ -808,14 +895,15 @@ func (s *Store) recordFlushSuccess() {
 	s.lastFlushErr = nil
 }
 
+// WriteCompletedBatch provides the exported WriteCompletedBatch operation.
 func (fileCompletedBatchWriter) WriteCompletedBatch(cfg PersistenceConfig, records []RequestMetaData) (int, error) {
 	if len(records) == 0 {
 		return 0, nil
 	}
-	if err := os.MkdirAll(filepath.Dir(cfg.OutputPath), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(cfg.OutputPath), completedDirPerm); err != nil {
 		return 0, fmt.Errorf("create completed metadata output directory: %w", err)
 	}
-	file, err := os.OpenFile(cfg.OutputPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	file, err := os.OpenFile(cfg.OutputPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, completedFilePerm)
 	if err != nil {
 		return 0, fmt.Errorf("open completed metadata output file: %w", err)
 	}

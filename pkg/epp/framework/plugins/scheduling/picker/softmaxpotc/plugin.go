@@ -10,6 +10,7 @@
  * See the Mulan PSL v2 for more details.
  */
 
+// Package softmaxpotc provides Hermes Router support.
 package softmaxpotc
 
 import (
@@ -29,6 +30,7 @@ import (
 )
 
 const (
+	// PluginType is the registered plugin type identifier.
 	PluginType         = "softmax-potc-picker"
 	defaultTemperature = 1.0
 )
@@ -37,13 +39,14 @@ type pluginParameters struct {
 	Temperature *float64 `json:"temperature,omitempty"`
 }
 
-// SoftmaxPOTCPickerConfig configures softmax temperature.
-type SoftmaxPOTCPickerConfig struct {
+// Config configures softmax temperature.
+type Config struct {
+	// Temperature stores the Temperature value.
 	Temperature float64
 }
 
-// SoftmaxPOTCPicker samples two endpoints and returns the higher-scored one.
-type SoftmaxPOTCPicker struct {
+// Picker samples two endpoints and returns the higher-scored one.
+type Picker struct {
 	typedName   fwkplugin.TypedName
 	temperature float64
 	rng         *rand.Rand
@@ -51,7 +54,7 @@ type SoftmaxPOTCPicker struct {
 	randFloat   func() float64
 }
 
-var _ fwkscheduling.Picker = (*SoftmaxPOTCPicker)(nil)
+var _ fwkscheduling.Picker = (*Picker)(nil)
 
 // Factory constructs a picker from user parameters.
 func Factory(name string, raw json.RawMessage, _ fwkplugin.Handle) (fwkplugin.Plugin, error) {
@@ -59,25 +62,27 @@ func Factory(name string, raw json.RawMessage, _ fwkplugin.Handle) (fwkplugin.Pl
 	if err != nil {
 		return nil, fmt.Errorf("softmax POTC picker %q: %w", name, err)
 	}
-	return NewSoftmaxPOTCPicker(name, config), nil
+	return New(name, config), nil
 }
 
-// NewSoftmaxPOTCPicker creates a picker with a seeded RNG.
-func NewSoftmaxPOTCPicker(name string, config SoftmaxPOTCPickerConfig) *SoftmaxPOTCPicker {
+// New creates a picker with a seeded RNG.
+func New(name string, config Config) *Picker {
 	resolved := resolveConfig(config)
 	rng := rand.New(rand.NewSource(time.Now().UnixNano()))
-	return &SoftmaxPOTCPicker{
+	return &Picker{
 		typedName:   fwkplugin.TypedName{Type: PluginType, Name: name},
 		temperature: resolved.Temperature,
 		rng:         rng,
 	}
 }
 
-func (p *SoftmaxPOTCPicker) TypedName() fwkplugin.TypedName {
+// TypedName returns the framework plugin type and instance name.
+func (p *Picker) TypedName() fwkplugin.TypedName {
 	return p.typedName
 }
 
-func (p *SoftmaxPOTCPicker) Pick(
+// Pick selects target endpoints from scored candidates.
+func (p *Picker) Pick(
 	ctx context.Context,
 	cycleState *fwkscheduling.CycleState,
 	scoredPods []*fwkscheduling.ScoredEndpoint,
@@ -102,7 +107,9 @@ func (p *SoftmaxPOTCPicker) Pick(
 	return buildResult(winner)
 }
 
-func (p *SoftmaxPOTCPicker) sampleTwo(scoredPods []*fwkscheduling.ScoredEndpoint) (*fwkscheduling.ScoredEndpoint, *fwkscheduling.ScoredEndpoint) {
+func (p *Picker) sampleTwo(
+	scoredPods []*fwkscheduling.ScoredEndpoint,
+) (*fwkscheduling.ScoredEndpoint, *fwkscheduling.ScoredEndpoint) {
 	firstIndex := p.sampleIndex(scoredPods)
 	secondIndex := p.sampleIndexFromN(len(scoredPods) - 1)
 	if secondIndex >= firstIndex {
@@ -111,7 +118,7 @@ func (p *SoftmaxPOTCPicker) sampleTwo(scoredPods []*fwkscheduling.ScoredEndpoint
 	return scoredPods[firstIndex], scoredPods[secondIndex]
 }
 
-func (p *SoftmaxPOTCPicker) sampleIndex(scoredPods []*fwkscheduling.ScoredEndpoint) int {
+func (p *Picker) sampleIndex(scoredPods []*fwkscheduling.ScoredEndpoint) int {
 	weights := softmaxWeights(scoredPods, p.temperature)
 	target := p.nextRandFloat()
 	cumulative := 0.0
@@ -124,7 +131,7 @@ func (p *SoftmaxPOTCPicker) sampleIndex(scoredPods []*fwkscheduling.ScoredEndpoi
 	return len(scoredPods) - 1
 }
 
-func (p *SoftmaxPOTCPicker) sampleIndexFromN(count int) int {
+func (p *Picker) sampleIndexFromN(count int) int {
 	target := p.nextRandFloat()
 	step := 1.0 / float64(count)
 	cumulative := 0.0
@@ -137,7 +144,7 @@ func (p *SoftmaxPOTCPicker) sampleIndexFromN(count int) int {
 	return count - 1
 }
 
-func (p *SoftmaxPOTCPicker) nextRandFloat() float64 {
+func (p *Picker) nextRandFloat() float64 {
 	if p.randFloat != nil {
 		return p.randFloat()
 	}
@@ -206,30 +213,30 @@ func selectedMembersReady(info *utils.PDGroupInfo) bool {
 		info.SelectedDecodePod != nil && info.SelectedDecodePod.Endpoint != nil
 }
 
-func parseAndValidateParameters(raw json.RawMessage) (SoftmaxPOTCPickerConfig, error) {
+func parseAndValidateParameters(raw json.RawMessage) (Config, error) {
 	params := pluginParameters{}
 	trimmed := bytes.TrimSpace(raw)
 	if bytes.Equal(trimmed, []byte("null")) {
-		return SoftmaxPOTCPickerConfig{}, fmt.Errorf("invalid parameters: explicit null is not allowed")
+		return Config{}, fmt.Errorf("invalid parameters: explicit null is not allowed")
 	}
 	if len(trimmed) > 0 {
 		decoder := json.NewDecoder(bytes.NewReader(trimmed))
 		decoder.DisallowUnknownFields()
 		if err := decoder.Decode(&params); err != nil {
-			return SoftmaxPOTCPickerConfig{}, fmt.Errorf("invalid parameters: %w", err)
+			return Config{}, fmt.Errorf("invalid parameters: %w", err)
 		}
 	}
-	config := resolveConfig(SoftmaxPOTCPickerConfig{})
+	config := resolveConfig(Config{})
 	if params.Temperature != nil {
 		config.Temperature = *params.Temperature
 	}
 	if config.Temperature <= 0 {
-		return SoftmaxPOTCPickerConfig{}, fmt.Errorf("temperature must be greater than 0")
+		return Config{}, fmt.Errorf("temperature must be greater than 0")
 	}
 	return config, nil
 }
 
-func resolveConfig(config SoftmaxPOTCPickerConfig) SoftmaxPOTCPickerConfig {
+func resolveConfig(config Config) Config {
 	resolved := config
 	if resolved.Temperature <= 0 {
 		resolved.Temperature = defaultTemperature

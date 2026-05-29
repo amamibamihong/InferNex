@@ -71,4 +71,6 @@ docs/superpowers/
 .github/
 .claude/
 sidecar/prediction/uv.lock
+sidecar/tokenizer/uv.lock
 charts/**/Chart.lock
+charts/**/charts/*.tgz

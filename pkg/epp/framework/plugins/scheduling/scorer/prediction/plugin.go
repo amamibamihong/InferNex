@@ -13,7 +13,6 @@
 package prediction
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -29,13 +28,13 @@ import (
 	fwkplugin "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/plugin"
 	fwkscheduling "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/scheduling"
 	latencyattr "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/plugins/datalayer/attribute/latency"
-	prefixattr "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/plugins/datalayer/attribute/prefix"
 
 	"hermes-router/pkg/epp/internal/score"
 	"hermes-router/pkg/epp/internal/utils"
 )
 
 const (
+	// PluginType is the registered plugin type identifier.
 	PluginType            = "prediction-scorer"
 	defaultTTFTWeight     = 0.6
 	defaultTPOTWeight     = 0.4
@@ -44,6 +43,7 @@ const (
 	defaultPrefixWeight   = 1.0
 	defaultInflightWeight = 1.0
 	maxMissingBadness     = 1.0
+	percentScale          = 100.0
 )
 
 type pluginParameters struct {
@@ -58,24 +58,34 @@ type pluginParameters struct {
 	InflightWeight   *float64        `json:"inflightWeight,omitempty"`
 }
 
-// PredictionScorerConfig configures prediction-mode and fallback-mode weights.
+// Config configures prediction-mode and fallback-mode weights.
 // InflightWeight only contributes on the fallback path; the predicted path
 // already encodes load via the latency model.
-type PredictionScorerConfig struct {
+type Config struct {
+	// PredictorAddress stores the PredictorAddress value.
 	PredictorAddress string
-	Timeout          time.Duration
-	MaxBatchSize     int
-	PredictorClient  PredictorClient
-	TTFTWeight       float64
-	TPOTWeight       float64
-	KVWeight         float64
-	QueueWeight      float64
-	PrefixWeight     float64
-	InflightWeight   float64
+	// Timeout stores the Timeout value.
+	Timeout time.Duration
+	// MaxBatchSize stores the MaxBatchSize value.
+	MaxBatchSize int
+	// PredictorClient stores the PredictorClient value.
+	PredictorClient PredictorClient
+	// TTFTWeight stores the TTFTWeight value.
+	TTFTWeight float64
+	// TPOTWeight stores the TPOTWeight value.
+	TPOTWeight float64
+	// KVWeight stores the KVWeight value.
+	KVWeight float64
+	// QueueWeight stores the QueueWeight value.
+	QueueWeight float64
+	// PrefixWeight stores the PrefixWeight value.
+	PrefixWeight float64
+	// InflightWeight stores the InflightWeight value.
+	InflightWeight float64
 }
 
-// PredictionScorer ranks endpoints by predicted latency when available, otherwise by local snapshots.
-type PredictionScorer struct {
+// Scorer ranks endpoints by predicted latency when available, otherwise by local snapshots.
+type Scorer struct {
 	typedName      fwkplugin.TypedName
 	client         PredictorClient
 	timeout        time.Duration
@@ -90,7 +100,7 @@ type PredictionScorer struct {
 	randMu         sync.Mutex
 }
 
-var _ fwkscheduling.Scorer = (*PredictionScorer)(nil)
+var _ fwkscheduling.Scorer = (*Scorer)(nil)
 
 // Factory constructs a scorer from user parameters.
 func Factory(name string, raw json.RawMessage, handle fwkplugin.Handle) (fwkplugin.Plugin, error) {
@@ -98,7 +108,7 @@ func Factory(name string, raw json.RawMessage, handle fwkplugin.Handle) (fwkplug
 	if err != nil {
 		return nil, fmt.Errorf("prediction scorer %q: %w", name, err)
 	}
-	scorer, err := newPredictionScorer(name, config)
+	scorer, err := newScorer(name, config)
 	if err != nil {
 		return nil, fmt.Errorf("prediction scorer %q: %w", name, err)
 	}
@@ -106,16 +116,16 @@ func Factory(name string, raw json.RawMessage, handle fwkplugin.Handle) (fwkplug
 	return scorer, nil
 }
 
-// NewPredictionScorer creates a scorer from already-resolved configuration.
-func NewPredictionScorer(name string, config PredictionScorerConfig) *PredictionScorer {
-	scorer, err := newPredictionScorer(name, config)
+// New creates a scorer from already-resolved configuration.
+func New(name string, config Config) *Scorer {
+	scorer, err := newScorer(name, config)
 	if err != nil {
 		panic(fmt.Sprintf("prediction scorer %q: %v", name, err))
 	}
 	return scorer
 }
 
-func newPredictionScorer(name string, config PredictionScorerConfig) (*PredictionScorer, error) {
+func newScorer(name string, config Config) (*Scorer, error) {
 	resolved := resolveConfig(config)
 	if resolved.PredictorClient == nil && resolved.PredictorAddress != "" {
 		client, err := NewGRPCPredictorClient(GRPCPredictorConfig{
@@ -128,7 +138,7 @@ func newPredictionScorer(name string, config PredictionScorerConfig) (*Predictio
 		}
 		resolved.PredictorClient = client
 	}
-	return &PredictionScorer{
+	return &Scorer{
 		typedName:      fwkplugin.TypedName{Type: PluginType, Name: name},
 		client:         resolved.PredictorClient,
 		timeout:        resolved.Timeout,
@@ -143,22 +153,25 @@ func newPredictionScorer(name string, config PredictionScorerConfig) (*Predictio
 	}, nil
 }
 
-func (s *PredictionScorer) TypedName() fwkplugin.TypedName {
+// TypedName returns the framework plugin type and instance name.
+func (s *Scorer) TypedName() fwkplugin.TypedName {
 	return s.typedName
 }
 
-func (s *PredictionScorer) Category() fwkscheduling.ScorerCategory {
+// Category returns the scheduling scorer category.
+func (s *Scorer) Category() fwkscheduling.ScorerCategory {
 	return fwkscheduling.Balance
 }
 
-func (s *PredictionScorer) Score(
+// Score assigns scheduling scores to candidate endpoints.
+func (s *Scorer) Score(
 	ctx context.Context,
 	state *fwkscheduling.CycleState,
 	request *fwkscheduling.LLMRequest,
 	pods []fwkscheduling.Endpoint,
 ) map[fwkscheduling.Endpoint]float64 {
 	_ = state
-	logger := log.FromContext(nonNilContext(ctx)).WithName("PredictionScorer.Score")
+	logger := log.FromContext(nonNilContext(ctx)).WithName("Scorer.Score")
 	s.dispatchPredictions(ctx, request, pods)
 	scores := make(map[fwkscheduling.Endpoint]float64, len(pods))
 	aggregatePods := aggregateEndpoints(pods)
@@ -194,7 +207,7 @@ func (s *PredictionScorer) Score(
 	return scores
 }
 
-func (s *PredictionScorer) scoreGroup(logger logr.Logger, info *utils.PDGroupInfo) (float64, *utils.PDGroupInfo) {
+func (s *Scorer) scoreGroup(logger logr.Logger, info *utils.PDGroupInfo) (float64, *utils.PDGroupInfo) {
 	updated := utils.Clone(info)
 	if err := utils.Validate(updated); err != nil {
 		logger.V(logutil.DEFAULT).Info(
@@ -239,7 +252,7 @@ func (s *PredictionScorer) scoreGroup(logger logr.Logger, info *utils.PDGroupInf
 	return s.scoreFallbackGroup(updated)
 }
 
-func (s *PredictionScorer) scorePredictedGroup(info *utils.PDGroupInfo) (float64, *utils.PDGroupInfo) {
+func (s *Scorer) scorePredictedGroup(info *utils.PDGroupInfo) (float64, *utils.PDGroupInfo) {
 	bestPrefill, bestPrefillBadness := s.bestByPredictedTTFT(info.PrefillPods)
 	bestDecode, bestDecodeBadness := s.bestByPredictedTPOT(info.DecodePods)
 	if bestPrefill == nil || bestDecode == nil {
@@ -255,7 +268,7 @@ func (s *PredictionScorer) scorePredictedGroup(info *utils.PDGroupInfo) (float64
 	return score.ScoreFromBadness(groupBadness), info
 }
 
-func (s *PredictionScorer) scoreFallbackGroup(info *utils.PDGroupInfo) (float64, *utils.PDGroupInfo) {
+func (s *Scorer) scoreFallbackGroup(info *utils.PDGroupInfo) (float64, *utils.PDGroupInfo) {
 	maxPrefillQueue := maxWaitingQueueFromScored(info.PrefillPods)
 	maxPrefillInflight := score.MaxInflightTokensFromScored(info.PrefillPods)
 	bestPrefill, bestPrefillBadness := s.bestPrefillFallback(info.PrefillPods, maxPrefillQueue, maxPrefillInflight)
@@ -273,7 +286,11 @@ func (s *PredictionScorer) scoreFallbackGroup(info *utils.PDGroupInfo) (float64,
 	return score.ScoreFromBadness(groupBadness), info
 }
 
-func (s *PredictionScorer) bestPrefillFallback(pods []fwkscheduling.ScoredEndpoint, maxQueue int, maxInflight float64) (*fwkscheduling.ScoredEndpoint, float64) {
+func (s *Scorer) bestPrefillFallback(
+	pods []fwkscheduling.ScoredEndpoint,
+	maxQueue int,
+	maxInflight float64,
+) (*fwkscheduling.ScoredEndpoint, float64) {
 	bestIndices := make([]int, 0, 1)
 	bestBadness := 0.0
 	for i := range pods {
@@ -285,6 +302,8 @@ func (s *PredictionScorer) bestPrefillFallback(pods []fwkscheduling.ScoredEndpoi
 			bestBadness = badness
 		case badness == bestBadness:
 			bestIndices = append(bestIndices, i)
+		default:
+			// Higher badness is not a best candidate.
 		}
 	}
 	if len(bestIndices) == 0 {
@@ -294,7 +313,11 @@ func (s *PredictionScorer) bestPrefillFallback(pods []fwkscheduling.ScoredEndpoi
 	return &selected, bestBadness
 }
 
-func (s *PredictionScorer) bestDecodeFallback(pods []fwkscheduling.ScoredEndpoint, maxQueue int, maxInflight float64) (*fwkscheduling.ScoredEndpoint, float64) {
+func (s *Scorer) bestDecodeFallback(
+	pods []fwkscheduling.ScoredEndpoint,
+	maxQueue int,
+	maxInflight float64,
+) (*fwkscheduling.ScoredEndpoint, float64) {
 	bestIndices := make([]int, 0, 1)
 	bestBadness := 0.0
 	for i := range pods {
@@ -306,6 +329,8 @@ func (s *PredictionScorer) bestDecodeFallback(pods []fwkscheduling.ScoredEndpoin
 			bestBadness = badness
 		case badness == bestBadness:
 			bestIndices = append(bestIndices, i)
+		default:
+			// Higher badness is not a best candidate.
 		}
 	}
 	if len(bestIndices) == 0 {
@@ -315,7 +340,7 @@ func (s *PredictionScorer) bestDecodeFallback(pods []fwkscheduling.ScoredEndpoin
 	return &selected, bestBadness
 }
 
-func (s *PredictionScorer) nextRandIntn(count int) int {
+func (s *Scorer) nextRandIntn(count int) int {
 	if count <= 1 {
 		return 0
 	}
@@ -327,28 +352,36 @@ func (s *PredictionScorer) nextRandIntn(count int) int {
 	return s.rng.Intn(count)
 }
 
-func (s *PredictionScorer) prefillBadness(endpoint fwkscheduling.Endpoint, maxQueue int, maxInflight float64) float64 {
+func (s *Scorer) prefillBadness(endpoint fwkscheduling.Endpoint, maxQueue int, maxInflight float64) float64 {
 	metrics := zeroMetrics(endpoint)
 	badness, _ := score.WeightedBadness([]score.Signal{
-		{Name: "kv-cache-usage", Weight: s.kvWeight, Badness: metrics.KVCacheUsagePercent / 100.0},
+		{Name: "kv-cache-usage", Weight: s.kvWeight, Badness: metrics.KVCacheUsagePercent / percentScale},
 		{Name: "waiting-queue", Weight: s.queueWeight, Badness: relativeValue(metrics.WaitingQueueSize, maxQueue)},
-		{Name: "prefix-cache-miss", Weight: s.prefixWeight, Badness: 1 - prefixCacheScoreFromEndpoint(endpoint)},
-		{Name: "inflight", Weight: s.inflightWeight, Badness: score.RelativeFloat(score.InflightTokens(endpoint), maxInflight)},
+		{Name: "prefix-cache-miss", Weight: s.prefixWeight, Badness: 1 - score.PrefixCacheScoreFromEndpoint(endpoint)},
+		{
+			Name:    "inflight",
+			Weight:  s.inflightWeight,
+			Badness: score.RelativeFloat(score.InflightTokens(endpoint), maxInflight),
+		},
 	})
 	return badness
 }
 
-func (s *PredictionScorer) decodeBadness(endpoint fwkscheduling.Endpoint, maxQueue int, maxInflight float64) float64 {
+func (s *Scorer) decodeBadness(endpoint fwkscheduling.Endpoint, maxQueue int, maxInflight float64) float64 {
 	metrics := zeroMetrics(endpoint)
 	badness, _ := score.WeightedBadness([]score.Signal{
-		{Name: "kv-cache-usage", Weight: s.kvWeight, Badness: metrics.KVCacheUsagePercent / 100.0},
+		{Name: "kv-cache-usage", Weight: s.kvWeight, Badness: metrics.KVCacheUsagePercent / percentScale},
 		{Name: "waiting-queue", Weight: s.queueWeight, Badness: relativeValue(metrics.WaitingQueueSize, maxQueue)},
-		{Name: "inflight", Weight: s.inflightWeight, Badness: score.RelativeFloat(score.InflightTokens(endpoint), maxInflight)},
+		{
+			Name:    "inflight",
+			Weight:  s.inflightWeight,
+			Badness: score.RelativeFloat(score.InflightTokens(endpoint), maxInflight),
+		},
 	})
 	return badness
 }
 
-func (s *PredictionScorer) scoreAggregate(
+func (s *Scorer) scoreAggregate(
 	endpoint fwkscheduling.Endpoint,
 	maxQueue int,
 	maxInflight float64,
@@ -364,10 +397,14 @@ func (s *PredictionScorer) scoreAggregate(
 	}
 	metrics := zeroMetrics(endpoint)
 	badness, _ := score.WeightedBadness([]score.Signal{
-		{Name: "kv-cache-usage", Weight: s.kvWeight, Badness: metrics.KVCacheUsagePercent / 100.0},
+		{Name: "kv-cache-usage", Weight: s.kvWeight, Badness: metrics.KVCacheUsagePercent / percentScale},
 		{Name: "waiting-queue", Weight: s.queueWeight, Badness: relativeValue(metrics.WaitingQueueSize, maxQueue)},
-		{Name: "prefix-cache-miss", Weight: s.prefixWeight, Badness: 1 - prefixCacheScoreFromEndpoint(endpoint)},
-		{Name: "inflight", Weight: s.inflightWeight, Badness: score.RelativeFloat(score.InflightTokens(endpoint), maxInflight)},
+		{Name: "prefix-cache-miss", Weight: s.prefixWeight, Badness: 1 - score.PrefixCacheScoreFromEndpoint(endpoint)},
+		{
+			Name:    "inflight",
+			Weight:  s.inflightWeight,
+			Badness: score.RelativeFloat(score.InflightTokens(endpoint), maxInflight),
+		},
 	})
 	return score.ScoreFromBadness(badness)
 }
@@ -399,7 +436,7 @@ func countMissingAggregatePredictions(pods []fwkscheduling.Endpoint) int {
 // is better" semantics. The absolute saturating mapping (latency/(latency+1s))
 // keeps single-pod groups comparable to multi-pod groups without depending on
 // pool composition.
-func (s *PredictionScorer) bestByPredictedTTFT(pods []fwkscheduling.ScoredEndpoint) (*fwkscheduling.ScoredEndpoint, float64) {
+func (s *Scorer) bestByPredictedTTFT(pods []fwkscheduling.ScoredEndpoint) (*fwkscheduling.ScoredEndpoint, float64) {
 	bestIndices := make([]int, 0, 1)
 	bestBadness := 0.0
 	for i := range pods {
@@ -415,6 +452,8 @@ func (s *PredictionScorer) bestByPredictedTTFT(pods []fwkscheduling.ScoredEndpoi
 			bestBadness = badness
 		case badness == bestBadness:
 			bestIndices = append(bestIndices, i)
+		default:
+			// Higher badness is not a best candidate.
 		}
 	}
 	if len(bestIndices) == 0 {
@@ -425,7 +464,7 @@ func (s *PredictionScorer) bestByPredictedTTFT(pods []fwkscheduling.ScoredEndpoi
 }
 
 // bestByPredictedTPOT is the decode-pool counterpart to bestByPredictedTTFT.
-func (s *PredictionScorer) bestByPredictedTPOT(pods []fwkscheduling.ScoredEndpoint) (*fwkscheduling.ScoredEndpoint, float64) {
+func (s *Scorer) bestByPredictedTPOT(pods []fwkscheduling.ScoredEndpoint) (*fwkscheduling.ScoredEndpoint, float64) {
 	bestIndices := make([]int, 0, 1)
 	bestBadness := 0.0
 	for i := range pods {
@@ -441,6 +480,8 @@ func (s *PredictionScorer) bestByPredictedTPOT(pods []fwkscheduling.ScoredEndpoi
 			bestBadness = badness
 		case badness == bestBadness:
 			bestIndices = append(bestIndices, i)
+		default:
+			// Higher badness is not a best candidate.
 		}
 	}
 	if len(bestIndices) == 0 {
@@ -575,25 +616,21 @@ func relativeValue(value, max int) float64 {
 	return float64(value) / float64(max)
 }
 
-func parseAndValidateParameters(raw json.RawMessage) (PredictionScorerConfig, error) {
+func parseAndValidateParameters(raw json.RawMessage) (Config, error) {
 	params := pluginParameters{}
-	if len(raw) > 0 {
-		decoder := json.NewDecoder(bytes.NewReader(raw))
-		decoder.DisallowUnknownFields()
-		if err := decoder.Decode(&params); err != nil {
-			return PredictionScorerConfig{}, fmt.Errorf("invalid parameters: %w", err)
-		}
+	if err := utils.DecodePluginParameters(raw, &params); err != nil {
+		return Config{}, err
 	}
-	config := resolveConfig(PredictionScorerConfig{})
+	config := resolveConfig(Config{})
 	config.PredictorAddress = strings.TrimSpace(params.PredictorAddress)
 	if params.Timeout != nil {
 		if params.Timeout.Std() <= 0 {
-			return PredictionScorerConfig{}, fmt.Errorf("timeout must be greater than 0")
+			return Config{}, fmt.Errorf("timeout must be greater than 0")
 		}
 		config.Timeout = params.Timeout.Std()
 	}
 	if params.MaxBatchSize < 0 {
-		return PredictionScorerConfig{}, fmt.Errorf("maxBatchSize must be greater than or equal to 0")
+		return Config{}, fmt.Errorf("maxBatchSize must be greater than or equal to 0")
 	}
 	if params.MaxBatchSize > 0 {
 		config.MaxBatchSize = params.MaxBatchSize
@@ -617,21 +654,21 @@ func parseAndValidateParameters(raw json.RawMessage) (PredictionScorerConfig, er
 		config.InflightWeight = *params.InflightWeight
 	}
 	if config.PredictorAddress != "" && !strings.HasPrefix(config.PredictorAddress, "unix://") {
-		return PredictionScorerConfig{}, fmt.Errorf("predictorAddress must use unix://")
+		return Config{}, fmt.Errorf("predictorAddress must use unix://")
 	}
-	if config.TTFTWeight < 0 || config.TPOTWeight < 0 || config.KVWeight < 0 || config.QueueWeight < 0 || config.PrefixWeight < 0 || config.InflightWeight < 0 {
-		return PredictionScorerConfig{}, fmt.Errorf("weights must be greater than or equal to 0")
+	if hasNegativeWeight(predictionWeights(config)...) {
+		return Config{}, fmt.Errorf("weights must be greater than or equal to 0")
 	}
 	if config.TTFTWeight+config.TPOTWeight <= 0 {
-		return PredictionScorerConfig{}, fmt.Errorf("ttftWeight and tpotWeight must sum to greater than 0")
+		return Config{}, fmt.Errorf("ttftWeight and tpotWeight must sum to greater than 0")
 	}
 	if fallbackBadnessSum(config) <= 0 {
-		return PredictionScorerConfig{}, fmt.Errorf("kvWeight, queueWeight, prefixWeight, and inflightWeight must sum to greater than 0")
+		return Config{}, fmt.Errorf("kvWeight, queueWeight, prefixWeight, and inflightWeight must sum to greater than 0")
 	}
 	return config, nil
 }
 
-func resolveConfig(config PredictionScorerConfig) PredictionScorerConfig {
+func resolveConfig(config Config) Config {
 	resolved := config
 	if resolved.Timeout <= 0 {
 		resolved.Timeout = defaultTimeout
@@ -652,20 +689,28 @@ func resolveConfig(config PredictionScorerConfig) PredictionScorerConfig {
 	return resolved
 }
 
-func fallbackBadnessSum(config PredictionScorerConfig) float64 {
+func fallbackBadnessSum(config Config) float64 {
 	return config.KVWeight + config.QueueWeight + config.PrefixWeight + config.InflightWeight
 }
 
-func prefixCacheScoreFromEndpoint(endpoint fwkscheduling.Endpoint) float64 {
-	value, ok := endpoint.Get(prefixattr.PrefixCacheMatchInfoKey)
-	if !ok {
-		return 0
+func predictionWeights(config Config) []float64 {
+	return []float64{
+		config.TTFTWeight,
+		config.TPOTWeight,
+		config.KVWeight,
+		config.QueueWeight,
+		config.PrefixWeight,
+		config.InflightWeight,
 	}
-	matchInfo, ok := value.(*prefixattr.PrefixCacheMatchInfo)
-	if !ok || matchInfo == nil {
-		return 0
+}
+
+func hasNegativeWeight(weights ...float64) bool {
+	for _, weight := range weights {
+		if weight < 0 {
+			return true
+		}
 	}
-	return utils.ComputePrefixCacheScore(matchInfo.MatchBlocks(), matchInfo.TotalBlocks())
+	return false
 }
 
 type closeablePredictorClient interface {

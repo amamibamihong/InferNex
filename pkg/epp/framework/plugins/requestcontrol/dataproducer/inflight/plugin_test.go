@@ -32,7 +32,7 @@ func TestPrepareRequestDataPublishesInflightSnapshotsToEndpointAttributes(t *tes
 	decode := newTestEndpoint("decode-a", "10.0.30.3")
 	store.StartRequest(internalinflight.RequestStart{RequestID: "req-1", SelectedEndpoint: prefill.GetMetadata(), InputTokenLength: 5})
 	store.StartRequest(internalinflight.RequestStart{RequestID: "req-2", SelectedEndpoint: decode.GetMetadata(), InputTokenLength: 5})
-	producer := NewInflightLoadProducer("producer", store, internalinflight.DefaultAttributeKey)
+	producer := NewLoadProducer("producer", store, internalinflight.DefaultAttributeKey)
 
 	if err := producer.PrepareRequestData(context.Background(), nil, []fwkscheduling.Endpoint{prefill, decode}); err != nil {
 		t.Fatalf("expected nil error, got %v", err)
@@ -46,7 +46,7 @@ func TestPrepareRequestDataPublishesZeroLoadsForEndpointsWithoutTrackedRequests(
 	store := internalinflight.StoreForName("producer-zero")
 	t.Cleanup(func() { _ = store.Close() })
 	endpoint := newTestEndpoint("prefill-b", "10.0.31.2")
-	producer := NewInflightLoadProducer("producer", store, internalinflight.DefaultAttributeKey)
+	producer := NewLoadProducer("producer", store, internalinflight.DefaultAttributeKey)
 
 	if err := producer.PrepareRequestData(context.Background(), nil, []fwkscheduling.Endpoint{endpoint}); err != nil {
 		t.Fatalf("expected nil error, got %v", err)
@@ -70,9 +70,9 @@ func TestPrepareRequestDataPublishesSnapshotsOnlyToMatchedPods(t *testing.T) {
 	if err != nil {
 		t.Fatalf("expected nil error, got %v", err)
 	}
-	producer, ok := plugin.(*InflightLoadProducer)
+	producer, ok := plugin.(*LoadProducer)
 	if !ok {
-		t.Fatalf("expected *InflightLoadProducer, got %T", plugin)
+		t.Fatalf("expected *LoadProducer, got %T", plugin)
 	}
 	prefill := newTestEndpoint("prefill-selector", "10.0.32.2")
 	prefill.GetMetadata().Labels = map[string]string{"test/pd-group": "group-a", "test/pd-role": "prefill"}
@@ -99,9 +99,9 @@ func TestFactoryMapsLegacyRoleFieldsToSelector(t *testing.T) {
 	if err != nil {
 		t.Fatalf("expected nil error, got %v", err)
 	}
-	producer, ok := plugin.(*InflightLoadProducer)
+	producer, ok := plugin.(*LoadProducer)
 	if !ok {
-		t.Fatalf("expected *InflightLoadProducer, got %T", plugin)
+		t.Fatalf("expected *LoadProducer, got %T", plugin)
 	}
 	prefill := newTestEndpoint("prefill-legacy", "10.0.33.2")
 	prefill.GetMetadata().Labels = map[string]string{"test/pd-role": "prefill"}
@@ -145,7 +145,7 @@ func TestFactoryRejectsLegacyRoleLabelWithoutRoles(t *testing.T) {
 }
 
 func TestProducesAndConsumesDeclarations(t *testing.T) {
-	producer := NewInflightLoadProducer("producer", internalinflight.StoreForName("declaration-test"), internalinflight.DefaultAttributeKey)
+	producer := NewLoadProducer("producer", internalinflight.StoreForName("declaration-test"), internalinflight.DefaultAttributeKey)
 
 	produces := producer.Produces()
 	if len(produces) != 1 {

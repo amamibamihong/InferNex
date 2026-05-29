@@ -10,6 +10,7 @@
  * See the Mulan PSL v2 for more details.
  */
 
+// Package score provides shared scoring helpers for Hermes Router plugins.
 package score
 
 import (
@@ -23,56 +24,110 @@ import (
 	"hermes-router/pkg/epp/internal/utils"
 )
 
+// MaxMissingBadness is an exported constant used by Hermes Router.
 const MaxMissingBadness = 1.0
 
-// baselineLatencyMillis anchors the saturating latency→badness mapping. A
-// latency equal to the baseline yields badness = 0.5; 10× the baseline yields
-// ~0.91. The 1-second choice gives useful resolution across the LLM serving
-// range (TTFT/TPOT typically 10ms–10s).
-const baselineLatencyMillis = 1000.0
+const (
+	// baselineLatencyMillis anchors the saturating latency badness mapping. A
+	// latency equal to the baseline yields badness 0.5, while much larger
+	// values approach 1. The 1-second choice gives useful resolution across the
+	// LLM serving range, where TTFT and TPOT typically span milliseconds to
+	// seconds.
+	baselineLatencyMillis = 1000.0
 
+	percentScale = 100.0
+)
+
+// AggregateWeights describes AggregateWeights data used by Hermes Router.
 type AggregateWeights struct {
+	// KVCacheNotHitRateWeight stores the KVCacheNotHitRateWeight value.
 	KVCacheNotHitRateWeight float64
-	XPUCacheUsageWeight     float64
-	WaitingRequestWeight    float64
-	InflightWeight          float64
+	// XPUCacheUsageWeight stores the XPUCacheUsageWeight value.
+	XPUCacheUsageWeight float64
+	// WaitingRequestWeight stores the WaitingRequestWeight value.
+	WaitingRequestWeight float64
+	// InflightWeight stores the InflightWeight value.
+	InflightWeight float64
 }
 
+// PrefillWeights describes PrefillWeights data used by Hermes Router.
 type PrefillWeights struct {
-	KVWeight       float64
-	PrefixWeight   float64
-	QueueWeight    float64
+	// KVWeight stores the KVWeight value.
+	KVWeight float64
+	// PrefixWeight stores the PrefixWeight value.
+	PrefixWeight float64
+	// QueueWeight stores the QueueWeight value.
+	QueueWeight float64
+	// InflightWeight stores the InflightWeight value.
 	InflightWeight float64
 }
 
+// DecodeWeights describes DecodeWeights data used by Hermes Router.
 type DecodeWeights struct {
-	RunningWeight  float64
-	KVWeight       float64
-	QueueWeight    float64
+	// RunningWeight stores the RunningWeight value.
+	RunningWeight float64
+	// KVWeight stores the KVWeight value.
+	KVWeight float64
+	// QueueWeight stores the QueueWeight value.
+	QueueWeight float64
+	// InflightWeight stores the InflightWeight value.
 	InflightWeight float64
 }
 
-type GroupWeights struct {
-	PrefillScoreWeight float64
-	DecodeScoreWeight  float64
+// DecodeLimits carries the per-cycle maxima used to normalize decode scoring.
+type DecodeLimits struct {
+	// MaxRunning is the maximum observed running request count among decode pods.
+	MaxRunning int
+	// MaxQueue is the maximum observed waiting queue size among decode pods.
+	MaxQueue int
+	// MaxInflight is the maximum observed tracked inflight token count among decode pods.
+	MaxInflight float64
 }
 
-func ScoreAggregate(endpoint fwkscheduling.Endpoint, maxQueue int, maxInflight float64, weights AggregateWeights) float64 {
+// GroupWeights describes GroupWeights data used by Hermes Router.
+type GroupWeights struct {
+	// PrefillScoreWeight stores the PrefillScoreWeight value.
+	PrefillScoreWeight float64
+	// DecodeScoreWeight stores the DecodeScoreWeight value.
+	DecodeScoreWeight float64
+}
+
+// Aggregate provides the exported Aggregate operation.
+func Aggregate(endpoint fwkscheduling.Endpoint, maxQueue int, maxInflight float64, weights AggregateWeights) float64 {
 	return ScoreFromBadness(AggregateBadness(endpoint, maxQueue, maxInflight, weights))
 }
 
-func AggregateBadness(endpoint fwkscheduling.Endpoint, maxQueue int, maxInflight float64, weights AggregateWeights) float64 {
+// AggregateBadness provides the exported AggregateBadness operation.
+func AggregateBadness(
+	endpoint fwkscheduling.Endpoint,
+	maxQueue int,
+	maxInflight float64,
+	weights AggregateWeights,
+) float64 {
 	metrics := zeroMetrics(endpoint)
 	badness, _ := WeightedBadness([]Signal{
-		{Name: "kv-cache-not-hit", Weight: weights.KVCacheNotHitRateWeight, Badness: 1 - PrefixCacheScoreFromEndpoint(endpoint)},
-		{Name: "xpu-cache-usage", Weight: weights.XPUCacheUsageWeight, Badness: normalizePercent(metrics.KVCacheUsagePercent)},
-		{Name: "waiting-queue", Weight: weights.WaitingRequestWeight, Badness: RelativeValue(metrics.WaitingQueueSize, maxQueue)},
+		{
+			Name:    "kv-cache-not-hit",
+			Weight:  weights.KVCacheNotHitRateWeight,
+			Badness: 1 - PrefixCacheScoreFromEndpoint(endpoint),
+		},
+		{
+			Name:    "xpu-cache-usage",
+			Weight:  weights.XPUCacheUsageWeight,
+			Badness: normalizePercent(metrics.KVCacheUsagePercent),
+		},
+		{
+			Name:    "waiting-queue",
+			Weight:  weights.WaitingRequestWeight,
+			Badness: RelativeValue(metrics.WaitingQueueSize, maxQueue),
+		},
 		{Name: "inflight", Weight: weights.InflightWeight, Badness: RelativeFloat(InflightTokens(endpoint), maxInflight)},
 	})
 	return badness
 }
 
-func ScorePDGroup(
+// PDGroup provides the exported PDGroup operation.
+func PDGroup(
 	info *utils.PDGroupInfo,
 	prefillWeights PrefillWeights,
 	decodeWeights DecodeWeights,
@@ -86,13 +141,28 @@ func ScorePDGroup(
 
 	maxPrefillQueue := MaxWaitingQueueFromScored(updated.PrefillPods)
 	maxPrefillInflight := MaxInflightTokensFromScored(updated.PrefillPods)
-	bestPrefill, bestPrefillBadness := SelectBestPrefill(updated.PrefillPods, maxPrefillQueue, maxPrefillInflight, prefillWeights, nextRandIntn)
+	bestPrefill, bestPrefillBadness := SelectBestPrefill(
+		updated.PrefillPods,
+		maxPrefillQueue,
+		maxPrefillInflight,
+		prefillWeights,
+		nextRandIntn,
+	)
 	updated.SelectedPrefillPod = bestPrefill
 
 	maxDecodeRunning := MaxRunningRequests(updated.DecodePods)
 	maxDecodeQueue := MaxWaitingQueueFromScored(updated.DecodePods)
 	maxDecodeInflight := MaxInflightTokensFromScored(updated.DecodePods)
-	bestDecode, bestDecodeBadness := SelectBestDecode(updated.DecodePods, maxDecodeRunning, maxDecodeQueue, maxDecodeInflight, decodeWeights, nextRandIntn)
+	bestDecode, bestDecodeBadness := SelectBestDecode(
+		updated.DecodePods,
+		DecodeLimits{
+			MaxRunning:  maxDecodeRunning,
+			MaxQueue:    maxDecodeQueue,
+			MaxInflight: maxDecodeInflight,
+		},
+		decodeWeights,
+		nextRandIntn,
+	)
 	updated.SelectedDecodePod = bestDecode
 
 	groupBadness, _ := WeightedBadness([]Signal{
@@ -102,6 +172,7 @@ func ScorePDGroup(
 	return ScoreFromBadness(groupBadness), updated, true
 }
 
+// SelectBestPrefill provides the exported SelectBestPrefill operation.
 func SelectBestPrefill(
 	pods []fwkscheduling.ScoredEndpoint,
 	maxQueue int,
@@ -114,16 +185,15 @@ func SelectBestPrefill(
 	})
 }
 
+// SelectBestDecode provides the exported SelectBestDecode operation.
 func SelectBestDecode(
 	pods []fwkscheduling.ScoredEndpoint,
-	maxRunning int,
-	maxQueue int,
-	maxInflight float64,
+	limits DecodeLimits,
 	weights DecodeWeights,
 	nextRandIntn func(int) int,
 ) (*fwkscheduling.ScoredEndpoint, float64) {
 	return selectBestScoredEndpoint(pods, nextRandIntn, func(endpoint fwkscheduling.Endpoint) float64 {
-		return DecodeBadness(endpoint, maxRunning, maxQueue, maxInflight, weights)
+		return DecodeBadness(endpoint, limits.MaxRunning, limits.MaxQueue, limits.MaxInflight, weights)
 	})
 }
 
@@ -143,6 +213,8 @@ func selectBestScoredEndpoint(
 			bestBadness = badness
 		case badness == bestBadness:
 			bestIndices = append(bestIndices, i)
+		default:
+			// Higher badness is not a best candidate.
 		}
 	}
 	if len(bestIndices) == 0 {
@@ -152,7 +224,13 @@ func selectBestScoredEndpoint(
 	return &selected, bestBadness
 }
 
-func PrefillBadness(endpoint fwkscheduling.Endpoint, maxQueue int, maxInflight float64, weights PrefillWeights) float64 {
+// PrefillBadness provides the exported PrefillBadness operation.
+func PrefillBadness(
+	endpoint fwkscheduling.Endpoint,
+	maxQueue int,
+	maxInflight float64,
+	weights PrefillWeights,
+) float64 {
 	metrics, ok := endpointMetrics(endpoint)
 	if !ok {
 		return MaxMissingBadness
@@ -166,13 +244,23 @@ func PrefillBadness(endpoint fwkscheduling.Endpoint, maxQueue int, maxInflight f
 	return badness
 }
 
-func DecodeBadness(endpoint fwkscheduling.Endpoint, maxRunning, maxQueue int, maxInflight float64, weights DecodeWeights) float64 {
+// DecodeBadness provides the exported DecodeBadness operation.
+func DecodeBadness(
+	endpoint fwkscheduling.Endpoint,
+	maxRunning, maxQueue int,
+	maxInflight float64,
+	weights DecodeWeights,
+) float64 {
 	metrics, ok := endpointMetrics(endpoint)
 	if !ok {
 		return MaxMissingBadness
 	}
 	badness, _ := WeightedBadness([]Signal{
-		{Name: "running-requests", Weight: weights.RunningWeight, Badness: RelativeValue(metrics.RunningRequestsSize, maxRunning)},
+		{
+			Name:    "running-requests",
+			Weight:  weights.RunningWeight,
+			Badness: RelativeValue(metrics.RunningRequestsSize, maxRunning),
+		},
 		{Name: "kv-cache-usage", Weight: weights.KVWeight, Badness: normalizePercent(metrics.KVCacheUsagePercent)},
 		{Name: "waiting-queue", Weight: weights.QueueWeight, Badness: RelativeValue(metrics.WaitingQueueSize, maxQueue)},
 		{Name: "inflight", Weight: weights.InflightWeight, Badness: RelativeFloat(InflightTokens(endpoint), maxInflight)},
@@ -180,6 +268,7 @@ func DecodeBadness(endpoint fwkscheduling.Endpoint, maxRunning, maxQueue int, ma
 	return badness
 }
 
+// MaxWaitingQueue provides the exported MaxWaitingQueue operation.
 func MaxWaitingQueue(pods []fwkscheduling.Endpoint) int {
 	maxQueue := 0
 	for _, endpoint := range pods {
@@ -191,6 +280,7 @@ func MaxWaitingQueue(pods []fwkscheduling.Endpoint) int {
 	return maxQueue
 }
 
+// MaxWaitingQueueFromScored provides the exported MaxWaitingQueueFromScored operation.
 func MaxWaitingQueueFromScored(pods []fwkscheduling.ScoredEndpoint) int {
 	maxQueue := 0
 	for _, pod := range pods {
@@ -202,6 +292,7 @@ func MaxWaitingQueueFromScored(pods []fwkscheduling.ScoredEndpoint) int {
 	return maxQueue
 }
 
+// MaxRunningRequests provides the exported MaxRunningRequests operation.
 func MaxRunningRequests(pods []fwkscheduling.ScoredEndpoint) int {
 	maxRunning := 0
 	for _, pod := range pods {
@@ -213,6 +304,7 @@ func MaxRunningRequests(pods []fwkscheduling.ScoredEndpoint) int {
 	return maxRunning
 }
 
+// RelativeValue provides the exported RelativeValue operation.
 func RelativeValue(value, max int) float64 {
 	if max <= 0 {
 		return 0
@@ -229,9 +321,8 @@ func RelativeFloat(value, max float64) float64 {
 	return value / max
 }
 
-// LatencyBadnessFromMillis maps a latency in milliseconds to badness in [0, 1)
-// via a saturating function: latency / (latency + 1000ms). The 1-second
-// baseline gives a useful resolution curve across typical LLM serving
+// LatencyBadnessFromMillis maps a latency in milliseconds to badness in [0, 1).
+// The 1-second baseline gives a useful resolution curve across typical LLM serving
 // latencies. Non-positive, NaN, or zero inputs return 0 (most favorable),
 // matching the project-wide "missing data is best" convention; +Inf returns 1.
 func LatencyBadnessFromMillis(latencyMillis float64) float64 {
@@ -316,8 +407,11 @@ func Clamp01(value float64) float64 {
 // values; the helper handles weight zero/negative skipping and divides by the
 // total active weight so the result stays in [0, 1].
 type Signal struct {
-	Name    string
-	Weight  float64
+	// Name stores the Name value.
+	Name string
+	// Weight stores the Weight value.
+	Weight float64
+	// Badness stores the Badness value.
 	Badness float64
 }
 
@@ -342,6 +436,7 @@ func WeightedBadness(signals []Signal) (float64, bool) {
 	return Clamp01(totalBadness / totalWeight), true
 }
 
+// PrefixCacheScoreFromEndpoint provides the exported PrefixCacheScoreFromEndpoint operation.
 func PrefixCacheScoreFromEndpoint(endpoint fwkscheduling.Endpoint) float64 {
 	if endpoint == nil {
 		return 0
@@ -379,8 +474,8 @@ func normalizePercent(value float64) float64 {
 	if value <= 0 {
 		return 0
 	}
-	if value >= 100 {
+	if value >= percentScale {
 		return 1
 	}
-	return value / 100.0
+	return value / percentScale
 }

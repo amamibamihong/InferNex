@@ -10,6 +10,7 @@
  * See the Mulan PSL v2 for more details.
  */
 
+// Package endpointmeta provides Hermes Router support.
 package endpointmeta
 
 import (
@@ -17,8 +18,8 @@ import (
 	fwkscheduling "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/scheduling"
 )
 
-// EndpointMetadataOf returns the endpoint metadata when present.
-func EndpointMetadataOf(endpoint fwkscheduling.Endpoint) *fwkdl.EndpointMetadata {
+// MetadataOf returns the endpoint metadata when present.
+func MetadataOf(endpoint fwkscheduling.Endpoint) *fwkdl.EndpointMetadata {
 	if endpoint == nil {
 		return nil
 	}
@@ -27,7 +28,7 @@ func EndpointMetadataOf(endpoint fwkscheduling.Endpoint) *fwkdl.EndpointMetadata
 
 // EndpointPodName returns the endpoint pod name when present.
 func EndpointPodName(endpoint fwkscheduling.Endpoint) string {
-	if metadata := EndpointMetadataOf(endpoint); metadata != nil {
+	if metadata := MetadataOf(endpoint); metadata != nil {
 		return metadata.PodName
 	}
 	return ""
@@ -35,7 +36,7 @@ func EndpointPodName(endpoint fwkscheduling.Endpoint) string {
 
 // EndpointAddress returns the endpoint address when present.
 func EndpointAddress(endpoint fwkscheduling.Endpoint) string {
-	if metadata := EndpointMetadataOf(endpoint); metadata != nil {
+	if metadata := MetadataOf(endpoint); metadata != nil {
 		return metadata.Address
 	}
 	return ""
@@ -43,7 +44,7 @@ func EndpointAddress(endpoint fwkscheduling.Endpoint) string {
 
 // EndpointPort returns the endpoint port when present.
 func EndpointPort(endpoint fwkscheduling.Endpoint) string {
-	if metadata := EndpointMetadataOf(endpoint); metadata != nil {
+	if metadata := MetadataOf(endpoint); metadata != nil {
 		return metadata.Port
 	}
 	return ""
@@ -51,7 +52,7 @@ func EndpointPort(endpoint fwkscheduling.Endpoint) string {
 
 // EndpointLabelValue looks up a metadata label on an endpoint.
 func EndpointLabelValue(endpoint fwkscheduling.Endpoint, key string) (string, bool) {
-	metadata := EndpointMetadataOf(endpoint)
+	metadata := MetadataOf(endpoint)
 	if metadata == nil || metadata.Labels == nil {
 		return "", false
 	}

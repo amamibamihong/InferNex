@@ -110,20 +110,32 @@ func selectedLeaderRoute(leader fwkscheduling.Endpoint) *Route {
 		return nil
 	}
 	info, ok := utils.GetDirect(leader)
-	if !ok || info == nil || info.SelectedPrefillPod == nil || info.SelectedPrefillPod.Endpoint == nil ||
-		info.SelectedDecodePod == nil || info.SelectedDecodePod.Endpoint == nil {
+	if !ok || info == nil {
 		return nil
 	}
-	prefill := endpointmeta.EndpointMetadataOf(info.SelectedPrefillPod.Endpoint)
-	decode := endpointmeta.EndpointMetadataOf(info.SelectedDecodePod.Endpoint)
+	prefillEP, decodeEP, ok := selectedPDRouteEndpoints(info)
+	if !ok {
+		return nil
+	}
+	prefill := endpointmeta.MetadataOf(prefillEP)
+	decode := endpointmeta.MetadataOf(decodeEP)
 	if prefill == nil || decode == nil {
 		return nil
 	}
 	return &Route{
-		Leader:  endpointmeta.EndpointMetadataOf(leader),
+		Leader:  endpointmeta.MetadataOf(leader),
 		Prefill: prefill,
 		Decode:  decode,
 	}
+}
+
+func selectedPDRouteEndpoints(info *utils.PDGroupInfo) (fwkscheduling.Endpoint, fwkscheduling.Endpoint, bool) {
+	if info.SelectedPrefillPod == nil || info.SelectedDecodePod == nil {
+		return nil, nil, false
+	}
+	prefillEP := info.SelectedPrefillPod.Endpoint
+	decodeEP := info.SelectedDecodePod.Endpoint
+	return prefillEP, decodeEP, prefillEP != nil && decodeEP != nil
 }
 
 func primaryLeaderEndpoint(primaryProfileResult *fwkscheduling.ProfileRunResult) fwkscheduling.Endpoint {

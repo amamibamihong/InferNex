@@ -14,7 +14,6 @@
 package random
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -35,14 +34,15 @@ const (
 	PluginType = "random-picker"
 )
 
-// RandomPicker picks uniformly among the prepared candidates.
-type RandomPicker struct {
+// Picker picks uniformly among the prepared candidates.
+type Picker struct {
 	typedName fwkplugin.TypedName
 	rng       *rand.Rand
 }
 
-var _ fwkscheduling.Picker = &RandomPicker{}
+var _ fwkscheduling.Picker = &Picker{}
 
+// Factory constructs a plugin instance from raw parameters.
 func Factory(name string, raw json.RawMessage, handle fwkplugin.Handle) (fwkplugin.Plugin, error) {
 	if err := parseParameters(raw); err != nil {
 		return nil, fmt.Errorf("random picker %q: %w", name, err)
@@ -52,47 +52,44 @@ func Factory(name string, raw json.RawMessage, handle fwkplugin.Handle) (fwkplug
 }
 
 // New creates a random picker with a fresh RNG.
-func New(name string) *RandomPicker {
-	return &RandomPicker{
+func New(name string) *Picker {
+	return &Picker{
 		typedName: fwkplugin.TypedName{Type: PluginType, Name: name},
 		rng:       newRNG(),
 	}
 }
 
 // TypedName returns the plugin's type name.
-func (p *RandomPicker) TypedName() fwkplugin.TypedName {
+func (p *Picker) TypedName() fwkplugin.TypedName {
 	return p.typedName
 }
 
 // WithName sets the plugin's name.
-func (p *RandomPicker) WithName(name string) *RandomPicker {
+func (p *Picker) WithName(name string) *Picker {
 	p.typedName.Name = name
 	return p
 }
 
 // Pick selects one candidate uniformly. In PD mode, leaders are prepared first.
-func (p *RandomPicker) Pick(
+func (p *Picker) Pick(
 	ctx context.Context,
 	cycleState *fwkscheduling.CycleState,
 	scoredPods []*fwkscheduling.ScoredEndpoint,
 ) *fwkscheduling.ProfileRunResult {
 	_ = cycleState
-	logger := log.FromContext(ctx).WithName("RandomPicker.Pick")
+	logger := log.FromContext(ctx).WithName("Picker.Pick")
 
 	if len(scoredPods) == 0 {
 		return &fwkscheduling.ProfileRunResult{}
 	}
 
 	p.ensureRNG()
-	candidates := scoredPods
-	if utils.IsScoredPDMode(scoredPods) {
-		candidates = utils.PreparePDCandidates(scoredPods, p.rng)
-	}
+	candidates := utils.PreparePickerCandidates(scoredPods, p.rng)
 	if len(candidates) == 0 {
 		return &fwkscheduling.ProfileRunResult{}
 	}
 
-	logCandidatePodsSummary(ctx, "RandomPicker.Pick", "Random picker candidate pods summary", candidates)
+	logCandidatePodsSummary(ctx, "Picker.Pick", "Random picker candidate pods summary", candidates)
 
 	selected := candidates[p.rng.Intn(len(candidates))]
 
@@ -111,7 +108,7 @@ func (p *RandomPicker) Pick(
 	return &fwkscheduling.ProfileRunResult{TargetEndpoints: []fwkscheduling.Endpoint{selected.Endpoint}}
 }
 
-func (p *RandomPicker) ensureRNG() {
+func (p *Picker) ensureRNG() {
 	if p.rng == nil {
 		p.rng = newRNG()
 	}
@@ -122,20 +119,7 @@ func newRNG() *rand.Rand {
 }
 
 func parseParameters(raw json.RawMessage) error {
-	trimmed := bytes.TrimSpace(raw)
-	if len(trimmed) == 0 {
-		return nil
-	}
-	if bytes.Equal(trimmed, []byte("null")) {
-		return fmt.Errorf("invalid parameters: explicit null is not allowed")
-	}
-	var params struct{}
-	decoder := json.NewDecoder(bytes.NewReader(trimmed))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&params); err != nil {
-		return fmt.Errorf("invalid parameters: %w", err)
-	}
-	return nil
+	return utils.ValidateEmptyPluginParameters(raw)
 }
 
 func logCandidatePodsSummary(

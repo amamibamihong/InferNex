@@ -117,7 +117,7 @@ func TestExtractorPublishesMissingReasonWhenInflightAbsent(t *testing.T) {
 	extractor := newExtractor(t, Config{})
 	endpoint := newTestEndpoint("no-inflight", "10.0.61.2", nil)
 	// NPU state and metrics present, inflight load deliberately missing.
-	endpoint.Put(npuattr.DefaultStateAttributeKey, &npuattr.NPUState{HBMUtilizationMax: 50, AICoreUtilizationMax: 60, HBMBandwidthUtilizationMax: 70})
+	endpoint.Put(npuattr.DefaultStateAttributeKey, &npuattr.State{HBMUtilizationMax: 50, AICoreUtilizationMax: 60, HBMBandwidthUtilizationMax: 70})
 
 	if err := extractor.PrepareRequestData(context.Background(), tokenizedRequest(2), []fwkscheduling.Endpoint{endpoint}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -143,8 +143,8 @@ func TestExtractorPublishesMissingReasonWhenNPUStateStale(t *testing.T) {
 	// Stale snapshot carries plausible-looking values but its DataStatus marks
 	// the observation as too old to trust; the extractor must refuse it
 	// instead of letting expired numbers reach the predictor.
-	endpoint.Put(npuattr.DefaultStateAttributeKey, &npuattr.NPUState{
-		DataStatus:                 npuattr.NPUDataStale,
+	endpoint.Put(npuattr.DefaultStateAttributeKey, &npuattr.State{
+		DataStatus:                 npuattr.DataStale,
 		HBMUtilizationMax:          50,
 		AICoreUtilizationMax:       60,
 		HBMBandwidthUtilizationMax: 70,
@@ -355,7 +355,7 @@ func seedFullFeatures(endpoint fwkscheduling.Endpoint, seeds featureSeeds) {
 		endpoint.Put(prefixattr.PrefixCacheMatchInfoKey, prefixattr.NewPrefixCacheMatchInfo(seeds.prefixMatch, seeds.prefixTotal, 16))
 	}
 	endpoint.Put(internalinflight.DefaultAttributeKey, &internalinflight.Load{Tokens: seeds.inflightTokens, Requests: 1})
-	endpoint.Put(npuattr.DefaultStateAttributeKey, &npuattr.NPUState{
+	endpoint.Put(npuattr.DefaultStateAttributeKey, &npuattr.State{
 		AICoreUtilizationMax:       seeds.aiCoreMax,
 		HBMUtilizationMax:          seeds.hbmMax,
 		HBMBandwidthUtilizationMax: seeds.bandwidthMax,

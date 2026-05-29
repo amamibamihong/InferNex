@@ -19,13 +19,12 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/log"
 	logutil "sigs.k8s.io/gateway-api-inference-extension/pkg/common/observability/logging"
 	fwkscheduling "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/scheduling"
-	prefixattr "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/plugins/datalayer/attribute/prefix"
 
 	npuattr "hermes-router/pkg/epp/framework/plugins/datalayer/attribute/npu"
 	"hermes-router/pkg/epp/internal/endpointmeta"
 	internalinflight "hermes-router/pkg/epp/internal/inflight"
 	"hermes-router/pkg/epp/internal/predictiondata"
-	"hermes-router/pkg/epp/internal/utils"
+	"hermes-router/pkg/epp/internal/score"
 )
 
 // Missing-feature reason strings emitted when an endpoint is skipped. Keeping
@@ -42,13 +41,19 @@ const (
 	reasonMissingNPUState    = "missing npu state"
 	reasonStaleNPUState      = "stale npu state"
 	reasonMissingInputTokens = "missing input token length"
+
+	percentScale = 100.0
 )
 
 // buildInput assembles a normalized prediction feature row for a single
 // endpoint. The bool return is false when any required signal is absent; the
 // second string carries the precise reason so callers can publish a
 // MissingFeatureReason attribute for downstream tracing.
-func (e *FeatureExtractor) buildInput(ctx context.Context, inputTokenLength int, endpoint fwkscheduling.Endpoint) (predictiondata.Input, bool, string) {
+func (e *FeatureExtractor) buildInput(
+	ctx context.Context,
+	inputTokenLength int,
+	endpoint fwkscheduling.Endpoint,
+) (predictiondata.Input, bool, string) {
 	address := endpointmeta.EndpointAddress(endpoint)
 	if endpoint == nil || address == "" {
 		return predictiondata.Input{}, false, reasonMissingAddress
@@ -72,20 +77,20 @@ func (e *FeatureExtractor) buildInput(ctx context.Context, inputTokenLength int,
 	// low utilization). Treat Stale as feature-unavailable so the producer
 	// skips this endpoint and the scorer's all-or-nothing fallback engages
 	// instead of trusting expired numbers.
-	if npuState.DataStatus == npuattr.NPUDataStale {
+	if npuState.DataStatus == npuattr.DataStale {
 		return predictiondata.Input{}, false, reasonStaleNPUState
 	}
 	return predictiondata.Input{
 		PodType:              e.endpointPodType(ctx, endpoint),
 		InputTokenLength:     inputTokenLength,
-		PrefixCacheScore:     prefixCacheScoreFromEndpoint(endpoint),
+		PrefixCacheScore:     score.PrefixCacheScoreFromEndpoint(endpoint),
 		NumRequestWaiting:    metrics.WaitingQueueSize,
 		NumRequestRunning:    metrics.RunningRequestsSize,
-		KVCacheUsage:         metrics.KVCacheUsagePercent / 100,
+		KVCacheUsage:         metrics.KVCacheUsagePercent / percentScale,
 		InflightTokens:       load.Tokens,
-		HBMUtilization:       npuState.HBMUtilizationMax / 100,
-		AICoreUtilization:    npuState.AICoreUtilizationMax / 100,
-		BandwidthUtilization: npuState.HBMBandwidthUtilizationMax / 100,
+		HBMUtilization:       npuState.HBMUtilizationMax / percentScale,
+		AICoreUtilization:    npuState.AICoreUtilizationMax / percentScale,
+		BandwidthUtilization: npuState.HBMBandwidthUtilizationMax / percentScale,
 		ServerIP:             address,
 	}, true, ""
 }
@@ -153,26 +158,14 @@ func readInflightLoad(endpoint fwkscheduling.Endpoint) (*internalinflight.Load, 
 	return load, true
 }
 
-func readNPUState(endpoint fwkscheduling.Endpoint) (*npuattr.NPUState, bool) {
+func readNPUState(endpoint fwkscheduling.Endpoint) (*npuattr.State, bool) {
 	value, ok := endpoint.Get(npuattr.DefaultStateAttributeKey)
 	if !ok {
 		return nil, false
 	}
-	state, ok := value.(*npuattr.NPUState)
+	state, ok := value.(*npuattr.State)
 	if !ok || state == nil {
 		return nil, false
 	}
 	return state, true
-}
-
-func prefixCacheScoreFromEndpoint(endpoint fwkscheduling.Endpoint) float64 {
-	value, ok := endpoint.Get(prefixattr.PrefixCacheMatchInfoKey)
-	if !ok {
-		return 0
-	}
-	matchInfo, ok := value.(*prefixattr.PrefixCacheMatchInfo)
-	if !ok || matchInfo == nil {
-		return 0
-	}
-	return utils.ComputePrefixCacheScore(matchInfo.MatchBlocks(), matchInfo.TotalBlocks())
 }

@@ -56,7 +56,11 @@ func LabelValueSet(values []string) map[string]struct{} {
 
 // EndpointLabelValueAllowed returns the endpoint label value when it exists and is allowed.
 // An empty allowed set means any existing label value is accepted.
-func EndpointLabelValueAllowed(endpoint fwkscheduling.Endpoint, key string, allowed map[string]struct{}) (string, bool) {
+func EndpointLabelValueAllowed(
+	endpoint fwkscheduling.Endpoint,
+	key string,
+	allowed map[string]struct{},
+) (string, bool) {
 	value, ok := EndpointLabelValue(endpoint, key)
 	if !ok {
 		return "", false

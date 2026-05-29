@@ -72,6 +72,7 @@ func Factory(name string, raw json.RawMessage, _ fwkplugin.Handle) (fwkplugin.Pl
 	return NewDataSource(name, params, kubeClient)
 }
 
+// NewDataSource constructs a DataSource instance.
 func NewDataSource(name string, params Parameters, kubeClient ctrlclient.Client) (*DataSource, error) {
 	resolver, err := newKubeTargetResolver(kubeClient, params)
 	if err != nil {
@@ -92,10 +93,13 @@ func newDataSourceWithResolver(name string, params Parameters, resolver targetRe
 	}
 }
 
+// TypedName returns the framework plugin type and instance name.
 func (s *DataSource) TypedName() fwkplugin.TypedName { return s.typedName }
 
-func (s *DataSource) OutputType() reflect.Type { return PodType }
+// OutputType returns the data source output type.
+func (s *DataSource) OutputType() reflect.Type { return PodType() }
 
+// ExtractorType returns the framework extractor type.
 func (s *DataSource) ExtractorType() reflect.Type { return fwkdl.ExtractorType }
 
 // Poll discovers the same-node exporter Pod for the target workload Pod,

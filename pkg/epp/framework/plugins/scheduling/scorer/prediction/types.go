@@ -22,8 +22,12 @@ import (
 // Tests inject fakes through this interface so batching, publishing, and
 // scoring can be exercised without spinning up a real sidecar.
 type PredictorClient interface {
+	// Predict stores the Predict value.
 	Predict(ctx context.Context, targetModel string, inputs []predictiondata.Input) ([]predictiondata.Output, error)
 }
 
+// PredictInput describes PredictInput data used by Hermes Router.
 type PredictInput = predictiondata.Input
+
+// PredictOutput describes PredictOutput data used by Hermes Router.
 type PredictOutput = predictiondata.Output

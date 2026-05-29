@@ -10,6 +10,7 @@
  * See the Mulan PSL v2 for more details.
  */
 
+// Package utils provides shared test constructors and runtime utilities for EPP plugins.
 package utils
 
 import (
@@ -47,6 +48,7 @@ func (d Duration) Std() time.Duration {
 	return time.Duration(d)
 }
 
+// DurationMillisecondsSince provides the exported DurationMillisecondsSince operation.
 func DurationMillisecondsSince(start time.Time) int64 {
 	elapsed := time.Since(start).Milliseconds()
 	if elapsed < 0 {

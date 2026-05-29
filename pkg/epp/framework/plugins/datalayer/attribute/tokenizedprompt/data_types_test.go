@@ -21,9 +21,9 @@ func TestTokenizedPromptKey(t *testing.T) {
 }
 
 func TestTokenizedPromptInfoComparable(t *testing.T) {
-	left := TokenizedPromptInfo{}
-	right := TokenizedPromptInfo{}
+	left := Info{}
+	right := Info{}
 	if left != right {
-		t.Fatal("expected TokenizedPromptInfo zero values to be comparable and equal")
+		t.Fatal("expected Info zero values to be comparable and equal")
 	}
 }

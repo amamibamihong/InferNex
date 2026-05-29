@@ -31,9 +31,9 @@ func TestFactory(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	picker, ok := plugin.(*MinScorePicker)
+	picker, ok := plugin.(*Picker)
 	if !ok {
-		t.Fatalf("expected *MinScorePicker, got %T", plugin)
+		t.Fatalf("expected *Picker, got %T", plugin)
 	}
 	if picker.TypedName().Type != PluginType {
 		t.Fatalf("expected plugin type %q, got %q", PluginType, picker.TypedName().Type)
@@ -50,7 +50,7 @@ func TestFactoryRejectsInvalidParameters(t *testing.T) {
 }
 
 func TestPickChoosesOneLowestScoreCandidate(t *testing.T) {
-	picker := &MinScorePicker{typedName: fwkplugin.TypedName{Type: PluginType, Name: "min-score"}, rng: rand.New(rand.NewSource(1))}
+	picker := &Picker{typedName: fwkplugin.TypedName{Type: PluginType, Name: "min-score"}, rng: rand.New(rand.NewSource(1))}
 	first := newMinScoreTestScoredPod("pod-a", 1.2)
 	second := newMinScoreTestScoredPod("pod-b", 0.4)
 	third := newMinScoreTestScoredPod("pod-c", 0.8)
@@ -65,7 +65,7 @@ func TestPickChoosesOneLowestScoreCandidate(t *testing.T) {
 }
 
 func TestPickPreparesPDCandidates(t *testing.T) {
-	picker := &MinScorePicker{typedName: fwkplugin.TypedName{Type: PluginType, Name: "min-score"}, rng: rand.New(rand.NewSource(1))}
+	picker := &Picker{typedName: fwkplugin.TypedName{Type: PluginType, Name: "min-score"}, rng: rand.New(rand.NewSource(1))}
 	invalidLeader := newMinScoreTestEndpoint("leader-invalid")
 	utils.Set(invalidLeader, &utils.PDGroupInfo{GroupID: "invalid"})
 

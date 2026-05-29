@@ -68,7 +68,10 @@ func CompileLegacyRoleSelector(label string, roles []string) (LabelSelector, boo
 
 	normalizedRoles := NormalizeLabelValues(roles)
 	if len(normalizedRoles) == 0 {
-		return LabelSelector{}, false, fmt.Errorf("legacy role selector for label %q must include at least one non-empty role", trimmedLabel)
+		return LabelSelector{}, false, fmt.Errorf(
+			"legacy role selector for label %q must include at least one non-empty role",
+			trimmedLabel,
+		)
 	}
 
 	return CompileLabelSelector(&LabelSelectorConfig{
@@ -78,12 +81,19 @@ func CompileLegacyRoleSelector(label string, roles []string) (LabelSelector, boo
 	})
 }
 
-// CompileProducerTargetSelector applies the producer-facing compatibility contract for explicit and legacy target pod selectors.
-func CompileProducerTargetSelector(selectorConfig *LabelSelectorConfig, legacyLabel string, legacyRoles []string) (LabelSelector, bool, error) {
+// CompileProducerTargetSelector applies the producer-facing compatibility
+// contract for explicit and legacy target pod selectors.
+func CompileProducerTargetSelector(
+	selectorConfig *LabelSelectorConfig,
+	legacyLabel string,
+	legacyRoles []string,
+) (LabelSelector, bool, error) {
 	trimmedLegacyLabel := strings.TrimSpace(legacyLabel)
 	normalizedLegacyRoles := NormalizeLabelValues(legacyRoles)
 	if selectorConfig != nil && (trimmedLegacyLabel != "" || len(normalizedLegacyRoles) > 0) {
-		return LabelSelector{}, false, fmt.Errorf("targetPodSelector cannot be combined with targetPodRoleLabel/targetPodRoles")
+		return LabelSelector{}, false, fmt.Errorf(
+			"targetPodSelector cannot be combined with targetPodRoleLabel/targetPodRoles",
+		)
 	}
 	if selectorConfig != nil {
 		return CompileLabelSelector(selectorConfig)

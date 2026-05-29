@@ -42,6 +42,18 @@ func IsScoredPDMode(scoredPods []*fwkscheduling.ScoredEndpoint) bool {
 	return false
 }
 
+// PreparePickerCandidates returns scored candidates after PD leader preparation
+// when the candidate set represents disaggregated routing mode.
+func PreparePickerCandidates(
+	scoredPods []*fwkscheduling.ScoredEndpoint,
+	rng *rand.Rand,
+) []*fwkscheduling.ScoredEndpoint {
+	if !IsScoredPDMode(scoredPods) {
+		return scoredPods
+	}
+	return PreparePDCandidates(scoredPods, rng)
+}
+
 // PreparePDCandidates filters valid PD leaders and ensures selected members exist.
 func PreparePDCandidates(scoredPods []*fwkscheduling.ScoredEndpoint, rng *rand.Rand) []*fwkscheduling.ScoredEndpoint {
 	prepared := make([]*fwkscheduling.ScoredEndpoint, 0, len(scoredPods))
@@ -74,9 +86,10 @@ func PreparePDCandidates(scoredPods []*fwkscheduling.ScoredEndpoint, rng *rand.R
 }
 
 func pdSelectedMembersReady(info *PDGroupInfo) bool {
-	return info != nil &&
-		info.SelectedPrefillPod != nil && info.SelectedPrefillPod.Endpoint != nil &&
-		info.SelectedDecodePod != nil && info.SelectedDecodePod.Endpoint != nil
+	if info == nil {
+		return false
+	}
+	return selectedScoredEndpointReady(info.SelectedPrefillPod) && selectedScoredEndpointReady(info.SelectedDecodePod)
 }
 
 func fillRandomPDSelections(info *PDGroupInfo, rng *rand.Rand) (*PDGroupInfo, bool) {

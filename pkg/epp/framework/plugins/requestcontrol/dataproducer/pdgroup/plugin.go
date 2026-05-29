@@ -10,10 +10,10 @@
  * See the Mulan PSL v2 for more details.
  */
 
+// Package pdgroup provides PD group request data and scheduling filters.
 package pdgroup
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -30,6 +30,7 @@ import (
 	"hermes-router/pkg/epp/internal/utils"
 )
 
+// PluginType is the registered plugin type identifier.
 const PluginType = "pd-group-producer"
 
 type pluginParameters struct {
@@ -40,15 +41,22 @@ type pluginParameters struct {
 	LeaderValue      string `json:"leaderValue"`
 }
 
+// Config describes Config data used by Hermes Router.
 type Config struct {
-	RoleLabelName  string
+	// RoleLabelName stores the RoleLabelName value.
+	RoleLabelName string
+	// GroupLabelName stores the GroupLabelName value.
 	GroupLabelName string
-	PrefillValue   string
-	DecodeValue    string
-	LeaderValue    string
+	// PrefillValue stores the PrefillValue value.
+	PrefillValue string
+	// DecodeValue stores the DecodeValue value.
+	DecodeValue string
+	// LeaderValue stores the LeaderValue value.
+	LeaderValue string
 }
 
-type PDGroupProducer struct {
+// Producer describes Producer data used by Hermes Router.
+type Producer struct {
 	typedName      fwkplugin.TypedName
 	roleLabelName  string
 	groupLabelName string
@@ -63,8 +71,9 @@ type groupMembers struct {
 	decodes  []fwkscheduling.ScoredEndpoint
 }
 
-var _ requestcontrol.PrepareDataPlugin = (*PDGroupProducer)(nil)
+var _ requestcontrol.PrepareDataPlugin = (*Producer)(nil)
 
+// Factory constructs a plugin instance from raw parameters.
 func Factory(name string, raw json.RawMessage, _ fwkplugin.Handle) (fwkplugin.Plugin, error) {
 	config, err := parseAndValidateParameters(raw)
 	if err != nil {
@@ -73,8 +82,9 @@ func Factory(name string, raw json.RawMessage, _ fwkplugin.Handle) (fwkplugin.Pl
 	return New(name, config), nil
 }
 
-func New(name string, config Config) *PDGroupProducer {
-	return &PDGroupProducer{
+// New constructs a plugin instance with validated configuration.
+func New(name string, config Config) *Producer {
+	return &Producer{
 		typedName:      fwkplugin.TypedName{Type: PluginType, Name: name},
 		roleLabelName:  config.RoleLabelName,
 		groupLabelName: config.GroupLabelName,
@@ -84,27 +94,31 @@ func New(name string, config Config) *PDGroupProducer {
 	}
 }
 
-func (p *PDGroupProducer) TypedName() fwkplugin.TypedName {
+// TypedName returns the framework plugin type and instance name.
+func (p *Producer) TypedName() fwkplugin.TypedName {
 	return p.typedName
 }
 
-func (p *PDGroupProducer) Produces() map[string]any {
+// Produces declares the request-control data this plugin writes.
+func (p *Producer) Produces() map[string]any {
 	return map[string]any{
 		utils.AttributeKey: &utils.PDGroupInfo{},
 	}
 }
 
-func (p *PDGroupProducer) Consumes() map[string]any {
+// Consumes declares the request-control data this plugin reads.
+func (p *Producer) Consumes() map[string]any {
 	return map[string]any{}
 }
 
-func (p *PDGroupProducer) PrepareRequestData(
+// PrepareRequestData derives request data before scheduling.
+func (p *Producer) PrepareRequestData(
 	ctx context.Context,
 	request *fwkscheduling.LLMRequest,
 	endpoints []fwkscheduling.Endpoint,
 ) error {
 	_ = request
-	logger := log.FromContext(ctx).WithName("PDGroupProducer.PrepareRequestData")
+	logger := log.FromContext(ctx).WithName("Producer.PrepareRequestData")
 	groups := make(map[string]*groupMembers)
 
 	for _, endpoint := range endpoints {
@@ -128,7 +142,11 @@ func (p *PDGroupProducer) PrepareRequestData(
 		case p.leaderValue:
 			group.leaders = append(group.leaders, endpoint)
 		default:
-			logger.V(logutil.DEBUG).Info("endpoint role did not match PD role values, skipping", "groupID", groupID, "roleValue", roleValue)
+			logger.V(logutil.DEBUG).Info(
+				"endpoint role did not match PD role values, skipping",
+				"groupID", groupID,
+				"roleValue", roleValue,
+			)
 		}
 	}
 
@@ -160,12 +178,8 @@ func (p *PDGroupProducer) PrepareRequestData(
 
 func parseAndValidateParameters(raw json.RawMessage) (Config, error) {
 	params := pluginParameters{}
-	if len(raw) > 0 {
-		decoder := json.NewDecoder(bytes.NewReader(raw))
-		decoder.DisallowUnknownFields()
-		if err := decoder.Decode(&params); err != nil {
-			return Config{}, fmt.Errorf("invalid parameters: %w", err)
-		}
+	if err := utils.DecodePluginParameters(raw, &params); err != nil {
+		return Config{}, err
 	}
 	config := Config{
 		RoleLabelName:  strings.TrimSpace(params.PDLabelName),
@@ -174,8 +188,24 @@ func parseAndValidateParameters(raw json.RawMessage) (Config, error) {
 		DecodeValue:    strings.TrimSpace(params.DecodeValue),
 		LeaderValue:    strings.TrimSpace(params.LeaderValue),
 	}
-	if config.RoleLabelName == "" || config.GroupLabelName == "" || config.PrefillValue == "" || config.DecodeValue == "" || config.LeaderValue == "" {
+	if missingRequiredConfigValue(config) {
 		return Config{}, fmt.Errorf("pdLabelName, pdGroupLabelName, prefillValue, decodeValue, and leaderValue are required")
 	}
 	return config, nil
+}
+
+func missingRequiredConfigValue(config Config) bool {
+	requiredValues := []string{
+		config.RoleLabelName,
+		config.GroupLabelName,
+		config.PrefillValue,
+		config.DecodeValue,
+		config.LeaderValue,
+	}
+	for _, value := range requiredValues {
+		if value == "" {
+			return true
+		}
+	}
+	return false
 }

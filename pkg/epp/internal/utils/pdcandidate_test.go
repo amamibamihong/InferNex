@@ -58,7 +58,7 @@ func TestPreparePDCandidatesFillsSelectionsAndFiltersInvalidLeaders(t *testing.T
 
 	unselectedLeader := newPDCandidateTestEndpoint("pending")
 	Set(unselectedLeader, &PDGroupInfo{
-		GroupID: "group-pending",
+		GroupID:     "group-pending",
 		PrefillPods: []fwkscheduling.ScoredEndpoint{{Endpoint: newPDCandidateTestEndpoint("prefill-pending"), Score: 0.3}},
 		DecodePods:  []fwkscheduling.ScoredEndpoint{{Endpoint: newPDCandidateTestEndpoint("decode-pending"), Score: 0.4}},
 	})

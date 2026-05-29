@@ -31,6 +31,7 @@ import (
 )
 
 const (
+	// PluginType is the registered plugin type identifier.
 	PluginType                  = "tokenizer"
 	defaultBackend              = "hf"
 	defaultTimeout              = 5 * time.Second
@@ -49,10 +50,10 @@ const (
 	initStateFailed       initState = "failed"
 )
 
-type tokenizerInitializer func(context.Context, GRPCTokenizerConfig) (Tokenizer, error)
+type tokenizerInitializer func(context.Context, GRPCTokenizerConfig) (Backend, error)
 type sleepFunc func(context.Context, time.Duration) error
 
-func defaultTokenizerInitializer(ctx context.Context, cfg GRPCTokenizerConfig) (Tokenizer, error) {
+func defaultTokenizerInitializer(ctx context.Context, cfg GRPCTokenizerConfig) (Backend, error) {
 	return NewGRPCTokenizer(ctx, cfg)
 }
 
@@ -66,10 +67,10 @@ type pluginParameters struct {
 	InitRetries    int            `json:"initRetries"`
 }
 
-// TokenizerPlugin populates request.TokenizedPrompt before scheduling.
-type TokenizerPlugin struct {
+// Plugin populates request.TokenizedPrompt before scheduling.
+type Plugin struct {
 	typedName    fwkplugin.TypedName
-	tokenizer    Tokenizer
+	tokenizer    Backend
 	backend      string
 	model        string
 	initCfg      GRPCTokenizerConfig
@@ -81,7 +82,7 @@ type TokenizerPlugin struct {
 	sleep        sleepFunc
 }
 
-var _ requestcontrol.PrepareDataPlugin = (*TokenizerPlugin)(nil)
+var _ requestcontrol.PrepareDataPlugin = (*Plugin)(nil)
 
 // Factory builds a tokenizer plugin and validates its config without blocking EPP startup.
 func Factory(name string, parameters json.RawMessage, handle fwkplugin.Handle) (fwkplugin.Plugin, error) {
@@ -90,7 +91,7 @@ func Factory(name string, parameters json.RawMessage, handle fwkplugin.Handle) (
 		return nil, fmt.Errorf("tokenizer plugin %q: %w", name, err)
 	}
 
-	plugin := &TokenizerPlugin{
+	plugin := &Plugin{
 		typedName:    fwkplugin.TypedName{Type: PluginType, Name: name},
 		backend:      params.Backend,
 		model:        params.Model,
@@ -154,24 +155,24 @@ func parseAndValidateParams(raw []byte) (pluginParameters, error) {
 }
 
 // TypedName returns the plugin identity.
-func (p *TokenizerPlugin) TypedName() fwkplugin.TypedName {
+func (p *Plugin) TypedName() fwkplugin.TypedName {
 	return p.typedName
 }
 
 // Produces declares the tokenized prompt contract while the runtime payload remains on LLMRequest.
-func (p *TokenizerPlugin) Produces() map[string]any {
+func (p *Plugin) Produces() map[string]any {
 	return map[string]any{
-		tokenizedpromptattr.TokenizedPromptKey: tokenizedpromptattr.TokenizedPromptInfo{},
+		tokenizedpromptattr.TokenizedPromptKey: tokenizedpromptattr.Info{},
 	}
 }
 
 // Consumes declares no framework-managed upstream keys.
-func (p *TokenizerPlugin) Consumes() map[string]any {
+func (p *Plugin) Consumes() map[string]any {
 	return map[string]any{}
 }
 
 // PrepareRequestData tokenizes supported request shapes and fails open on runtime errors.
-func (p *TokenizerPlugin) PrepareRequestData(
+func (p *Plugin) PrepareRequestData(
 	ctx context.Context,
 	request *fwkscheduling.LLMRequest,
 	_ []fwkscheduling.Endpoint,
@@ -180,7 +181,7 @@ func (p *TokenizerPlugin) PrepareRequestData(
 		ctx = context.Background()
 	}
 
-	logger := log.FromContext(ctx).WithName("TokenizerPlugin.PrepareRequestData")
+	logger := log.FromContext(ctx).WithName("Plugin.PrepareRequestData")
 	start := time.Now()
 	if request == nil || request.Body == nil {
 		logger.V(logutil.DEBUG).Info(
@@ -245,7 +246,7 @@ func (p *TokenizerPlugin) PrepareRequestData(
 	return nil
 }
 
-func (p *TokenizerPlugin) snapshotInitState() (Tokenizer, initState, error) {
+func (p *Plugin) snapshotInitState() (Backend, initState, error) {
 	if p == nil {
 		return nil, initStateFailed, fmt.Errorf("tokenizer plugin is nil")
 	}
@@ -271,7 +272,7 @@ func waitWithContext(ctx context.Context, delay time.Duration) error {
 	}
 }
 
-func (p *TokenizerPlugin) waitForReadyTokenizer(ctx context.Context) (Tokenizer, initState, error) {
+func (p *Plugin) waitForReadyTokenizer(ctx context.Context) (Backend, initState, error) {
 	for attempt := 0; attempt < prepareRequestWaitAttempts; attempt++ {
 		tokenizer, state, err := p.snapshotInitState()
 		if state == initStateReady && tokenizer != nil {
@@ -302,11 +303,11 @@ func requestKind(request *fwkscheduling.LLMRequest) string {
 	return "completion"
 }
 
-func (p *TokenizerPlugin) initLogger() logr.Logger {
+func (p *Plugin) initLogger() logr.Logger {
 	if p == nil || p.initCtx == nil {
 		return logr.Discard()
 	}
-	return log.FromContext(p.initCtx).WithName("TokenizerPlugin.Init").WithValues(
+	return log.FromContext(p.initCtx).WithName("Plugin.Init").WithValues(
 		"plugin", p.typedName.Name,
 		"model", p.model,
 		"backend", p.backend,
@@ -314,7 +315,7 @@ func (p *TokenizerPlugin) initLogger() logr.Logger {
 	)
 }
 
-func (p *TokenizerPlugin) storeReadyTokenizer(tokenizer Tokenizer) {
+func (p *Plugin) storeReadyTokenizer(tokenizer Backend) {
 	p.initMu.Lock()
 	defer p.initMu.Unlock()
 	p.tokenizer = tokenizer
@@ -322,7 +323,7 @@ func (p *TokenizerPlugin) storeReadyTokenizer(tokenizer Tokenizer) {
 	p.lastInitErr = nil
 }
 
-func (p *TokenizerPlugin) storeInitFailure(err error) {
+func (p *Plugin) storeInitFailure(err error) {
 	p.initMu.Lock()
 	defer p.initMu.Unlock()
 	p.tokenizer = nil
@@ -330,13 +331,13 @@ func (p *TokenizerPlugin) storeInitFailure(err error) {
 	p.lastInitErr = err
 }
 
-func (p *TokenizerPlugin) storeInitializing() {
+func (p *Plugin) storeInitializing() {
 	p.initMu.Lock()
 	defer p.initMu.Unlock()
 	p.state = initStateInitializing
 }
 
-func (p *TokenizerPlugin) runInitLoop() {
+func (p *Plugin) runInitLoop() {
 	if p == nil {
 		return
 	}
@@ -360,14 +361,18 @@ func (p *TokenizerPlugin) runInitLoop() {
 	}
 }
 
-func (p *TokenizerPlugin) registerShutdownClose() {
+func (p *Plugin) registerShutdownClose() {
 	if p == nil || p.initCtx == nil {
 		return
 	}
 
 	go func() {
 		<-p.initCtx.Done()
-		tokenizer, _, _ := p.snapshotInitState()
+		tokenizer, _, err := p.snapshotInitState()
+		if err != nil {
+			p.initLogger().Error(err, "Tokenizer shutdown snapshot failed")
+			return
+		}
 		if tokenizer == nil {
 			return
 		}
@@ -377,7 +382,11 @@ func (p *TokenizerPlugin) registerShutdownClose() {
 	}()
 }
 
-func (p *TokenizerPlugin) prepareTokenization(ctx context.Context, tokenizer Tokenizer, request *fwkscheduling.LLMRequest) (*TokenizationResult, error) {
+func (p *Plugin) prepareTokenization(
+	ctx context.Context,
+	tokenizer Backend,
+	request *fwkscheduling.LLMRequest,
+) (*TokenizationResult, error) {
 	if request.Body.Completions != nil {
 		return p.tokenizeCompletion(ctx, tokenizer, request)
 	}
@@ -387,7 +396,11 @@ func (p *TokenizerPlugin) prepareTokenization(ctx context.Context, tokenizer Tok
 	return nil, nil
 }
 
-func (p *TokenizerPlugin) tokenizeCompletion(ctx context.Context, tokenizer Tokenizer, request *fwkscheduling.LLMRequest) (*TokenizationResult, error) {
+func (p *Plugin) tokenizeCompletion(
+	ctx context.Context,
+	tokenizer Backend,
+	request *fwkscheduling.LLMRequest,
+) (*TokenizationResult, error) {
 	completions := request.Body.Completions
 	if completions == nil || completions.Prompt.IsEmpty() {
 		return nil, nil
@@ -398,7 +411,7 @@ func (p *TokenizerPlugin) tokenizeCompletion(ctx context.Context, tokenizer Toke
 		if prompt == "" {
 			return nil, nil
 		}
-		return tokenizer.Tokenize(ctx, TokenizeRequest{
+		return tokenizer.Tokenize(ctx, Request{
 			Model:  p.requestModel(request),
 			Prompt: prompt,
 		})
@@ -414,7 +427,11 @@ func canUseDirectTokenize(request *fwkscheduling.CompletionsRequest) bool {
 	return request != nil && request.Prompt.Raw != ""
 }
 
-func (p *TokenizerPlugin) tokenizeChatCompletion(ctx context.Context, tokenizer Tokenizer, request *fwkscheduling.LLMRequest) (*TokenizationResult, error) {
+func (p *Plugin) tokenizeChatCompletion(
+	ctx context.Context,
+	tokenizer Backend,
+	request *fwkscheduling.LLMRequest,
+) (*TokenizationResult, error) {
 	chat := request.Body.ChatCompletions
 	if chat == nil || len(chat.Messages) == 0 {
 		return nil, nil
@@ -431,7 +448,7 @@ func (p *TokenizerPlugin) tokenizeChatCompletion(ctx context.Context, tokenizer 
 	})
 }
 
-func (p *TokenizerPlugin) requestModel(request *fwkscheduling.LLMRequest) string {
+func (p *Plugin) requestModel(request *fwkscheduling.LLMRequest) string {
 	if request != nil && request.TargetModel != "" {
 		return request.TargetModel
 	}
@@ -461,6 +478,8 @@ func convertContentParts(blocks []fwkscheduling.ContentBlock) []ChatContentPart 
 				Modality: string(fwkscheduling.ModalityImage),
 				URL:      block.ImageURL.Url,
 			}})
+		default:
+			// Ignore unsupported structured content block types.
 		}
 	}
 	return parts

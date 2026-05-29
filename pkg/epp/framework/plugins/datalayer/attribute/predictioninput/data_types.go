@@ -10,6 +10,7 @@
  * See the Mulan PSL v2 for more details.
  */
 
+// Package predictioninput provides data-layer attributes for prediction inputs.
 package predictioninput
 
 import (
@@ -19,14 +20,19 @@ import (
 )
 
 const (
-	PredictionInputKey      = "prediction_input"
+	// PredictionInputKey is an exported constant used by Hermes Router.
+	PredictionInputKey = "prediction_input"
+	// MissingFeatureReasonKey is an exported constant used by Hermes Router.
 	MissingFeatureReasonKey = "prediction_missing_feature_reason"
 )
 
+// InputSnapshot describes InputSnapshot data used by Hermes Router.
 type InputSnapshot struct {
+	// Input stores the Input value.
 	Input predictiondata.Input
 }
 
+// Clone returns an independent copy of the receiver.
 func (s *InputSnapshot) Clone() fwkdl.Cloneable {
 	if s == nil {
 		return (*InputSnapshot)(nil)
@@ -35,10 +41,13 @@ func (s *InputSnapshot) Clone() fwkdl.Cloneable {
 	return &cloned
 }
 
+// MissingFeatureReason describes MissingFeatureReason data used by Hermes Router.
 type MissingFeatureReason struct {
+	// Reason stores the Reason value.
 	Reason string
 }
 
+// Clone returns an independent copy of the receiver.
 func (r *MissingFeatureReason) Clone() fwkdl.Cloneable {
 	if r == nil {
 		return (*MissingFeatureReason)(nil)

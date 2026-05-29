@@ -21,23 +21,36 @@ import (
 	"hermes-router/pkg/epp/internal/endpointmeta"
 )
 
+// AttributeKey is an exported constant used by Hermes Router.
 const AttributeKey = "pd-group/info"
 
+// PDGroupInfo describes PDGroupInfo data used by Hermes Router.
 type PDGroupInfo struct {
-	GroupID            string
-	PrefillPods        []fwkscheduling.ScoredEndpoint
-	DecodePods         []fwkscheduling.ScoredEndpoint
+	// GroupID stores the GroupID value.
+	GroupID string
+	// PrefillPods stores the PrefillPods value.
+	PrefillPods []fwkscheduling.ScoredEndpoint
+	// DecodePods stores the DecodePods value.
+	DecodePods []fwkscheduling.ScoredEndpoint
+	// SelectedPrefillPod stores the SelectedPrefillPod value.
 	SelectedPrefillPod *fwkscheduling.ScoredEndpoint
-	SelectedDecodePod  *fwkscheduling.ScoredEndpoint
+	// SelectedDecodePod stores the SelectedDecodePod value.
+	SelectedDecodePod *fwkscheduling.ScoredEndpoint
 }
 
+// PDGroupMemberInspection describes PDGroupMemberInspection data used by Hermes Router.
 type PDGroupMemberInspection struct {
+	// MissingPrefillPredictions stores the MissingPrefillPredictions value.
 	MissingPrefillPredictions int
-	MissingDecodePredictions  int
-	MissingPrefillMetrics     int
-	MissingDecodeMetrics      int
+	// MissingDecodePredictions stores the MissingDecodePredictions value.
+	MissingDecodePredictions int
+	// MissingPrefillMetrics stores the MissingPrefillMetrics value.
+	MissingPrefillMetrics int
+	// MissingDecodeMetrics stores the MissingDecodeMetrics value.
+	MissingDecodeMetrics int
 }
 
+// Clone returns an independent copy of the receiver.
 func (info *PDGroupInfo) Clone() fwkdl.Cloneable {
 	if info == nil {
 		return (*PDGroupInfo)(nil)
@@ -45,6 +58,7 @@ func (info *PDGroupInfo) Clone() fwkdl.Cloneable {
 	return Clone(info)
 }
 
+// Validate checks that the value is internally consistent.
 func Validate(info *PDGroupInfo) error {
 	if info == nil {
 		return fmt.Errorf("PDGroupInfo cannot be nil")
@@ -61,6 +75,7 @@ func Validate(info *PDGroupInfo) error {
 	return nil
 }
 
+// InspectPDGroupMembers provides the exported InspectPDGroupMembers operation.
 func InspectPDGroupMembers(
 	info *PDGroupInfo,
 	hasPrefillPrediction func(fwkscheduling.Endpoint) bool,
@@ -99,18 +114,22 @@ func InspectPDGroupMembers(
 	return inspection
 }
 
+// PredictionsAvailable provides the exported PredictionsAvailable operation.
 func (inspection PDGroupMemberInspection) PredictionsAvailable() bool {
 	return inspection.MissingPrefillPredictions == 0 && inspection.MissingDecodePredictions == 0
 }
 
+// HasMissingPredictions provides the exported HasMissingPredictions operation.
 func (inspection PDGroupMemberInspection) HasMissingPredictions() bool {
 	return inspection.MissingPrefillPredictions > 0 || inspection.MissingDecodePredictions > 0
 }
 
+// HasMissingMetrics provides the exported HasMissingMetrics operation.
 func (inspection PDGroupMemberInspection) HasMissingMetrics() bool {
 	return inspection.MissingPrefillMetrics > 0 || inspection.MissingDecodeMetrics > 0
 }
 
+// Clone returns an independent copy of the receiver.
 func Clone(info *PDGroupInfo) *PDGroupInfo {
 	if info == nil {
 		return nil
@@ -131,6 +150,7 @@ func Clone(info *PDGroupInfo) *PDGroupInfo {
 	return cloned
 }
 
+// Set stores the value on an endpoint.
 func Set(endpoint fwkscheduling.Endpoint, info *PDGroupInfo) {
 	if endpoint == nil {
 		return
@@ -147,6 +167,7 @@ func SetOwned(endpoint fwkscheduling.Endpoint, info *PDGroupInfo) {
 	endpoint.Put(AttributeKey, info)
 }
 
+// Get retrieves the value from an endpoint.
 func Get(endpoint fwkscheduling.Endpoint) (*PDGroupInfo, bool) {
 	info, ok := GetDirect(endpoint)
 	if !ok {

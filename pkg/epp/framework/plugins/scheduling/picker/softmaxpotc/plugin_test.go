@@ -29,7 +29,7 @@ import (
 )
 
 func TestPickReturnsSingleCandidateDirectly(t *testing.T) {
-	picker := NewSoftmaxPOTCPicker("picker", SoftmaxPOTCPickerConfig{Temperature: 1.0})
+	picker := New("picker", Config{Temperature: 1.0})
 	only := newScoredEndpoint("only", "10.0.80.2", 0.4)
 
 	result := picker.Pick(context.Background(), fwkscheduling.NewCycleState(), []*fwkscheduling.ScoredEndpoint{only})
@@ -38,7 +38,7 @@ func TestPickReturnsSingleCandidateDirectly(t *testing.T) {
 }
 
 func TestPickReturnsEmptyResultForEmptyInput(t *testing.T) {
-	picker := NewSoftmaxPOTCPicker("picker", SoftmaxPOTCPickerConfig{Temperature: 1.0})
+	picker := New("picker", Config{Temperature: 1.0})
 
 	result := picker.Pick(context.Background(), fwkscheduling.NewCycleState(), nil)
 
@@ -48,7 +48,7 @@ func TestPickReturnsEmptyResultForEmptyInput(t *testing.T) {
 }
 
 func TestPickWithTwoCandidatesReturnsHigherScore(t *testing.T) {
-	picker := NewSoftmaxPOTCPicker("picker", SoftmaxPOTCPickerConfig{Temperature: 1.0})
+	picker := New("picker", Config{Temperature: 1.0})
 	picker.randFloat = rand.New(rand.NewSource(1)).Float64
 	higher := newScoredEndpoint("higher", "10.0.81.2", 0.9)
 	lower := newScoredEndpoint("lower", "10.0.81.3", 0.1)
@@ -68,7 +68,7 @@ func TestPickClampsNaNAndNegativeScores(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			picker := NewSoftmaxPOTCPicker("picker", SoftmaxPOTCPickerConfig{Temperature: 1.0})
+			picker := New("picker", Config{Temperature: 1.0})
 			picker.randFloat = rand.New(rand.NewSource(2)).Float64
 			good := newScoredEndpoint("good", "10.0.82.2", 0.5)
 			bad := newScoredEndpoint("bad", "10.0.82.3", tt.badScore)
@@ -95,7 +95,7 @@ func TestFactoryRejectsNullParameters(t *testing.T) {
 }
 
 func TestLowTemperatureConcentratesOnBestEndpoint(t *testing.T) {
-	picker := NewSoftmaxPOTCPicker("picker", SoftmaxPOTCPickerConfig{Temperature: 0.01})
+	picker := New("picker", Config{Temperature: 0.01})
 	picker.randFloat = rand.New(rand.NewSource(7)).Float64
 	best := newScoredEndpoint("best", "10.0.83.2", 0.9)
 	middle := newScoredEndpoint("middle", "10.0.83.3", 0.5)
@@ -114,7 +114,7 @@ func TestLowTemperatureConcentratesOnBestEndpoint(t *testing.T) {
 }
 
 func TestPickReturnsOneEndpointWhenScoresAreEqual(t *testing.T) {
-	picker := NewSoftmaxPOTCPicker("picker", SoftmaxPOTCPickerConfig{Temperature: 1.0})
+	picker := New("picker", Config{Temperature: 1.0})
 	picker.randFloat = rand.New(rand.NewSource(9)).Float64
 	left := newScoredEndpoint("left", "10.0.84.2", 0.5)
 	right := newScoredEndpoint("right", "10.0.84.3", 0.5)
@@ -157,7 +157,7 @@ func TestPickDistributionMatchesSoftmaxPOTC(t *testing.T) {
 	low := newScoredEndpoint("low", "10.0.90.4", 0.1)
 	candidates := []*fwkscheduling.ScoredEndpoint{high, mid, low}
 
-	picker := NewSoftmaxPOTCPicker("picker", SoftmaxPOTCPickerConfig{Temperature: 1.0})
+	picker := New("picker", Config{Temperature: 1.0})
 
 	counts := map[string]int{"high": 0, "mid": 0, "low": 0}
 	const trials = 10000
@@ -182,7 +182,7 @@ func TestPickDistributionMatchesSoftmaxPOTC(t *testing.T) {
 }
 
 func TestPickSupportsConcurrentUse(t *testing.T) {
-	picker := NewSoftmaxPOTCPicker("picker", SoftmaxPOTCPickerConfig{Temperature: 1.0})
+	picker := New("picker", Config{Temperature: 1.0})
 	first := newScoredEndpoint("first", "10.0.86.5", 0.9)
 	second := newScoredEndpoint("second", "10.0.86.6", 0.5)
 	third := newScoredEndpoint("third", "10.0.86.7", 0.1)
@@ -205,7 +205,7 @@ func TestPickSupportsConcurrentUse(t *testing.T) {
 }
 
 func TestPickUsesReadyPDLeadersOnly(t *testing.T) {
-	picker := NewSoftmaxPOTCPicker("picker", SoftmaxPOTCPickerConfig{Temperature: 1.0})
+	picker := New("picker", Config{Temperature: 1.0})
 	picker.randFloat = rand.New(rand.NewSource(1)).Float64
 
 	pendingLeader := newScoredEndpoint("pending", "10.0.87.2", 0.99)

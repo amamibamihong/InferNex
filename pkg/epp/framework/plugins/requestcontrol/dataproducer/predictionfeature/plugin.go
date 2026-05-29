@@ -37,6 +37,7 @@ import (
 	internalinflight "hermes-router/pkg/epp/internal/inflight"
 )
 
+// PluginType is the registered plugin type identifier.
 const PluginType = "prediction-feature-extractor"
 
 // FeatureExtractor publishes a PredictionInputKey snapshot for every
@@ -89,8 +90,10 @@ func New(name string, config Config) (*FeatureExtractor, error) {
 	}, nil
 }
 
+// TypedName returns the framework plugin type and instance name.
 func (e *FeatureExtractor) TypedName() fwkplugin.TypedName { return e.typedName }
 
+// Produces declares the request-control data this plugin writes.
 func (e *FeatureExtractor) Produces() map[string]any {
 	return map[string]any{
 		predictioninputattr.PredictionInputKey:      predictioninputattr.InputSnapshot{},
@@ -98,12 +101,13 @@ func (e *FeatureExtractor) Produces() map[string]any {
 	}
 }
 
+// Consumes declares the request-control data this plugin reads.
 func (e *FeatureExtractor) Consumes() map[string]any {
 	return map[string]any{
-		tokenizedpromptattr.TokenizedPromptKey: tokenizedpromptattr.TokenizedPromptInfo{},
+		tokenizedpromptattr.TokenizedPromptKey: tokenizedpromptattr.Info{},
 		prefixattr.PrefixCacheMatchInfoKey:     prefixattr.PrefixCacheMatchInfo{},
 		internalinflight.DefaultAttributeKey:   internalinflight.Load{},
-		npuattr.DefaultStateAttributeKey:       npuattr.NPUState{},
+		npuattr.DefaultStateAttributeKey:       npuattr.State{},
 	}
 }
 

@@ -17,6 +17,7 @@ import (
 	"math"
 )
 
+// IsCanonicalPodType provides the exported IsCanonicalPodType operation.
 func IsCanonicalPodType(value string) bool {
 	switch value {
 	case PodTypeAggregate, PodTypePrefill, PodTypeDecode:
@@ -26,6 +27,7 @@ func IsCanonicalPodType(value string) bool {
 	}
 }
 
+// ValidatePodType provides the exported ValidatePodType operation.
 func ValidatePodType(value string) error {
 	if IsCanonicalPodType(value) {
 		return nil
@@ -33,6 +35,7 @@ func ValidatePodType(value string) error {
 	return fmt.Errorf("podType must be one of %q, %q, or %q", PodTypeAggregate, PodTypePrefill, PodTypeDecode)
 }
 
+// ValidateOutput provides the exported ValidateOutput operation.
 func ValidateOutput(output Output) error {
 	if output.InputID < 0 {
 		return fmt.Errorf("inputId must be >= 0")

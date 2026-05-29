@@ -21,10 +21,9 @@ import (
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
+	fwkscheduling "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/scheduling"
 
 	pb "hermes-router/api/tokenizer/v1"
-
-	fwkscheduling "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/scheduling"
 )
 
 // GRPCTokenizerConfig configures the UDS gRPC tokenizer client.
@@ -37,7 +36,7 @@ type GRPCTokenizerConfig struct {
 	InitRetries    int
 }
 
-// GRPCTokenizer implements Tokenizer over the protobuf gRPC service.
+// GRPCTokenizer implements Backend over the protobuf gRPC service.
 type GRPCTokenizer struct {
 	conn          *grpc.ClientConn
 	client        pb.TokenizationServiceClient
@@ -46,7 +45,7 @@ type GRPCTokenizer struct {
 	tokenizerName string
 }
 
-var _ Tokenizer = (*GRPCTokenizer)(nil)
+var _ Backend = (*GRPCTokenizer)(nil)
 
 // NewGRPCTokenizer connects to the tokenizer sidecar and validates initialization.
 func NewGRPCTokenizer(ctx context.Context, cfg GRPCTokenizerConfig) (*GRPCTokenizer, error) {
@@ -164,7 +163,7 @@ func (c *GRPCTokenizer) Initialize(ctx context.Context, request InitializeReques
 }
 
 // Tokenize sends a plain-text tokenization request.
-func (c *GRPCTokenizer) Tokenize(ctx context.Context, request TokenizeRequest) (*TokenizationResult, error) {
+func (c *GRPCTokenizer) Tokenize(ctx context.Context, request Request) (*TokenizationResult, error) {
 	callCtx, cancel := c.withTimeout(ctx)
 	defer cancel()
 

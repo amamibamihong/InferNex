@@ -124,5 +124,5 @@ func TestScoreRandomizesEqualPDMembers(t *testing.T) {
 }
 
 func newTestEndpoint(name string, waiting int, kvUsage float64, running int) fwkscheduling.Endpoint {
-	return utils.NewScoredEndpoint(name, name+".svc.cluster.local", "8080", 0, waiting, kvUsage, running, nil).Endpoint
+	return utils.NewScoredEndpoint(name, name+".svc.cluster.local", "8080", utils.ScoredEndpointMetrics{Score: 0, Waiting: waiting, KVUsage: kvUsage, Running: running}, nil).Endpoint
 }

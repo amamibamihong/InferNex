@@ -34,7 +34,7 @@ import (
 )
 
 func TestScoreUsesPredictedLatencyWhenAvailable(t *testing.T) {
-	scorer := NewPredictionScorer("prediction", PredictionScorerConfig{TTFTWeight: 3, TPOTWeight: 1, KVWeight: 1, QueueWeight: 1, PrefixWeight: 1})
+	scorer := New("prediction", Config{TTFTWeight: 3, TPOTWeight: 1, KVWeight: 1, QueueWeight: 1, PrefixWeight: 1})
 	fast := newTestEndpoint("fast", "10.0.70.2")
 	slow := newTestEndpoint("slow", "10.0.70.3")
 	setPrediction(fast, 1, 1)
@@ -58,7 +58,7 @@ func TestScoreDispatchesPredictionsBeforeScoring(t *testing.T) {
 			{InputID: 1, PredictedTTFTMillis: 3, PredictedTPOTMillis: 1},
 		},
 	}
-	scorer := NewPredictionScorer("prediction", PredictionScorerConfig{
+	scorer := New("prediction", Config{
 		PredictorClient: client,
 		Timeout:         time.Second,
 		TTFTWeight:      3,
@@ -84,7 +84,7 @@ func TestScoreDispatchesPredictionsBeforeScoring(t *testing.T) {
 
 func TestScoreDispatchFailsOpenOnPredictError(t *testing.T) {
 	client := &mockPredictorClient{err: errors.New("sidecar unavailable")}
-	scorer := NewPredictionScorer("prediction", PredictionScorerConfig{
+	scorer := New("prediction", Config{
 		PredictorClient: client,
 		Timeout:         time.Second,
 		TTFTWeight:      1,
@@ -108,7 +108,7 @@ func TestScoreDispatchFailsOpenOnPredictError(t *testing.T) {
 
 func TestScoreDispatchFailsOpenOnTimeout(t *testing.T) {
 	client := &mockPredictorClient{delay: time.Second}
-	scorer := NewPredictionScorer("prediction", PredictionScorerConfig{
+	scorer := New("prediction", Config{
 		PredictorClient: client,
 		Timeout:         5 * time.Millisecond,
 		TTFTWeight:      1,
@@ -128,7 +128,7 @@ func TestScoreDispatchFailsOpenOnTimeout(t *testing.T) {
 
 func TestScoreDispatchSkipsPredictWhenTargetModelMissing(t *testing.T) {
 	client := &mockPredictorClient{}
-	scorer := NewPredictionScorer("prediction", PredictionScorerConfig{
+	scorer := New("prediction", Config{
 		PredictorClient: client,
 		Timeout:         time.Second,
 		TTFTWeight:      1,
@@ -148,7 +148,7 @@ func TestScoreDispatchSkipsPredictWhenTargetModelMissing(t *testing.T) {
 
 func TestScoreDispatchSkipsPredictWhenFeaturesMissing(t *testing.T) {
 	client := &mockPredictorClient{}
-	scorer := NewPredictionScorer("prediction", PredictionScorerConfig{
+	scorer := New("prediction", Config{
 		PredictorClient: client,
 		Timeout:         time.Second,
 		TTFTWeight:      1,
@@ -171,7 +171,7 @@ func TestScoreLogsFailOpenReasonWhenFeatureSnapshotMissing(t *testing.T) {
 	client := &mockPredictorClient{
 		outputs: []PredictOutput{{InputID: 0, PredictedTTFTMillis: 1, PredictedTPOTMillis: 1}},
 	}
-	scorer := NewPredictionScorer("prediction", PredictionScorerConfig{
+	scorer := New("prediction", Config{
 		PredictorClient: client,
 		Timeout:         time.Second,
 		TTFTWeight:      1,
@@ -204,7 +204,7 @@ func TestScoreLogsFailOpenReasonWhenPredictorOutputInvalid(t *testing.T) {
 	client := &mockPredictorClient{
 		outputs: []PredictOutput{{InputID: 0, PredictedTTFTMillis: math.NaN(), PredictedTPOTMillis: 1}},
 	}
-	scorer := NewPredictionScorer("prediction", PredictionScorerConfig{
+	scorer := New("prediction", Config{
 		PredictorClient: client,
 		Timeout:         time.Second,
 		TTFTWeight:      1,
@@ -231,7 +231,7 @@ func TestScoreLogsFailOpenReasonWhenPredictorOutputInvalid(t *testing.T) {
 }
 
 func TestScoreFallsBackToSnapshotComposite(t *testing.T) {
-	scorer := NewPredictionScorer("prediction", PredictionScorerConfig{TTFTWeight: 0.6, TPOTWeight: 0.4, KVWeight: 1, QueueWeight: 1, PrefixWeight: 1})
+	scorer := New("prediction", Config{TTFTWeight: 0.6, TPOTWeight: 0.4, KVWeight: 1, QueueWeight: 1, PrefixWeight: 1})
 	good := newTestEndpoint("good", "10.0.71.2")
 	bad := newTestEndpoint("bad", "10.0.71.3")
 	setMetrics(good, 1, 20)
@@ -251,7 +251,7 @@ func TestScoreFallsBackToSnapshotComposite(t *testing.T) {
 }
 
 func TestScoreFallsBackForAllAggregateEndpointsWhenAnyPredictionIsMissing(t *testing.T) {
-	scorer := NewPredictionScorer("prediction", PredictionScorerConfig{TTFTWeight: 1, TPOTWeight: 1, KVWeight: 2, QueueWeight: 1, PrefixWeight: 1})
+	scorer := New("prediction", Config{TTFTWeight: 1, TPOTWeight: 1, KVWeight: 2, QueueWeight: 1, PrefixWeight: 1})
 	predicted := newTestEndpoint("predicted", "10.0.72.2")
 	fallback := newTestEndpoint("fallback", "10.0.72.3")
 	setPrediction(predicted, 2, 2)
@@ -276,7 +276,7 @@ func TestScoreFallsBackForAllAggregateEndpointsWhenAnyPredictionIsMissing(t *tes
 }
 
 func TestScoreUsesPredictionForAllAggregateEndpointsOnlyWhenAllPredictionsExist(t *testing.T) {
-	scorer := NewPredictionScorer("prediction", PredictionScorerConfig{TTFTWeight: 0.6, TPOTWeight: 0.4, KVWeight: 1, QueueWeight: 1, PrefixWeight: 1})
+	scorer := New("prediction", Config{TTFTWeight: 0.6, TPOTWeight: 0.4, KVWeight: 1, QueueWeight: 1, PrefixWeight: 1})
 	fast := newTestEndpoint("fast", "10.0.72.4")
 	slow := newTestEndpoint("slow", "10.0.72.5")
 	setPrediction(fast, 200, 50)
@@ -295,7 +295,7 @@ func TestScoreUsesPredictionForAllAggregateEndpointsOnlyWhenAllPredictionsExist(
 }
 
 func TestScoreFallbackTreatsAllZeroQueueAsZeroBadness(t *testing.T) {
-	scorer := NewPredictionScorer("prediction", PredictionScorerConfig{TTFTWeight: 0.6, TPOTWeight: 0.4, KVWeight: 1, QueueWeight: 1, PrefixWeight: 1})
+	scorer := New("prediction", Config{TTFTWeight: 0.6, TPOTWeight: 0.4, KVWeight: 1, QueueWeight: 1, PrefixWeight: 1})
 	endpoint := newTestEndpoint("candidate", "10.0.73.2")
 	setMetrics(endpoint, 0, 0)
 
@@ -309,7 +309,7 @@ func TestScoreFallbackTreatsAllZeroQueueAsZeroBadness(t *testing.T) {
 
 func TestScoreLogsFailOpenReasonWhenMetricsMissing(t *testing.T) {
 	ctx, sink := utils.ContextWithRecordingLogger()
-	scorer := NewPredictionScorer("prediction", PredictionScorerConfig{TTFTWeight: 1, TPOTWeight: 1, KVWeight: 1, QueueWeight: 1, PrefixWeight: 1})
+	scorer := New("prediction", Config{TTFTWeight: 1, TPOTWeight: 1, KVWeight: 1, QueueWeight: 1, PrefixWeight: 1})
 	endpoint := newTestEndpointWithoutMetrics("missing-metrics", "10.0.73.4")
 
 	scores := scorer.Score(ctx, fwkscheduling.NewCycleState(), nil, []fwkscheduling.Endpoint{endpoint})
@@ -327,7 +327,7 @@ func TestScoreLogsFailOpenReasonWhenMetricsMissing(t *testing.T) {
 }
 
 func TestScoreReturnsOneForZeroLatency(t *testing.T) {
-	scorer := NewPredictionScorer("prediction", PredictionScorerConfig{TTFTWeight: 1, TPOTWeight: 1, KVWeight: 1, QueueWeight: 1, PrefixWeight: 1})
+	scorer := New("prediction", Config{TTFTWeight: 1, TPOTWeight: 1, KVWeight: 1, QueueWeight: 1, PrefixWeight: 1})
 	endpoint := newTestEndpoint("zero", "10.0.73.3")
 	setPrediction(endpoint, 0, 0)
 
@@ -337,7 +337,7 @@ func TestScoreReturnsOneForZeroLatency(t *testing.T) {
 }
 
 func TestScoreUsesPDPredictionsPerGroup(t *testing.T) {
-	scorer := NewPredictionScorer("prediction", PredictionScorerConfig{TTFTWeight: 3, TPOTWeight: 1, KVWeight: 1, QueueWeight: 1, PrefixWeight: 1})
+	scorer := New("prediction", Config{TTFTWeight: 3, TPOTWeight: 1, KVWeight: 1, QueueWeight: 1, PrefixWeight: 1})
 	prefillA1 := scoredEndpoint(newTestEndpoint("prefill-a-1", "10.0.80.2"))
 	prefillA2 := scoredEndpoint(newTestEndpoint("prefill-a-2", "10.0.80.3"))
 	decodeA1 := scoredEndpoint(newTestEndpoint("decode-a-1", "10.0.80.4"))
@@ -388,7 +388,7 @@ func TestScoreDispatchesPredictionsForPDGroupMembers(t *testing.T) {
 			{InputID: 3, PredictedTTFTMillis: 100, PredictedTPOTMillis: 2},
 		},
 	}
-	scorer := NewPredictionScorer("prediction", PredictionScorerConfig{
+	scorer := New("prediction", Config{
 		PredictorClient: client,
 		Timeout:         time.Second,
 		TTFTWeight:      3,
@@ -427,7 +427,7 @@ func TestScoreDispatchesPredictionsForPDGroupMembers(t *testing.T) {
 }
 
 func TestScoreUsesPerGroupFallbackWhenPredictionsMissing(t *testing.T) {
-	scorer := NewPredictionScorer("prediction", PredictionScorerConfig{TTFTWeight: 0.6, TPOTWeight: 0.4, KVWeight: 1, QueueWeight: 1, PrefixWeight: 1})
+	scorer := New("prediction", Config{TTFTWeight: 0.6, TPOTWeight: 0.4, KVWeight: 1, QueueWeight: 1, PrefixWeight: 1})
 	predictedPrefill := scoredEndpoint(newTestEndpoint("prefill-pred", "10.0.82.2"))
 	predictedDecode := scoredEndpoint(newTestEndpoint("decode-pred", "10.0.82.3"))
 	setPrediction(predictedPrefill.Endpoint, 10, 100)
@@ -482,7 +482,7 @@ func TestScoreUsesPerGroupFallbackWhenPredictionsMissing(t *testing.T) {
 }
 
 func TestScoreRandomizesEqualPredictedGroupMembers(t *testing.T) {
-	scorer := NewPredictionScorer("prediction", PredictionScorerConfig{TTFTWeight: 1, TPOTWeight: 1, KVWeight: 1, QueueWeight: 1, PrefixWeight: 1})
+	scorer := New("prediction", Config{TTFTWeight: 1, TPOTWeight: 1, KVWeight: 1, QueueWeight: 1, PrefixWeight: 1})
 	scorer.rng = rand.New(rand.NewSource(1))
 	prefillFirst := scoredEndpoint(newTestEndpoint("prefill-first", "10.0.84.2"))
 	prefillSecond := scoredEndpoint(newTestEndpoint("prefill-second", "10.0.84.3"))
@@ -515,7 +515,7 @@ func TestScoreRandomizesEqualPredictedGroupMembers(t *testing.T) {
 }
 
 func TestScoreRandomizesEqualFallbackGroupMembers(t *testing.T) {
-	scorer := NewPredictionScorer("prediction", PredictionScorerConfig{TTFTWeight: 1, TPOTWeight: 1, KVWeight: 1, QueueWeight: 1, PrefixWeight: 1})
+	scorer := New("prediction", Config{TTFTWeight: 1, TPOTWeight: 1, KVWeight: 1, QueueWeight: 1, PrefixWeight: 1})
 	scorer.rng = rand.New(rand.NewSource(1))
 	prefillFirst := scoredEndpoint(newTestEndpoint("fallback-prefill-first", "10.0.85.2"))
 	prefillSecond := scoredEndpoint(newTestEndpoint("fallback-prefill-second", "10.0.85.3"))
@@ -555,9 +555,9 @@ func TestFactoryPreservesRawWeights(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Factory returned error: %v", err)
 	}
-	scorer, ok := plugin.(*PredictionScorer)
+	scorer, ok := plugin.(*Scorer)
 	if !ok {
-		t.Fatalf("expected *PredictionScorer, got %T", plugin)
+		t.Fatalf("expected *Scorer, got %T", plugin)
 	}
 	utils.AssertFloatClose(t, scorer.ttftWeight, 3)
 	utils.AssertFloatClose(t, scorer.tpotWeight, 1)
@@ -604,9 +604,9 @@ func TestFactoryAllowsFallbackOnlyConfiguration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("expected fallback-only scorer configuration to be valid, got %v", err)
 	}
-	scorer, ok := plugin.(*PredictionScorer)
+	scorer, ok := plugin.(*Scorer)
 	if !ok {
-		t.Fatalf("expected *PredictionScorer, got %T", plugin)
+		t.Fatalf("expected *Scorer, got %T", plugin)
 	}
 	if scorer.client != nil {
 		t.Fatalf("expected no predictor client without predictorAddress, got %T", scorer.client)
@@ -616,7 +616,7 @@ func TestFactoryAllowsFallbackOnlyConfiguration(t *testing.T) {
 func TestFactoryRegistersPredictorCloseOnHandleContextDone(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	client := &mockPredictorClient{closed: make(chan struct{})}
-	scorer, err := newPredictionScorer("prediction", PredictionScorerConfig{
+	scorer, err := newScorer("prediction", Config{
 		PredictorClient: client,
 		Timeout:         time.Second,
 		TTFTWeight:      1,

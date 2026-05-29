@@ -14,7 +14,8 @@
 // The DAG marker lives here while the runtime tokenized prompt payload remains on LLMRequest.
 package tokenizedprompt
 
+// TokenizedPromptKey is an exported constant used by Hermes Router.
 const TokenizedPromptKey = "TokenizedPromptKey"
 
-// TokenizedPromptInfo is the comparable DAG marker for tokenized prompt dependencies.
-type TokenizedPromptInfo struct{}
+// Info is the comparable DAG marker for tokenized prompt dependencies.
+type Info struct{}

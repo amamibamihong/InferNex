@@ -13,12 +13,12 @@
 package predictionfeature
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"strings"
 
 	"hermes-router/pkg/epp/internal/endpointmeta"
+	"hermes-router/pkg/epp/internal/utils"
 )
 
 const (
@@ -54,12 +54,8 @@ type Config struct {
 
 func parseAndValidateParameters(raw json.RawMessage) (Config, error) {
 	params := pluginParameters{}
-	if len(raw) > 0 {
-		decoder := json.NewDecoder(bytes.NewReader(raw))
-		decoder.DisallowUnknownFields()
-		if err := decoder.Decode(&params); err != nil {
-			return Config{}, fmt.Errorf("invalid parameters: %w", err)
-		}
+	if err := utils.DecodePluginParameters(raw, &params); err != nil {
+		return Config{}, err
 	}
 	config := Config{
 		PDLabelName:        params.PDLabelName,
@@ -75,10 +71,15 @@ func parseAndValidateParameters(raw json.RawMessage) (Config, error) {
 	if params.DecodeValue != nil {
 		config.DecodeValue = *params.DecodeValue
 	}
-	if config.PDLabelName != "" && (strings.TrimSpace(config.PrefillValue) == "" || strings.TrimSpace(config.DecodeValue) == "") {
+	if config.PDLabelName != "" &&
+		(strings.TrimSpace(config.PrefillValue) == "" || strings.TrimSpace(config.DecodeValue) == "") {
 		return Config{}, fmt.Errorf("prefillValue and decodeValue must be non-empty when pdLabelName is set")
 	}
-	if _, _, err := endpointmeta.CompileProducerTargetSelector(config.TargetPodSelector, config.TargetPodRoleLabel, config.TargetPodRoles); err != nil {
+	if _, _, err := endpointmeta.CompileProducerTargetSelector(
+		config.TargetPodSelector,
+		config.TargetPodRoleLabel,
+		config.TargetPodRoles,
+	); err != nil {
 		return Config{}, err
 	}
 	return resolveConfig(config), nil

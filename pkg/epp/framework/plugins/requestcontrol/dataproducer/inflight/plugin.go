@@ -10,6 +10,7 @@
  * See the Mulan PSL v2 for more details.
  */
 
+// Package inflight provides in-flight request tracking plugins and state.
 package inflight
 
 import (
@@ -27,6 +28,7 @@ import (
 	internalinflight "hermes-router/pkg/epp/internal/inflight"
 )
 
+// PluginType is the registered plugin type identifier.
 const PluginType = "inflight-data-producer"
 
 type pluginParameters struct {
@@ -37,9 +39,9 @@ type pluginParameters struct {
 	TargetPodRoles     []string                          `json:"targetPodRoles,omitempty"`
 }
 
-// InflightLoadProducer publishes the shared inflight snapshot onto each
+// LoadProducer publishes the shared inflight snapshot onto each
 // candidate endpoint attribute map before scheduling runs.
-type InflightLoadProducer struct {
+type LoadProducer struct {
 	typedName    fwkplugin.TypedName
 	store        *internalinflight.Store
 	attributeKey string
@@ -47,7 +49,7 @@ type InflightLoadProducer struct {
 	hasSelector  bool
 }
 
-var _ requestcontrol.PrepareDataPlugin = (*InflightLoadProducer)(nil)
+var _ requestcontrol.PrepareDataPlugin = (*LoadProducer)(nil)
 
 // Factory constructs an inflight producer bound to a named shared store.
 func Factory(name string, raw json.RawMessage, _ fwkplugin.Handle) (fwkplugin.Plugin, error) {
@@ -55,30 +57,40 @@ func Factory(name string, raw json.RawMessage, _ fwkplugin.Handle) (fwkplugin.Pl
 	if err != nil {
 		return nil, fmt.Errorf("inflight producer %q: %w", name, err)
 	}
-	selector, hasSelector, err := endpointmeta.CompileProducerTargetSelector(params.TargetPodSelector, params.TargetPodRoleLabel, params.TargetPodRoles)
+	selector, hasSelector, err := endpointmeta.CompileProducerTargetSelector(
+		params.TargetPodSelector,
+		params.TargetPodRoleLabel,
+		params.TargetPodRoles,
+	)
 	if err != nil {
 		return nil, fmt.Errorf("inflight producer %q: %w", name, err)
 	}
-	return newInflightLoadProducer(name, internalinflight.StoreForName(params.StoreName), params.AttributeKey, selector, hasSelector), nil
+	return newLoadProducer(
+		name,
+		internalinflight.StoreForName(params.StoreName),
+		params.AttributeKey,
+		selector,
+		hasSelector,
+	), nil
 }
 
-// NewInflightLoadProducer creates a producer bound to the provided store.
-func NewInflightLoadProducer(name string, store *internalinflight.Store, attributeKey string) *InflightLoadProducer {
-	return newInflightLoadProducer(name, store, attributeKey, endpointmeta.LabelSelector{}, false)
+// NewLoadProducer creates a producer bound to the provided store.
+func NewLoadProducer(name string, store *internalinflight.Store, attributeKey string) *LoadProducer {
+	return newLoadProducer(name, store, attributeKey, endpointmeta.LabelSelector{}, false)
 }
 
-func newInflightLoadProducer(
+func newLoadProducer(
 	name string,
 	store *internalinflight.Store,
 	attributeKey string,
 	selector endpointmeta.LabelSelector,
 	hasSelector bool,
-) *InflightLoadProducer {
+) *LoadProducer {
 	resolvedAttributeKey := attributeKey
 	if resolvedAttributeKey == "" {
 		resolvedAttributeKey = internalinflight.DefaultAttributeKey
 	}
-	return &InflightLoadProducer{
+	return &LoadProducer{
 		typedName:    fwkplugin.TypedName{Type: PluginType, Name: name},
 		store:        store,
 		attributeKey: resolvedAttributeKey,
@@ -88,24 +100,24 @@ func newInflightLoadProducer(
 }
 
 // TypedName returns the plugin identity.
-func (p *InflightLoadProducer) TypedName() fwkplugin.TypedName {
+func (p *LoadProducer) TypedName() fwkplugin.TypedName {
 	return p.typedName
 }
 
 // Produces declares the endpoint attribute key published by the producer.
-func (p *InflightLoadProducer) Produces() map[string]any {
+func (p *LoadProducer) Produces() map[string]any {
 	return map[string]any{
 		p.attributeKey: internalinflight.Load{},
 	}
 }
 
 // Consumes declares no upstream request-control keys.
-func (p *InflightLoadProducer) Consumes() map[string]any {
+func (p *LoadProducer) Consumes() map[string]any {
 	return map[string]any{}
 }
 
 // PrepareRequestData snapshots current inflight counters onto each candidate endpoint.
-func (p *InflightLoadProducer) PrepareRequestData(
+func (p *LoadProducer) PrepareRequestData(
 	_ context.Context,
 	_ *fwkscheduling.LLMRequest,
 	pods []fwkscheduling.Endpoint,
@@ -147,7 +159,11 @@ func parseParameters(raw json.RawMessage) (pluginParameters, error) {
 	}
 	params.TargetPodRoleLabel = strings.TrimSpace(params.TargetPodRoleLabel)
 	params.TargetPodRoles = endpointmeta.NormalizeLabelValues(params.TargetPodRoles)
-	if _, _, err := endpointmeta.CompileProducerTargetSelector(params.TargetPodSelector, params.TargetPodRoleLabel, params.TargetPodRoles); err != nil {
+	if _, _, err := endpointmeta.CompileProducerTargetSelector(
+		params.TargetPodSelector,
+		params.TargetPodRoleLabel,
+		params.TargetPodRoles,
+	); err != nil {
 		return pluginParameters{}, err
 	}
 	return params, nil

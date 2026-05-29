@@ -10,6 +10,7 @@
  * See the Mulan PSL v2 for more details.
  */
 
+// Package inflight provides in-flight request tracking plugins and state.
 package inflight
 
 import "hermes-router/pkg/epp/internal/predictiondata"

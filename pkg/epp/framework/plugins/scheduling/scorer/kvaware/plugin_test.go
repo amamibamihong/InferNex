@@ -47,8 +47,8 @@ func TestScoreUsesPrefixCacheAndNormalizedMetrics(t *testing.T) {
 		XPUCacheUsageWeight:     2.0,
 		WaitingRequestWeight:    3.0,
 	})
-	podA := utils.NewScoredEndpoint("pod-a", "10.0.0.1", utils.TestInferencePort, 0, 1, 20, 0, nil).Endpoint
-	podB := utils.NewScoredEndpoint("pod-b", "10.0.0.2", utils.TestInferencePort, 0, 4, 40, 0, nil).Endpoint
+	podA := utils.NewScoredEndpoint("pod-a", "10.0.0.1", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 1, KVUsage: 20, Running: 0}, nil).Endpoint
+	podB := utils.NewScoredEndpoint("pod-b", "10.0.0.2", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 4, KVUsage: 40, Running: 0}, nil).Endpoint
 	setPrefixScore(podA, 8, 10)
 	setPrefixScore(podB, 5, 10)
 
@@ -71,10 +71,10 @@ func TestScoreBypassesPDSeparatedEndpoints(t *testing.T) {
 		WaitingRequestWeight:    0.0,
 	})
 
-	aggregate := utils.NewScoredEndpoint("aggregate", "10.0.0.9", utils.TestInferencePort, 0, 0, 0, 0, nil).Endpoint
-	leader := utils.NewScoredEndpoint("leader", "10.0.0.10", utils.TestInferencePort, 0, 0, 0, 0, nil).Endpoint
-	prefill := utils.NewScoredEndpoint("prefill-hot", "10.0.0.12", utils.TestInferencePort, 0, 0, 0, 0, nil).Endpoint
-	decode := utils.NewScoredEndpoint("decode-hot", "10.0.0.14", utils.TestInferencePort, 0, 0, 0, 0, nil).Endpoint
+	aggregate := utils.NewScoredEndpoint("aggregate", "10.0.0.9", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil).Endpoint
+	leader := utils.NewScoredEndpoint("leader", "10.0.0.10", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil).Endpoint
+	prefill := utils.NewScoredEndpoint("prefill-hot", "10.0.0.12", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil).Endpoint
+	decode := utils.NewScoredEndpoint("decode-hot", "10.0.0.14", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil).Endpoint
 	setPrefixScore(aggregate, 8, 10)
 	setPrefixScore(prefill, 9, 10)
 
@@ -98,8 +98,8 @@ func TestScoreBypassesPDSeparatedEndpoints(t *testing.T) {
 
 func TestScoreTreatsMissingPrefixInfoAsColdCache(t *testing.T) {
 	scorer := New("agg-kv", defaultParameters())
-	warm := utils.NewScoredEndpoint("warm", "10.0.0.3", utils.TestInferencePort, 0, 0, 0, 0, nil).Endpoint
-	cold := utils.NewScoredEndpoint("cold", "10.0.0.4", utils.TestInferencePort, 0, 0, 0, 0, nil).Endpoint
+	warm := utils.NewScoredEndpoint("warm", "10.0.0.3", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil).Endpoint
+	cold := utils.NewScoredEndpoint("cold", "10.0.0.4", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil).Endpoint
 	setPrefixScore(warm, 10, 10)
 
 	scores := scorer.Score(context.Background(), fwkscheduling.NewCycleState(), nil, []fwkscheduling.Endpoint{warm, cold})

@@ -26,7 +26,7 @@ import (
 )
 
 func TestProducesAndConsumesDeclarations(t *testing.T) {
-	plugin := &TokenizerPlugin{typedName: fwkplugin.TypedName{Type: PluginType, Name: "tokenizer"}}
+	plugin := &Plugin{typedName: fwkplugin.TypedName{Type: PluginType, Name: "tokenizer"}}
 
 	produces := plugin.Produces()
 	if len(produces) != 1 {
@@ -36,7 +36,7 @@ func TestProducesAndConsumesDeclarations(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected produced key %q", tokenizedpromptattr.TokenizedPromptKey)
 	}
-	if _, ok := value.(tokenizedpromptattr.TokenizedPromptInfo); !ok {
+	if _, ok := value.(tokenizedpromptattr.Info); !ok {
 		t.Fatalf("expected produced value to be TokenizedPromptInfo, got %T", value)
 	}
 	if len(plugin.Consumes()) != 0 {
@@ -45,9 +45,9 @@ func TestProducesAndConsumesDeclarations(t *testing.T) {
 }
 
 func TestValidateAndOrderDataDependenciesOrdersTokenizerBeforeConsumers(t *testing.T) {
-	tokenizerPlugin := &TokenizerPlugin{typedName: fwkplugin.TypedName{Type: PluginType, Name: "tokenizer"}}
-	inflightPlugin := inflightproducer.NewInflightLoadProducer("inflight", internalinflight.StoreForName("dag-order-test"), "")
-	prefixCachePlugin := prefixcacheproducer.NewPrefixCacheProducer("prefix-cache", prefixcacheproducer.PrefixCacheProducerConfig{
+	tokenizerPlugin := &Plugin{typedName: fwkplugin.TypedName{Type: PluginType, Name: "tokenizer"}}
+	inflightPlugin := inflightproducer.NewLoadProducer("inflight", internalinflight.StoreForName("dag-order-test"), "")
+	prefixCachePlugin := prefixcacheproducer.New("prefix-cache", prefixcacheproducer.Config{
 		CacheIndexerAddress: "http://cache-indexer:8080",
 	})
 	extractorPlugin, err := predictionfeatureextractor.New("prediction-features", predictionfeatureextractor.Config{})

@@ -49,7 +49,7 @@ func TestEndpointHelpersHandleNilInput(t *testing.T) {
 		{
 			name: "metadata",
 			check: func(t *testing.T) {
-				if got := EndpointMetadataOf(nil); got != nil {
+				if got := MetadataOf(nil); got != nil {
 					t.Fatalf("expected nil metadata, got %#v", got)
 				}
 			},

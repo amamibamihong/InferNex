@@ -517,11 +517,12 @@ func TestFactoryFlushesCompletedRecordsOnHandleContextDone(t *testing.T) {
 		content, readErr := os.ReadFile(outputPath)
 		return readErr == nil && len(splitNonEmptyLines(string(content))) == 1
 	}, "expected shutdown to flush completed records to disk")
-	reloaded := internalinflight.StoreForName("lifecycle-shutdown")
+	var reloaded *internalinflight.Store
+	waitForCondition(t, func() bool {
+		reloaded = internalinflight.StoreForName("lifecycle-shutdown")
+		return reloaded != store
+	}, "expected shutdown close to remove the shared store from registry")
 	t.Cleanup(func() { _ = reloaded.Close() })
-	if reloaded == store {
-		t.Fatal("expected shutdown close to remove the shared store from registry")
-	}
 }
 
 func TestParseParametersAcceptsFlushIntervalDuration(t *testing.T) {
@@ -619,7 +620,7 @@ func TestInflightProducerAndLifecycleShareLoadLifecycle(t *testing.T) {
 	store := internalinflight.StoreForName("lifecycle-integration")
 	t.Cleanup(func() { _ = store.Close() })
 	tracker := NewRequestLifecycleTracker("tracker", store)
-	producer := inflightproducer.NewInflightLoadProducer("producer", store, internalinflight.DefaultAttributeKey)
+	producer := inflightproducer.NewLoadProducer("producer", store, internalinflight.DefaultAttributeKey)
 	endpoint := newTestEndpoint("decode-integration", "10.0.21.11")
 	request := newTestRequest("req-integration", []uint32{1, 2, 3, 4})
 	now := time.Unix(500, 0)
@@ -746,9 +747,9 @@ func seedEndpointMetrics(endpoint fwkscheduling.Endpoint, waiting, running int, 
 }
 
 func seedEndpointNPUState(endpoint fwkscheduling.Endpoint, observedAt time.Time, target, deviceID string) {
-	endpoint.Put(npuattr.DefaultStateAttributeKey, &npuattr.NPUState{
+	endpoint.Put(npuattr.DefaultStateAttributeKey, &npuattr.State{
 		ObservationTime:            observedAt,
-		DataStatus:                 npuattr.NPUDataPresent,
+		DataStatus:                 npuattr.DataPresent,
 		DeviceCount:                1,
 		AICoreUtilizationAvg:       40,
 		AICoreUtilizationMax:       60,
@@ -756,7 +757,7 @@ func seedEndpointNPUState(endpoint fwkscheduling.Endpoint, observedAt time.Time,
 		HBMUtilizationMax:          70,
 		HBMBandwidthUtilizationAvg: 30,
 		HBMBandwidthUtilizationMax: 45,
-		Devices: []npuattr.NPUDeviceState{{
+		Devices: []npuattr.DeviceState{{
 			Target:                  target,
 			DeviceID:                deviceID,
 			AICoreUtilization:       60,

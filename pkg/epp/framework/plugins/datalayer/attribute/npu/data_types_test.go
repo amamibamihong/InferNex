@@ -18,24 +18,24 @@ import (
 )
 
 func TestCloneNilReceiverReturnsTypedNil(t *testing.T) {
-	var src *NPUState
+	var src *State
 	cloned := src.Clone()
 	if cloned == nil {
 		t.Fatalf("Clone() on nil should return a typed nil Cloneable, got nil interface")
 	}
-	state, ok := cloned.(*NPUState)
+	state, ok := cloned.(*State)
 	if !ok {
-		t.Fatalf("Clone() returned %T, want *NPUState", cloned)
+		t.Fatalf("Clone() returned %T, want *State", cloned)
 	}
 	if state != nil {
-		t.Fatalf("Clone() on nil should yield (*NPUState)(nil), got %p", state)
+		t.Fatalf("Clone() on nil should yield (*State)(nil), got %p", state)
 	}
 }
 
-func populatedState() *NPUState {
-	return &NPUState{
+func populatedState() *State {
+	return &State{
 		ObservationTime:            time.Unix(1_000, 0),
-		DataStatus:                 NPUDataPresent,
+		DataStatus:                 DataPresent,
 		DeviceCount:                2,
 		AICoreUtilizationAvg:       49,
 		AICoreUtilizationMax:       51,
@@ -43,7 +43,7 @@ func populatedState() *NPUState {
 		HBMUtilizationMax:          50,
 		HBMBandwidthUtilizationAvg: 40,
 		HBMBandwidthUtilizationMax: 60,
-		Devices: []NPUDeviceState{
+		Devices: []DeviceState{
 			{DeviceID: "0", AICoreUtilization: 47, HBMUtilization: 30, HBMBandwidthUtilization: 20},
 			{DeviceID: "1", AICoreUtilization: 51, HBMUtilization: 50, HBMBandwidthUtilization: 60},
 		},
@@ -52,7 +52,7 @@ func populatedState() *NPUState {
 
 func TestClonePopulatedStateCopiesAllFields(t *testing.T) {
 	src := populatedState()
-	cloned, ok := src.Clone().(*NPUState)
+	cloned, ok := src.Clone().(*State)
 	if !ok || cloned == nil {
 		t.Fatalf("Clone() returned %T", src.Clone())
 	}
@@ -77,7 +77,7 @@ func TestClonePopulatedStateCopiesAllFields(t *testing.T) {
 
 func TestCloneDeepCopiesDevices(t *testing.T) {
 	src := populatedState()
-	cloned := src.Clone().(*NPUState)
+	cloned := src.Clone().(*State)
 	const mutated = 99.0
 	cloned.Devices[0].AICoreUtilization = mutated
 
@@ -87,19 +87,19 @@ func TestCloneDeepCopiesDevices(t *testing.T) {
 }
 
 func TestCloneNilDevicesStaysNil(t *testing.T) {
-	src := &NPUState{DeviceCount: 0, Devices: nil}
-	cloned := src.Clone().(*NPUState)
+	src := &State{DeviceCount: 0, Devices: nil}
+	cloned := src.Clone().(*State)
 	if cloned.Devices != nil {
 		t.Fatalf("Clone() should preserve nil Devices, got %v", cloned.Devices)
 	}
 }
 
 func TestNPUDataStatusConstants(t *testing.T) {
-	if NPUDataPresent != "Present" {
-		t.Fatalf("NPUDataPresent = %q, want %q", NPUDataPresent, "Present")
+	if DataPresent != "Present" {
+		t.Fatalf("DataPresent = %q, want %q", DataPresent, "Present")
 	}
-	if NPUDataStale != "Stale" {
-		t.Fatalf("NPUDataStale = %q, want %q", NPUDataStale, "Stale")
+	if DataStale != "Stale" {
+		t.Fatalf("DataStale = %q, want %q", DataStale, "Stale")
 	}
 }
 

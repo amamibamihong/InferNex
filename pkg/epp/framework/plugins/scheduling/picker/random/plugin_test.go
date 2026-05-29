@@ -39,9 +39,9 @@ func TestFactory(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	picker, ok := plugin.(*RandomPicker)
+	picker, ok := plugin.(*Picker)
 	if !ok {
-		t.Fatalf("expected *RandomPicker, got %T", plugin)
+		t.Fatalf("expected *Picker, got %T", plugin)
 	}
 	if picker.typedName.Name != testFactoryName {
 		t.Errorf("expected name %s, got %s", testFactoryName, picker.typedName.Name)
@@ -89,7 +89,7 @@ const (
 )
 
 func TestTypedName(t *testing.T) {
-	picker := &RandomPicker{typedName: fwkplugin.TypedName{Type: PluginType, Name: testTypedNameName}}
+	picker := &Picker{typedName: fwkplugin.TypedName{Type: PluginType, Name: testTypedNameName}}
 
 	typedName := picker.TypedName()
 
@@ -102,7 +102,7 @@ func TestTypedName(t *testing.T) {
 }
 
 func TestWithName(t *testing.T) {
-	original := &RandomPicker{
+	original := &Picker{
 		typedName: fwkplugin.TypedName{Type: PluginType, Name: beforeName},
 		rng:       rand.New(rand.NewSource(testSeed)),
 	}
@@ -124,7 +124,7 @@ const (
 )
 
 func TestPickEmptyList(t *testing.T) {
-	picker := &RandomPicker{
+	picker := &Picker{
 		typedName: fwkplugin.TypedName{Type: PluginType, Name: testPickerName},
 		rng:       rand.New(rand.NewSource(testSeedEmpty)),
 	}
@@ -148,7 +148,7 @@ const (
 )
 
 func TestPickSinglePod(t *testing.T) {
-	picker := &RandomPicker{
+	picker := &Picker{
 		typedName: fwkplugin.TypedName{Type: PluginType, Name: testPickerName},
 		rng:       rand.New(rand.NewSource(testSeed)),
 	}
@@ -175,7 +175,7 @@ const (
 
 func TestPickRandomAmongCandidates(t *testing.T) {
 	rng := rand.New(rand.NewSource(testSeed))
-	picker := &RandomPicker{
+	picker := &Picker{
 		typedName: fwkplugin.TypedName{Type: PluginType, Name: testPickerName},
 		rng:       rng,
 	}
@@ -211,7 +211,7 @@ const (
 )
 
 func TestPickWithNilRng(t *testing.T) {
-	picker := &RandomPicker{
+	picker := &Picker{
 		typedName: fwkplugin.TypedName{Type: PluginType, Name: testPickerName},
 		rng:       nil,
 	}
@@ -237,7 +237,7 @@ const (
 )
 
 func TestPickMultipleCandidates(t *testing.T) {
-	picker := &RandomPicker{
+	picker := &Picker{
 		typedName: fwkplugin.TypedName{Type: PluginType, Name: testPickerName},
 		rng:       rand.New(rand.NewSource(testSeed)),
 	}
@@ -263,7 +263,7 @@ func TestPickMultipleCandidates(t *testing.T) {
 }
 
 func TestPickPreparesPDCandidates(t *testing.T) {
-	picker := &RandomPicker{
+	picker := &Picker{
 		typedName: fwkplugin.TypedName{Type: PluginType, Name: testPickerName},
 		rng:       rand.New(rand.NewSource(testSeed)),
 	}
@@ -310,7 +310,7 @@ func TestLogCandidatePodsSummaryToleratesNilScoredPod(t *testing.T) {
 		}
 	}()
 
-	logCandidatePodsSummary(context.Background(), "RandomPicker.Pick", "candidate pods", []*fwkscheduling.ScoredEndpoint{nil})
+	logCandidatePodsSummary(context.Background(), "Picker.Pick", "candidate pods", []*fwkscheduling.ScoredEndpoint{nil})
 }
 
 // Helper functions

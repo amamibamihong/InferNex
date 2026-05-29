@@ -10,6 +10,7 @@
  * See the Mulan PSL v2 for more details.
  */
 
+// Package lifecycle tracks request lifecycle metadata around scheduling.
 package lifecycle
 
 import (
@@ -28,14 +29,15 @@ import (
 	requestcontrol "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/requestcontrol"
 	fwkscheduling "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/scheduling"
 	latencyattr "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/plugins/datalayer/attribute/latency"
-	prefixattr "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/plugins/datalayer/attribute/prefix"
 
 	npuattr "hermes-router/pkg/epp/framework/plugins/datalayer/attribute/npu"
 	"hermes-router/pkg/epp/framework/plugins/requestcontrol/prerequest"
 	internalinflight "hermes-router/pkg/epp/internal/inflight"
+	"hermes-router/pkg/epp/internal/score"
 	"hermes-router/pkg/epp/internal/utils"
 )
 
+// PluginType is the registered plugin type identifier.
 const PluginType = "request-lifecycle-tracker"
 
 type clock func() time.Time
@@ -166,7 +168,7 @@ func (t *RequestLifecycleTracker) ResponseBody(
 	targetEndpoint *fwkdl.EndpointMetadata,
 ) {
 	logger := log.FromContext(ctx).WithName("RequestLifecycleTracker.ResponseBody")
-	if t == nil || t.store == nil || request == nil || request.RequestId == "" || response == nil {
+	if !canTrackResponse(t, request, response) {
 		logger.V(logutil.DEBUG).Info("Skipping response lifecycle tracking due to missing request, request ID, or response")
 		return
 	}
@@ -220,7 +222,10 @@ func parseParameters(raw json.RawMessage) (pluginParameters, error) {
 	if decoded.Persistence.FlushInterval != "" {
 		flushInterval, err := time.ParseDuration(decoded.Persistence.FlushInterval)
 		if err != nil {
-			return pluginParameters{}, fmt.Errorf("invalid parameters: persistence.flushInterval must be a valid duration: %w", err)
+			return pluginParameters{}, fmt.Errorf(
+				"invalid parameters: persistence.flushInterval must be a valid duration: %w",
+				err,
+			)
 		}
 		if flushInterval < 0 {
 			return pluginParameters{}, fmt.Errorf("invalid parameters: persistence.flushInterval must be >= 0")
@@ -228,7 +233,9 @@ func parseParameters(raw json.RawMessage) (pluginParameters, error) {
 		params.Persistence.FlushInterval = flushInterval
 	}
 	if params.Persistence.Enabled && params.Persistence.OutputPath == "" {
-		return pluginParameters{}, fmt.Errorf("invalid parameters: persistence.outputPath is required when persistence is enabled")
+		return pluginParameters{}, fmt.Errorf(
+			"invalid parameters: persistence.outputPath is required when persistence is enabled",
+		)
 	}
 	return params, nil
 }
@@ -274,18 +281,6 @@ func hasCompletePDRoute(route *prerequest.Route) bool {
 	return route != nil && route.Leader != nil && route.Prefill != nil && route.Decode != nil
 }
 
-func prefixCacheScore(endpoint fwkscheduling.Endpoint) float64 {
-	value, ok := endpoint.Get(prefixattr.PrefixCacheMatchInfoKey)
-	if !ok {
-		return 0
-	}
-	matchInfo, ok := value.(*prefixattr.PrefixCacheMatchInfo)
-	if !ok || matchInfo == nil {
-		return 0
-	}
-	return utils.ComputePrefixCacheScore(matchInfo.MatchBlocks(), matchInfo.TotalBlocks())
-}
-
 // readLatencyAttribute fetches a LatencyPredictionInfo payload from the given
 // attribute key. A missing key returns the zero value, matching the upstream
 // attribute convention.
@@ -326,21 +321,17 @@ func pdPrediction(prefill, decode fwkscheduling.Endpoint, key string) internalin
 // single PD-or-aggregate branch so PreRequest visits the disaggregation
 // decision exactly once per request.
 func selectedRoutingSnapshot(selected fwkscheduling.Endpoint) (
-	cacheScore float64,
-	active internalinflight.LatencyPrediction,
-	mode string,
+	float64,
+	internalinflight.LatencyPrediction,
+	string,
 ) {
-	if info, ok := utils.GetDirect(selected); ok && info.SelectedPrefillPod != nil && info.SelectedDecodePod != nil {
-		prefillEP := info.SelectedPrefillPod.Endpoint
-		decodeEP := info.SelectedDecodePod.Endpoint
-		cacheScore = prefixCacheScore(prefillEP)
-		active = pdPrediction(prefillEP, decodeEP, latencyattr.LatencyPredictionInfoKey)
-	} else {
-		cacheScore = prefixCacheScore(selected)
-		active = latencyPrediction(selected)
+	if prefillEP, decodeEP, ok := selectedPDRouteEndpoints(selected); ok {
+		active := pdPrediction(prefillEP, decodeEP, latencyattr.LatencyPredictionInfoKey)
+		return score.PrefixCacheScoreFromEndpoint(prefillEP), active, derivePredictionMode(active)
 	}
-	mode = derivePredictionMode(active)
-	return
+
+	active := latencyPrediction(selected)
+	return score.PrefixCacheScoreFromEndpoint(selected), active, derivePredictionMode(active)
 }
 
 // derivePredictionMode records whether the scorer had an active prediction.
@@ -368,18 +359,45 @@ func trackedRouteEndpoints(route *prerequest.Route) []*fwkdl.EndpointMetadata {
 	return []*fwkdl.EndpointMetadata{route.Prefill, route.Decode}
 }
 
-func selectedRouteSnapshot(store *internalinflight.Store, selected fwkscheduling.Endpoint) *internalinflight.SelectedRoute {
+func selectedRouteSnapshot(
+	store *internalinflight.Store,
+	selected fwkscheduling.Endpoint,
+) *internalinflight.SelectedRoute {
 	if selected == nil {
 		return nil
 	}
-	if info, ok := utils.GetDirect(selected); ok && info.SelectedPrefillPod != nil && info.SelectedPrefillPod.Endpoint != nil && info.SelectedDecodePod != nil && info.SelectedDecodePod.Endpoint != nil {
+	if prefillEP, decodeEP, ok := selectedPDRouteEndpoints(selected); ok {
 		return &internalinflight.SelectedRoute{
 			Leader:  endpointIdentitySnapshot(selected),
-			Prefill: endpointSnapshot(store, info.SelectedPrefillPod.Endpoint),
-			Decode:  endpointSnapshot(store, info.SelectedDecodePod.Endpoint),
+			Prefill: endpointSnapshot(store, prefillEP),
+			Decode:  endpointSnapshot(store, decodeEP),
 		}
 	}
 	return &internalinflight.SelectedRoute{Leader: endpointSnapshot(store, selected)}
+}
+
+func canTrackResponse(
+	tracker *RequestLifecycleTracker,
+	request *fwkscheduling.LLMRequest,
+	response *requestcontrol.Response,
+) bool {
+	if tracker == nil || tracker.store == nil || request == nil {
+		return false
+	}
+	return request.RequestId != "" && response != nil
+}
+
+func selectedPDRouteEndpoints(selected fwkscheduling.Endpoint) (fwkscheduling.Endpoint, fwkscheduling.Endpoint, bool) {
+	info, ok := utils.GetDirect(selected)
+	if !ok || info == nil {
+		return nil, nil, false
+	}
+	if info.SelectedPrefillPod == nil || info.SelectedDecodePod == nil {
+		return nil, nil, false
+	}
+	prefillEP := info.SelectedPrefillPod.Endpoint
+	decodeEP := info.SelectedDecodePod.Endpoint
+	return prefillEP, decodeEP, prefillEP != nil && decodeEP != nil
 }
 
 func endpointIdentitySnapshot(endpoint fwkscheduling.Endpoint) *internalinflight.RouteEndpointSnapshot {
@@ -389,7 +407,10 @@ func endpointIdentitySnapshot(endpoint fwkscheduling.Endpoint) *internalinflight
 	return &internalinflight.RouteEndpointSnapshot{ID: endpointID(endpoint.GetMetadata())}
 }
 
-func endpointSnapshot(store *internalinflight.Store, endpoint fwkscheduling.Endpoint) *internalinflight.RouteEndpointSnapshot {
+func endpointSnapshot(
+	store *internalinflight.Store,
+	endpoint fwkscheduling.Endpoint,
+) *internalinflight.RouteEndpointSnapshot {
 	if endpoint == nil {
 		return nil
 	}
@@ -442,7 +463,7 @@ func endpointNPUSnapshot(endpoint fwkscheduling.Endpoint) *internalinflight.NPUS
 	if !ok {
 		return nil
 	}
-	state, ok := value.(*npuattr.NPUState)
+	state, ok := value.(*npuattr.State)
 	if !ok || state == nil {
 		return nil
 	}
