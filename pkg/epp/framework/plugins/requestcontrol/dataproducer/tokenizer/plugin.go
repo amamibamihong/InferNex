@@ -479,7 +479,7 @@ func convertContentParts(blocks []fwkscheduling.ContentBlock) []ChatContentPart 
 				URL:      block.ImageURL.Url,
 			}})
 		default:
-			// Ignore unsupported structured content block types.
+			continue
 		}
 	}
 	return parts

@@ -10,8 +10,8 @@
  * See the Mulan PSL v2 for more details.
  */
 
-// Package prehook provides pre-request plugins for GIE.
-package prehook
+// Package prerequest provides pre-request plugins for GIE.
+package prerequest
 
 import (
 	"context"

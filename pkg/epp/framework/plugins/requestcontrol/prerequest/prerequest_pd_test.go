@@ -10,7 +10,7 @@
  * See the Mulan PSL v2 for more details.
  */
 
-package prehook
+package prerequest
 
 import (
 	"context"
