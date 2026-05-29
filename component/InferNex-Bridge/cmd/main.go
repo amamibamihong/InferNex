@@ -36,6 +36,7 @@ import (
 	gwapiv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	infernexv1alpha1 "gitcode.com/openFuyao/InferNex/api/v1alpha1"
+	"gitcode.com/openFuyao/InferNex/internal/bootstrap"
 	"gitcode.com/openFuyao/InferNex/internal/controller"
 	webhookv1alpha1 "gitcode.com/openFuyao/InferNex/internal/webhook/v1alpha1"
 	// +kubebuilder:scaffold:imports
@@ -199,6 +200,10 @@ func main() {
 		os.Exit(1)
 	}
 	if err := installProbes(mgr); err != nil {
+		os.Exit(1)
+	}
+	if err := mgr.Add(bootstrap.DefaultTemplatesRunnable(mgr.GetClient(), controllerTemplateNamespace())); err != nil {
+		setupLog.Error(err, "unable to register default templates bootstrap")
 		os.Exit(1)
 	}
 	setupLog.Info("starting manager")
