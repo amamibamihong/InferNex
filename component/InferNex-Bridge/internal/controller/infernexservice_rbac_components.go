@@ -413,11 +413,6 @@ func (r *InferNexServiceReconciler) ensureRSGRBAC(
 			Verbs:     []string{"get", "list", "watch", "create", "update", "patch", "delete"},
 		},
 		{
-			APIGroups: []string{"scheduling.k8s.io"},
-			Resources: []string{"leaderworkersets"},
-			Verbs:     []string{"get", "list", "watch", "create", "update", "patch", "delete"},
-		},
-		{
 			APIGroups: []string{"leaderworkerset.x-k8s.io"},
 			Resources: []string{"leaderworkersets"},
 			Verbs:     []string{"get", "list", "watch", "create", "update", "patch", "delete"},
