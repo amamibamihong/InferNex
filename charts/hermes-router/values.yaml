@@ -181,7 +181,7 @@ inferencePool:
   #     openfuyao.com/model: qwen-qwen3-8b
 
 provider:
-  name: none
+  name: istio
   istio:
     # DestinationRule apiVersion.
     # Empty/unset defaults to "networking.istio.io/v1" (GA from Istio 1.22+).
