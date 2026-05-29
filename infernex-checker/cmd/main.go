@@ -41,6 +41,8 @@ var (
 )
 
 func main() {
+	defer log.Close()
+
 	root := &cobra.Command{
 		Use:   "infernex-check",
 		Short: "InferNex pre-flight check tool",

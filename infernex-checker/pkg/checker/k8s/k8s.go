@@ -92,14 +92,30 @@ func checkK01(ctx context.Context, k8sClient *executor.K8sClient) types.CheckRes
 		}
 	}
 
+	var notRunning []string
 	for _, pod := range pods {
-		if pod.Status.Phase != corev1.PodRunning {
-			return types.CheckResult{
-				ID:         "K-01",
-				Status:     types.StatusFailed,
-				Message:    fmt.Sprintf("CoreDNS pod %s is not in Running state: %s", pod.Name, pod.Status.Phase),
-				Suggestion: "Check CoreDNS pod status and logs, restart CoreDNS or investigate network policies",
-			}
+		if pod.Status.Phase != corev1.PodRunning || pod.DeletionTimestamp != nil {
+			notRunning = append(notRunning, fmt.Sprintf("%s(%s)", pod.Name, pod.Status.Phase))
+		}
+	}
+
+	if len(notRunning) == len(pods) {
+		return types.CheckResult{
+			ID:     "K-01",
+			Status: types.StatusFailed,
+			Message: fmt.Sprintf("All CoreDNS pods are not in Running state: %s",
+				strings.Join(notRunning, ", ")),
+			Suggestion: "Check CoreDNS pod status and logs, restart CoreDNS or investigate network policies",
+		}
+	}
+
+	if len(notRunning) > 0 {
+		return types.CheckResult{
+			ID:     "K-01",
+			Status: types.StatusWarning,
+			Message: fmt.Sprintf("Some CoreDNS pods are not in Running state: %s",
+				strings.Join(notRunning, ", ")),
+			Suggestion: "Check CoreDNS pod status and logs, restart CoreDNS or investigate network policies",
 		}
 	}
 

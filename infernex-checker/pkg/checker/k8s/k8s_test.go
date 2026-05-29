@@ -92,13 +92,51 @@ func TestCheckK01_NoPods(t *testing.T) {
 	}
 }
 
-func TestCheckK01_PodNotRunning(t *testing.T) {
+func TestCheckK01_AllPodsNotRunning(t *testing.T) {
 	pod := makePod("coredns-1", "kube-system", corev1.PodPending,
 		map[string]string{"k8s-app": "kube-dns"})
 	client := executor.NewK8sClientForTest(fake.NewSimpleClientset(&pod))
 	result := checkK01(context.Background(), client)
 	if result.Status != types.StatusFailed {
-		t.Errorf("expected failed for pending CoreDNS pod, got %q", result.Status)
+		t.Errorf("expected failed when all CoreDNS pods not running, got %q", result.Status)
+	}
+}
+
+func TestCheckK01_SomePodsNotRunning(t *testing.T) {
+	pod1 := makePod("coredns-1", "kube-system", corev1.PodRunning,
+		map[string]string{"k8s-app": "kube-dns"})
+	pod2 := makePod("coredns-2", "kube-system", corev1.PodPending,
+		map[string]string{"k8s-app": "kube-dns"})
+	client := executor.NewK8sClientForTest(fake.NewSimpleClientset(&pod1, &pod2))
+	result := checkK01(context.Background(), client)
+	if result.Status != types.StatusWarning {
+		t.Errorf("expected warning when some CoreDNS pods not running, got %q", result.Status)
+	}
+}
+
+func TestCheckK01_TerminatingPodCountsAsNotRunning(t *testing.T) {
+	now := metav1.Now()
+	pod := makePod("coredns-1", "kube-system", corev1.PodRunning,
+		map[string]string{"k8s-app": "kube-dns"})
+	pod.DeletionTimestamp = &now
+	client := executor.NewK8sClientForTest(fake.NewSimpleClientset(&pod))
+	result := checkK01(context.Background(), client)
+	if result.Status != types.StatusFailed {
+		t.Errorf("expected failed when all CoreDNS pods are terminating, got %q", result.Status)
+	}
+}
+
+func TestCheckK01_TerminatingPodPartial(t *testing.T) {
+	now := metav1.Now()
+	pod1 := makePod("coredns-1", "kube-system", corev1.PodRunning,
+		map[string]string{"k8s-app": "kube-dns"})
+	pod2 := makePod("coredns-2", "kube-system", corev1.PodRunning,
+		map[string]string{"k8s-app": "kube-dns"})
+	pod2.DeletionTimestamp = &now
+	client := executor.NewK8sClientForTest(fake.NewSimpleClientset(&pod1, &pod2))
+	result := checkK01(context.Background(), client)
+	if result.Status != types.StatusWarning {
+		t.Errorf("expected warning when one CoreDNS pod is terminating, got %q", result.Status)
 	}
 }
 
