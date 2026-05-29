@@ -97,49 +97,56 @@ inferenceExtension:
       memory: 16Gi
   sidecar:
     enabled: false
-  prediction:
-    enabled: false
-    socketPath: /var/run/hermes/prediction.sock
-    image:
-      repository: cr.openfuyao.cn/openfuyao/hermes-router-prediction
-      tag: "latest"
-      pullPolicy: IfNotPresent
-    mock: true
-    mockTTFTMillis: 10
-    mockTPOTMillis: 1
-    artifactRoot: ""
-    targetModel: ""
-    modelVersion: ""
-    # Scorer predictor call budget. Profiles that configure prediction-scorer
-    # with predictorAddress use this timeout and batch size unless they
-    # override the values inline.
-    timeout: 300ms
-    maxBatchSize: 128
-    # Prediction sidecar baseline. Tune up for non-mock workloads where the
-    # sidecar runs real models; CPU limit kept open for inference spikes.
-    resources:
-      requests:
-        cpu: "1"
-        memory: 1Gi
-      limits:
-        memory: 2Gi
-    extraArgs: []
-    env: []
-    volumeMounts: []
-    volumes: []
   tokenizer:
-    enabled: false
+    enabled: true
     image: "cr.openfuyao.cn/openfuyao/hermes-router-tokenizer:latest"
     imagePullPolicy: IfNotPresent
-    # If routing.tokenizer.socketPath is omitted, kv-cache-aware and prediction
-    # profiles default to this socket path while the sidecar is enabled.
+    # routing.tokenizer.socketPath defaults to this socket when the sidecar is enabled.
     socketPath: /var/run/tokenizer/tokenizer.sock
     provider: huggingface
     extraArgs: []
     extraEnv: []
-    volumeMounts: []
-    volumes: []
+    # Extra tokenizer-sidecar-only mounts. Use this when you want to mount a
+    # hostPath or PVC into the tokenizer container without affecting the main
+    # EPP container. If TOKENIZER_CACHE_DIR is not set here, the sidecar image
+    # default remains in effect: /workspace/.cache/huggingface/hub.
+    volumeMounts:
+      - name: tokenizer-cache
+        mountPath: /workspace/.cache/huggingface/hub
+    # Extra tokenizer-sidecar pod volumes. Use this for tokenizer-local cache
+    # or model artifacts without routing them through the main EPP container.
+    volumes:
+      - name: tokenizer-cache
+        hostPath:
+          path: /home/llm_cache/huggingface/hub
+          type: Directory
     resources: {}
+  prediction:
+    enabled: false
+    image:
+      repository: cr.openfuyao.cn/openfuyao/hermes-router-prediction
+      tag: latest
+      pullPolicy: IfNotPresent
+    socketPath: /var/run/hermes/prediction.sock
+    timeout: 1s
+    maxBatchSize: 128
+    # artifactRoot must be the parent directory that contains:
+    #   Qwen/Qwen3-8B/baseline-conversation-data/
+    artifactRoot: /models/hermes
+    targetModel: "Qwen/Qwen3-8B"
+    modelVersion: "baseline-conversation-data"
+    # Provide artifact mounts via an environment-specific override when
+    # enabling non-mock prediction, for example with a PVC or a node-local
+    # hostPath. No machine-local default is shipped here.
+    volumeMounts:
+      - name: prediction-model
+        mountPath: /models/hermes
+    volumes:
+      - name: prediction-model
+        # This default hostPath volume is effectively a no-op, since the directory is
+        # expected to be empty on each machine. Override this with an actual model
+        # volume in your environment-specific values when enabling prediction.
+        emptyDir: {}
   monitoring:
     interval: "10s"
     prometheus:
