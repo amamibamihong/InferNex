@@ -405,6 +405,47 @@ func (r *InferNexServiceReconciler) linkedLLMHasPDMode(
 	return r.prefillDeploymentExists(ctx, sourceNS, sourceName)
 }
 
+// kserveStopAnnotationKey mirrors KServe constants.StopAnnotationKey
+// (serving.kserve.io/stop). When set to "true" on an LLMInferenceService, KServe
+// tears down its own serving workloads; we mirror that here so the InferNex-managed
+// sidecar workloads are released too, instead of leaking until the LLMISVC is deleted.
+const kserveStopAnnotationKey = "serving.kserve.io/stop"
+
+// linkedLLMIsStopped reports whether this InferNexService should be treated as
+// stopped. For the linked (sourceRef) path it reads the KServe stop annotation off
+// the source LLMInferenceService, mirroring utils.GetForceStopRuntime. For a direct
+// InferNexService it honors the same annotation set on the InferNexService itself.
+func (r *InferNexServiceReconciler) linkedLLMIsStopped(
+	ctx context.Context,
+	infsvc *infernexv1alpha1.InferNexService,
+) (bool, error) {
+	if infsvc.Spec.SourceRef == nil {
+		return annotationIsTrue(infsvc.GetAnnotations(), kserveStopAnnotationKey), nil
+	}
+	sourceNS := infsvc.Spec.SourceRef.Namespace
+	if sourceNS == "" {
+		sourceNS = infsvc.Namespace
+	}
+	sourceName := strings.TrimSpace(infsvc.Spec.SourceRef.Name)
+	llm, err := r.getLinkedLLM(ctx, infsvc, sourceNS, sourceName)
+	if err != nil {
+		// A missing source LLMISVC is handled by the delete path elsewhere; don't treat
+		// it as stopped here.
+		if apierrors.IsNotFound(err) {
+			return false, nil
+		}
+		return false, err
+	}
+	return annotationIsTrue(llm.GetAnnotations(), kserveStopAnnotationKey), nil
+}
+
+func annotationIsTrue(anns map[string]string, key string) bool {
+	if anns == nil {
+		return false
+	}
+	return strings.EqualFold(strings.TrimSpace(anns[key]), "true")
+}
+
 func (r *InferNexServiceReconciler) getLinkedLLM(
 	ctx context.Context,
 	infsvc *infernexv1alpha1.InferNexService,
