@@ -57,7 +57,7 @@ type InferNexServiceReconciler struct {
 // +kubebuilder:rbac:groups=infernex.infernex.io,resources=infernexservices,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=infernex.infernex.io,resources=infernexservices/status,verbs=get;update;patch
 // +kubebuilder:rbac:groups=infernex.infernex.io,resources=infernexservices/finalizers,verbs=update
-// +kubebuilder:rbac:groups=infernex.infernex.io,resources=infernexserviceconfigs,verbs=get;list;watch
+// +kubebuilder:rbac:groups=infernex.infernex.io,resources=infernexserviceconfigs,verbs=create;get;list;watch
 // +kubebuilder:rbac:groups=apps,resources=deployments;daemonsets,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups="",resources=services,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups="",resources=serviceaccounts,verbs=get;list;watch;create;update;patch;delete
