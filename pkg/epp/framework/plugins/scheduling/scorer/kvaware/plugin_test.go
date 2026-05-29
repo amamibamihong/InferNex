@@ -79,7 +79,7 @@ func TestScoreBypassesPDSeparatedEndpoints(t *testing.T) {
 	setPrefixScore(aggregate, 8, 10)
 	setPrefixScore(prefill, 9, 10)
 
-	pdgroup.Set(leader, &pdgroup.PDGroupInfo{
+	pdgroup.Set(leader, &pdgroup.Info{
 		GroupID:     "group-hot",
 		PrefillPods: []fwkscheduling.ScoredEndpoint{{Endpoint: prefill, Score: 0}},
 		DecodePods:  []fwkscheduling.ScoredEndpoint{{Endpoint: decode, Score: 0}},

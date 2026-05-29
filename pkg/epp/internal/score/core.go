@@ -93,6 +93,25 @@ type GroupWeights struct {
 	DecodeScoreWeight float64
 }
 
+// ResolvePDWeightDefaults fills empty PD scoring weight groups with the
+// provided defaults.
+func ResolvePDWeightDefaults(
+	prefillKV, prefillPrefix, prefillQueue, prefillInflight *float64,
+	decodeRunning, decodeKV, decodeQueue, decodeInflight *float64,
+	prefillScore, decodeScore *float64,
+	defaultWeight, defaultGroupWeight float64,
+) {
+	if pointerSum(prefillKV, prefillPrefix, prefillQueue, prefillInflight) <= 0 {
+		setPointers(defaultWeight, prefillKV, prefillPrefix, prefillQueue, prefillInflight)
+	}
+	if pointerSum(decodeRunning, decodeKV, decodeQueue, decodeInflight) <= 0 {
+		setPointers(defaultWeight, decodeRunning, decodeKV, decodeQueue, decodeInflight)
+	}
+	if pointerSum(prefillScore, decodeScore) <= 0 {
+		setPointers(defaultGroupWeight, prefillScore, decodeScore)
+	}
+}
+
 // Aggregate provides the exported Aggregate operation.
 func Aggregate(endpoint fwkscheduling.Endpoint, maxQueue int, maxInflight float64, weights AggregateWeights) float64 {
 	return FromBadness(AggregateBadness(endpoint, maxQueue, maxInflight, weights))
@@ -129,12 +148,12 @@ func AggregateBadness(
 
 // PDGroup provides the exported PDGroup operation.
 func PDGroup(
-	info *pdgroup.PDGroupInfo,
+	info *pdgroup.Info,
 	prefillWeights PrefillWeights,
 	decodeWeights DecodeWeights,
 	groupWeights GroupWeights,
 	nextRandIntn func(int) int,
-) (float64, *pdgroup.PDGroupInfo, bool) {
+) (float64, *pdgroup.Info, bool) {
 	updated := pdgroup.Clone(info)
 	if err := pdgroup.Validate(updated); err != nil {
 		return 0, updated, false
@@ -181,9 +200,14 @@ func SelectBestPrefill(
 	weights PrefillWeights,
 	nextRandIntn func(int) int,
 ) (*fwkscheduling.ScoredEndpoint, float64) {
-	return SelectBestScoredEndpoint(pods, nextRandIntn, MaxMissingBadness, func(endpoint fwkscheduling.Endpoint) (float64, bool) {
-		return PrefillBadness(endpoint, maxQueue, maxInflight, weights), true
-	})
+	return SelectBestScoredEndpoint(
+		pods,
+		nextRandIntn,
+		MaxMissingBadness,
+		func(endpoint fwkscheduling.Endpoint) (float64, bool) {
+			return PrefillBadness(endpoint, maxQueue, maxInflight, weights), true
+		},
+	)
 }
 
 // SelectBestDecode provides the exported SelectBestDecode operation.
@@ -193,9 +217,14 @@ func SelectBestDecode(
 	weights DecodeWeights,
 	nextRandIntn func(int) int,
 ) (*fwkscheduling.ScoredEndpoint, float64) {
-	return SelectBestScoredEndpoint(pods, nextRandIntn, MaxMissingBadness, func(endpoint fwkscheduling.Endpoint) (float64, bool) {
-		return DecodeBadness(endpoint, limits.MaxRunning, limits.MaxQueue, limits.MaxInflight, weights), true
-	})
+	return SelectBestScoredEndpoint(
+		pods,
+		nextRandIntn,
+		MaxMissingBadness,
+		func(endpoint fwkscheduling.Endpoint) (float64, bool) {
+			return DecodeBadness(endpoint, limits.MaxRunning, limits.MaxQueue, limits.MaxInflight, weights), true
+		},
+	)
 }
 
 // SelectBestScoredEndpoint scores candidate pods by badness and returns the pod
@@ -456,6 +485,24 @@ func HasNegativeWeight(weights ...float64) bool {
 		}
 	}
 	return false
+}
+
+func pointerSum(values ...*float64) float64 {
+	sum := 0.0
+	for _, value := range values {
+		if value != nil {
+			sum += *value
+		}
+	}
+	return sum
+}
+
+func setPointers(value float64, targets ...*float64) {
+	for _, target := range targets {
+		if target != nil {
+			*target = value
+		}
+	}
 }
 
 // PrefixCacheScoreFromEndpoint provides the exported PrefixCacheScoreFromEndpoint operation.

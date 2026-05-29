@@ -10,6 +10,7 @@
  * See the Mulan PSL v2 for more details.
  */
 
+// Package pdgroup stores and prepares prefill/decode group metadata.
 package pdgroup
 
 import (
@@ -24,8 +25,8 @@ import (
 // AttributeKey is an exported constant used by Hermes Router.
 const AttributeKey = "pd-group/info"
 
-// PDGroupInfo describes PDGroupInfo data used by Hermes Router.
-type PDGroupInfo struct {
+// Info carries the leader's prefill/decode member candidates and selections.
+type Info struct {
 	// GroupID stores the GroupID value.
 	GroupID string
 	// PrefillPods stores the PrefillPods value.
@@ -38,8 +39,8 @@ type PDGroupInfo struct {
 	SelectedDecodePod *fwkscheduling.ScoredEndpoint
 }
 
-// PDGroupMemberInspection describes PDGroupMemberInspection data used by Hermes Router.
-type PDGroupMemberInspection struct {
+// MemberInspection summarizes missing prediction and metric inputs for a group.
+type MemberInspection struct {
 	// MissingPrefillPredictions stores the MissingPrefillPredictions value.
 	MissingPrefillPredictions int
 	// MissingDecodePredictions stores the MissingDecodePredictions value.
@@ -51,38 +52,38 @@ type PDGroupMemberInspection struct {
 }
 
 // Clone returns an independent copy of the receiver.
-func (info *PDGroupInfo) Clone() fwkdl.Cloneable {
+func (info *Info) Clone() fwkdl.Cloneable {
 	if info == nil {
-		return (*PDGroupInfo)(nil)
+		return (*Info)(nil)
 	}
 	return Clone(info)
 }
 
 // Validate checks that the value is internally consistent.
-func Validate(info *PDGroupInfo) error {
+func Validate(info *Info) error {
 	if info == nil {
-		return fmt.Errorf("PDGroupInfo cannot be nil")
+		return fmt.Errorf("PD group info cannot be nil")
 	}
 	if info.GroupID == "" {
-		return fmt.Errorf("PDGroupInfo groupID cannot be empty")
+		return fmt.Errorf("PD group info groupID cannot be empty")
 	}
 	if len(info.PrefillPods) == 0 {
-		return fmt.Errorf("PDGroupInfo %s: prefill pods cannot be empty", info.GroupID)
+		return fmt.Errorf("PD group info %s: prefill pods cannot be empty", info.GroupID)
 	}
 	if len(info.DecodePods) == 0 {
-		return fmt.Errorf("PDGroupInfo %s: decode pods cannot be empty", info.GroupID)
+		return fmt.Errorf("PD group info %s: decode pods cannot be empty", info.GroupID)
 	}
 	return nil
 }
 
-// InspectPDGroupMembers provides the exported InspectPDGroupMembers operation.
-func InspectPDGroupMembers(
-	info *PDGroupInfo,
+// InspectMembers provides the exported InspectMembers operation.
+func InspectMembers(
+	info *Info,
 	hasPrefillPrediction func(fwkscheduling.Endpoint) bool,
 	hasDecodePrediction func(fwkscheduling.Endpoint) bool,
 	hasMetrics func(fwkscheduling.Endpoint) bool,
-) PDGroupMemberInspection {
-	inspection := PDGroupMemberInspection{}
+) MemberInspection {
+	inspection := MemberInspection{}
 	if hasPrefillPrediction == nil {
 		hasPrefillPrediction = func(fwkscheduling.Endpoint) bool { return false }
 	}
@@ -115,26 +116,26 @@ func InspectPDGroupMembers(
 }
 
 // PredictionsAvailable provides the exported PredictionsAvailable operation.
-func (inspection PDGroupMemberInspection) PredictionsAvailable() bool {
+func (inspection MemberInspection) PredictionsAvailable() bool {
 	return inspection.MissingPrefillPredictions == 0 && inspection.MissingDecodePredictions == 0
 }
 
 // HasMissingPredictions provides the exported HasMissingPredictions operation.
-func (inspection PDGroupMemberInspection) HasMissingPredictions() bool {
+func (inspection MemberInspection) HasMissingPredictions() bool {
 	return inspection.MissingPrefillPredictions > 0 || inspection.MissingDecodePredictions > 0
 }
 
 // HasMissingMetrics provides the exported HasMissingMetrics operation.
-func (inspection PDGroupMemberInspection) HasMissingMetrics() bool {
+func (inspection MemberInspection) HasMissingMetrics() bool {
 	return inspection.MissingPrefillMetrics > 0 || inspection.MissingDecodeMetrics > 0
 }
 
 // Clone returns an independent copy of the receiver.
-func Clone(info *PDGroupInfo) *PDGroupInfo {
+func Clone(info *Info) *Info {
 	if info == nil {
 		return nil
 	}
-	cloned := &PDGroupInfo{
+	cloned := &Info{
 		GroupID:     info.GroupID,
 		PrefillPods: cloneScoredEndpoints(info.PrefillPods),
 		DecodePods:  cloneScoredEndpoints(info.DecodePods),
@@ -151,7 +152,7 @@ func Clone(info *PDGroupInfo) *PDGroupInfo {
 }
 
 // Set stores the value on an endpoint.
-func Set(endpoint fwkscheduling.Endpoint, info *PDGroupInfo) {
+func Set(endpoint fwkscheduling.Endpoint, info *Info) {
 	if endpoint == nil {
 		return
 	}
@@ -160,7 +161,7 @@ func Set(endpoint fwkscheduling.Endpoint, info *PDGroupInfo) {
 
 // SetOwned stores info without cloning it first.
 // Callers must pass an owned instance that will not be mutated afterwards.
-func SetOwned(endpoint fwkscheduling.Endpoint, info *PDGroupInfo) {
+func SetOwned(endpoint fwkscheduling.Endpoint, info *Info) {
 	if endpoint == nil {
 		return
 	}
@@ -168,7 +169,7 @@ func SetOwned(endpoint fwkscheduling.Endpoint, info *PDGroupInfo) {
 }
 
 // Get retrieves the value from an endpoint.
-func Get(endpoint fwkscheduling.Endpoint) (*PDGroupInfo, bool) {
+func Get(endpoint fwkscheduling.Endpoint) (*Info, bool) {
 	info, ok := GetDirect(endpoint)
 	if !ok {
 		return nil, false
@@ -176,12 +177,12 @@ func Get(endpoint fwkscheduling.Endpoint) (*PDGroupInfo, bool) {
 	return Clone(info), true
 }
 
-// GetDirect returns the PDGroupInfo value from the endpoint without applying
+// GetDirect returns the Info value from the endpoint without applying
 // the extra repository-level Clone used by Get. The framework's Endpoint.Get
 // may already have cloned the stored attribute.
 // Callers must treat the returned object as read-only unless they write it
 // back with SetOwned.
-func GetDirect(endpoint fwkscheduling.Endpoint) (*PDGroupInfo, bool) {
+func GetDirect(endpoint fwkscheduling.Endpoint) (*Info, bool) {
 	if endpoint == nil {
 		return nil, false
 	}
@@ -189,7 +190,7 @@ func GetDirect(endpoint fwkscheduling.Endpoint) (*PDGroupInfo, bool) {
 	if !ok {
 		return nil, false
 	}
-	info, ok := value.(*PDGroupInfo)
+	info, ok := value.(*Info)
 	if !ok || info == nil {
 		return nil, false
 	}
@@ -198,7 +199,7 @@ func GetDirect(endpoint fwkscheduling.Endpoint) (*PDGroupInfo, bool) {
 
 // ContainsMember reports whether endpoint belongs to the group's original
 // prefill/decode member lists. It does not check selected pods separately.
-func ContainsMember(info *PDGroupInfo, endpoint fwkscheduling.Endpoint) bool {
+func ContainsMember(info *Info, endpoint fwkscheduling.Endpoint) bool {
 	if info == nil || endpoint == nil {
 		return false
 	}

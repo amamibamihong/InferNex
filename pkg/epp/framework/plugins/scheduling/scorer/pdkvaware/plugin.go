@@ -256,27 +256,28 @@ func parseAndValidateParameters(raw json.RawMessage) (Config, error) {
 
 func resolveConfig(config Config) Config {
 	resolved := config
-	if prefillBadnessSum(resolved) <= 0 {
-		resolved.PrefillKVUsageWeight = defaultWeight
-		resolved.PrefillPrefixWeight = defaultWeight
-		resolved.PrefillQueueWeight = defaultWeight
-		resolved.PrefillInflightWeight = defaultWeight
-	}
-	if decodeBadnessSum(resolved) <= 0 {
-		resolved.DecodeRunningWeight = defaultWeight
-		resolved.DecodeKVUsageWeight = defaultWeight
-		resolved.DecodeQueueWeight = defaultWeight
-		resolved.DecodeInflightWeight = defaultWeight
-	}
-	if resolved.PrefillScoreWeight+resolved.DecodeScoreWeight <= 0 {
-		resolved.PrefillScoreWeight = defaultGroupWeight
-		resolved.DecodeScoreWeight = defaultGroupWeight
-	}
+	score.ResolvePDWeightDefaults(
+		&resolved.PrefillKVUsageWeight,
+		&resolved.PrefillPrefixWeight,
+		&resolved.PrefillQueueWeight,
+		&resolved.PrefillInflightWeight,
+		&resolved.DecodeRunningWeight,
+		&resolved.DecodeKVUsageWeight,
+		&resolved.DecodeQueueWeight,
+		&resolved.DecodeInflightWeight,
+		&resolved.PrefillScoreWeight,
+		&resolved.DecodeScoreWeight,
+		defaultWeight,
+		defaultGroupWeight,
+	)
 	return resolved
 }
 
 func prefillBadnessSum(config Config) float64 {
-	return config.PrefillKVUsageWeight + config.PrefillPrefixWeight + config.PrefillQueueWeight + config.PrefillInflightWeight
+	return config.PrefillKVUsageWeight +
+		config.PrefillPrefixWeight +
+		config.PrefillQueueWeight +
+		config.PrefillInflightWeight
 }
 
 func decodeBadnessSum(config Config) float64 {

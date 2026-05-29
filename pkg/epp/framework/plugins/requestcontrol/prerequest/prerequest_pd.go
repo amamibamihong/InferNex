@@ -10,8 +10,8 @@
  * See the Mulan PSL v2 for more details.
  */
 
-// Package prerequest provides pre-request plugins for GIE.
-package prerequest
+// Package prehook provides pre-request plugins for GIE.
+package prehook
 
 import (
 	"context"
@@ -130,7 +130,7 @@ func selectedLeaderRoute(leader fwkscheduling.Endpoint) *Route {
 	}
 }
 
-func selectedPDRouteEndpoints(info *pdgroup.PDGroupInfo) (fwkscheduling.Endpoint, fwkscheduling.Endpoint, bool) {
+func selectedPDRouteEndpoints(info *pdgroup.Info) (fwkscheduling.Endpoint, fwkscheduling.Endpoint, bool) {
 	if info.SelectedPrefillPod == nil || info.SelectedDecodePod == nil {
 		return nil, nil, false
 	}

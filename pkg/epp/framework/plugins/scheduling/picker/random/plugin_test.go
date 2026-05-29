@@ -269,10 +269,10 @@ func TestPickPreparesPDCandidates(t *testing.T) {
 	}
 
 	invalidLeader := newRandomTestEndpoint("leader-invalid")
-	pdgroup.Set(invalidLeader, &pdgroup.PDGroupInfo{GroupID: "invalid"})
+	pdgroup.Set(invalidLeader, &pdgroup.Info{GroupID: "invalid"})
 
 	validLeader := newRandomTestEndpoint("leader-valid")
-	pdgroup.Set(validLeader, &pdgroup.PDGroupInfo{
+	pdgroup.Set(validLeader, &pdgroup.Info{
 		GroupID:     "group-valid",
 		PrefillPods: []fwkscheduling.ScoredEndpoint{{Endpoint: newRandomTestEndpoint("prefill-valid"), Score: 0.1}},
 		DecodePods:  []fwkscheduling.ScoredEndpoint{{Endpoint: newRandomTestEndpoint("decode-valid"), Score: 0.2}},

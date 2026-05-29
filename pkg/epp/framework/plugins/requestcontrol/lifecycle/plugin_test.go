@@ -352,7 +352,7 @@ func TestPreRequestFailOpenWhenPDRouteMissingPrefill(t *testing.T) {
 	tracker := NewRequestLifecycleTracker("tracker", store)
 	leader := newTestEndpoint("leader-pd", "10.0.25.1")
 	decode := newTestEndpoint("decode-pd", "10.0.25.3")
-	pdgroup.Set(leader, &pdgroup.PDGroupInfo{
+	pdgroup.Set(leader, &pdgroup.Info{
 		GroupID:    "group-a",
 		DecodePods: []fwkscheduling.ScoredEndpoint{{Endpoint: decode, Score: 0}},
 	})
@@ -362,7 +362,7 @@ func TestPreRequestFailOpenWhenPDRouteMissingPrefill(t *testing.T) {
 
 	active := store.ActiveRequest(request.RequestId)
 	if active == nil {
-		t.Fatal("expected active request with incomplete PDGroupInfo to still be tracked against leader")
+		t.Fatal("expected active request with incomplete Info to still be tracked against leader")
 	}
 	assertLoad(t, store.Snapshot(leader.GetMetadata()), 4, 1)
 	assertLoad(t, store.Snapshot(decode.GetMetadata()), 0, 0)
@@ -374,7 +374,7 @@ func TestPreRequestFailOpenWhenPDRouteMissingDecode(t *testing.T) {
 	tracker := NewRequestLifecycleTracker("tracker", store)
 	leader := newTestEndpoint("leader-pd", "10.0.26.1")
 	prefill := newTestEndpoint("prefill-pd", "10.0.26.2")
-	pdgroup.Set(leader, &pdgroup.PDGroupInfo{
+	pdgroup.Set(leader, &pdgroup.Info{
 		GroupID:     "group-a",
 		PrefillPods: []fwkscheduling.ScoredEndpoint{{Endpoint: prefill, Score: 0}},
 	})
@@ -384,7 +384,7 @@ func TestPreRequestFailOpenWhenPDRouteMissingDecode(t *testing.T) {
 
 	active := store.ActiveRequest(request.RequestId)
 	if active == nil {
-		t.Fatal("expected active request with incomplete PDGroupInfo to still be tracked against leader")
+		t.Fatal("expected active request with incomplete Info to still be tracked against leader")
 	}
 	assertLoad(t, store.Snapshot(leader.GetMetadata()), 4, 1)
 	assertLoad(t, store.Snapshot(prefill.GetMetadata()), 0, 0)
@@ -723,7 +723,7 @@ func newTestEndpoint(name, address string) fwkscheduling.Endpoint {
 func setSelectedPDRoute(leader, prefill, decode fwkscheduling.Endpoint) {
 	prefillSelection := fwkscheduling.ScoredEndpoint{Endpoint: prefill, Score: 0}
 	decodeSelection := fwkscheduling.ScoredEndpoint{Endpoint: decode, Score: 0}
-	pdgroup.Set(leader, &pdgroup.PDGroupInfo{
+	pdgroup.Set(leader, &pdgroup.Info{
 		GroupID:            "test-group",
 		PrefillPods:        []fwkscheduling.ScoredEndpoint{prefillSelection},
 		DecodePods:         []fwkscheduling.ScoredEndpoint{decodeSelection},

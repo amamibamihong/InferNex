@@ -21,9 +21,9 @@ import (
 	fwkscheduling "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/scheduling"
 )
 
-func TestSetAndGetRoundTripsPDGroupInfo(t *testing.T) {
+func TestSetAndGetRoundTripsInfo(t *testing.T) {
 	leader := newTestEndpoint("leader", nil)
-	info := &PDGroupInfo{
+	info := &Info{
 		GroupID:     "group-a",
 		PrefillPods: []fwkscheduling.ScoredEndpoint{{Endpoint: newTestEndpoint("prefill", nil), Score: 0.1}},
 		DecodePods:  []fwkscheduling.ScoredEndpoint{{Endpoint: newTestEndpoint("decode", nil), Score: 0.2}},
@@ -33,10 +33,10 @@ func TestSetAndGetRoundTripsPDGroupInfo(t *testing.T) {
 
 	got, ok := Get(leader)
 	if !ok {
-		t.Fatal("expected PDGroupInfo attribute to be present")
+		t.Fatal("expected Info attribute to be present")
 	}
 	if got == info {
-		t.Fatal("expected stored PDGroupInfo to be cloned")
+		t.Fatal("expected stored Info to be cloned")
 	}
 	if got.GroupID != info.GroupID {
 		t.Fatalf("expected group ID %q, got %q", info.GroupID, got.GroupID)
@@ -54,7 +54,7 @@ func TestSetAndGetRoundTripsPDGroupInfo(t *testing.T) {
 
 func TestGetDirectReturnsStoredReference(t *testing.T) {
 	leader := newTestEndpoint("leader", nil)
-	info := &PDGroupInfo{
+	info := &Info{
 		GroupID:     "group-a",
 		PrefillPods: []fwkscheduling.ScoredEndpoint{{Endpoint: newTestEndpoint("prefill", nil), Score: 0.1}},
 		DecodePods:  []fwkscheduling.ScoredEndpoint{{Endpoint: newTestEndpoint("decode", nil), Score: 0.2}},
@@ -64,11 +64,11 @@ func TestGetDirectReturnsStoredReference(t *testing.T) {
 
 	direct, ok := GetDirect(leader)
 	if !ok {
-		t.Fatal("expected PDGroupInfo attribute to be present")
+		t.Fatal("expected Info attribute to be present")
 	}
 	cloned, ok := Get(leader)
 	if !ok {
-		t.Fatal("expected cloned PDGroupInfo attribute to be present")
+		t.Fatal("expected cloned Info attribute to be present")
 	}
 	if direct == cloned {
 		t.Fatal("expected Get to return a clone distinct from GetDirect")
@@ -81,7 +81,7 @@ func TestGetDirectReturnsStoredReference(t *testing.T) {
 func TestGroupMemberContainsEndpoint(t *testing.T) {
 	prefill := newTestEndpoint("prefill", nil)
 	decode := newTestEndpoint("decode", nil)
-	info := &PDGroupInfo{
+	info := &Info{
 		GroupID:     "group-a",
 		PrefillPods: []fwkscheduling.ScoredEndpoint{{Endpoint: prefill, Score: 0.1}},
 		DecodePods:  []fwkscheduling.ScoredEndpoint{{Endpoint: decode, Score: 0.2}},
@@ -99,18 +99,18 @@ func TestGroupMemberContainsEndpoint(t *testing.T) {
 }
 
 func TestValidateRejectsMissingMembers(t *testing.T) {
-	info := &PDGroupInfo{GroupID: "group-a"}
+	info := &Info{GroupID: "group-a"}
 	if err := Validate(info); err == nil {
 		t.Fatal("expected validation error when members are missing")
 	}
 }
 
-func TestInspectPDGroupMembersCountsMissingPredictionsAndMetrics(t *testing.T) {
+func TestInspectMembersCountsMissingPredictionsAndMetrics(t *testing.T) {
 	prefillReady := newTestEndpoint("prefill-ready", nil)
 	prefillMissingPrediction := newTestEndpointWithoutMetrics("prefill-missing-prediction", nil)
 	decodeReady := newTestEndpoint("decode-ready", nil)
 	decodeMissingMetrics := newTestEndpointWithoutMetrics("decode-missing-metrics", nil)
-	info := &PDGroupInfo{
+	info := &Info{
 		GroupID: "group-a",
 		PrefillPods: []fwkscheduling.ScoredEndpoint{
 			{Endpoint: prefillReady, Score: 0.1},
@@ -122,7 +122,7 @@ func TestInspectPDGroupMembersCountsMissingPredictionsAndMetrics(t *testing.T) {
 		},
 	}
 
-	inspection := InspectPDGroupMembers(
+	inspection := InspectMembers(
 		info,
 		func(endpoint fwkscheduling.Endpoint) bool {
 			return endpoint != nil && endpoint.GetMetadata() != nil && endpoint.GetMetadata().PodName == "prefill-ready"
@@ -158,16 +158,16 @@ func TestInspectPDGroupMembersCountsMissingPredictionsAndMetrics(t *testing.T) {
 	}
 }
 
-func TestInspectPDGroupMembersReportsCompleteAvailability(t *testing.T) {
+func TestInspectMembersReportsCompleteAvailability(t *testing.T) {
 	prefill := newTestEndpoint("prefill", nil)
 	decode := newTestEndpoint("decode", nil)
-	info := &PDGroupInfo{
+	info := &Info{
 		GroupID:     "group-b",
 		PrefillPods: []fwkscheduling.ScoredEndpoint{{Endpoint: prefill, Score: 0.1}},
 		DecodePods:  []fwkscheduling.ScoredEndpoint{{Endpoint: decode, Score: 0.2}},
 	}
 
-	inspection := InspectPDGroupMembers(
+	inspection := InspectMembers(
 		info,
 		func(endpoint fwkscheduling.Endpoint) bool { return endpoint == prefill },
 		func(endpoint fwkscheduling.Endpoint) bool { return endpoint == decode },

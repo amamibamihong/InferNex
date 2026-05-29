@@ -50,14 +50,14 @@ func TestIsScoredPDMode(t *testing.T) {
 func TestPreparePDCandidatesFillsSelectionsAndFiltersInvalidLeaders(t *testing.T) {
 	nonPD := &fwkscheduling.ScoredEndpoint{Endpoint: newPDCandidateTestEndpoint("plain"), Score: 0.1}
 	invalidLeader := newPDCandidateTestEndpoint("invalid")
-	Set(invalidLeader, &PDGroupInfo{GroupID: "broken"})
+	Set(invalidLeader, &Info{GroupID: "broken"})
 
 	readyLeader := newPDCandidateTestEndpoint("ready")
 	readyInfo := newPDCandidateInfo("group-ready", "prefill-ready", "decode-ready")
 	Set(readyLeader, readyInfo)
 
 	unselectedLeader := newPDCandidateTestEndpoint("pending")
-	Set(unselectedLeader, &PDGroupInfo{
+	Set(unselectedLeader, &Info{
 		GroupID:     "group-pending",
 		PrefillPods: []fwkscheduling.ScoredEndpoint{{Endpoint: newPDCandidateTestEndpoint("prefill-pending"), Score: 0.3}},
 		DecodePods:  []fwkscheduling.ScoredEndpoint{{Endpoint: newPDCandidateTestEndpoint("decode-pending"), Score: 0.4}},
@@ -116,10 +116,10 @@ func newPDCandidateTestEndpoint(name string) fwkscheduling.Endpoint {
 	return fwkscheduling.NewEndpoint(metadata, fwkdl.NewMetrics(), fwkdl.NewAttributes())
 }
 
-func newPDCandidateInfo(groupID, prefillName, decodeName string) *PDGroupInfo {
+func newPDCandidateInfo(groupID, prefillName, decodeName string) *Info {
 	prefill := fwkscheduling.ScoredEndpoint{Endpoint: newPDCandidateTestEndpoint(prefillName), Score: 0.1}
 	decode := fwkscheduling.ScoredEndpoint{Endpoint: newPDCandidateTestEndpoint(decodeName), Score: 0.2}
-	return &PDGroupInfo{
+	return &Info{
 		GroupID:            groupID,
 		PrefillPods:        []fwkscheduling.ScoredEndpoint{prefill},
 		DecodePods:         []fwkscheduling.ScoredEndpoint{decode},

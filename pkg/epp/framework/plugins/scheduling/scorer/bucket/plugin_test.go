@@ -81,7 +81,7 @@ func TestPDBucketReadsInflightLoadAndTPLabels(t *testing.T) {
 	setInflightLoad(decodeFast.Endpoint, 10)
 	setInflightLoad(decodeSlow.Endpoint, 20)
 
-	load, tpSum := bucket.calculateSingleGroupMetrics(&pdgroup.PDGroupInfo{
+	load, tpSum := bucket.calculateSingleGroupMetrics(&pdgroup.Info{
 		GroupID:     "group-a",
 		PrefillPods: []fwkscheduling.ScoredEndpoint{prefillLabeled, prefillFallback},
 		DecodePods:  []fwkscheduling.ScoredEndpoint{decodeFast, decodeSlow},
@@ -117,12 +117,12 @@ func TestPDBucketScoreSelectsLowestInflightMembers(t *testing.T) {
 	setInflightLoad(decodeA2.Endpoint, 30)
 	setInflightLoad(prefillB.Endpoint, 5)
 	setInflightLoad(decodeB.Endpoint, 10)
-	pdgroup.Set(leaderA, &pdgroup.PDGroupInfo{
+	pdgroup.Set(leaderA, &pdgroup.Info{
 		GroupID:     "group-a",
 		PrefillPods: []fwkscheduling.ScoredEndpoint{prefillA1, prefillA2},
 		DecodePods:  []fwkscheduling.ScoredEndpoint{decodeA1, decodeA2},
 	})
-	pdgroup.Set(leaderB, &pdgroup.PDGroupInfo{
+	pdgroup.Set(leaderB, &pdgroup.Info{
 		GroupID:     "group-b",
 		PrefillPods: []fwkscheduling.ScoredEndpoint{prefillB},
 		DecodePods:  []fwkscheduling.ScoredEndpoint{decodeB},
@@ -144,7 +144,7 @@ func TestPDBucketScoreSelectsLowestInflightMembers(t *testing.T) {
 
 	infoA, ok := pdgroup.Get(leaderA)
 	if !ok {
-		t.Fatal("expected scored PDGroupInfo on leader-a")
+		t.Fatal("expected scored Info on leader-a")
 	}
 	if infoA.SelectedPrefillPod == nil || endpointmeta.EndpointPodName(infoA.SelectedPrefillPod.Endpoint) != "prefill-a-1" {
 		t.Fatalf("expected prefill-a-1 to be selected, got %+v", infoA.SelectedPrefillPod)
@@ -155,7 +155,7 @@ func TestPDBucketScoreSelectsLowestInflightMembers(t *testing.T) {
 
 	infoB, ok := pdgroup.Get(leaderB)
 	if !ok {
-		t.Fatal("expected scored PDGroupInfo on leader-b")
+		t.Fatal("expected scored Info on leader-b")
 	}
 	if infoB.SelectedPrefillPod == nil || endpointmeta.EndpointPodName(infoB.SelectedPrefillPod.Endpoint) != "prefill-b" {
 		t.Fatalf("expected prefill-b to be selected, got %+v", infoB.SelectedPrefillPod)
@@ -183,12 +183,12 @@ func TestPDBucketUsesTPLabelWhenLoadsAreBalanced(t *testing.T) {
 	setInflightLoad(decodeSmallTP.Endpoint, 10)
 	setInflightLoad(prefillLargeTP.Endpoint, 10)
 	setInflightLoad(decodeLargeTP.Endpoint, 10)
-	pdgroup.Set(leaderSmallTP, &pdgroup.PDGroupInfo{
+	pdgroup.Set(leaderSmallTP, &pdgroup.Info{
 		GroupID:     "group-small",
 		PrefillPods: []fwkscheduling.ScoredEndpoint{prefillSmallTP},
 		DecodePods:  []fwkscheduling.ScoredEndpoint{decodeSmallTP},
 	})
-	pdgroup.Set(leaderLargeTP, &pdgroup.PDGroupInfo{
+	pdgroup.Set(leaderLargeTP, &pdgroup.Info{
 		GroupID:     "group-large",
 		PrefillPods: []fwkscheduling.ScoredEndpoint{prefillLargeTP},
 		DecodePods:  []fwkscheduling.ScoredEndpoint{decodeLargeTP},
@@ -219,7 +219,7 @@ func TestPDBucketScoreNoOpsWhenInputsAreNotAllPDLeaders(t *testing.T) {
 	decode := testutil.NewScoredEndpoint("decode", "10.0.26.4", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil)
 	setInflightLoad(prefill.Endpoint, 10)
 	setInflightLoad(decode.Endpoint, 5)
-	pdgroup.Set(leader, &pdgroup.PDGroupInfo{
+	pdgroup.Set(leader, &pdgroup.Info{
 		GroupID:     "group-a",
 		PrefillPods: []fwkscheduling.ScoredEndpoint{prefill},
 		DecodePods:  []fwkscheduling.ScoredEndpoint{decode},
@@ -237,7 +237,7 @@ func TestPDBucketScoreNoOpsWhenInputsAreNotAllPDLeaders(t *testing.T) {
 	}
 	info, ok := pdgroup.Get(leader)
 	if !ok {
-		t.Fatal("expected leader PDGroupInfo to remain stored")
+		t.Fatal("expected leader Info to remain stored")
 	}
 	if info.SelectedPrefillPod != nil || info.SelectedDecodePod != nil {
 		t.Fatalf("expected no PD selections on fail-open path, got prefill=%+v decode=%+v", info.SelectedPrefillPod, info.SelectedDecodePod)

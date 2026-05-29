@@ -67,13 +67,13 @@ func TestPickChoosesOneHighestScoreCandidate(t *testing.T) {
 func TestPickPreparesPDCandidates(t *testing.T) {
 	picker := &Picker{typedName: fwkplugin.TypedName{Type: PluginType, Name: "max-score"}, rng: rand.New(rand.NewSource(1))}
 	invalidLeader := newMaxScoreTestEndpoint("leader-invalid")
-	pdgroup.Set(invalidLeader, &pdgroup.PDGroupInfo{GroupID: "invalid"})
+	pdgroup.Set(invalidLeader, &pdgroup.Info{GroupID: "invalid"})
 
 	readyLeader := newMaxScoreTestEndpoint("leader-ready")
 	pdgroup.Set(readyLeader, newMaxScoreTestGroupInfo("group-ready", "prefill-ready", "decode-ready"))
 
 	pendingLeader := newMaxScoreTestEndpoint("leader-pending")
-	pdgroup.Set(pendingLeader, &pdgroup.PDGroupInfo{
+	pdgroup.Set(pendingLeader, &pdgroup.Info{
 		GroupID:     "group-pending",
 		PrefillPods: []fwkscheduling.ScoredEndpoint{{Endpoint: newMaxScoreTestEndpoint("prefill-pending"), Score: 0.3}},
 		DecodePods:  []fwkscheduling.ScoredEndpoint{{Endpoint: newMaxScoreTestEndpoint("decode-pending"), Score: 0.4}},
@@ -113,10 +113,10 @@ func newMaxScoreTestScoredPod(name string, score float64) *fwkscheduling.ScoredE
 	return &fwkscheduling.ScoredEndpoint{Endpoint: newMaxScoreTestEndpoint(name), Score: score}
 }
 
-func newMaxScoreTestGroupInfo(groupID, prefillName, decodeName string) *pdgroup.PDGroupInfo {
+func newMaxScoreTestGroupInfo(groupID, prefillName, decodeName string) *pdgroup.Info {
 	prefill := fwkscheduling.ScoredEndpoint{Endpoint: newMaxScoreTestEndpoint(prefillName), Score: 0.1}
 	decode := fwkscheduling.ScoredEndpoint{Endpoint: newMaxScoreTestEndpoint(decodeName), Score: 0.2}
-	return &pdgroup.PDGroupInfo{
+	return &pdgroup.Info{
 		GroupID:            groupID,
 		PrefillPods:        []fwkscheduling.ScoredEndpoint{prefill},
 		DecodePods:         []fwkscheduling.ScoredEndpoint{decode},

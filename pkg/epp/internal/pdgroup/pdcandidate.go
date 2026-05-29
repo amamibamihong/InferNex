@@ -10,6 +10,7 @@
  * See the Mulan PSL v2 for more details.
  */
 
+// Package pdgroup stores and prepares prefill/decode group metadata.
 package pdgroup
 
 import (
@@ -85,14 +86,14 @@ func PreparePDCandidates(scoredPods []*fwkscheduling.ScoredEndpoint, rng *rand.R
 	return prepared
 }
 
-func pdSelectedMembersReady(info *PDGroupInfo) bool {
+func pdSelectedMembersReady(info *Info) bool {
 	if info == nil {
 		return false
 	}
 	return selectedScoredEndpointReady(info.SelectedPrefillPod) && selectedScoredEndpointReady(info.SelectedDecodePod)
 }
 
-func fillRandomPDSelections(info *PDGroupInfo, rng *rand.Rand) (*PDGroupInfo, bool) {
+func fillRandomPDSelections(info *Info, rng *rand.Rand) (*Info, bool) {
 	updated := Clone(info)
 	if updated == nil {
 		return nil, false

@@ -223,8 +223,8 @@ func TestRegisterAllPluginsBuildsUnifiedSoftmaxPicker(t *testing.T) {
 
 	invalidLeader := newRegisterEndpoint("leader-invalid")
 	validLeader := newRegisterEndpoint("leader-valid")
-	pdgroup.Set(invalidLeader, &pdgroup.PDGroupInfo{GroupID: "invalid"})
-	pdgroup.Set(validLeader, &pdgroup.PDGroupInfo{
+	pdgroup.Set(invalidLeader, &pdgroup.Info{GroupID: "invalid"})
+	pdgroup.Set(validLeader, &pdgroup.Info{
 		GroupID:            "group-a",
 		PrefillPods:        []fwkscheduling.ScoredEndpoint{{Endpoint: newRegisterEndpoint("prefill-a"), Score: 0.2}},
 		DecodePods:         []fwkscheduling.ScoredEndpoint{{Endpoint: newRegisterEndpoint("decode-a"), Score: 0.3}},

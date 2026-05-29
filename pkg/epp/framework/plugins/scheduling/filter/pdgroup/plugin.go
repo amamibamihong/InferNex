@@ -64,7 +64,7 @@ func (f *Filter) Filter(
 	_ = state
 	_ = request
 	validLeaders := make([]fwkscheduling.Endpoint, 0)
-	groupInfos := make([]*pdg.PDGroupInfo, 0)
+	groupInfos := make([]*pdg.Info, 0)
 	for _, endpoint := range pods {
 		info, ok := pdg.GetDirect(endpoint)
 		if ok {
@@ -91,7 +91,7 @@ func (f *Filter) Filter(
 	return filtered
 }
 
-func isPDMember(endpoint fwkscheduling.Endpoint, groups []*pdg.PDGroupInfo) bool {
+func isPDMember(endpoint fwkscheduling.Endpoint, groups []*pdg.Info) bool {
 	for _, info := range groups {
 		if pdg.ContainsMember(info, endpoint) {
 			return true

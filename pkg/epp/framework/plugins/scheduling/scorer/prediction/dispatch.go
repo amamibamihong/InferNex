@@ -71,7 +71,7 @@ func (s *Scorer) dispatchPredictions(
 			"unknownInputIDs", publishStats.unknownInputIDs,
 		)
 	}
-	// PDGroupInfo comes from Endpoint.Get, which clones attributes. Write the
+	// Info comes from Endpoint.Get, which clones attributes. Write the
 	// updated group clone back so the scoring pass reads member predictions.
 	publishGroups(features.groups)
 }
@@ -135,7 +135,7 @@ func collectFeatureInputs(endpoints []fwkscheduling.Endpoint) featureInputCollec
 
 type predictionGroup struct {
 	leader fwkscheduling.Endpoint
-	info   *pdgroup.PDGroupInfo
+	info   *pdgroup.Info
 }
 
 func endpointKey(endpoint fwkscheduling.Endpoint) string {
@@ -155,7 +155,7 @@ func endpointKey(endpoint fwkscheduling.Endpoint) string {
 	return endpoint.String()
 }
 
-func collectGroupFeatureInputs(info *pdgroup.PDGroupInfo, appendEndpoint func(fwkscheduling.Endpoint)) {
+func collectGroupFeatureInputs(info *pdgroup.Info, appendEndpoint func(fwkscheduling.Endpoint)) {
 	if info == nil || appendEndpoint == nil {
 		return
 	}

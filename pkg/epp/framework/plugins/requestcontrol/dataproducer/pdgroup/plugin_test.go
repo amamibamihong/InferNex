@@ -90,7 +90,7 @@ func TestPrepareRequestDataPublishesGroupInfoToUniqueLeader(t *testing.T) {
 
 	info, ok := pdg.Get(leader)
 	if !ok {
-		t.Fatal("expected leader endpoint to receive PDGroupInfo")
+		t.Fatal("expected leader endpoint to receive Info")
 	}
 	if info.GroupID != testValidGroupID {
 		t.Fatalf("expected group ID %q, got %q", testValidGroupID, info.GroupID)
@@ -111,10 +111,10 @@ func TestPrepareRequestDataPublishesGroupInfoToUniqueLeader(t *testing.T) {
 		t.Fatal("did not expect decode endpoint to receive leader attribute")
 	}
 	if _, ok := pdg.Get(invalidLeader); ok {
-		t.Fatal("did not expect invalid group leader to receive PDGroupInfo")
+		t.Fatal("did not expect invalid group leader to receive Info")
 	}
 	if _, ok := pdg.Get(aggregate); ok {
-		t.Fatal("did not expect aggregate endpoint to receive PDGroupInfo")
+		t.Fatal("did not expect aggregate endpoint to receive Info")
 	}
 }
 
@@ -166,12 +166,12 @@ func TestPrepareRequestDataPicksFirstLeaderWhenMultiple(t *testing.T) {
 	infoA, okA := pdg.Get(leaderA)
 	infoB, okB := pdg.Get(leaderB)
 	if !okA && !okB {
-		t.Fatal("expected exactly one leader to receive PDGroupInfo")
+		t.Fatal("expected exactly one leader to receive Info")
 	}
 	if okA && okB {
-		t.Fatal("expected exactly one leader to receive PDGroupInfo, got two")
+		t.Fatal("expected exactly one leader to receive Info, got two")
 	}
-	var info *pdg.PDGroupInfo
+	var info *pdg.Info
 	if okA {
 		info = infoA
 	} else {
@@ -227,7 +227,7 @@ func TestPrepareRequestDataSkipsGroupMissingDecode(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if _, ok := pdg.Get(leader); ok {
-		t.Fatal("did not expect PDGroupInfo for group missing decode")
+		t.Fatal("did not expect Info for group missing decode")
 	}
 }
 
@@ -262,7 +262,7 @@ func TestPrepareRequestDataSkipsBlankGroupID(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if _, ok := pdg.Get(leader); ok {
-		t.Fatal("did not expect PDGroupInfo for blank group ID")
+		t.Fatal("did not expect Info for blank group ID")
 	}
 }
 
@@ -280,8 +280,8 @@ func TestProducesDeclaresPDGroupAttribute(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected produced key %q", pdg.AttributeKey)
 	}
-	if _, ok := value.(*pdg.PDGroupInfo); !ok {
-		t.Fatalf("expected PDGroupInfo prototype, got %T", value)
+	if _, ok := value.(*pdg.Info); !ok {
+		t.Fatalf("expected Info prototype, got %T", value)
 	}
 }
 

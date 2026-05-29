@@ -10,7 +10,7 @@
  * See the Mulan PSL v2 for more details.
  */
 
-package prerequest
+package prehook
 
 import (
 	"context"
@@ -40,7 +40,7 @@ func TestExtractPrimaryRouteReadsSelectedLeaderPods(t *testing.T) {
 	leader := newTestEndpoint(testLeaderName, testLeaderAddress)
 	prefill := newTestEndpoint(testPrefillName, testPrefillAddress)
 	decode := newTestEndpoint(testDecodeName, testDecodeAddress)
-	pdgroup.Set(leader, &pdgroup.PDGroupInfo{
+	pdgroup.Set(leader, &pdgroup.Info{
 		GroupID:            "group-a",
 		PrefillPods:        []fwkscheduling.ScoredEndpoint{{Endpoint: prefill, Score: 0}},
 		DecodePods:         []fwkscheduling.ScoredEndpoint{{Endpoint: decode, Score: 0}},
@@ -76,7 +76,7 @@ func TestExtractPrimaryRouteRejectsIncompleteSelectedLeaderPods(t *testing.T) {
 	leader := newTestEndpoint(testLeaderName, testLeaderAddress)
 	prefill := newTestEndpoint(testPrefillName, testPrefillAddress)
 	decode := newTestEndpoint(testDecodeName, testDecodeAddress)
-	pdgroup.Set(leader, &pdgroup.PDGroupInfo{
+	pdgroup.Set(leader, &pdgroup.Info{
 		GroupID:            "group-a",
 		PrefillPods:        []fwkscheduling.ScoredEndpoint{{Endpoint: prefill, Score: 0}},
 		DecodePods:         []fwkscheduling.ScoredEndpoint{{Endpoint: decode, Score: 0}},
@@ -120,7 +120,7 @@ func TestHeaderHandlerPreRequestInjectsHeaders(t *testing.T) {
 	leader := newTestEndpoint(testLeaderName, testLeaderAddress)
 	prefill := newTestEndpoint(testPrefillName, testPrefillAddress)
 	decode := newTestEndpoint(testDecodeName, testDecodeAddress)
-	pdgroup.Set(leader, &pdgroup.PDGroupInfo{
+	pdgroup.Set(leader, &pdgroup.Info{
 		GroupID:            "group-a",
 		PrefillPods:        []fwkscheduling.ScoredEndpoint{{Endpoint: prefill, Score: 0}},
 		DecodePods:         []fwkscheduling.ScoredEndpoint{{Endpoint: decode, Score: 0}},

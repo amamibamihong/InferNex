@@ -32,7 +32,7 @@ import (
 	latencyattr "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/plugins/datalayer/attribute/latency"
 
 	npuattr "hermes-router/pkg/epp/framework/plugins/datalayer/attribute/npu"
-	"hermes-router/pkg/epp/framework/plugins/requestcontrol/prerequest"
+	prerequest "hermes-router/pkg/epp/framework/plugins/requestcontrol/prerequest"
 	internalinflight "hermes-router/pkg/epp/internal/inflight"
 	"hermes-router/pkg/epp/internal/pdgroup"
 	"hermes-router/pkg/epp/internal/score"

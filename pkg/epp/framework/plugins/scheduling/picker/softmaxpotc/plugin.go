@@ -205,7 +205,7 @@ func filterReadyLeaders(scoredPods []*fwkscheduling.ScoredEndpoint) []*fwkschedu
 	return leaders
 }
 
-func selectedMembersReady(info *pdgroup.PDGroupInfo) bool {
+func selectedMembersReady(info *pdgroup.Info) bool {
 	if pdgroup.Validate(info) != nil {
 		return false
 	}

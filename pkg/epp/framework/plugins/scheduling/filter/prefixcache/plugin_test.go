@@ -217,7 +217,7 @@ func TestFilterUsesBestPrefillPrefixScoreForPDLeaders(t *testing.T) {
 	setPrefixScore(prefillHot, 8, 10)
 	setPrefixScore(prefillCold, 1, 10)
 
-	pdgroup.Set(leaderSticky, &pdgroup.PDGroupInfo{
+	pdgroup.Set(leaderSticky, &pdgroup.Info{
 		GroupID: "group-sticky",
 		PrefillPods: []fwkscheduling.ScoredEndpoint{
 			{Endpoint: prefillHot, Score: 0.1},
@@ -225,7 +225,7 @@ func TestFilterUsesBestPrefillPrefixScoreForPDLeaders(t *testing.T) {
 		},
 		DecodePods: []fwkscheduling.ScoredEndpoint{{Endpoint: decodeSticky, Score: 0.3}},
 	})
-	pdgroup.Set(leaderCold, &pdgroup.PDGroupInfo{
+	pdgroup.Set(leaderCold, &pdgroup.Info{
 		GroupID:     "group-cold",
 		PrefillPods: []fwkscheduling.ScoredEndpoint{{Endpoint: newTestEndpoint("prefill-cold-2", "10.0.64.8"), Score: 0.1}},
 		DecodePods:  []fwkscheduling.ScoredEndpoint{{Endpoint: decodeCold, Score: 0.3}},
@@ -249,12 +249,12 @@ func TestFilterUsesBestPrefillTTFTForPDLeaders(t *testing.T) {
 	setPrediction(prefillSticky, 12000, 1)
 	setPrediction(prefillCold, 1000, 1)
 
-	pdgroup.Set(leaderSticky, &pdgroup.PDGroupInfo{
+	pdgroup.Set(leaderSticky, &pdgroup.Info{
 		GroupID:     "group-sticky",
 		PrefillPods: []fwkscheduling.ScoredEndpoint{{Endpoint: prefillSticky, Score: 0.1}},
 		DecodePods:  []fwkscheduling.ScoredEndpoint{{Endpoint: decodeSticky, Score: 0.2}},
 	})
-	pdgroup.Set(leaderCold, &pdgroup.PDGroupInfo{
+	pdgroup.Set(leaderCold, &pdgroup.Info{
 		GroupID:     "group-cold",
 		PrefillPods: []fwkscheduling.ScoredEndpoint{{Endpoint: prefillCold, Score: 0.1}},
 		DecodePods:  []fwkscheduling.ScoredEndpoint{{Endpoint: decodeCold, Score: 0.2}},

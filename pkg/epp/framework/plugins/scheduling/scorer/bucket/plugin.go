@@ -152,7 +152,7 @@ type PDBucket struct {
 
 type leaderGroup struct {
 	endpoint fwkscheduling.Endpoint
-	info     *pdgroup.PDGroupInfo
+	info     *pdgroup.Info
 }
 
 func (pdb *PDBucket) scoreLeaderGroups(
@@ -262,7 +262,7 @@ func (pdb *PDBucket) calculateGroupLoadsAndPrefillTP(
 	return groupLoads, groupPrefillTP, bucketSeparateLength
 }
 
-func (pdb *PDBucket) calculateSingleGroupMetrics(group *pdgroup.PDGroupInfo) (float64, float64) {
+func (pdb *PDBucket) calculateSingleGroupMetrics(group *pdgroup.Info) (float64, float64) {
 	load := 0.0
 	tpSum := 0.0
 	if group == nil {

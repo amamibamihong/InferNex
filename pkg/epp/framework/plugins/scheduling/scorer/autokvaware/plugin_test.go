@@ -60,7 +60,7 @@ func TestScoreHandlesAggregateAndPDSeparatedEndpoints(t *testing.T) {
 	decodeSlow := newTestEndpoint("decode-slow", 4, 60, 5)
 	prefillFast.Put(prefixattr.PrefixCacheMatchInfoKey, prefixattr.NewPrefixCacheMatchInfo(9, 10, 16))
 	prefillSlow.Put(prefixattr.PrefixCacheMatchInfoKey, prefixattr.NewPrefixCacheMatchInfo(1, 10, 16))
-	pdgroup.Set(leader, &pdgroup.PDGroupInfo{
+	pdgroup.Set(leader, &pdgroup.Info{
 		GroupID: "group-a",
 		PrefillPods: []fwkscheduling.ScoredEndpoint{
 			{Endpoint: prefillFast, Score: 0},
@@ -85,7 +85,7 @@ func TestScoreHandlesAggregateAndPDSeparatedEndpoints(t *testing.T) {
 	}
 	info, ok := pdgroup.Get(leader)
 	if !ok {
-		t.Fatal("expected leader PDGroupInfo after scoring")
+		t.Fatal("expected leader Info after scoring")
 	}
 	if info.SelectedPrefillPod == nil || !fwkscheduling.EndpointComparer(info.SelectedPrefillPod.Endpoint, prefillFast) {
 		t.Fatal("expected fastest prefill pod to be selected")
@@ -99,7 +99,7 @@ func TestScoreBypassesInvalidPDInfoInsteadOfDowngrading(t *testing.T) {
 	aggregate := newTestEndpoint("aggregate", 0, 0, 0)
 	aggregate.Put(prefixattr.PrefixCacheMatchInfoKey, prefixattr.NewPrefixCacheMatchInfo(10, 10, 16))
 	invalidLeader := newTestEndpoint("invalid", 0, 0, 0)
-	pdgroup.Set(invalidLeader, &pdgroup.PDGroupInfo{GroupID: "broken"})
+	pdgroup.Set(invalidLeader, &pdgroup.Info{GroupID: "broken"})
 
 	scorer := New("auto-kv", Config{})
 	scores := scorer.Score(context.Background(), fwkscheduling.NewCycleState(), nil, []fwkscheduling.Endpoint{aggregate, invalidLeader})
@@ -118,7 +118,7 @@ func TestScoreRandomizesEqualPDMembers(t *testing.T) {
 	prefillSecond := newTestEndpoint("prefill-second", 2, 20, 1)
 	decodeFirst := newTestEndpoint("decode-first", 3, 30, 4)
 	decodeSecond := newTestEndpoint("decode-second", 3, 30, 4)
-	pdgroup.Set(leader, &pdgroup.PDGroupInfo{
+	pdgroup.Set(leader, &pdgroup.Info{
 		GroupID: "group-equal",
 		PrefillPods: []fwkscheduling.ScoredEndpoint{
 			{Endpoint: prefillFirst, Score: 0},
@@ -139,7 +139,7 @@ func TestScoreRandomizesEqualPDMembers(t *testing.T) {
 
 	info, ok := pdgroup.Get(leader)
 	if !ok {
-		t.Fatal("expected leader PDGroupInfo after scoring")
+		t.Fatal("expected leader Info after scoring")
 	}
 	if info.SelectedPrefillPod == nil || !fwkscheduling.EndpointComparer(info.SelectedPrefillPod.Endpoint, prefillSecond) {
 		t.Fatal("expected second tied prefill pod to be selected")

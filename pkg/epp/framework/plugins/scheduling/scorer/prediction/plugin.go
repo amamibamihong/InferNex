@@ -207,7 +207,7 @@ func (s *Scorer) Score(
 	return scores
 }
 
-func (s *Scorer) scoreGroup(logger logr.Logger, info *pdgroup.PDGroupInfo) (float64, *pdgroup.PDGroupInfo) {
+func (s *Scorer) scoreGroup(logger logr.Logger, info *pdgroup.Info) (float64, *pdgroup.Info) {
 	updated := pdgroup.Clone(info)
 	if err := pdgroup.Validate(updated); err != nil {
 		logger.V(logutil.DEFAULT).Info(
@@ -218,7 +218,7 @@ func (s *Scorer) scoreGroup(logger logr.Logger, info *pdgroup.PDGroupInfo) (floa
 		return 0, updated
 	}
 	groupID := groupIDLogValue(updated)
-	inspection := pdgroup.InspectPDGroupMembers(
+	inspection := pdgroup.InspectMembers(
 		updated,
 		func(endpoint fwkscheduling.Endpoint) bool {
 			_, ok := ttftPrediction(endpoint)
@@ -252,7 +252,7 @@ func (s *Scorer) scoreGroup(logger logr.Logger, info *pdgroup.PDGroupInfo) (floa
 	return s.scoreFallbackGroup(updated)
 }
 
-func (s *Scorer) predictedGroupScore(info *pdgroup.PDGroupInfo) (float64, *pdgroup.PDGroupInfo) {
+func (s *Scorer) predictedGroupScore(info *pdgroup.Info) (float64, *pdgroup.Info) {
 	bestPrefill, bestPrefillBadness := s.bestByPredictedTTFT(info.PrefillPods)
 	bestDecode, bestDecodeBadness := s.bestByPredictedTPOT(info.DecodePods)
 	if bestPrefill == nil || bestDecode == nil {
@@ -268,7 +268,7 @@ func (s *Scorer) predictedGroupScore(info *pdgroup.PDGroupInfo) (float64, *pdgro
 	return score.FromBadness(groupBadness), info
 }
 
-func (s *Scorer) scoreFallbackGroup(info *pdgroup.PDGroupInfo) (float64, *pdgroup.PDGroupInfo) {
+func (s *Scorer) scoreFallbackGroup(info *pdgroup.Info) (float64, *pdgroup.Info) {
 	maxPrefillQueue := maxWaitingQueueFromScored(info.PrefillPods)
 	maxPrefillInflight := score.MaxInflightTokensFromScored(info.PrefillPods)
 	bestPrefill, bestPrefillBadness := s.bestPrefillFallback(info.PrefillPods, maxPrefillQueue, maxPrefillInflight)
@@ -443,7 +443,7 @@ func aggregatePrediction(endpoint fwkscheduling.Endpoint) (*latencyattr.LatencyP
 }
 
 func ttftPrediction(endpoint fwkscheduling.Endpoint) (float64, bool) {
-	prediction, ok := predictionInfo(endpoint)
+	prediction, ok := endpointPrediction(endpoint)
 	if !ok || !prediction.TTFTValid() {
 		return 0, false
 	}
@@ -451,14 +451,14 @@ func ttftPrediction(endpoint fwkscheduling.Endpoint) (float64, bool) {
 }
 
 func tpotPrediction(endpoint fwkscheduling.Endpoint) (float64, bool) {
-	prediction, ok := predictionInfo(endpoint)
+	prediction, ok := endpointPrediction(endpoint)
 	if !ok || !prediction.TPOTValid() {
 		return 0, false
 	}
 	return prediction.TPOT(), true
 }
 
-func predictionInfo(endpoint fwkscheduling.Endpoint) (*latencyattr.LatencyPredictionInfo, bool) {
+func endpointPrediction(endpoint fwkscheduling.Endpoint) (*latencyattr.LatencyPredictionInfo, bool) {
 	if endpoint == nil {
 		return nil, false
 	}
@@ -500,7 +500,7 @@ func maxWaitingQueueFromScored(pods []fwkscheduling.ScoredEndpoint) int {
 	return maxQueue
 }
 
-func groupIDLogValue(info *pdgroup.PDGroupInfo) string {
+func groupIDLogValue(info *pdgroup.Info) string {
 	if info == nil || strings.TrimSpace(info.GroupID) == "" {
 		return "<unknown>"
 	}

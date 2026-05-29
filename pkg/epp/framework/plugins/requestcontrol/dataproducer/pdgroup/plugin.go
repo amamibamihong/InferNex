@@ -35,11 +35,11 @@ import (
 const PluginType = "pd-group-producer"
 
 type pluginParameters struct {
-	PDLabelName      string `json:"pdLabelName"`
-	PDGroupLabelName string `json:"pdGroupLabelName"`
-	PrefillValue     string `json:"prefillValue"`
-	DecodeValue      string `json:"decodeValue"`
-	LeaderValue      string `json:"leaderValue"`
+	RoleLabelName  string `json:"pdLabelName"`
+	GroupLabelName string `json:"pdGroupLabelName"`
+	PrefillValue   string `json:"prefillValue"`
+	DecodeValue    string `json:"decodeValue"`
+	LeaderValue    string `json:"leaderValue"`
 }
 
 // Config describes Config data used by Hermes Router.
@@ -103,7 +103,7 @@ func (p *Producer) TypedName() fwkplugin.TypedName {
 // Produces declares the request-control data this plugin writes.
 func (p *Producer) Produces() map[string]any {
 	return map[string]any{
-		pdg.AttributeKey: &pdg.PDGroupInfo{},
+		pdg.AttributeKey: &pdg.Info{},
 	}
 }
 
@@ -163,7 +163,7 @@ func (p *Producer) PrepareRequestData(
 			continue
 		}
 
-		info := &pdg.PDGroupInfo{
+		info := &pdg.Info{
 			GroupID:     groupID,
 			PrefillPods: group.prefills,
 			DecodePods:  group.decodes,
@@ -183,8 +183,8 @@ func parseAndValidateParameters(raw json.RawMessage) (Config, error) {
 		return Config{}, err
 	}
 	config := Config{
-		RoleLabelName:  strings.TrimSpace(params.PDLabelName),
-		GroupLabelName: strings.TrimSpace(params.PDGroupLabelName),
+		RoleLabelName:  strings.TrimSpace(params.RoleLabelName),
+		GroupLabelName: strings.TrimSpace(params.GroupLabelName),
 		PrefillValue:   strings.TrimSpace(params.PrefillValue),
 		DecodeValue:    strings.TrimSpace(params.DecodeValue),
 		LeaderValue:    strings.TrimSpace(params.LeaderValue),

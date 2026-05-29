@@ -209,14 +209,14 @@ func TestPickUsesReadyPDLeadersOnly(t *testing.T) {
 	picker.randFloat = rand.New(rand.NewSource(1)).Float64
 
 	pendingLeader := newScoredEndpoint("pending", "10.0.87.2", 0.99)
-	pdgroup.Set(pendingLeader.Endpoint, &pdgroup.PDGroupInfo{
+	pdgroup.Set(pendingLeader.Endpoint, &pdgroup.Info{
 		GroupID:     "group-pending",
 		PrefillPods: []fwkscheduling.ScoredEndpoint{{Endpoint: newEndpoint("prefill-pending", "10.0.87.3"), Score: 0.1}},
 		DecodePods:  []fwkscheduling.ScoredEndpoint{{Endpoint: newEndpoint("decode-pending", "10.0.87.4"), Score: 0.2}},
 	})
 
 	readyLeader := newScoredEndpoint("ready", "10.0.87.5", 0.5)
-	pdgroup.Set(readyLeader.Endpoint, &pdgroup.PDGroupInfo{
+	pdgroup.Set(readyLeader.Endpoint, &pdgroup.Info{
 		GroupID:     "group-ready",
 		PrefillPods: []fwkscheduling.ScoredEndpoint{{Endpoint: newEndpoint("prefill-ready", "10.0.87.6"), Score: 0.1}},
 		DecodePods:  []fwkscheduling.ScoredEndpoint{{Endpoint: newEndpoint("decode-ready", "10.0.87.7"), Score: 0.2}},

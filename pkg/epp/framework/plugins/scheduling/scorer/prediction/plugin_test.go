@@ -675,7 +675,7 @@ func newPDLeader(
 	decodes []fwkscheduling.ScoredEndpoint,
 ) fwkscheduling.Endpoint {
 	leader := newTestEndpoint(name, address)
-	pdgroup.Set(leader, &pdgroup.PDGroupInfo{GroupID: groupID, PrefillPods: prefills, DecodePods: decodes})
+	pdgroup.Set(leader, &pdgroup.Info{GroupID: groupID, PrefillPods: prefills, DecodePods: decodes})
 	return leader
 }
 

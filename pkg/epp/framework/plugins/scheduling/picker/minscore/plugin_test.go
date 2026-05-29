@@ -67,13 +67,13 @@ func TestPickChoosesOneLowestScoreCandidate(t *testing.T) {
 func TestPickPreparesPDCandidates(t *testing.T) {
 	picker := &Picker{typedName: fwkplugin.TypedName{Type: PluginType, Name: "min-score"}, rng: rand.New(rand.NewSource(1))}
 	invalidLeader := newMinScoreTestEndpoint("leader-invalid")
-	pdgroup.Set(invalidLeader, &pdgroup.PDGroupInfo{GroupID: "invalid"})
+	pdgroup.Set(invalidLeader, &pdgroup.Info{GroupID: "invalid"})
 
 	readyLeader := newMinScoreTestEndpoint("leader-ready")
 	pdgroup.Set(readyLeader, newMinScoreTestGroupInfo("group-ready", "prefill-ready", "decode-ready"))
 
 	pendingLeader := newMinScoreTestEndpoint("leader-pending")
-	pdgroup.Set(pendingLeader, &pdgroup.PDGroupInfo{
+	pdgroup.Set(pendingLeader, &pdgroup.Info{
 		GroupID:     "group-pending",
 		PrefillPods: []fwkscheduling.ScoredEndpoint{{Endpoint: newMinScoreTestEndpoint("prefill-pending"), Score: 0.3}},
 		DecodePods:  []fwkscheduling.ScoredEndpoint{{Endpoint: newMinScoreTestEndpoint("decode-pending"), Score: 0.4}},
@@ -113,10 +113,10 @@ func newMinScoreTestScoredPod(name string, score float64) *fwkscheduling.ScoredE
 	return &fwkscheduling.ScoredEndpoint{Endpoint: newMinScoreTestEndpoint(name), Score: score}
 }
 
-func newMinScoreTestGroupInfo(groupID, prefillName, decodeName string) *pdgroup.PDGroupInfo {
+func newMinScoreTestGroupInfo(groupID, prefillName, decodeName string) *pdgroup.Info {
 	prefill := fwkscheduling.ScoredEndpoint{Endpoint: newMinScoreTestEndpoint(prefillName), Score: 0.1}
 	decode := fwkscheduling.ScoredEndpoint{Endpoint: newMinScoreTestEndpoint(decodeName), Score: 0.2}
-	return &pdgroup.PDGroupInfo{
+	return &pdgroup.Info{
 		GroupID:            groupID,
 		PrefillPods:        []fwkscheduling.ScoredEndpoint{prefill},
 		DecodePods:         []fwkscheduling.ScoredEndpoint{decode},
