@@ -30,15 +30,17 @@ spec:
         command: ["/bin/bash", "-c"]
         args:
         - |
+          # vLLM Ascend 0.18.0+ may ship without some bundled deps; ensure shared libs under /usr/local/lib are on the loader path.
+          export LD_LIBRARY_PATH=/usr/local/lib:$LD_LIBRARY_PATH
+          
           if [ -f /usr/local/Ascend/ascend-toolkit/set_env.sh ]; then
             echo 'export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:/usr/local/Ascend/ascend-toolkit/latest/$(uname -i)-linux/devlib' >> /usr/local/Ascend/ascend-toolkit/set_env.sh
             source /usr/local/Ascend/ascend-toolkit/set_env.sh
           fi
+
           mooncake_master --rpc-port 50001 --eviction_high_watermark_ratio 0.9 --eviction_ratio 0.1
-        {{- with (include "vllm.mooncake.master.resources" .) }}
         resources:
-          {{- . | nindent 10 }}
-        {{- end }}
+          {{- include "vllm.mooncake.master.resources" . | nindent 10 }}
 ---
 # Mooncake Master Service
 apiVersion: v1
