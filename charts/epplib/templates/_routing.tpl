@@ -19,15 +19,30 @@
   | toYaml -}}
 {{- end -}}
 
+{{- define "gateway-api-inference-extension.routing.tokenizerSocketPath" -}}
+{{- $routing := default (dict) .Values.inferenceExtension.routing -}}
+{{- $tokenizer := default (dict) $routing.tokenizer -}}
+{{- $sidecar := default (dict) .Values.inferenceExtension.tokenizer -}}
+{{- if not (empty $tokenizer.socketPath) -}}
+{{ $tokenizer.socketPath }}
+{{- else if or (default false $sidecar.enabled) (not (empty $sidecar.socketPath)) -}}
+{{ include "inference-extension.tokenizer.socketPath" . }}
+{{- end -}}
+{{- end -}}
+
 {{- define "gateway-api-inference-extension.routing.validate" -}}
 {{- $routing := default (dict) .Values.inferenceExtension.routing -}}
 {{- $state := include "gateway-api-inference-extension.routing.state" . | fromYaml -}}
 {{- $tokenizer := default (dict) $routing.tokenizer -}}
+{{- $tokenizerSocketPath := include "gateway-api-inference-extension.routing.tokenizerSocketPath" . | trim -}}
 {{- $requestTracking := default (dict) $routing.requestTracking -}}
 {{- $requestPersistence := default (dict) $requestTracking.persistence -}}
-{{- $prefixCache := default (dict) $routing.prefixCache -}}
+{{- $cacheIndexer := default (dict) $routing.cacheIndexer -}}
+{{- $prefixCacheFilter := default (dict) $routing.prefixCacheFilter -}}
 {{- $npuExporter := default (dict) $routing.npuExporter -}}
 {{- if $state.enabled -}}
+  {{- $usesInflightTracking := or (eq $state.profile "prediction") (eq $state.profile "kv-cache-aware") (and (eq $state.profile "bucket") (eq $state.deploymentMode "pd")) -}}
+  {{- $usesTokenizer := or (eq $state.profile "prediction") (eq $state.profile "kv-cache-aware") -}}
   {{- if .Values.inferenceExtension.latencyPredictor.enabled -}}
     {{- fail "inferenceExtension.latencyPredictor and inferenceExtension.routing cannot be enabled together" -}}
   {{- end -}}
@@ -40,27 +55,38 @@
   {{- if and (eq $state.deploymentMode "aggregate") (eq $state.profile "bucket") -}}
     {{- fail (printf "routing profile %q requires deploymentMode=pd" $state.profile) -}}
   {{- end -}}
-  {{- if and (eq $state.profile "kv-cache-aware") (eq $state.deploymentMode "pd") (empty $prefixCache.cacheIndexerAddress) -}}
-    {{- fail "inferenceExtension.routing.prefixCache.cacheIndexerAddress must be set when routing.profile=kv-cache-aware and deploymentMode=pd" -}}
+  {{- if and (eq $state.profile "kv-cache-aware") (empty $cacheIndexer.address) -}}
+    {{- fail "inferenceExtension.routing.cacheIndexer.address must be set when routing.profile=kv-cache-aware" -}}
   {{- end -}}
   {{- if and (eq $state.profile "prediction") (not .Values.inferenceExtension.prediction.enabled) -}}
     {{- fail "inferenceExtension.prediction.enabled must be true when routing.profile=prediction" -}}
   {{- end -}}
-  {{- if and (eq $state.profile "prediction") (or (empty $tokenizer.model) (empty $tokenizer.socketPath) (empty $tokenizer.backend)) -}}
-    {{- fail "inferenceExtension.routing.tokenizer.model, tokenizer.socketPath, and tokenizer.backend must be set when routing.profile=prediction" -}}
+  {{- if and $usesTokenizer (or (empty $tokenizer.model) (empty $tokenizerSocketPath)) -}}
+    {{- fail (printf "inferenceExtension.routing.tokenizer.model and tokenizer.socketPath must be set when routing.profile=%s" $state.profile) -}}
   {{- end -}}
-  {{- if and (eq $state.profile "prediction") (empty $requestTracking.storeName) -}}
-    {{- fail "inferenceExtension.routing.requestTracking.storeName must be set when routing.profile=prediction" -}}
+  {{- if and $usesInflightTracking (empty $requestTracking.storeName) -}}
+    {{- fail "inferenceExtension.routing.requestTracking.storeName must be set when routing consumes inflight tracking" -}}
   {{- end -}}
-  {{- if and (eq $state.profile "prediction") (empty $prefixCache.cacheIndexerAddress) -}}
-    {{- fail "inferenceExtension.routing.prefixCache.cacheIndexerAddress must be set when routing.profile=prediction" -}}
+  {{- if and (eq $state.profile "prediction") (empty $cacheIndexer.address) -}}
+    {{- fail "inferenceExtension.routing.cacheIndexer.address must be set when routing.profile=prediction because prefix-cache-filter requires prefix-cache-producer" -}}
   {{- end -}}
   {{- if and (eq $state.profile "prediction") (or (empty $npuExporter.exporterNamespace) (empty $npuExporter.exporterPodLabelSelector) (le (int (default 0 $npuExporter.exporterPort)) 0) (empty $npuExporter.path) (empty $npuExporter.cacheTTL) (empty $npuExporter.scrapeTimeout) (empty $npuExporter.staleAfter)) -}}
     {{- fail "inferenceExtension.routing.npuExporter.exporterNamespace, exporterPodLabelSelector, exporterPort, path, cacheTTL, scrapeTimeout, and staleAfter must be set when routing.profile=prediction" -}}
   {{- end -}}
-  {{- if and (eq $state.profile "prediction") (default false (index $requestPersistence "enabled")) (empty (index $requestPersistence "outputPath")) -}}
+  {{- if and $usesInflightTracking (default false (index $requestPersistence "enabled")) (empty (index $requestPersistence "outputPath")) -}}
     {{- fail "inferenceExtension.routing.requestTracking.persistence.outputPath must be set when persistence.enabled=true" -}}
   {{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "gateway-api-inference-extension.routing.valueOrDefault" -}}
+{{- $values := index . "values" -}}
+{{- $key := index . "key" -}}
+{{- $default := index . "default" -}}
+{{- if hasKey $values $key -}}
+{{ index $values $key }}
+{{- else -}}
+{{ $default }}
 {{- end -}}
 {{- end -}}
 
@@ -71,6 +97,32 @@ pdGroupLabelName: {{ default "openfuyao.com/pdGroupID" $pd.pdGroupLabelName | qu
 prefillValue: {{ default "prefill" $pd.prefillValue | quote }}
 decodeValue: {{ default "decode" $pd.decodeValue | quote }}
 leaderValue: {{ default "leader" $pd.leaderValue | quote }}
+{{- end -}}
+
+{{- define "gateway-api-inference-extension.routing.requestTrackingPlugins" -}}
+{{- $routing := default (dict) .Values.inferenceExtension.routing -}}
+{{- $requestTracking := default (dict) $routing.requestTracking -}}
+{{- $requestPersistence := default (dict) $requestTracking.persistence -}}
+- type: request-lifecycle-tracker
+  parameters:
+    storeName: {{ $requestTracking.storeName | quote }}
+    persistence:
+      enabled: {{ default false $requestPersistence.enabled }}
+      {{- if $requestPersistence.enabled }}
+      flushThreshold: {{ default 500 $requestPersistence.flushThreshold }}
+      {{- with $requestPersistence.flushInterval }}
+      flushInterval: {{ . | quote }}
+      {{- end }}
+      outputPath: {{ $requestPersistence.outputPath | quote }}
+      {{- end }}
+- type: inflight-data-producer
+  parameters:
+    storeName: {{ $requestTracking.storeName | quote }}
+{{- end -}}
+
+{{- define "gateway-api-inference-extension.routing.requestTrackingPluginRefs" -}}
+- pluginRef: request-lifecycle-tracker
+- pluginRef: inflight-data-producer
 {{- end -}}
 
 {{- define "gateway-api-inference-extension.routing.commonPlugins" -}}
@@ -97,9 +149,11 @@ leaderValue: {{ default "leader" $pd.leaderValue | quote }}
 {{- $kvCacheAware := default (dict) $routing.kvCacheAware -}}
 {{- $bucket := default (dict) $routing.bucket -}}
 {{- $tokenizer := default (dict) $routing.tokenizer -}}
+{{- $tokenizerSocketPath := include "gateway-api-inference-extension.routing.tokenizerSocketPath" . | trim -}}
 {{- $requestTracking := default (dict) $routing.requestTracking -}}
 {{- $requestPersistence := default (dict) $requestTracking.persistence -}}
-{{- $prefixCache := default (dict) $routing.prefixCache -}}
+{{- $cacheIndexer := default (dict) $routing.cacheIndexer -}}
+{{- $prefixCacheFilter := default (dict) $routing.prefixCacheFilter -}}
 {{- $npuExporter := default (dict) $routing.npuExporter -}}
 {{- $prediction := default (dict) .Values.inferenceExtension.prediction -}}
 {{- if and $state.enabled (eq $state.profile "random") (eq $state.deploymentMode "aggregate") }}
@@ -112,78 +166,93 @@ leaderValue: {{ default "leader" $pd.leaderValue | quote }}
 - type: random-picker
 - type: pd-header-handler
 {{- else if and $state.enabled (eq $state.profile "kv-cache-aware") (eq $state.deploymentMode "aggregate") }}
+- type: tokenizer
+  parameters:
+    model: {{ $tokenizer.model | quote }}
+    socketPath: {{ $tokenizerSocketPath | quote }}
+    {{- with $tokenizer.backend }}
+    backend: {{ . | quote }}
+    {{- end }}
+{{ include "gateway-api-inference-extension.routing.requestTrackingPlugins" . }}
+- type: prefix-cache-producer
+  parameters:
+    cacheIndexerAddress: {{ $cacheIndexer.address | quote }}
 - type: kvcache-aware-scorer
   parameters:
-    kvCacheNotHitRateWeight: {{ default 1.0 $kvCacheAware.kvCacheNotHitRateWeight }}
-    xpuCacheUsageWeight: {{ default 1.0 $kvCacheAware.xpuCacheUsageWeight }}
-    waitingRequestWeight: {{ default 1.0 $kvCacheAware.waitingRequestWeight }}
+    kvCacheNotHitRateWeight: {{ include "gateway-api-inference-extension.routing.valueOrDefault" (dict "values" $kvCacheAware "key" "kvCacheNotHitRateWeight" "default" 1.0) }}
+    xpuCacheUsageWeight: {{ include "gateway-api-inference-extension.routing.valueOrDefault" (dict "values" $kvCacheAware "key" "xpuCacheUsageWeight" "default" 1.0) }}
+    waitingRequestWeight: {{ include "gateway-api-inference-extension.routing.valueOrDefault" (dict "values" $kvCacheAware "key" "waitingRequestWeight" "default" 1.0) }}
+    inflightWeight: {{ include "gateway-api-inference-extension.routing.valueOrDefault" (dict "values" $kvCacheAware "key" "inflightWeight" "default" 1.0) }}
 - type: min-score-picker
 {{- else if and $state.enabled (eq $state.profile "kv-cache-aware") (eq $state.deploymentMode "pd") }}
+- type: tokenizer
+  parameters:
+    model: {{ $tokenizer.model | quote }}
+    socketPath: {{ $tokenizerSocketPath | quote }}
+    {{- with $tokenizer.backend }}
+    backend: {{ . | quote }}
+    {{- end }}
 - type: pd-group-producer
   parameters:
 {{ include "gateway-api-inference-extension.routing.pdLabelParameters" . | indent 4 }}
+{{ include "gateway-api-inference-extension.routing.requestTrackingPlugins" . }}
 - type: prefix-cache-producer
   parameters:
-    cacheIndexerAddress: {{ $prefixCache.cacheIndexerAddress | quote }}
+    cacheIndexerAddress: {{ $cacheIndexer.address | quote }}
 - type: pd-group-filter
-- type: prefix-cache-filter
-  parameters:
-    threshold: {{ default 0.1 $prefixCache.threshold }}
-    pFilter: {{ default 0.0 $prefixCache.pFilter }}
 - type: pd-kvcache-aware-scorer
   parameters:
-    prefillKVWeight: {{ default 1.0 $kvCacheAware.prefillKVWeight }}
-    prefillPrefixWeight: {{ default 1.0 $kvCacheAware.prefillPrefixWeight }}
-    prefillQueueWeight: {{ default 1.0 $kvCacheAware.prefillQueueWeight }}
-    prefillInflightWeight: {{ default 1.0 $kvCacheAware.prefillInflightWeight }}
-    decodeRunningWeight: {{ default 0.0 $kvCacheAware.decodeRunningWeight }}
-    decodeKVWeight: {{ default 0.0 $kvCacheAware.decodeKVWeight }}
-    decodeQueueWeight: {{ default 1.0 $kvCacheAware.decodeQueueWeight }}
-    decodeInflightWeight: {{ default 1.0 $kvCacheAware.decodeInflightWeight }}
-    prefillScoreWeight: {{ default 1.0 $kvCacheAware.prefillScoreWeight }}
-    decodeScoreWeight: {{ default 1.0 $kvCacheAware.decodeScoreWeight }}
+    {{- if hasKey $kvCacheAware "prefillKVUsageWeight" }}
+    prefillKVUsageWeight: {{ index $kvCacheAware "prefillKVUsageWeight" }}
+    {{- else }}
+    prefillKVUsageWeight: {{ include "gateway-api-inference-extension.routing.valueOrDefault" (dict "values" $kvCacheAware "key" "prefillKVWeight" "default" 1.0) }}
+    {{- end }}
+    prefillPrefixWeight: {{ include "gateway-api-inference-extension.routing.valueOrDefault" (dict "values" $kvCacheAware "key" "prefillPrefixWeight" "default" 1.0) }}
+    prefillQueueWeight: {{ include "gateway-api-inference-extension.routing.valueOrDefault" (dict "values" $kvCacheAware "key" "prefillQueueWeight" "default" 1.0) }}
+    prefillInflightWeight: {{ include "gateway-api-inference-extension.routing.valueOrDefault" (dict "values" $kvCacheAware "key" "prefillInflightWeight" "default" 1.0) }}
+    {{- if hasKey $kvCacheAware "decodeRunningWeight" }}
+    decodeRunningWeight: {{ index $kvCacheAware "decodeRunningWeight" }}
+    {{- end }}
+    {{- if hasKey $kvCacheAware "decodeKVUsageWeight" }}
+    decodeKVUsageWeight: {{ index $kvCacheAware "decodeKVUsageWeight" }}
+    {{- else }}
+    decodeKVUsageWeight: {{ include "gateway-api-inference-extension.routing.valueOrDefault" (dict "values" $kvCacheAware "key" "decodeKVWeight" "default" 1.0) }}
+    {{- end }}
+    decodeQueueWeight: {{ include "gateway-api-inference-extension.routing.valueOrDefault" (dict "values" $kvCacheAware "key" "decodeQueueWeight" "default" 1.0) }}
+    decodeInflightWeight: {{ include "gateway-api-inference-extension.routing.valueOrDefault" (dict "values" $kvCacheAware "key" "decodeInflightWeight" "default" 1.0) }}
+    prefillScoreWeight: {{ include "gateway-api-inference-extension.routing.valueOrDefault" (dict "values" $kvCacheAware "key" "prefillScoreWeight" "default" 1.0) }}
+    decodeScoreWeight: {{ include "gateway-api-inference-extension.routing.valueOrDefault" (dict "values" $kvCacheAware "key" "decodeScoreWeight" "default" 1.0) }}
 - type: min-score-picker
 - type: pd-header-handler
 {{- else if and $state.enabled (eq $state.profile "bucket") (eq $state.deploymentMode "pd") }}
 - type: pd-group-producer
   parameters:
 {{ include "gateway-api-inference-extension.routing.pdLabelParameters" . | indent 4 }}
+{{ include "gateway-api-inference-extension.routing.requestTrackingPlugins" . }}
 - type: pd-group-filter
 - type: pd-bucket-scorer
   parameters:
-    alpha: {{ default 1.0 $bucket.alpha }}
-    beta: {{ default 2.0 $bucket.beta }}
-    decayFactor: {{ default 0.99 $bucket.decayFactor }}
-    bucketSeparateLength: {{ default 200 $bucket.bucketSeparateLength }}
+    alpha: {{ include "gateway-api-inference-extension.routing.valueOrDefault" (dict "values" $bucket "key" "alpha" "default" 1.0) }}
+    beta: {{ include "gateway-api-inference-extension.routing.valueOrDefault" (dict "values" $bucket "key" "beta" "default" 2.0) }}
+    decayFactor: {{ include "gateway-api-inference-extension.routing.valueOrDefault" (dict "values" $bucket "key" "decayFactor" "default" 0.99) }}
+    bucketSeparateLength: {{ include "gateway-api-inference-extension.routing.valueOrDefault" (dict "values" $bucket "key" "bucketSeparateLength" "default" 200) }}
 - type: pd-header-handler
 {{- else if and $state.enabled (eq $state.profile "prediction") (eq $state.deploymentMode "aggregate") }}
 - type: tokenizer
   parameters:
     model: {{ $tokenizer.model | quote }}
-    socketPath: {{ $tokenizer.socketPath | quote }}
-    backend: {{ $tokenizer.backend | quote }}
-- type: request-lifecycle-tracker
-  parameters:
-    storeName: {{ $requestTracking.storeName | quote }}
-    persistence:
-      enabled: {{ default false $requestPersistence.enabled }}
-      {{- if $requestPersistence.enabled }}
-      flushThreshold: {{ default 500 $requestPersistence.flushThreshold }}
-      {{- with $requestPersistence.flushInterval }}
-      flushInterval: {{ . | quote }}
-      {{- end }}
-      outputPath: {{ $requestPersistence.outputPath | quote }}
-      {{- end }}
-- type: inflight-data-producer
-  parameters:
-    storeName: {{ $requestTracking.storeName | quote }}
+    socketPath: {{ $tokenizerSocketPath | quote }}
+    {{- with $tokenizer.backend }}
+    backend: {{ . | quote }}
+    {{- end }}
+{{ include "gateway-api-inference-extension.routing.requestTrackingPlugins" . }}
 - type: prefix-cache-producer
   parameters:
-    cacheIndexerAddress: {{ $prefixCache.cacheIndexerAddress | quote }}
+    cacheIndexerAddress: {{ $cacheIndexer.address | quote }}
 - type: prediction-feature-extractor
 - type: prefix-cache-filter
   parameters:
-    threshold: {{ default 0.5 $prefixCache.threshold }}
+    threshold: {{ include "gateway-api-inference-extension.routing.valueOrDefault" (dict "values" $prefixCacheFilter "key" "threshold" "default" 0.5) }}
 - type: prediction-scorer
   parameters:
     predictorAddress: {{ printf "unix://%s" $prediction.socketPath | quote }}
@@ -206,29 +275,17 @@ leaderValue: {{ default "leader" $pd.leaderValue | quote }}
 - type: tokenizer
   parameters:
     model: {{ $tokenizer.model | quote }}
-    socketPath: {{ $tokenizer.socketPath | quote }}
-    backend: {{ $tokenizer.backend | quote }}
-- type: request-lifecycle-tracker
-  parameters:
-    storeName: {{ $requestTracking.storeName | quote }}
-    persistence:
-      enabled: {{ default false $requestPersistence.enabled }}
-      {{- if $requestPersistence.enabled }}
-      flushThreshold: {{ default 500 $requestPersistence.flushThreshold }}
-      {{- with $requestPersistence.flushInterval }}
-      flushInterval: {{ . | quote }}
-      {{- end }}
-      outputPath: {{ $requestPersistence.outputPath | quote }}
-      {{- end }}
-- type: inflight-data-producer
-  parameters:
-    storeName: {{ $requestTracking.storeName | quote }}
+    socketPath: {{ $tokenizerSocketPath | quote }}
+    {{- with $tokenizer.backend }}
+    backend: {{ . | quote }}
+    {{- end }}
+{{ include "gateway-api-inference-extension.routing.requestTrackingPlugins" . }}
 - type: pd-group-producer
   parameters:
 {{ include "gateway-api-inference-extension.routing.pdLabelParameters" . | indent 4 }}
 - type: prefix-cache-producer
   parameters:
-    cacheIndexerAddress: {{ $prefixCache.cacheIndexerAddress | quote }}
+    cacheIndexerAddress: {{ $cacheIndexer.address | quote }}
     targetPodSelector:
       exists:
       - openfuyao.com/pdGroupID
@@ -243,7 +300,7 @@ leaderValue: {{ default "leader" $pd.leaderValue | quote }}
 - type: pd-group-filter
 - type: prefix-cache-filter
   parameters:
-    threshold: {{ default 0.5 $prefixCache.threshold }}
+    threshold: {{ include "gateway-api-inference-extension.routing.valueOrDefault" (dict "values" $prefixCacheFilter "key" "threshold" "default" 0.5) }}
 - type: prediction-scorer
   parameters:
     predictorAddress: {{ printf "unix://%s" $prediction.socketPath | quote }}
@@ -294,25 +351,29 @@ sources:
   - pluginRef: random-picker
   - pluginRef: pd-header-handler
   {{- else if and $state.enabled (eq $state.profile "kv-cache-aware") (eq $state.deploymentMode "aggregate") }}
+  - pluginRef: tokenizer
+{{ include "gateway-api-inference-extension.routing.requestTrackingPluginRefs" . | indent 2 }}
+  - pluginRef: prefix-cache-producer
   - pluginRef: kvcache-aware-scorer
   - pluginRef: min-score-picker
   {{- else if and $state.enabled (eq $state.profile "kv-cache-aware") (eq $state.deploymentMode "pd") }}
+  - pluginRef: tokenizer
   - pluginRef: pd-group-producer
+{{ include "gateway-api-inference-extension.routing.requestTrackingPluginRefs" . | indent 2 }}
   - pluginRef: prefix-cache-producer
   - pluginRef: pd-group-filter
-  - pluginRef: prefix-cache-filter
   - pluginRef: pd-kvcache-aware-scorer
   - pluginRef: min-score-picker
   - pluginRef: pd-header-handler
   {{- else if and $state.enabled (eq $state.profile "bucket") (eq $state.deploymentMode "pd") }}
   - pluginRef: pd-group-producer
+{{ include "gateway-api-inference-extension.routing.requestTrackingPluginRefs" . | indent 2 }}
   - pluginRef: pd-group-filter
   - pluginRef: pd-bucket-scorer
   - pluginRef: pd-header-handler
   {{- else if and $state.enabled (eq $state.profile "prediction") (eq $state.deploymentMode "aggregate") }}
   - pluginRef: tokenizer
-  - pluginRef: request-lifecycle-tracker
-  - pluginRef: inflight-data-producer
+{{ include "gateway-api-inference-extension.routing.requestTrackingPluginRefs" . | indent 2 }}
   - pluginRef: prefix-cache-producer
   - pluginRef: prediction-feature-extractor
   - pluginRef: prefix-cache-filter
@@ -320,8 +381,7 @@ sources:
   - pluginRef: softmax-potc-picker
   {{- else if and $state.enabled (eq $state.profile "prediction") (eq $state.deploymentMode "pd") }}
   - pluginRef: tokenizer
-  - pluginRef: request-lifecycle-tracker
-  - pluginRef: inflight-data-producer
+{{ include "gateway-api-inference-extension.routing.requestTrackingPluginRefs" . | indent 2 }}
   - pluginRef: pd-group-producer
   - pluginRef: prefix-cache-producer
   - pluginRef: prediction-feature-extractor

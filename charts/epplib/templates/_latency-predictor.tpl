@@ -26,7 +26,7 @@ Latency Predictor Sidecar Containers
 # Training Server Sidecar Container
 - name: training-server
   image: {{ .Values.inferenceExtension.latencyPredictor.trainingServer.image.registry }}/{{ .Values.inferenceExtension.latencyPredictor.trainingServer.image.repository }}:{{ .Values.inferenceExtension.latencyPredictor.trainingServer.image.tag }}
-  imagePullPolicy: {{ .Values.inferenceExtension.latencyPredictor.trainingServer.image.pullPolicy }}
+  imagePullPolicy: {{ include "gateway-api-inference-extension.imagePullPolicy" (dict "root" . "localPolicy" .Values.inferenceExtension.latencyPredictor.trainingServer.image.pullPolicy) }}
   ports:
   - containerPort: {{ .Values.inferenceExtension.latencyPredictor.trainingServer.port }}
     name: training-port
@@ -53,7 +53,7 @@ Latency Predictor Sidecar Containers
 # Prediction Server Sidecar Container {{ add $i 1 }}
 - name: prediction-server-{{ add $i 1 }}
   image: {{ $.Values.inferenceExtension.latencyPredictor.predictionServers.image.registry }}/{{ $.Values.inferenceExtension.latencyPredictor.predictionServers.image.repository }}:{{ $.Values.inferenceExtension.latencyPredictor.predictionServers.image.tag }}
-  imagePullPolicy: {{ $.Values.inferenceExtension.latencyPredictor.predictionServers.image.pullPolicy }}
+  imagePullPolicy: {{ include "gateway-api-inference-extension.imagePullPolicy" (dict "root" $ "localPolicy" $.Values.inferenceExtension.latencyPredictor.predictionServers.image.pullPolicy) }}
   command: ["uvicorn"]
   args: ["prediction_server:app", "--host", "0.0.0.0", "--port", "{{ add $.Values.inferenceExtension.latencyPredictor.predictionServers.startPort $i }}"]
   ports:

@@ -1,3 +1,8 @@
+global:
+  image:
+    # Optional override for all chart-managed container imagePullPolicy values.
+    pullPolicy: ""
+
 inferenceExtension:
   flags:
     v: "1"
@@ -35,29 +40,19 @@ inferenceExtension:
     volumes: []
   pluginsConfigFile: "default-plugins.yaml"
   routing:
-    deploymentMode: aggregate
-    profile: ""
+    deploymentMode: pd
+    # Supported profiles: "" (disabled), random, kv-cache-aware, bucket (pd only), prediction.
+    profile: "kv-cache-aware"
     tokenizer:
       model: Qwen/Qwen3-8B
-      socketPath: /var/run/tokenizer/tokenizer.sock
-      backend: hf
     requestTracking:
       storeName: hermes-inflight
       persistence:
         enabled: false
         flushThreshold: 100
         outputPath: /tmp/hermes-inflight/completed.jsonl
-    prefixCache:
-      cacheIndexerAddress: http://cache-indexer-service:8080
-      threshold: 0.5
-    npuExporter:
-      exporterNamespace: npu-exporter
-      exporterPodLabelSelector: app=npu-exporter
-      exporterPort: 8082
-      path: /metrics
-      cacheTTL: 500ms
-      scrapeTimeout: 1s
-      staleAfter: 5s
+    cacheIndexer:
+      address: http://cache-indexer-service:8080
   endpointsServer:
     # set it to false when you want to deploy EPP with inferencepool
     createInferencePool: true
@@ -72,12 +67,11 @@ inferenceExtension:
     enabled: true
     image: "hermes-router-tokenizer:test"
     imagePullPolicy: Never
-    args:
-      - --socket-path
-      - /var/run/tokenizer/tokenizer.sock
-    env:
-      - name: TOKENIZER_PROVIDER
-        value: huggingface
+    # routing.tokenizer.socketPath defaults to this socket when the sidecar is enabled.
+    socketPath: /var/run/tokenizer/tokenizer.sock
+    provider: huggingface
+    extraArgs: []
+    extraEnv: []
     # Extra tokenizer-sidecar-only mounts. Use this when you want to mount a
     # hostPath or PVC into the tokenizer container without affecting the main
     # EPP container. If TOKENIZER_CACHE_DIR is not set here, the sidecar image

@@ -45,12 +45,14 @@ type pluginParameters struct {
 	XPUCacheUsageWeight           *float64 `json:"xpuCacheUsageWeight,omitempty"`
 	WaitingRequestWeight          *float64 `json:"waitingRequestWeight,omitempty"`
 	InflightWeight                *float64 `json:"inflightWeight,omitempty"`
-	PrefillKVWeight               *float64 `json:"prefillKVWeight,omitempty"`
+	PrefillKVUsageWeight          *float64 `json:"prefillKVUsageWeight,omitempty"`
+	LegacyPrefillKVWeight         *float64 `json:"prefillKVWeight,omitempty"`
 	PrefillPrefixWeight           *float64 `json:"prefillPrefixWeight,omitempty"`
 	PrefillQueueWeight            *float64 `json:"prefillQueueWeight,omitempty"`
 	PrefillInflightWeight         *float64 `json:"prefillInflightWeight,omitempty"`
 	DecodeRunningWeight           *float64 `json:"decodeRunningWeight,omitempty"`
-	DecodeKVWeight                *float64 `json:"decodeKVWeight,omitempty"`
+	DecodeKVUsageWeight           *float64 `json:"decodeKVUsageWeight,omitempty"`
+	LegacyDecodeKVWeight          *float64 `json:"decodeKVWeight,omitempty"`
 	DecodeQueueWeight             *float64 `json:"decodeQueueWeight,omitempty"`
 	DecodeInflightWeight          *float64 `json:"decodeInflightWeight,omitempty"`
 	PrefillScoreWeight            *float64 `json:"prefillScoreWeight,omitempty"`
@@ -76,8 +78,8 @@ type Config struct {
 	WaitingRequestWeight float64
 	// InflightWeight stores the InflightWeight value.
 	InflightWeight float64
-	// PrefillKVWeight stores the PrefillKVWeight value.
-	PrefillKVWeight float64
+	// PrefillKVUsageWeight stores the PrefillKVUsageWeight value.
+	PrefillKVUsageWeight float64
 	// PrefillPrefixWeight stores the PrefillPrefixWeight value.
 	PrefillPrefixWeight float64
 	// PrefillQueueWeight stores the PrefillQueueWeight value.
@@ -86,8 +88,8 @@ type Config struct {
 	PrefillInflightWeight float64
 	// DecodeRunningWeight stores the DecodeRunningWeight value.
 	DecodeRunningWeight float64
-	// DecodeKVWeight stores the DecodeKVWeight value.
-	DecodeKVWeight float64
+	// DecodeKVUsageWeight stores the DecodeKVUsageWeight value.
+	DecodeKVUsageWeight float64
 	// DecodeQueueWeight stores the DecodeQueueWeight value.
 	DecodeQueueWeight float64
 	// DecodeInflightWeight stores the DecodeInflightWeight value.
@@ -201,7 +203,7 @@ func (s *AutoKVCacheAwareScorer) aggregateWeights() score.AggregateWeights {
 
 func (s *AutoKVCacheAwareScorer) prefillWeights() score.PrefillWeights {
 	return score.PrefillWeights{
-		KVWeight:       s.config.PrefillKVWeight,
+		KVWeight:       s.config.PrefillKVUsageWeight,
 		PrefixWeight:   s.config.PrefillPrefixWeight,
 		QueueWeight:    s.config.PrefillQueueWeight,
 		InflightWeight: s.config.PrefillInflightWeight,
@@ -211,7 +213,7 @@ func (s *AutoKVCacheAwareScorer) prefillWeights() score.PrefillWeights {
 func (s *AutoKVCacheAwareScorer) decodeWeights() score.DecodeWeights {
 	return score.DecodeWeights{
 		RunningWeight:  s.config.DecodeRunningWeight,
-		KVWeight:       s.config.DecodeKVWeight,
+		KVWeight:       s.config.DecodeKVUsageWeight,
 		QueueWeight:    s.config.DecodeQueueWeight,
 		InflightWeight: s.config.DecodeInflightWeight,
 	}
@@ -246,8 +248,10 @@ func parseAndValidateParameters(raw json.RawMessage) (Config, error) {
 	if params.InflightWeight != nil {
 		config.InflightWeight = *params.InflightWeight
 	}
-	if params.PrefillKVWeight != nil {
-		config.PrefillKVWeight = *params.PrefillKVWeight
+	if params.PrefillKVUsageWeight != nil {
+		config.PrefillKVUsageWeight = *params.PrefillKVUsageWeight
+	} else if params.LegacyPrefillKVWeight != nil {
+		config.PrefillKVUsageWeight = *params.LegacyPrefillKVWeight
 	}
 	if params.PrefillPrefixWeight != nil {
 		config.PrefillPrefixWeight = *params.PrefillPrefixWeight
@@ -261,8 +265,10 @@ func parseAndValidateParameters(raw json.RawMessage) (Config, error) {
 	if params.DecodeRunningWeight != nil {
 		config.DecodeRunningWeight = *params.DecodeRunningWeight
 	}
-	if params.DecodeKVWeight != nil {
-		config.DecodeKVWeight = *params.DecodeKVWeight
+	if params.DecodeKVUsageWeight != nil {
+		config.DecodeKVUsageWeight = *params.DecodeKVUsageWeight
+	} else if params.LegacyDecodeKVWeight != nil {
+		config.DecodeKVUsageWeight = *params.LegacyDecodeKVWeight
 	}
 	if params.DecodeQueueWeight != nil {
 		config.DecodeQueueWeight = *params.DecodeQueueWeight
@@ -291,14 +297,14 @@ func resolveConfig(config Config) Config {
 		resolved.InflightWeight = defaultInflightWeight
 	}
 	if prefillBadnessSum(resolved) <= 0 {
-		resolved.PrefillKVWeight = defaultWeight
+		resolved.PrefillKVUsageWeight = defaultWeight
 		resolved.PrefillPrefixWeight = defaultWeight
 		resolved.PrefillQueueWeight = defaultWeight
 		resolved.PrefillInflightWeight = defaultWeight
 	}
 	if decodeBadnessSum(resolved) <= 0 {
 		resolved.DecodeRunningWeight = defaultWeight
-		resolved.DecodeKVWeight = defaultWeight
+		resolved.DecodeKVUsageWeight = defaultWeight
 		resolved.DecodeQueueWeight = defaultWeight
 		resolved.DecodeInflightWeight = defaultWeight
 	}
@@ -317,11 +323,11 @@ func aggregateBadnessSum(config Config) float64 {
 }
 
 func prefillBadnessSum(config Config) float64 {
-	return config.PrefillKVWeight + config.PrefillPrefixWeight + config.PrefillQueueWeight + config.PrefillInflightWeight
+	return config.PrefillKVUsageWeight + config.PrefillPrefixWeight + config.PrefillQueueWeight + config.PrefillInflightWeight
 }
 
 func decodeBadnessSum(config Config) float64 {
-	return config.DecodeRunningWeight + config.DecodeKVWeight + config.DecodeQueueWeight + config.DecodeInflightWeight
+	return config.DecodeRunningWeight + config.DecodeKVUsageWeight + config.DecodeQueueWeight + config.DecodeInflightWeight
 }
 
 func validWeights(config Config) bool {
@@ -340,12 +346,12 @@ func autoWeights(config Config) []float64 {
 		config.XPUCacheUsageWeight,
 		config.WaitingRequestWeight,
 		config.InflightWeight,
-		config.PrefillKVWeight,
+		config.PrefillKVUsageWeight,
 		config.PrefillPrefixWeight,
 		config.PrefillQueueWeight,
 		config.PrefillInflightWeight,
 		config.DecodeRunningWeight,
-		config.DecodeKVWeight,
+		config.DecodeKVUsageWeight,
 		config.DecodeQueueWeight,
 		config.DecodeInflightWeight,
 		config.PrefillScoreWeight,

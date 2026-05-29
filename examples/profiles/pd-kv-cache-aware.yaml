@@ -3,6 +3,9 @@ inferenceExtension:
   routing:
     deploymentMode: pd
     profile: kv-cache-aware
+    tokenizer:
+      model: Qwen/Qwen3-8B
+      socketPath: /var/run/tokenizer/tokenizer.sock
     pd:
       pdLabelName: openfuyao.com/pdRole
       pdGroupLabelName: openfuyao.com/pdGroupID
@@ -10,15 +13,14 @@ inferenceExtension:
       decodeValue: decode
       leaderValue: leader
     kvCacheAware:
-      prefillKVWeight: 1.0
+      prefillKVUsageWeight: 1.0
       prefillPrefixWeight: 1.0
       prefillQueueWeight: 1.0
-      decodeRunningWeight: 0.0
-      decodeKVWeight: 0.0
+      prefillInflightWeight: 1.0
+      decodeKVUsageWeight: 1.0
       decodeQueueWeight: 1.0
+      decodeInflightWeight: 1.0
       prefillScoreWeight: 1.0
       decodeScoreWeight: 1.0
-    prefixCache:
-      cacheIndexerAddress: http://cache-indexer-service:8080
-      threshold: 0.1
-      pFilter: 0.0
+    cacheIndexer:
+      address: http://cache-indexer-service:8080

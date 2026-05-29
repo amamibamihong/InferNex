@@ -31,6 +31,57 @@ func TestFactoryRejectsInvalidWeights(t *testing.T) {
 	}
 }
 
+func TestFactoryAcceptsKVUsageWeightNames(t *testing.T) {
+	plugin, err := Factory("pd-kv", json.RawMessage(`{
+		"prefillKVUsageWeight":1,
+		"prefillPrefixWeight":1,
+		"prefillQueueWeight":1,
+		"prefillInflightWeight":1,
+		"decodeKVUsageWeight":1,
+		"decodeQueueWeight":1,
+		"decodeInflightWeight":1,
+		"prefillScoreWeight":1,
+		"decodeScoreWeight":1
+	}`), nil)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	scorer, ok := plugin.(*PDKVCacheAwareScorer)
+	if !ok {
+		t.Fatalf("expected *PDKVCacheAwareScorer, got %T", plugin)
+	}
+	if scorer.config.PrefillKVUsageWeight != 1 || scorer.config.DecodeKVUsageWeight != 1 {
+		t.Fatalf("expected KV usage weights to be applied, got %+v", scorer.config)
+	}
+}
+
+func TestFactoryKeepsOmittedDecodeRunningWeightDisabled(t *testing.T) {
+	plugin, err := Factory("pd-kv", json.RawMessage(`{
+		"prefillKVUsageWeight":1,
+		"prefillPrefixWeight":1,
+		"prefillQueueWeight":1,
+		"prefillInflightWeight":1,
+		"decodeKVUsageWeight":1,
+		"decodeQueueWeight":1,
+		"decodeInflightWeight":1,
+		"prefillScoreWeight":1,
+		"decodeScoreWeight":1
+	}`), nil)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	scorer, ok := plugin.(*PDKVCacheAwareScorer)
+	if !ok {
+		t.Fatalf("expected *PDKVCacheAwareScorer, got %T", plugin)
+	}
+	if scorer.config.DecodeRunningWeight != 0 {
+		t.Fatalf("expected omitted decodeRunningWeight to stay disabled, got %v", scorer.config.DecodeRunningWeight)
+	}
+	if scorer.config.DecodeKVUsageWeight != 1 || scorer.config.DecodeQueueWeight != 1 || scorer.config.DecodeInflightWeight != 1 {
+		t.Fatalf("expected decode KV/queue/inflight weights to stay enabled, got %+v", scorer.config)
+	}
+}
+
 func TestScoreSelectsBestPrefillAndDecode(t *testing.T) {
 	leader := newTestEndpoint("leader", 0, 0, 0)
 	prefillFast := newTestEndpoint("prefill-fast", 1, 10, 1)

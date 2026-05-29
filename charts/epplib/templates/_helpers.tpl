@@ -77,3 +77,24 @@ Create a default fully qualified app name for inferenceGateway.
     {{- printf "%s-inference-gateway" .Release.Name| trunc 63 | trimSuffix "-" -}}
   {{- end -}}
 {{- end -}}
+
+{{/*
+Resolve the imagePullPolicy for chart-managed containers.
+global.image.pullPolicy overrides container-local settings when set.
+*/}}
+{{- define "gateway-api-inference-extension.imagePullPolicy" -}}
+{{- $root := index . "root" -}}
+{{- $localPolicy := default "" (index . "localPolicy") -}}
+{{- $defaultPolicy := default "IfNotPresent" (index . "defaultPolicy") -}}
+{{- $globalPolicy := "" -}}
+{{- if and $root.Values.global $root.Values.global.image $root.Values.global.image.pullPolicy -}}
+{{- $globalPolicy = $root.Values.global.image.pullPolicy -}}
+{{- end -}}
+{{- if $globalPolicy -}}
+{{- $globalPolicy -}}
+{{- else if $localPolicy -}}
+{{- $localPolicy -}}
+{{- else -}}
+{{- $defaultPolicy -}}
+{{- end -}}
+{{- end -}}

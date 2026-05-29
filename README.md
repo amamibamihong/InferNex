@@ -65,18 +65,30 @@ Hermes-router处理推理请求分为以下步骤：
 
 2. **配置 Prefix Cache 数据源**
     确保 Prefix Cache 数据源已部署并能为请求控制阶段写入 endpoint 上的 `PrefixCacheMatchInfo`。KV Cache scorer 现在直接消费该属性，不再读取 scorer 侧的 manager 连接参数。对应配置示例如下：
-   ```yaml
-   inferenceExtension:
-     pluginsConfigFile: default-plugins.yaml
-     routing:
-       enabled: true
-       deploymentMode: aggregate
-       profile: kv-cache-aware
-       kvCacheAware:
-         kvCacheNotHitRateWeight: 1.0
-         xpuCacheUsageWeight: 1.0
-         waitingRequestWeight: 1.0
-   ```
+    ```yaml
+    inferenceExtension:
+       pluginsConfigFile: default-plugins.yaml
+       routing:
+          enabled: true
+          deploymentMode: aggregate
+          profile: kv-cache-aware
+          tokenizer:
+             model: Qwen/Qwen3-8B
+             socketPath: /var/run/tokenizer/tokenizer.sock
+          requestTracking:
+             storeName: hermes-inflight
+             persistence:
+                enabled: false
+          cacheIndexer:
+             address: http://cache-indexer-service:8080
+          kvCacheAware:
+             kvCacheNotHitRateWeight: 1.0
+             xpuCacheUsageWeight: 1.0
+             waitingRequestWeight: 1.0
+             inflightWeight: 1.0
+    ```
+
+      当 `routing.profile=kv-cache-aware` 时，Chart 会自动渲染 `tokenizer`、`prefix-cache-producer`、`request-lifecycle-tracker` 和 `inflight-data-producer`。其中 `prefix-cache-producer` 会消费 tokenizer 生成的 `TokenizedPrompt`，因此需要显式设置 `inferenceExtension.routing.tokenizer.model`，并确保最终解析出的 `tokenizer.socketPath` 上有可用的 tokenizer 后端。`routing.tokenizer.backend` 在插件里默认就是 `hf`，所以 values 和示例里不再默认暴露；只有需要覆盖成非默认行为时再显式设置。若启用了 chart 管理的 tokenizer sidecar，则 `routing.tokenizer.socketPath` 可以省略，模板会默认复用 `inferenceExtension.tokenizer.socketPath`，避免在 plugin 和 sidecar 两处重复维护同一个 UDS 路径。`standalone` chart 的默认 values 已经按这个方式收口；`hermes-router` chart 则可以通过环境覆盖显式开启或接入现有 tokenizer sidecar。同时也需要配置 `inferenceExtension.routing.cacheIndexer.address` 与 `inferenceExtension.routing.requestTracking.storeName`。`requestTracking.persistence.enabled` 默认关闭；只有显式开启时才需要配置落盘路径。`prefix-cache-filter` 相关阈值配置位于 `inferenceExtension.routing.prefixCacheFilter`，当前仅 prediction 路由会消费它；如果不配置，Chart 会默认使用 `threshold: 0.5`。
 
     当前仓库提供 3 个 KV 感知 scorer：`kvcache-aware-scorer` 仅用于聚合部署，`pd-kvcache-aware-scorer` 仅用于 PD 分离部署，`auto-kvcache-aware-scorer` 自动识别两种 endpoint 形态并分别打分。
 

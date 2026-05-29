@@ -28,7 +28,7 @@ _deployment.yaml can include unconditionally and let the templates self-gate.
 {{- $volName := include "inference-extension.prediction.socketVolumeName" . }}
 - name: prediction
   image: {{ required "inferenceExtension.prediction.image.repository is required when prediction is enabled" $cfg.image.repository }}:{{ $cfg.image.tag | default "latest" }}
-  imagePullPolicy: {{ $cfg.image.pullPolicy | default "IfNotPresent" }}
+  imagePullPolicy: {{ include "gateway-api-inference-extension.imagePullPolicy" (dict "root" . "localPolicy" $cfg.image.pullPolicy) }}
   args:
     - --socket-path
     - {{ $socketPath | quote }}

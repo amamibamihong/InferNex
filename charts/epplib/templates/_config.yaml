@@ -61,6 +61,14 @@ data:
       parameters:
         defaultEngine: {{ $modelServerType | quote }}
       {{- end }}
+    {{- if eq $routing.deploymentMode "pd" }}
+    - type: pd-group-producer
+      parameters:
+{{ include "gateway-api-inference-extension.routing.pdLabelParameters" . | indent 8 }}
+    - type: pd-group-filter
+    - type: max-score-picker
+    - type: pd-header-handler
+    {{- end }}
     {{- if $parserType }}
     - type: {{ $parserType }}
     {{- end }}
@@ -104,12 +112,20 @@ data:
     {{- else }}
     - name: default
       plugins:
+      {{- if eq $routing.deploymentMode "pd" }}
+      - pluginRef: pd-group-producer
+      - pluginRef: pd-group-filter
+      {{- end }}
       - pluginRef: queue-scorer
         weight: 2
       - pluginRef: kv-cache-utilization-scorer
         weight: 2
       - pluginRef: prefix-cache-scorer
         weight: 3
+      {{- if eq $routing.deploymentMode "pd" }}
+      - pluginRef: max-score-picker
+      - pluginRef: pd-header-handler
+      {{- end }}
     {{- end }}
     {{- if $parserType }}
     parser:

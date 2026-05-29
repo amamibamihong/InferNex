@@ -14,6 +14,7 @@ package autokvaware
 
 import (
 	"context"
+	"encoding/json"
 	"math/rand"
 	"testing"
 
@@ -22,6 +23,30 @@ import (
 
 	"hermes-router/pkg/epp/internal/utils"
 )
+
+func TestFactoryAcceptsKVUsageWeightNames(t *testing.T) {
+	plugin, err := Factory("auto-kv", json.RawMessage(`{
+		"prefillKVUsageWeight":1,
+		"prefillPrefixWeight":1,
+		"prefillQueueWeight":1,
+		"prefillInflightWeight":1,
+		"decodeKVUsageWeight":1,
+		"decodeQueueWeight":1,
+		"decodeInflightWeight":1,
+		"prefillScoreWeight":1,
+		"decodeScoreWeight":1
+	}`), nil)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	scorer, ok := plugin.(*AutoKVCacheAwareScorer)
+	if !ok {
+		t.Fatalf("expected *AutoKVCacheAwareScorer, got %T", plugin)
+	}
+	if scorer.config.PrefillKVUsageWeight != 1 || scorer.config.DecodeKVUsageWeight != 1 {
+		t.Fatalf("expected KV usage weights to be applied, got %+v", scorer.config)
+	}
+}
 
 func TestScoreHandlesAggregateAndPDSeparatedEndpoints(t *testing.T) {
 	aggregate := newTestEndpoint("aggregate", 1, 20, 0)

@@ -13,25 +13,51 @@ Each define self-gates on .Values.inferenceExtension.tokenizer.enabled so
 callers can include unconditionally.
 */}}
 
-{{- define "inference-extension.tokenizer.socketDir" -}}/var/run/tokenizer{{- end -}}
+{{- define "inference-extension.tokenizer.socketPath" -}}
+{{- $cfg := .Values.inferenceExtension.tokenizer | default dict -}}
+{{- $cfg.socketPath | default "/var/run/tokenizer/tokenizer.sock" -}}
+{{- end -}}
+
+{{- define "inference-extension.tokenizer.socketDir" -}}{{ dir (include "inference-extension.tokenizer.socketPath" .) }}{{- end -}}
+
+{{- define "inference-extension.tokenizer.provider" -}}
+{{- $cfg := .Values.inferenceExtension.tokenizer | default dict -}}
+{{- $cfg.provider | default "huggingface" -}}
+{{- end -}}
 
 {{- define "inference-extension.tokenizer.socketVolumeName" -}}tokenizer-socket-volume{{- end -}}
 
 {{- define "inference-extension.tokenizer.container" -}}
 {{- $cfg := .Values.inferenceExtension.tokenizer | default dict -}}
 {{- if $cfg.enabled }}
+{{- $socketPath := include "inference-extension.tokenizer.socketPath" . -}}
+{{- $socketDir := dir $socketPath -}}
 - name: tokenizer
   image: {{ required "inferenceExtension.tokenizer.image is required when tokenizer is enabled" $cfg.image }}
-  imagePullPolicy: {{ $cfg.imagePullPolicy | default "IfNotPresent" }}
-  {{- with $cfg.args }}
+  imagePullPolicy: {{ include "gateway-api-inference-extension.imagePullPolicy" (dict "root" . "localPolicy" $cfg.imagePullPolicy) }}
+  {{- if $cfg.args }}
   args:
-    {{- range . }}
+    {{- range $cfg.args }}
     - {{ . | quote }}
     {{- end }}
+  {{- else }}
+  args:
+    - --socket-path
+    - {{ $socketPath | quote }}
+    {{- with $cfg.extraArgs }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
   {{- end }}
-  {{- with $cfg.env }}
+  {{- if $cfg.env }}
   env:
+  {{- toYaml $cfg.env | nindent 4 }}
+  {{- else }}
+  env:
+    - name: TOKENIZER_PROVIDER
+      value: {{ include "inference-extension.tokenizer.provider" . | quote }}
+  {{- with $cfg.extraEnv }}
   {{- toYaml . | nindent 4 }}
+  {{- end }}
   {{- end }}
   {{- with $cfg.resources }}
   resources:
@@ -39,7 +65,7 @@ callers can include unconditionally.
   {{- end }}
   volumeMounts:
     - name: {{ include "inference-extension.tokenizer.socketVolumeName" . }}
-      mountPath: {{ include "inference-extension.tokenizer.socketDir" . | quote }}
+      mountPath: {{ $socketDir | quote }}
   {{- range $mount := $cfg.volumeMounts }}
     - name: {{ required "inferenceExtension.tokenizer.volumeMounts[].name is required" $mount.name }}
       mountPath: {{ required "inferenceExtension.tokenizer.volumeMounts[].mountPath is required" $mount.mountPath | quote }}

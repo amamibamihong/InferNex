@@ -12,16 +12,14 @@ inferenceExtension:
     tokenizer:
       model: Qwen/Qwen3-8B
       socketPath: /var/run/tokenizer/tokenizer.sock
-      backend: hf
     requestTracking:
       storeName: hermes-inflight
       persistence:
         enabled: false
         flushThreshold: 100
         outputPath: /tmp/hermes-inflight/completed.jsonl
-    prefixCache:
-      cacheIndexerAddress: http://cache-indexer-service:8080
-      threshold: 0.5
+    cacheIndexer:
+      address: http://cache-indexer-service:8080
     npuExporter:
       exporterNamespace: npu-exporter
       exporterPodLabelSelector: app=npu-exporter

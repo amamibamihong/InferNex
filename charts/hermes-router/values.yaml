@@ -21,6 +21,9 @@ enabled: true
 
 global:
   modelName: "Qwen/Qwen3-8B"
+  image:
+    # Optional override for all chart-managed container imagePullPolicy values.
+    pullPolicy: ""
 
 inferenceExtension:
   replicas: 1
@@ -34,12 +37,27 @@ inferenceExtension:
   env: []
   pluginsConfigFile: "default-plugins.yaml"
   routing:
-    deploymentMode: aggregate
+    deploymentMode: pd
+    # Supported profiles: random, kv-cache-aware, bucket (pd only), prediction.
     profile: kv-cache-aware
+    tokenizer:
+      # Provide a tokenizer backend on this UDS path, for example by enabling
+      # inferenceExtension.tokenizer in an environment-specific override.
+      model: Qwen/Qwen3-8B
+      socketPath: /var/run/tokenizer/tokenizer.sock
     kvCacheAware:
       kvCacheNotHitRateWeight: 1.0
       xpuCacheUsageWeight: 1.0
       waitingRequestWeight: 1.0
+      inflightWeight: 1.0
+    requestTracking:
+      storeName: hermes-inflight
+      persistence:
+        enabled: false
+        flushThreshold: 100
+        outputPath: /tmp/hermes-inflight/completed.jsonl
+    cacheIndexer:
+      address: http://cache-indexer-service:8080
   # Additional EPP container ports.
   extraContainerPorts: []
   # Additional EPP service ports.
@@ -98,6 +116,19 @@ inferenceExtension:
     env: []
     volumeMounts: []
     volumes: []
+  tokenizer:
+    enabled: false
+    image: "hermes-router-tokenizer-sidecar:latest"
+    imagePullPolicy: IfNotPresent
+    # If routing.tokenizer.socketPath is omitted, kv-cache-aware and prediction
+    # profiles default to this socket path while the sidecar is enabled.
+    socketPath: /var/run/tokenizer/tokenizer.sock
+    provider: huggingface
+    extraArgs: []
+    extraEnv: []
+    volumeMounts: []
+    volumes: []
+    resources: {}
   monitoring:
     interval: "10s"
     prometheus:
