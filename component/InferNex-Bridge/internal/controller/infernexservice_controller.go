@@ -203,6 +203,23 @@ func (r *InferNexServiceReconciler) reconcileWorkloadsAndRBAC(
 	if err != nil {
 		return nil, infernexv1alpha1.InferNexServiceSpec{}, "", err
 	}
+	// Mirror KServe delete-on-stop: when the linked LLMInferenceService carries
+	// serving.kserve.io/stop=true, KServe deletes its own serving workloads. Empty the
+	// desired set so the existing pruners release every per-owner sidecar workload/Service/RBAC.
+	// Shared singletons (redis-service, mooncake-master-service, *-sa) are preserved by the
+	// isSingletonComponentService/isSingletonComponentSA guards in the prune/cleanup paths,
+	// since other InferNexServices in the namespace may still depend on them.
+	stopped, err := r.linkedLLMIsStopped(ctx, infsvc)
+	if err != nil {
+		return nil, infernexv1alpha1.InferNexServiceSpec{}, "", err
+	}
+	if stopped {
+		if len(desired) > 0 {
+			r.recordNormal(infsvc, "Stopped",
+				"linked LLMInferenceService is stopped; releasing %d managed component(s)", len(desired))
+		}
+		desired = map[string]componentPlan{}
+	}
 	for name, comp := range desired {
 		if err := r.reconcileComponentWorkload(ctx, infsvc, name, comp, effectiveSpec.Engine); err != nil {
 			r.recordWarn(infsvc, "ComponentReconcileFailed", "workload for component %q failed: %v", name, err)
