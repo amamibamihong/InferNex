@@ -67,7 +67,7 @@ rules:
   - apiGroups: ["infernex.infernex.io"]
     resources: ["infernexservices/status"]
     verbs: ["get", "patch", "update"]
-  - apiGroups: ["leaderworkerset.x-k8s.io", "scheduling.k8s.io"]
+  - apiGroups: ["leaderworkerset.x-k8s.io"]
     resources: ["leaderworkersets"]
     verbs: ["create", "delete", "get", "list", "patch", "update", "watch"]
   - apiGroups: ["rbac.authorization.k8s.io"]
