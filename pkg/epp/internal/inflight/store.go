@@ -768,6 +768,12 @@ func (s *Store) runAsyncFlusher(notify <-chan struct{}, stop <-chan struct{}, do
 	defer close(done)
 	for {
 		timedFlush := s.timedFlushChannel()
+		if timedFlush == nil {
+			if !s.waitAsyncFlushSignal(notify, stop) {
+				return
+			}
+			continue
+		}
 		select {
 		case _, ok := <-notify:
 			if !ok {
@@ -783,6 +789,19 @@ func (s *Store) runAsyncFlusher(notify <-chan struct{}, stop <-chan struct{}, do
 			return
 		}
 	}
+}
+
+func (s *Store) waitAsyncFlushSignal(notify <-chan struct{}, stop <-chan struct{}) bool {
+	select {
+	case _, ok := <-notify:
+		if !ok {
+			return false
+		}
+		s.flushCompletedFromAsync(false)
+	case <-stop:
+		return false
+	}
+	return true
 }
 
 func (s *Store) flushCompletedFromAsync(force bool) {

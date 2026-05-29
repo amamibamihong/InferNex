@@ -94,7 +94,7 @@ type GroupWeights struct {
 
 // Aggregate provides the exported Aggregate operation.
 func Aggregate(endpoint fwkscheduling.Endpoint, maxQueue int, maxInflight float64, weights AggregateWeights) float64 {
-	return ScoreFromBadness(AggregateBadness(endpoint, maxQueue, maxInflight, weights))
+	return FromBadness(AggregateBadness(endpoint, maxQueue, maxInflight, weights))
 }
 
 // AggregateBadness provides the exported AggregateBadness operation.
@@ -169,7 +169,7 @@ func PDGroup(
 		{Name: "prefill", Weight: groupWeights.PrefillScoreWeight, Badness: bestPrefillBadness},
 		{Name: "decode", Weight: groupWeights.DecodeScoreWeight, Badness: bestDecodeBadness},
 	})
-	return ScoreFromBadness(groupBadness), updated, true
+	return FromBadness(groupBadness), updated, true
 }
 
 // SelectBestPrefill provides the exported SelectBestPrefill operation.
@@ -206,7 +206,7 @@ func selectBestScoredEndpoint(
 	bestBadness := 0.0
 	for i := range pods {
 		badness := badnessOf(pods[i].Endpoint)
-		pods[i].Score = ScoreFromBadness(badness)
+		pods[i].Score = FromBadness(badness)
 		switch {
 		case len(bestIndices) == 0 || badness < bestBadness:
 			bestIndices = []int{i}
@@ -214,7 +214,7 @@ func selectBestScoredEndpoint(
 		case badness == bestBadness:
 			bestIndices = append(bestIndices, i)
 		default:
-			// Higher badness is not a best candidate.
+			continue
 		}
 	}
 	if len(bestIndices) == 0 {
@@ -377,12 +377,12 @@ func MaxInflightTokensFromScored(pods []fwkscheduling.ScoredEndpoint) float64 {
 	return maxLoad
 }
 
-// ScoreFromBadness converts a badness value in [0, 1] (where higher means
+// FromBadness converts a badness value in [0, 1] (where higher means
 // worse) into a score in [0, 1] (where higher means better) via a linear flip.
 // The mapping is `1 - badness`, which preserves the linear influence of each
 // weighted signal — unlike a sigmoid such as `1/(1+x)` that would compress
 // score differences at high badness and absorb weight scaling.
-func ScoreFromBadness(badness float64) float64 {
+func FromBadness(badness float64) float64 {
 	return 1.0 - Clamp01(badness)
 }
 

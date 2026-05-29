@@ -60,7 +60,7 @@ func TestPDBucketFactoryAcceptsLegacyBucketSeparateLengthKey(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected *PDBucket, got %T", plugin)
 	}
-	if got := bucket.bucketSeparateLength(); got != 10 {
+	if got := bucket.separateLength(); got != 10 {
 		t.Fatalf("expected legacy bucket length 10, got %v", got)
 	}
 }

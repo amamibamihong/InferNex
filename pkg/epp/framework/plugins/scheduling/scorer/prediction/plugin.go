@@ -231,7 +231,7 @@ func (s *Scorer) scoreGroup(logger logr.Logger, info *utils.PDGroupInfo) (float6
 		hasMetrics,
 	)
 	if inspection.PredictionsAvailable() {
-		return s.scorePredictedGroup(updated)
+		return s.predictedGroupScore(updated)
 	}
 	if inspection.HasMissingPredictions() {
 		logger.V(logutil.DEFAULT).Info(
@@ -252,7 +252,7 @@ func (s *Scorer) scoreGroup(logger logr.Logger, info *utils.PDGroupInfo) (float6
 	return s.scoreFallbackGroup(updated)
 }
 
-func (s *Scorer) scorePredictedGroup(info *utils.PDGroupInfo) (float64, *utils.PDGroupInfo) {
+func (s *Scorer) predictedGroupScore(info *utils.PDGroupInfo) (float64, *utils.PDGroupInfo) {
 	bestPrefill, bestPrefillBadness := s.bestByPredictedTTFT(info.PrefillPods)
 	bestDecode, bestDecodeBadness := s.bestByPredictedTPOT(info.DecodePods)
 	if bestPrefill == nil || bestDecode == nil {
@@ -265,7 +265,7 @@ func (s *Scorer) scorePredictedGroup(info *utils.PDGroupInfo) (float64, *utils.P
 		{Name: "ttft", Weight: s.ttftWeight, Badness: bestPrefillBadness},
 		{Name: "tpot", Weight: s.tpotWeight, Badness: bestDecodeBadness},
 	})
-	return score.ScoreFromBadness(groupBadness), info
+	return score.FromBadness(groupBadness), info
 }
 
 func (s *Scorer) scoreFallbackGroup(info *utils.PDGroupInfo) (float64, *utils.PDGroupInfo) {
@@ -283,7 +283,7 @@ func (s *Scorer) scoreFallbackGroup(info *utils.PDGroupInfo) (float64, *utils.PD
 		{Name: "prefill", Weight: s.ttftWeight, Badness: bestPrefillBadness},
 		{Name: "decode", Weight: s.tpotWeight, Badness: bestDecodeBadness},
 	})
-	return score.ScoreFromBadness(groupBadness), info
+	return score.FromBadness(groupBadness), info
 }
 
 func (s *Scorer) bestPrefillFallback(
@@ -295,7 +295,7 @@ func (s *Scorer) bestPrefillFallback(
 	bestBadness := 0.0
 	for i := range pods {
 		badness := s.prefillBadness(pods[i].Endpoint, maxQueue, maxInflight)
-		pods[i].Score = score.ScoreFromBadness(badness)
+		pods[i].Score = score.FromBadness(badness)
 		switch {
 		case len(bestIndices) == 0 || badness < bestBadness:
 			bestIndices = []int{i}
@@ -303,7 +303,7 @@ func (s *Scorer) bestPrefillFallback(
 		case badness == bestBadness:
 			bestIndices = append(bestIndices, i)
 		default:
-			// Higher badness is not a best candidate.
+			continue
 		}
 	}
 	if len(bestIndices) == 0 {
@@ -322,7 +322,7 @@ func (s *Scorer) bestDecodeFallback(
 	bestBadness := 0.0
 	for i := range pods {
 		badness := s.decodeBadness(pods[i].Endpoint, maxQueue, maxInflight)
-		pods[i].Score = score.ScoreFromBadness(badness)
+		pods[i].Score = score.FromBadness(badness)
 		switch {
 		case len(bestIndices) == 0 || badness < bestBadness:
 			bestIndices = []int{i}
@@ -330,7 +330,7 @@ func (s *Scorer) bestDecodeFallback(
 		case badness == bestBadness:
 			bestIndices = append(bestIndices, i)
 		default:
-			// Higher badness is not a best candidate.
+			continue
 		}
 	}
 	if len(bestIndices) == 0 {
@@ -393,7 +393,7 @@ func (s *Scorer) scoreAggregate(
 			{Name: "ttft", Weight: s.ttftWeight, Badness: score.LatencyBadnessFromMillis(prediction.TTFT())},
 			{Name: "tpot", Weight: s.tpotWeight, Badness: score.LatencyBadnessFromMillis(prediction.TPOT())},
 		})
-		return score.ScoreFromBadness(badness)
+		return score.FromBadness(badness)
 	}
 	metrics := zeroMetrics(endpoint)
 	badness, _ := score.WeightedBadness([]score.Signal{
@@ -406,7 +406,7 @@ func (s *Scorer) scoreAggregate(
 			Badness: score.RelativeFloat(score.InflightTokens(endpoint), maxInflight),
 		},
 	})
-	return score.ScoreFromBadness(badness)
+	return score.FromBadness(badness)
 }
 
 func aggregateEndpoints(pods []fwkscheduling.Endpoint) []fwkscheduling.Endpoint {
@@ -445,7 +445,7 @@ func (s *Scorer) bestByPredictedTTFT(pods []fwkscheduling.ScoredEndpoint) (*fwks
 			continue
 		}
 		badness := score.LatencyBadnessFromMillis(ttft)
-		pods[i].Score = score.ScoreFromBadness(badness)
+		pods[i].Score = score.FromBadness(badness)
 		switch {
 		case len(bestIndices) == 0 || badness < bestBadness:
 			bestIndices = []int{i}
@@ -453,7 +453,7 @@ func (s *Scorer) bestByPredictedTTFT(pods []fwkscheduling.ScoredEndpoint) (*fwks
 		case badness == bestBadness:
 			bestIndices = append(bestIndices, i)
 		default:
-			// Higher badness is not a best candidate.
+			continue
 		}
 	}
 	if len(bestIndices) == 0 {
@@ -473,7 +473,7 @@ func (s *Scorer) bestByPredictedTPOT(pods []fwkscheduling.ScoredEndpoint) (*fwks
 			continue
 		}
 		badness := score.LatencyBadnessFromMillis(tpot)
-		pods[i].Score = score.ScoreFromBadness(badness)
+		pods[i].Score = score.FromBadness(badness)
 		switch {
 		case len(bestIndices) == 0 || badness < bestBadness:
 			bestIndices = []int{i}
@@ -481,7 +481,7 @@ func (s *Scorer) bestByPredictedTPOT(pods []fwkscheduling.ScoredEndpoint) (*fwks
 		case badness == bestBadness:
 			bestIndices = append(bestIndices, i)
 		default:
-			// Higher badness is not a best candidate.
+			continue
 		}
 	}
 	if len(bestIndices) == 0 {
@@ -656,7 +656,7 @@ func parseAndValidateParameters(raw json.RawMessage) (Config, error) {
 	if config.PredictorAddress != "" && !strings.HasPrefix(config.PredictorAddress, "unix://") {
 		return Config{}, fmt.Errorf("predictorAddress must use unix://")
 	}
-	if hasNegativeWeight(predictionWeights(config)...) {
+	if hasNegativeWeight(scorerWeights(config)...) {
 		return Config{}, fmt.Errorf("weights must be greater than or equal to 0")
 	}
 	if config.TTFTWeight+config.TPOTWeight <= 0 {
@@ -693,7 +693,7 @@ func fallbackBadnessSum(config Config) float64 {
 	return config.KVWeight + config.QueueWeight + config.PrefixWeight + config.InflightWeight
 }
 
-func predictionWeights(config Config) []float64 {
+func scorerWeights(config Config) []float64 {
 	return []float64{
 		config.TTFTWeight,
 		config.TPOTWeight,

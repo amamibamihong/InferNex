@@ -290,7 +290,6 @@ func (p *Producer) fetchHitRates(ctx context.Context, payload hitRateRequest) (*
 	}
 	defer func() {
 		if err := drainAndCloseBody(response.Body); err != nil {
-			// Cleanup failures do not change the already-decoded cache-indexer result.
 			return
 		}
 	}()
@@ -332,57 +331,91 @@ func drainAndCloseBody(body io.ReadCloser) error {
 }
 
 func parseAndValidateParameters(raw json.RawMessage) (Config, error) {
+	params, err := decodeParameters(raw)
+	if err != nil {
+		return Config{}, err
+	}
+	if err := validateCacheIndexerAddress(params.CacheIndexerAddress); err != nil {
+		return Config{}, err
+	}
+
+	config := defaultConfig(params.CacheIndexerAddress)
+	if err := applyOptionalParameters(&config, params); err != nil {
+		return Config{}, err
+	}
+	if err := applyTargetSelector(&config, params); err != nil {
+		return Config{}, err
+	}
+
+	return resolveConfig(config), nil
+}
+
+func decodeParameters(raw json.RawMessage) (pluginParameters, error) {
 	if len(raw) == 0 {
-		return Config{}, fmt.Errorf("cacheIndexerAddress is required")
+		return pluginParameters{}, fmt.Errorf("cacheIndexerAddress is required")
 	}
 	params := pluginParameters{}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&params); err != nil {
-		return Config{}, fmt.Errorf("invalid parameters: %w", err)
+		return pluginParameters{}, fmt.Errorf("invalid parameters: %w", err)
 	}
-	if strings.TrimSpace(params.CacheIndexerAddress) == "" {
-		return Config{}, fmt.Errorf("cacheIndexerAddress is required")
-	}
-	parsedURL, err := url.Parse(params.CacheIndexerAddress)
-	if err != nil || parsedURL.Scheme == "" || parsedURL.Host == "" {
-		return Config{}, fmt.Errorf("cacheIndexerAddress must be a valid URL with scheme")
-	}
+	return params, nil
+}
 
-	config := Config{
-		CacheIndexerAddress: params.CacheIndexerAddress,
+func validateCacheIndexerAddress(address string) error {
+	if strings.TrimSpace(address) == "" {
+		return fmt.Errorf("cacheIndexerAddress is required")
+	}
+	parsedURL, err := url.Parse(address)
+	if err != nil || parsedURL.Scheme == "" || parsedURL.Host == "" {
+		return fmt.Errorf("cacheIndexerAddress must be a valid URL with scheme")
+	}
+	return nil
+}
+
+func defaultConfig(cacheIndexerAddress string) Config {
+	return Config{
+		CacheIndexerAddress: cacheIndexerAddress,
 		BlockSize:           defaultBlockSize,
 		Timeout:             defaultTimeout,
 		L1Weight:            defaultL1Weight,
 		L3Weight:            defaultL3Weight,
 	}
+}
+
+func applyOptionalParameters(config *Config, params pluginParameters) error {
 	if params.BlockSize != nil {
 		if *params.BlockSize <= 0 {
-			return Config{}, fmt.Errorf("blockSize must be greater than 0")
+			return fmt.Errorf("blockSize must be greater than 0")
 		}
 		config.BlockSize = *params.BlockSize
 	}
 	if params.Timeout != nil {
 		if params.Timeout.Std() <= 0 {
-			return Config{}, fmt.Errorf("timeout must be greater than 0")
+			return fmt.Errorf("timeout must be greater than 0")
 		}
 		config.Timeout = params.Timeout.Std()
 	}
 	if params.L1Weight != nil {
 		if *params.L1Weight < 0 {
-			return Config{}, fmt.Errorf("l1Weight must be greater than or equal to 0")
+			return fmt.Errorf("l1Weight must be greater than or equal to 0")
 		}
 		config.L1Weight = *params.L1Weight
 	}
 	if params.L3Weight != nil {
 		if *params.L3Weight < 0 {
-			return Config{}, fmt.Errorf("l3Weight must be greater than or equal to 0")
+			return fmt.Errorf("l3Weight must be greater than or equal to 0")
 		}
 		config.L3Weight = *params.L3Weight
 	}
 	if config.L1Weight == 0 && config.L3Weight == 0 {
-		return Config{}, fmt.Errorf("at least one of l1Weight or l3Weight must be greater than 0")
+		return fmt.Errorf("at least one of l1Weight or l3Weight must be greater than 0")
 	}
+	return nil
+}
+
+func applyTargetSelector(config *Config, params pluginParameters) error {
 	config.TargetPodSelector = params.TargetPodSelector
 	config.TargetPodRoleLabel = strings.TrimSpace(params.TargetPodRoleLabel)
 	config.TargetPodRoles = endpointmeta.NormalizeLabelValues(params.TargetPodRoles)
@@ -391,10 +424,9 @@ func parseAndValidateParameters(raw json.RawMessage) (Config, error) {
 		config.TargetPodRoleLabel,
 		config.TargetPodRoles,
 	); err != nil {
-		return Config{}, err
+		return err
 	}
-
-	return resolveConfig(config), nil
+	return nil
 }
 
 func resolveConfig(config Config) Config {

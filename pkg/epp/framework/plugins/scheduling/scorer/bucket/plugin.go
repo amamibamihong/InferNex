@@ -58,7 +58,7 @@ type scorerPDBucketParameters struct {
 	TPSizeLabelKey             string  `json:"tpSizeLabelKey,omitempty"`
 }
 
-func (p *scorerPDBucketParameters) bucketSeparateLength() float64 {
+func (p *scorerPDBucketParameters) separateLength() float64 {
 	if p == nil {
 		return 0
 	}
@@ -118,7 +118,7 @@ func NewPDBucket(ctx context.Context, params *scorerPDBucketParameters) *PDBucke
 		tpSizeLabelKey: strings.TrimSpace(params.TPSizeLabelKey),
 		rng:            rand.New(rand.NewSource(time.Now().UnixNano())),
 	}
-	bucket.bucketSeparateLengthBits.Store(math.Float64bits(params.bucketSeparateLength()))
+	bucket.bucketSeparateLengthBits.Store(math.Float64bits(params.separateLength()))
 	return bucket
 }
 
@@ -135,7 +135,7 @@ func validateParams(params *scorerPDBucketParameters) error {
 	if params.DecayFactor <= minParamValue {
 		return fmt.Errorf("decayFactor must be between 0 and 1")
 	}
-	if params.bucketSeparateLength() <= minParamValue {
+	if params.separateLength() <= minParamValue {
 		return fmt.Errorf("bucketSeparateLength must be positive")
 	}
 	return nil
@@ -251,7 +251,7 @@ func (pdb *PDBucket) calculateGroupLoadsAndPrefillTP(
 ) ([]float64, []float64, float64) {
 	groupLoads := make([]float64, len(groups))
 	groupPrefillTP := make([]float64, len(groups))
-	bucketSeparateLength := pdb.bucketSeparateLength()
+	bucketSeparateLength := pdb.separateLength()
 
 	for i := range groups {
 		if groups[i].info == nil {
@@ -382,7 +382,7 @@ func (pdb *PDBucket) updateBucketSeparateLength(requestLength int) {
 	}
 }
 
-func (pdb *PDBucket) bucketSeparateLength() float64 {
+func (pdb *PDBucket) separateLength() float64 {
 	return math.Float64frombits(pdb.bucketSeparateLengthBits.Load())
 }
 
@@ -443,7 +443,7 @@ func (pdb *PDBucket) pickMinInflightPod(pods []fwkscheduling.ScoredEndpoint) (*f
 		case tokens == minTokens:
 			tiedIndices = append(tiedIndices, i)
 		default:
-			// Endpoints with more in-flight tokens are not tied for the minimum.
+			continue
 		}
 	}
 

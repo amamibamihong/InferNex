@@ -116,7 +116,7 @@ func (e *Extractor) Extract(ctx context.Context, data any, ep fwkdl.Endpoint) er
 		e.ageStoredState(ep)
 		return nil
 	}
-	state := e.npuState(pod)
+	state := e.stateFromPod(pod)
 	ep.GetAttributes().Put(e.attributeKey, state)
 	logger.V(logutil.DEBUG).Info(
 		"NPU extractor published aggregated state",
@@ -155,7 +155,7 @@ func (e *Extractor) ageStoredState(ep fwkdl.Endpoint) {
 	ep.GetAttributes().Put(e.attributeKey, &aged)
 }
 
-func (e *Extractor) npuState(pod npusrc.Pod) *attrnpu.State {
+func (e *Extractor) stateFromPod(pod npusrc.Pod) *attrnpu.State {
 	observed, status := e.normalizeObservation(pod.ObservedAt)
 	devices := convertDevices(pod.Devices)
 	return &attrnpu.State{

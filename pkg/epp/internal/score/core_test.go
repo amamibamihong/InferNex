@@ -46,7 +46,7 @@ func TestClamp01(t *testing.T) {
 	}
 }
 
-func TestScoreFromBadnessLinearFlip(t *testing.T) {
+func TestFromBadnessLinearFlip(t *testing.T) {
 	cases := []struct {
 		name string
 		in   float64
@@ -60,7 +60,7 @@ func TestScoreFromBadnessLinearFlip(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			utils.AssertFloatClose(t, ScoreFromBadness(tc.in), tc.want)
+			utils.AssertFloatClose(t, FromBadness(tc.in), tc.want)
 		})
 	}
 }

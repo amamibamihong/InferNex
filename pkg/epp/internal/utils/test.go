@@ -38,6 +38,8 @@ const (
 	// TestMetricsPort is an exported constant used by Hermes Router.
 	TestMetricsPort = "9090"
 	floatTolerance  = 1e-9
+
+	logKeyValuePairWidth = 2
 )
 
 // RecordedLogEntry describes RecordedLogEntry data used by Hermes Router.
@@ -261,14 +263,12 @@ func (s *RecordingSink) record(target *[]RecordedLogEntry, entry RecordedLogEntr
 
 func keyValuesMap(keysAndValues []any) map[string]any {
 	result := map[string]any{}
-	for len(keysAndValues) >= 2 {
-		key, ok := keysAndValues[0].(string)
+	for index := 0; index+1 < len(keysAndValues); index += logKeyValuePairWidth {
+		key, ok := keysAndValues[index].(string)
 		if !ok {
-			keysAndValues = keysAndValues[2:]
 			continue
 		}
-		result[key] = keysAndValues[1]
-		keysAndValues = keysAndValues[2:]
+		result[key] = keysAndValues[index+1]
 	}
 	return result
 }

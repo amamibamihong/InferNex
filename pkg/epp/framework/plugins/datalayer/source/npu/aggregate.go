@@ -207,7 +207,7 @@ func requiredLabels(labels []*dto.LabelPair, namespaceKey, podKey string) (names
 		case deviceLabelKey:
 			deviceID = label.GetValue()
 		default:
-			// Ignore labels that are not part of pod/device identity.
+			continue
 		}
 	}
 	return namespace, pod, deviceID

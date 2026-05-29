@@ -76,7 +76,7 @@ func (p *Picker) Pick(
 		return &fwkscheduling.ProfileRunResult{}
 	}
 
-	winners := maxScoreCandidates(candidates)
+	winners := winningCandidates(candidates)
 	selected := winners[p.rng.Intn(len(winners))]
 	if selected == nil || selected.Endpoint == nil {
 		return &fwkscheduling.ProfileRunResult{}
@@ -90,7 +90,7 @@ func (p *Picker) ensureRNG() {
 	}
 }
 
-func maxScoreCandidates(scoredPods []*fwkscheduling.ScoredEndpoint) []*fwkscheduling.ScoredEndpoint {
+func winningCandidates(scoredPods []*fwkscheduling.ScoredEndpoint) []*fwkscheduling.ScoredEndpoint {
 	maxScore := scoredPods[0].Score
 	winners := []*fwkscheduling.ScoredEndpoint{scoredPods[0]}
 
@@ -102,7 +102,7 @@ func maxScoreCandidates(scoredPods []*fwkscheduling.ScoredEndpoint) []*fwkschedu
 		case scoredPod.Score == maxScore:
 			winners = append(winners, scoredPod)
 		default:
-			// Lower scores are not winning candidates.
+			continue
 		}
 	}
 
