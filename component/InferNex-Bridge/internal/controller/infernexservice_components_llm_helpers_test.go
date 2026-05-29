@@ -175,6 +175,67 @@ func TestShouldLaunchProxyServer_DirectAndLinked(t *testing.T) {
 	})
 }
 
+func TestSourceRefAnnotationHelpersOnlyReadLinkedLLM(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := llmTestScheme(t)
+	llm := newLinkedLLM("ns-a", "demo", infernexRuntimeValue)
+	llm.SetAnnotations(map[string]string{
+		kserveStopAnnotationKey:                 " true ",
+		infernexDisabledComponentsAnnotationKey: "eagle-eye,mooncake",
+	})
+	base := fake.NewClientBuilder().WithScheme(s).WithRuntimeObjects(llm).Build()
+	r := &InferNexServiceReconciler{
+		Client: &llmAwareClient{
+			Client: base,
+			llms: map[types.NamespacedName]*unstructured.Unstructured{
+				{Namespace: "ns-a", Name: "demo"}: llm,
+			},
+		},
+	}
+
+	linked := newLinkedInferNexService("ns-a", "demo")
+	stopped, err := r.linkedLLMIsStopped(ctx, linked)
+	if err != nil {
+		t.Fatalf("linkedLLMIsStopped linked path error: %v", err)
+	}
+	if !stopped {
+		t.Fatal("expected linked LLM stop annotation to stop InferNexService sidecars")
+	}
+	disabled, err := r.disabledComponents(ctx, linked)
+	if err != nil {
+		t.Fatalf("disabledComponents linked path error: %v", err)
+	}
+	for _, component := range []string{"eagle-eye-hardware-monitor", "eagle-eye-hardware-diagnosis", "mooncake-master", "mooncake-metadata"} {
+		if _, ok := disabled[component]; !ok {
+			t.Fatalf("expected linked LLM annotation to disable %q, got %#v", component, disabled)
+		}
+	}
+
+	direct := &infernexv1alpha1.InferNexService{ObjectMeta: metav1.ObjectMeta{
+		Name:      "direct",
+		Namespace: "ns-a",
+		Annotations: map[string]string{
+			kserveStopAnnotationKey:                 "true",
+			infernexDisabledComponentsAnnotationKey: cacheIndexerComponent,
+		},
+	}}
+	stopped, err = r.linkedLLMIsStopped(ctx, direct)
+	if err != nil {
+		t.Fatalf("linkedLLMIsStopped direct path error: %v", err)
+	}
+	if stopped {
+		t.Fatal("direct InferNexService must not honor serving.kserve.io/stop annotation")
+	}
+	disabled, err = r.disabledComponents(ctx, direct)
+	if err != nil {
+		t.Fatalf("disabledComponents direct path error: %v", err)
+	}
+	if len(disabled) != 0 {
+		t.Fatalf("direct InferNexService must not honor disabled-components annotation, got %#v", disabled)
+	}
+}
+
 func TestBuildInferNexServiceFromLLM_AdditionalPaths(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

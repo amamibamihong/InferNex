@@ -220,6 +220,23 @@ func (r *InferNexServiceReconciler) reconcileWorkloadsAndRBAC(
 		}
 		desired = map[string]componentPlan{}
 	}
+	// Per-service opt-out: drop components named in the infernex.io/disabled-components
+	// annotation so users can disable e.g. eagle-eye for one inference service without
+	// editing the namespace-wide default template. The pruners then release any already
+	// running instance; shared singletons are preserved by the same guards as elsewhere.
+	if !stopped {
+		disabled, err := r.disabledComponents(ctx, infsvc)
+		if err != nil {
+			return nil, infernexv1alpha1.InferNexServiceSpec{}, "", err
+		}
+		for name := range disabled {
+			if _, ok := desired[name]; ok {
+				delete(desired, name)
+				r.recordNormal(infsvc, "ComponentDisabled",
+					"component %q disabled via %s annotation", name, infernexDisabledComponentsAnnotationKey)
+			}
+		}
+	}
 	for name, comp := range desired {
 		if err := r.reconcileComponentWorkload(ctx, infsvc, name, comp, effectiveSpec.Engine); err != nil {
 			r.recordWarn(infsvc, "ComponentReconcileFailed", "workload for component %q failed: %v", name, err)
@@ -230,22 +247,7 @@ func (r *InferNexServiceReconciler) reconcileWorkloadsAndRBAC(
 			return nil, infernexv1alpha1.InferNexServiceSpec{}, "", err
 		}
 	}
-	if err := r.pruneComponentDeployments(ctx, infsvc, desired); err != nil {
-		return nil, infernexv1alpha1.InferNexServiceSpec{}, "", err
-	}
-	if err := r.pruneCacheIndexerConfigMap(ctx, infsvc, desired); err != nil {
-		return nil, infernexv1alpha1.InferNexServiceSpec{}, "", err
-	}
-	if err := r.pruneComponentDaemonSets(ctx, infsvc, desired); err != nil {
-		return nil, infernexv1alpha1.InferNexServiceSpec{}, "", err
-	}
-	if err := r.pruneComponentServices(ctx, infsvc, desired); err != nil {
-		return nil, infernexv1alpha1.InferNexServiceSpec{}, "", err
-	}
-	if err := r.syncProxyRBACCleanup(ctx, infsvc, desired); err != nil {
-		return nil, infernexv1alpha1.InferNexServiceSpec{}, "", err
-	}
-	if err := r.syncComponentControllerRBACCleanup(ctx, infsvc, desired); err != nil {
+	if err := r.pruneOrphanedComponents(ctx, infsvc, desired); err != nil {
 		return nil, infernexv1alpha1.InferNexServiceSpec{}, "", err
 	}
 	if err := r.reconcileGatewayRouting(ctx, infsvc, effectiveSpec); err != nil {
@@ -253,6 +255,34 @@ func (r *InferNexServiceReconciler) reconcileWorkloadsAndRBAC(
 		return nil, infernexv1alpha1.InferNexServiceSpec{}, "", err
 	}
 	return desired, effectiveSpec, mode, nil
+}
+
+// pruneOrphanedComponents releases component Deployments/DaemonSets/Services and syncs
+// controller/proxy RBAC cleanup for everything no longer in the desired set.
+func (r *InferNexServiceReconciler) pruneOrphanedComponents(
+	ctx context.Context,
+	infsvc *infernexv1alpha1.InferNexService,
+	desired map[string]componentPlan,
+) error {
+	if err := r.pruneComponentDeployments(ctx, infsvc, desired); err != nil {
+		return err
+	}
+	if err := r.pruneCacheIndexerConfigMap(ctx, infsvc, desired); err != nil {
+		return err
+	}
+	if err := r.pruneComponentDaemonSets(ctx, infsvc, desired); err != nil {
+		return err
+	}
+	if err := r.pruneComponentServices(ctx, infsvc, desired); err != nil {
+		return err
+	}
+	if err := r.syncProxyRBACCleanup(ctx, infsvc, desired); err != nil {
+		return err
+	}
+	if err := r.syncComponentControllerRBACCleanup(ctx, infsvc, desired); err != nil {
+		return err
+	}
+	return nil
 }
 
 func (r *InferNexServiceReconciler) reconcilePersistStatus(
