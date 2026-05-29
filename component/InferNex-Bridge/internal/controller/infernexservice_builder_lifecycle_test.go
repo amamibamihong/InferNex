@@ -29,6 +29,7 @@ func (c *llmAwareClient) Get(ctx context.Context, key types.NamespacedName, obj 
 			u.SetNamespace(found.GetNamespace())
 			u.SetName(found.GetName())
 			u.SetLabels(found.GetLabels())
+			u.SetAnnotations(found.GetAnnotations())
 			u.Object["spec"] = found.Object["spec"]
 			return nil
 		}
@@ -200,4 +201,3 @@ func TestSyncSourceRefLifecycle_DeletesWhenLinkedSourceMissingOrDisabled(t *test
 		})
 	}
 }
-
