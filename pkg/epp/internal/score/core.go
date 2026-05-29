@@ -449,7 +449,7 @@ func PrefixCacheScoreFromEndpoint(endpoint fwkscheduling.Endpoint) float64 {
 	if !ok || matchInfo == nil {
 		return 0
 	}
-	return utils.ComputePrefixCacheScore(matchInfo.MatchBlocks(), matchInfo.TotalBlocks())
+	return ComputePrefixCacheScore(matchInfo.MatchBlocks(), matchInfo.TotalBlocks())
 }
 
 func endpointMetrics(endpoint fwkscheduling.Endpoint) (*fwkdl.Metrics, bool) {
