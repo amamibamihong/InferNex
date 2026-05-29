@@ -188,6 +188,7 @@ rules:
   resources:
   - infernexserviceconfigs
   verbs:
+  - create
   - get
   - list
   - watch
