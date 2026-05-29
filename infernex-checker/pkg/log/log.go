@@ -33,11 +33,19 @@ func Init(path string) error {
 		return fmt.Errorf("failed to open log file: %w", err)
 	}
 
+	success := false
+	defer func() {
+		if !success {
+			_ = f.Close()
+		}
+	}()
+
 	// Close any previously opened log file to avoid resource leak
 	Close()
 
 	logFile = f
 	logger = log.New(f, "", 0)
+	success = true
 	return nil
 }
 

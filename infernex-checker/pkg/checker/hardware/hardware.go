@@ -732,7 +732,8 @@ func parseTLSState(output string) string {
 
 func pingWithRetry(ssh executor.CommandRunner, phyID int, targetIP string) bool {
 	for attempt := 0; attempt < hccnPingMaxRetries; attempt++ {
-		stdout, _, err := ssh.Run(fmt.Sprintf("hccn_tool -i %d -ping -g address %s pkt %d", phyID, targetIP, hccnPingPacketCount))
+		stdout, _, err := ssh.Run(fmt.Sprintf("hccn_tool -i %d -ping -g address %s pkt %d",
+			phyID, targetIP, hccnPingPacketCount))
 		pingErr := err != nil ||
 			strings.Contains(stdout, "Command execute failed") ||
 			strings.Contains(stdout, "100.00% packet loss")
