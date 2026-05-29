@@ -57,7 +57,7 @@ rules:
     verbs: ["get", "list", "watch"]
   - apiGroups: ["infernex.infernex.io"]
     resources: ["infernexserviceconfigs"]
-    verbs: ["get", "list", "watch"]
+    verbs: ["create", "get", "list", "watch"]
   - apiGroups: ["infernex.infernex.io"]
     resources: ["infernexservices"]
     verbs: ["create", "delete", "get", "list", "patch", "update", "watch"]
