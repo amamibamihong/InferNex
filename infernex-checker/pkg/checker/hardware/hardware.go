@@ -730,6 +730,22 @@ func parseTLSState(output string) string {
 	return "unknown"
 }
 
+func pingWithRetry(ssh executor.CommandRunner, phyID int, targetIP string) bool {
+	for attempt := 0; attempt < hccnPingMaxRetries; attempt++ {
+		stdout, _, err := ssh.Run(fmt.Sprintf("hccn_tool -i %d -ping -g address %s pkt %d", phyID, targetIP, hccnPingPacketCount))
+		pingErr := err != nil ||
+			strings.Contains(stdout, "Command execute failed") ||
+			strings.Contains(stdout, "100.00% packet loss")
+		if !pingErr {
+			return true
+		}
+		if attempt < hccnPingMaxRetries-1 {
+			time.Sleep(hccnPingRetryInterval)
+		}
+	}
+	return false
+}
+
 func checkH07Connectivity(ssh executor.CommandRunner, phyIDs []int, ipMap map[string]string) types.CheckResult {
 	var pingFailed []string
 	for _, i := range phyIDs {
@@ -737,22 +753,7 @@ func checkH07Connectivity(ssh executor.CommandRunner, phyIDs []int, ipMap map[st
 			if ip == "" || nic == strconv.Itoa(i) {
 				continue
 			}
-			var failed bool
-			for attempt := 0; attempt < hccnPingMaxRetries; attempt++ {
-				stdout, _, err := ssh.Run(fmt.Sprintf("hccn_tool -i %d -ping -g address %s pkt %d", i, ip, hccnPingPacketCount))
-				pingErr := err != nil ||
-					strings.Contains(stdout, "Command execute failed") ||
-					strings.Contains(stdout, "100.00% packet loss")
-				if !pingErr {
-					failed = false
-					break
-				}
-				failed = true
-				if attempt < hccnPingMaxRetries-1 {
-					time.Sleep(hccnPingRetryInterval)
-				}
-			}
-			if failed {
+			if !pingWithRetry(ssh, i, ip) {
 				pingFailed = append(pingFailed, fmt.Sprintf("NPU%d->%s(%s)", i, nic, ip))
 			}
 		}
