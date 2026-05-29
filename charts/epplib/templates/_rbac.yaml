@@ -36,6 +36,11 @@ but the structure is extensible — extend $crossNsPluginRules with more
     {{- end }}
   {{- end }}
 {{- end }}
+    {{- $routing := default (dict) .Values.inferenceExtension.routing -}}
+    {{- $npuExporter := default (dict) $routing.npuExporter -}}
+    {{- if and (eq (default "" $routing.profile) "prediction") (not (empty $npuExporter.exporterNamespace)) }}
+      {{- $crossNsNamespaces = append $crossNsNamespaces $npuExporter.exporterNamespace }}
+    {{- end }}
 {{- $crossNsNamespaces = uniq (compact $crossNsNamespaces) -}}
 {{- if .Values.inferenceExtension.monitoring.prometheus.enabled }}
 kind: ClusterRole

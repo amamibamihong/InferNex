@@ -28,8 +28,8 @@ global:
 inferenceExtension:
   replicas: 1
   image:
-    registry: cr.openfuyao.cn
-    repository: openfuyao/hermes-router
+    registry: cr.openfuyao.cn/openfuyao
+    repository: hermes-router-epp
     tag: latest
     pullPolicy: IfNotPresent
   extProcPort: 9002
@@ -38,18 +38,29 @@ inferenceExtension:
   pluginsConfigFile: "default-plugins.yaml"
   routing:
     deploymentMode: pd
-    # Supported profiles: random, kv-cache-aware, bucket (pd only), prediction.
+    # Supported profiles: "" (disabled), random, kv-cache-aware, bucket (pd only), prediction.
     profile: kv-cache-aware
+    pd:
+      pdLabelName: openfuyao.com/pdRole
+      pdGroupLabelName: openfuyao.com/pdGroupID
+      prefillValue: prefill
+      decodeValue: decode
+      leaderValue: leader
     tokenizer:
       # Provide a tokenizer backend on this UDS path, for example by enabling
       # inferenceExtension.tokenizer in an environment-specific override.
       model: Qwen/Qwen3-8B
       socketPath: /var/run/tokenizer/tokenizer.sock
     kvCacheAware:
-      kvCacheNotHitRateWeight: 1.0
-      xpuCacheUsageWeight: 1.0
-      waitingRequestWeight: 1.0
-      inflightWeight: 1.0
+      prefillKVUsageWeight: 1.0
+      prefillPrefixWeight: 1.0
+      prefillQueueWeight: 1.0
+      prefillInflightWeight: 1.0
+      decodeKVUsageWeight: 1.0
+      decodeQueueWeight: 1.0
+      decodeInflightWeight: 1.0
+      prefillScoreWeight: 1.0
+      decodeScoreWeight: 1.0
     requestTracking:
       storeName: hermes-inflight
       persistence:
@@ -90,7 +101,7 @@ inferenceExtension:
     enabled: false
     socketPath: /var/run/hermes/prediction.sock
     image:
-      repository: "hermes-router-prediction-sidecar"
+      repository: cr.openfuyao.cn/openfuyao/hermes-router-prediction
       tag: "latest"
       pullPolicy: IfNotPresent
     mock: true
@@ -118,7 +129,7 @@ inferenceExtension:
     volumes: []
   tokenizer:
     enabled: false
-    image: "hermes-router-tokenizer-sidecar:latest"
+    image: "cr.openfuyao.cn/openfuyao/hermes-router-tokenizer:latest"
     imagePullPolicy: IfNotPresent
     # If routing.tokenizer.socketPath is omitted, kv-cache-aware and prediction
     # profiles default to this socket path while the sidecar is enabled.

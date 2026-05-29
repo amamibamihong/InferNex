@@ -236,6 +236,9 @@ leaderValue: {{ default "leader" $pd.leaderValue | quote }}
     beta: {{ include "gateway-api-inference-extension.routing.valueOrDefault" (dict "values" $bucket "key" "beta" "default" 2.0) }}
     decayFactor: {{ include "gateway-api-inference-extension.routing.valueOrDefault" (dict "values" $bucket "key" "decayFactor" "default" 0.99) }}
     bucketSeparateLength: {{ include "gateway-api-inference-extension.routing.valueOrDefault" (dict "values" $bucket "key" "bucketSeparateLength" "default" 200) }}
+    {{- with $bucket.tpSizeLabelKey }}
+    tpSizeLabelKey: {{ . | quote }}
+    {{- end }}
 - type: pd-header-handler
 {{- else if and $state.enabled (eq $state.profile "prediction") (eq $state.deploymentMode "aggregate") }}
 - type: tokenizer

@@ -8,7 +8,7 @@ inferenceExtension:
     v: "1"
   replicas: 1
   image:
-    registry: docker.io
+    registry: cr.openfuyao.cn/openfuyao
     repository: hermes-router-epp
     tag: latest
     pullPolicy: IfNotPresent
@@ -19,30 +19,17 @@ inferenceExtension:
       protocol: TCP
       targetPort: 8081
   env: []
-  prediction:
-    enabled: false
-    image:
-      repository: hermes-router-prediction
-      tag: latest
-      pullPolicy: IfNotPresent
-    socketPath: /var/run/hermes/prediction.sock
-    timeout: 1s
-    maxBatchSize: 128
-    # artifactRoot must be the parent directory that contains:
-    #   Qwen/Qwen3-8B/baseline-conversation-data/
-    artifactRoot: /models/hermes
-    targetModel: "Qwen/Qwen3-8B"
-    modelVersion: "baseline-conversation-data"
-    # Provide artifact mounts via an environment-specific override when
-    # enabling non-mock prediction, for example with a PVC or a node-local
-    # hostPath. No machine-local default is shipped here.
-    volumeMounts: []
-    volumes: []
   pluginsConfigFile: "default-plugins.yaml"
   routing:
     deploymentMode: pd
     # Supported profiles: "" (disabled), random, kv-cache-aware, bucket (pd only), prediction.
     profile: "kv-cache-aware"
+    pd:
+      pdLabelName: openfuyao.com/pdRole
+      pdGroupLabelName: openfuyao.com/pdGroupID
+      prefillValue: prefill
+      decodeValue: decode
+      leaderValue: leader
     tokenizer:
       model: Qwen/Qwen3-8B
     requestTracking:
@@ -51,6 +38,16 @@ inferenceExtension:
         enabled: false
         flushThreshold: 100
         outputPath: /tmp/hermes-inflight/completed.jsonl
+    kvCacheAware:
+      prefillKVUsageWeight: 1.0
+      prefillPrefixWeight: 1.0
+      prefillQueueWeight: 1.0
+      prefillInflightWeight: 1.0
+      decodeKVUsageWeight: 1.0
+      decodeQueueWeight: 1.0
+      decodeInflightWeight: 1.0
+      prefillScoreWeight: 1.0
+      decodeScoreWeight: 1.0
     cacheIndexer:
       address: http://cache-indexer-service:8080
   endpointsServer:
@@ -65,8 +62,8 @@ inferenceExtension:
 
   tokenizer:
     enabled: true
-    image: "hermes-router-tokenizer:test"
-    imagePullPolicy: Never
+    image: "cr.openfuyao.cn/openfuyao/hermes-router-tokenizer:latest"
+    imagePullPolicy: IfNotPresent
     # routing.tokenizer.socketPath defaults to this socket when the sidecar is enabled.
     socketPath: /var/run/tokenizer/tokenizer.sock
     provider: huggingface
@@ -88,6 +85,33 @@ inferenceExtension:
           type: Directory
     resources: {}
 
+  prediction:
+    enabled: false
+    image:
+      repository: cr.openfuyao.cn/openfuyao/hermes-router-prediction
+      tag: latest
+      pullPolicy: IfNotPresent
+    socketPath: /var/run/hermes/prediction.sock
+    timeout: 1s
+    maxBatchSize: 128
+    # artifactRoot must be the parent directory that contains:
+    #   Qwen/Qwen3-8B/baseline-conversation-data/
+    artifactRoot: /models/hermes
+    targetModel: "Qwen/Qwen3-8B"
+    modelVersion: "baseline-conversation-data"
+    # Provide artifact mounts via an environment-specific override when
+    # enabling non-mock prediction, for example with a PVC or a node-local
+    # hostPath. No machine-local default is shipped here.
+    volumeMounts:
+      - name: prediction-model
+        mountPath: /models/hermes
+    volumes:
+      - name: prediction-model
+        # This default hostPath volume is effectively a no-op, since the directory is
+        # expected to be empty on each machine. Override this with an actual model
+        # volume in your environment-specific values when enabling prediction.
+        emptyDir: {}
+
   # Main-EPP-container-only pod volumes. This does not apply to tokenizer or
   # prediction sidecars; use inferenceExtension.tokenizer.volumes or
   # inferenceExtension.prediction.volumes for sidecar-local storage.
@@ -100,7 +124,6 @@ inferenceExtension:
   # To pin the Pod to a specific node, configure nodeAffinity with a node label
   # such as kubernetes.io/hostname.
   affinity: {}
-
   sidecar:
     enabled: true
     configMap:

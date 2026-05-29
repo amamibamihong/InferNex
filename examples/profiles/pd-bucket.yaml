@@ -14,3 +14,4 @@ inferenceExtension:
       beta: 2.0
       decayFactor: 0.99
       bucketSeparateLength: 200
+      tpSizeLabelKey: openfuyao.com/tpSize
