@@ -446,6 +446,66 @@ func annotationIsTrue(anns map[string]string, key string) bool {
 	return strings.EqualFold(strings.TrimSpace(anns[key]), "true")
 }
 
+// infernexDisabledComponentsAnnotationKey lets users opt a managed component out per
+// inference service from the LLMInferenceService (or directly on the InferNexService),
+// without editing the namespace-wide default InferNexServiceConfig template. Value is a
+// comma-separated list of component keys (e.g. "eagle-eye-hardware-monitor") or group
+// aliases ("eagle-eye", "mooncake", "pd-orchestrator").
+const infernexDisabledComponentsAnnotationKey = "infernex.io/disabled-components"
+
+// componentGroupAliases expands a coarse group name to the concrete component keys.
+var componentGroupAliases = map[string][]string{
+	"eagle-eye":       {"eagle-eye-hardware-monitor", "eagle-eye-hardware-diagnosis"},
+	"mooncake":        {"mooncake-master", "mooncake-metadata"},
+	"pd-orchestrator": {"pd-orchestrator-elastic-scaler", "pd-orchestrator-tidal", "pd-orchestrator-rsg"},
+}
+
+// disabledComponents returns the set of component keys to suppress for this
+// InferNexService. It reads infernex.io/disabled-components off the linked
+// LLMInferenceService (sourceRef path) or off the InferNexService itself (direct path),
+// mirroring linkedLLMIsStopped so the toggle propagates on annotation change.
+func (r *InferNexServiceReconciler) disabledComponents(
+	ctx context.Context,
+	infsvc *infernexv1alpha1.InferNexService,
+) (map[string]struct{}, error) {
+	var raw string
+	if infsvc.Spec.SourceRef == nil {
+		raw = infsvc.GetAnnotations()[infernexDisabledComponentsAnnotationKey]
+	} else {
+		sourceNS := infsvc.Spec.SourceRef.Namespace
+		if sourceNS == "" {
+			sourceNS = infsvc.Namespace
+		}
+		llm, err := r.getLinkedLLM(ctx, infsvc, sourceNS, strings.TrimSpace(infsvc.Spec.SourceRef.Name))
+		if err != nil {
+			if apierrors.IsNotFound(err) {
+				return nil, nil
+			}
+			return nil, err
+		}
+		raw = llm.GetAnnotations()[infernexDisabledComponentsAnnotationKey]
+	}
+	return parseDisabledComponents(raw), nil
+}
+
+func parseDisabledComponents(raw string) map[string]struct{} {
+	out := map[string]struct{}{}
+	for _, tok := range strings.Split(raw, ",") {
+		tok = strings.TrimSpace(tok)
+		if tok == "" {
+			continue
+		}
+		if expanded, ok := componentGroupAliases[tok]; ok {
+			for _, c := range expanded {
+				out[c] = struct{}{}
+			}
+			continue
+		}
+		out[tok] = struct{}{}
+	}
+	return out
+}
+
 func (r *InferNexServiceReconciler) getLinkedLLM(
 	ctx context.Context,
 	infsvc *infernexv1alpha1.InferNexService,
