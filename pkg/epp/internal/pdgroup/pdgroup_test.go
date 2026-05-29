@@ -10,9 +10,10 @@
  * See the Mulan PSL v2 for more details.
  */
 
-package utils
+package pdgroup
 
 import (
+	"maps"
 	"testing"
 
 	metav1types "k8s.io/apimachinery/pkg/types"
@@ -190,7 +191,7 @@ func newTestEndpoint(name string, labels map[string]string) fwkscheduling.Endpoi
 		PodName:        name,
 		Address:        name + ".svc.cluster.local",
 		Port:           "8080",
-		Labels:         cloneLabels(labels),
+		Labels:         maps.Clone(labels),
 	}
 	return fwkscheduling.NewEndpoint(metadata, fwkdl.NewMetrics(), fwkdl.NewAttributes())
 }
@@ -201,7 +202,7 @@ func newTestEndpointWithoutMetrics(name string, labels map[string]string) fwksch
 		PodName:        name,
 		Address:        name + ".svc.cluster.local",
 		Port:           "8080",
-		Labels:         cloneLabels(labels),
+		Labels:         maps.Clone(labels),
 	}
 	return fwkscheduling.NewEndpoint(metadata, nil, fwkdl.NewAttributes())
 }

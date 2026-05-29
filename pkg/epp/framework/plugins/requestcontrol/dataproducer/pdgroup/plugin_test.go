@@ -23,7 +23,7 @@ import (
 	fwkscheduling "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/scheduling"
 	latencyattr "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/plugins/datalayer/attribute/latency"
 
-	"hermes-router/pkg/epp/internal/utils"
+	pdg "hermes-router/pkg/epp/internal/pdgroup"
 )
 
 const (
@@ -88,7 +88,7 @@ func TestPrepareRequestDataPublishesGroupInfoToUniqueLeader(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	info, ok := utils.Get(leader)
+	info, ok := pdg.Get(leader)
 	if !ok {
 		t.Fatal("expected leader endpoint to receive PDGroupInfo")
 	}
@@ -98,22 +98,22 @@ func TestPrepareRequestDataPublishesGroupInfoToUniqueLeader(t *testing.T) {
 	if len(info.PrefillPods) != 2 || len(info.DecodePods) != 2 {
 		t.Fatalf("unexpected pod counts: %+v", info)
 	}
-	if _, ok := utils.Get(prefillA); ok {
+	if _, ok := pdg.Get(prefillA); ok {
 		t.Fatal("did not expect prefill endpoint to receive leader attribute")
 	}
-	if _, ok := utils.Get(prefillB); ok {
+	if _, ok := pdg.Get(prefillB); ok {
 		t.Fatal("did not expect prefill endpoint to receive leader attribute")
 	}
-	if _, ok := utils.Get(decodeA); ok {
+	if _, ok := pdg.Get(decodeA); ok {
 		t.Fatal("did not expect decode endpoint to receive leader attribute")
 	}
-	if _, ok := utils.Get(decodeB); ok {
+	if _, ok := pdg.Get(decodeB); ok {
 		t.Fatal("did not expect decode endpoint to receive leader attribute")
 	}
-	if _, ok := utils.Get(invalidLeader); ok {
+	if _, ok := pdg.Get(invalidLeader); ok {
 		t.Fatal("did not expect invalid group leader to receive PDGroupInfo")
 	}
-	if _, ok := utils.Get(aggregate); ok {
+	if _, ok := pdg.Get(aggregate); ok {
 		t.Fatal("did not expect aggregate endpoint to receive PDGroupInfo")
 	}
 }
@@ -135,7 +135,7 @@ func TestPrepareRequestDataKeepsMemberAttributesVisibleAfterGroupCreation(t *tes
 	}
 	prefill.Put(latencyattr.LatencyPredictionInfoKey, latencyattr.NewLatencyPredictionInfo(true, true, 0, 0, 11, 1))
 
-	info, ok := utils.GetDirect(leader)
+	info, ok := pdg.GetDirect(leader)
 	if !ok || len(info.PrefillPods) != 1 {
 		t.Fatalf("expected leader group info, got %+v", info)
 	}
@@ -163,15 +163,15 @@ func TestPrepareRequestDataPicksFirstLeaderWhenMultiple(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	infoA, okA := utils.Get(leaderA)
-	infoB, okB := utils.Get(leaderB)
+	infoA, okA := pdg.Get(leaderA)
+	infoB, okB := pdg.Get(leaderB)
 	if !okA && !okB {
 		t.Fatal("expected exactly one leader to receive PDGroupInfo")
 	}
 	if okA && okB {
 		t.Fatal("expected exactly one leader to receive PDGroupInfo, got two")
 	}
-	var info *utils.PDGroupInfo
+	var info *pdg.PDGroupInfo
 	if okA {
 		info = infoA
 	} else {
@@ -201,11 +201,11 @@ func TestPrepareRequestDataPublishesIndependentInfosForMultipleValidGroups(t *te
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	groupAInfo, ok := utils.Get(groupALeader)
+	groupAInfo, ok := pdg.Get(groupALeader)
 	if !ok || groupAInfo.GroupID != "group-a" {
 		t.Fatalf("expected group-a info, got %+v", groupAInfo)
 	}
-	groupBInfo, ok := utils.Get(groupBLeader)
+	groupBInfo, ok := pdg.Get(groupBLeader)
 	if !ok || groupBInfo.GroupID != "group-b" {
 		t.Fatalf("expected group-b info, got %+v", groupBInfo)
 	}
@@ -226,7 +226,7 @@ func TestPrepareRequestDataSkipsGroupMissingDecode(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if _, ok := utils.Get(leader); ok {
+	if _, ok := pdg.Get(leader); ok {
 		t.Fatal("did not expect PDGroupInfo for group missing decode")
 	}
 }
@@ -261,7 +261,7 @@ func TestPrepareRequestDataSkipsBlankGroupID(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if _, ok := utils.Get(leader); ok {
+	if _, ok := pdg.Get(leader); ok {
 		t.Fatal("did not expect PDGroupInfo for blank group ID")
 	}
 }
@@ -276,11 +276,11 @@ func TestProducesDeclaresPDGroupAttribute(t *testing.T) {
 	})
 
 	produces := producer.Produces()
-	value, ok := produces[utils.AttributeKey]
+	value, ok := produces[pdg.AttributeKey]
 	if !ok {
-		t.Fatalf("expected produced key %q", utils.AttributeKey)
+		t.Fatalf("expected produced key %q", pdg.AttributeKey)
 	}
-	if _, ok := value.(*utils.PDGroupInfo); !ok {
+	if _, ok := value.(*pdg.PDGroupInfo); !ok {
 		t.Fatalf("expected PDGroupInfo prototype, got %T", value)
 	}
 }

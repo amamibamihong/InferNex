@@ -29,7 +29,7 @@ import (
 
 	tokenizedpromptattr "hermes-router/pkg/epp/framework/plugins/datalayer/attribute/tokenizedprompt"
 	"hermes-router/pkg/epp/internal/endpointmeta"
-	"hermes-router/pkg/epp/internal/utils"
+	"hermes-router/pkg/epp/internal/testutil"
 )
 
 func TestPrepareRequestDataPublishesPrefixCacheMatchInfo(t *testing.T) {
@@ -161,7 +161,7 @@ func TestPrepareRequestDataFiltersByTargetPodSelector(t *testing.T) {
 }
 
 func TestPrepareRequestDataLogsCacheIndexerScoresAndSummary(t *testing.T) {
-	ctx, sink := utils.ContextWithRecordingLogger()
+	ctx, sink := testutil.ContextWithRecordingLogger()
 	client := &mockHTTPClient{
 		t:            t,
 		responseBody: `{"server_score_list":[{"server_ip":"10.0.40.2","l1_hit_ratio":0.75,"l3_hit_ratio":0.50},{"server_ip":"10.0.40.3","l1_hit_ratio":0.25,"l3_hit_ratio":0.50},{"server_ip":"10.0.40.4","l1_hit_ratio":0.10,"l3_hit_ratio":0.90},{"server_ip":"10.0.40.5","l1_hit_ratio":0.00,"l3_hit_ratio":0.00}],"message":"","status":0}`,
@@ -211,7 +211,7 @@ func TestPrepareRequestDataLogsCacheIndexerScoresAndSummary(t *testing.T) {
 }
 
 func TestPrepareRequestDataLogsSkipWhenTokenIDsMissing(t *testing.T) {
-	ctx, sink := utils.ContextWithRecordingLogger()
+	ctx, sink := testutil.ContextWithRecordingLogger()
 	producer := New("producer", Config{
 		CacheIndexerAddress: "http://cache-indexer:8080",
 		BlockSize:           4,
@@ -234,7 +234,7 @@ func TestPrepareRequestDataLogsSkipWhenTokenIDsMissing(t *testing.T) {
 }
 
 func TestPrepareRequestDataLogsErrorWhenIndexerFails(t *testing.T) {
-	ctx, sink := utils.ContextWithRecordingLogger()
+	ctx, sink := testutil.ContextWithRecordingLogger()
 	producer := New("producer", Config{
 		CacheIndexerAddress: "http://cache-indexer:8080",
 		BlockSize:           4,

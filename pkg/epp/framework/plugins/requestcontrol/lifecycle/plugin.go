@@ -18,6 +18,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"reflect"
 	"time"
 
@@ -33,6 +34,7 @@ import (
 	npuattr "hermes-router/pkg/epp/framework/plugins/datalayer/attribute/npu"
 	"hermes-router/pkg/epp/framework/plugins/requestcontrol/prerequest"
 	internalinflight "hermes-router/pkg/epp/internal/inflight"
+	"hermes-router/pkg/epp/internal/pdgroup"
 	"hermes-router/pkg/epp/internal/score"
 	"hermes-router/pkg/epp/internal/utils"
 )
@@ -388,7 +390,7 @@ func canTrackResponse(
 }
 
 func selectedPDRouteEndpoints(selected fwkscheduling.Endpoint) (fwkscheduling.Endpoint, fwkscheduling.Endpoint, bool) {
-	info, ok := utils.GetDirect(selected)
+	info, ok := pdgroup.GetDirect(selected)
 	if !ok || info == nil {
 		return nil, nil, false
 	}
@@ -442,8 +444,8 @@ func endpointMetricsSnapshot(metrics *fwkdl.Metrics) *internalinflight.EndpointM
 		return nil
 	}
 	return &internalinflight.EndpointMetricsSnapshot{
-		ActiveModels:            cloneIntMap(metrics.ActiveModels),
-		WaitingModels:           cloneIntMap(metrics.WaitingModels),
+		ActiveModels:            maps.Clone(metrics.ActiveModels),
+		WaitingModels:           maps.Clone(metrics.WaitingModels),
 		MaxActiveModels:         metrics.MaxActiveModels,
 		RunningRequestsSize:     metrics.RunningRequestsSize,
 		WaitingQueueSize:        metrics.WaitingQueueSize,
@@ -489,17 +491,6 @@ func endpointNPUSnapshot(endpoint fwkscheduling.Endpoint) *internalinflight.NPUS
 		HBMBandwidthUtilizationMax: state.HBMBandwidthUtilizationMax,
 		Devices:                    devices,
 	}
-}
-
-func cloneIntMap(source map[string]int) map[string]int {
-	if source == nil {
-		return nil
-	}
-	cloned := make(map[string]int, len(source))
-	for key, value := range source {
-		cloned[key] = value
-	}
-	return cloned
 }
 
 func registerShutdownClose(handle fwkplugin.Handle, store *internalinflight.Store) {

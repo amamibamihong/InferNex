@@ -27,6 +27,7 @@ import (
 	fwkscheduling "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/scheduling"
 
 	"hermes-router/pkg/epp/internal/endpointmeta"
+	"hermes-router/pkg/epp/internal/pdgroup"
 	"hermes-router/pkg/epp/internal/utils"
 )
 
@@ -109,7 +110,7 @@ func selectedLeaderRoute(leader fwkscheduling.Endpoint) *Route {
 	if leader == nil {
 		return nil
 	}
-	info, ok := utils.GetDirect(leader)
+	info, ok := pdgroup.GetDirect(leader)
 	if !ok || info == nil {
 		return nil
 	}
@@ -129,7 +130,7 @@ func selectedLeaderRoute(leader fwkscheduling.Endpoint) *Route {
 	}
 }
 
-func selectedPDRouteEndpoints(info *utils.PDGroupInfo) (fwkscheduling.Endpoint, fwkscheduling.Endpoint, bool) {
+func selectedPDRouteEndpoints(info *pdgroup.PDGroupInfo) (fwkscheduling.Endpoint, fwkscheduling.Endpoint, bool) {
 	if info.SelectedPrefillPod == nil || info.SelectedDecodePod == nil {
 		return nil, nil, false
 	}

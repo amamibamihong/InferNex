@@ -24,8 +24,8 @@ import (
 	latencyattr "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/plugins/datalayer/attribute/latency"
 
 	predictioninputattr "hermes-router/pkg/epp/framework/plugins/datalayer/attribute/predictioninput"
+	"hermes-router/pkg/epp/internal/pdgroup"
 	"hermes-router/pkg/epp/internal/predictiondata"
-	"hermes-router/pkg/epp/internal/utils"
 )
 
 func (s *Scorer) dispatchPredictions(
@@ -118,7 +118,7 @@ func collectFeatureInputs(endpoints []fwkscheduling.Endpoint) featureInputCollec
 	}
 
 	for _, endpoint := range endpoints {
-		if info, ok := utils.GetDirect(endpoint); ok {
+		if info, ok := pdgroup.GetDirect(endpoint); ok {
 			collectGroupFeatureInputs(info, appendEndpoint)
 			groups = append(groups, predictionGroup{leader: endpoint, info: info})
 			continue
@@ -135,7 +135,7 @@ func collectFeatureInputs(endpoints []fwkscheduling.Endpoint) featureInputCollec
 
 type predictionGroup struct {
 	leader fwkscheduling.Endpoint
-	info   *utils.PDGroupInfo
+	info   *pdgroup.PDGroupInfo
 }
 
 func endpointKey(endpoint fwkscheduling.Endpoint) string {
@@ -155,7 +155,7 @@ func endpointKey(endpoint fwkscheduling.Endpoint) string {
 	return endpoint.String()
 }
 
-func collectGroupFeatureInputs(info *utils.PDGroupInfo, appendEndpoint func(fwkscheduling.Endpoint)) {
+func collectGroupFeatureInputs(info *pdgroup.PDGroupInfo, appendEndpoint func(fwkscheduling.Endpoint)) {
 	if info == nil || appendEndpoint == nil {
 		return
 	}
@@ -215,7 +215,7 @@ func publishGroups(groups []predictionGroup) {
 		if group.leader == nil || group.info == nil {
 			continue
 		}
-		utils.SetOwned(group.leader, group.info)
+		pdgroup.SetOwned(group.leader, group.info)
 	}
 }
 

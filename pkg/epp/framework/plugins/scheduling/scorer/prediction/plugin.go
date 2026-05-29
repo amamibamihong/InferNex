@@ -24,11 +24,11 @@ import (
 	"github.com/go-logr/logr"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 	logutil "sigs.k8s.io/gateway-api-inference-extension/pkg/common/observability/logging"
-	fwkdl "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/datalayer"
 	fwkplugin "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/plugin"
 	fwkscheduling "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/scheduling"
 	latencyattr "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/plugins/datalayer/attribute/latency"
 
+	"hermes-router/pkg/epp/internal/pdgroup"
 	"hermes-router/pkg/epp/internal/score"
 	"hermes-router/pkg/epp/internal/utils"
 )
@@ -188,9 +188,9 @@ func (s *Scorer) Score(
 	}
 
 	for _, endpoint := range pods {
-		if info, ok := utils.GetDirect(endpoint); ok {
+		if info, ok := pdgroup.GetDirect(endpoint); ok {
 			groupScore, updated := s.scoreGroup(logger, info)
-			utils.SetOwned(endpoint, updated)
+			pdgroup.SetOwned(endpoint, updated)
 			if endpoint != nil {
 				scores[endpoint] = groupScore
 			}
@@ -207,9 +207,9 @@ func (s *Scorer) Score(
 	return scores
 }
 
-func (s *Scorer) scoreGroup(logger logr.Logger, info *utils.PDGroupInfo) (float64, *utils.PDGroupInfo) {
-	updated := utils.Clone(info)
-	if err := utils.Validate(updated); err != nil {
+func (s *Scorer) scoreGroup(logger logr.Logger, info *pdgroup.PDGroupInfo) (float64, *pdgroup.PDGroupInfo) {
+	updated := pdgroup.Clone(info)
+	if err := pdgroup.Validate(updated); err != nil {
 		logger.V(logutil.DEFAULT).Info(
 			"Prediction scorer failed open for PD group because group metadata is invalid",
 			"groupID", groupIDLogValue(updated),
@@ -218,7 +218,7 @@ func (s *Scorer) scoreGroup(logger logr.Logger, info *utils.PDGroupInfo) (float6
 		return 0, updated
 	}
 	groupID := groupIDLogValue(updated)
-	inspection := utils.InspectPDGroupMembers(
+	inspection := pdgroup.InspectPDGroupMembers(
 		updated,
 		func(endpoint fwkscheduling.Endpoint) bool {
 			_, ok := ttftPrediction(endpoint)
@@ -252,7 +252,7 @@ func (s *Scorer) scoreGroup(logger logr.Logger, info *utils.PDGroupInfo) (float6
 	return s.scoreFallbackGroup(updated)
 }
 
-func (s *Scorer) predictedGroupScore(info *utils.PDGroupInfo) (float64, *utils.PDGroupInfo) {
+func (s *Scorer) predictedGroupScore(info *pdgroup.PDGroupInfo) (float64, *pdgroup.PDGroupInfo) {
 	bestPrefill, bestPrefillBadness := s.bestByPredictedTTFT(info.PrefillPods)
 	bestDecode, bestDecodeBadness := s.bestByPredictedTPOT(info.DecodePods)
 	if bestPrefill == nil || bestDecode == nil {
@@ -268,7 +268,7 @@ func (s *Scorer) predictedGroupScore(info *utils.PDGroupInfo) (float64, *utils.P
 	return score.FromBadness(groupBadness), info
 }
 
-func (s *Scorer) scoreFallbackGroup(info *utils.PDGroupInfo) (float64, *utils.PDGroupInfo) {
+func (s *Scorer) scoreFallbackGroup(info *pdgroup.PDGroupInfo) (float64, *pdgroup.PDGroupInfo) {
 	maxPrefillQueue := maxWaitingQueueFromScored(info.PrefillPods)
 	maxPrefillInflight := score.MaxInflightTokensFromScored(info.PrefillPods)
 	bestPrefill, bestPrefillBadness := s.bestPrefillFallback(info.PrefillPods, maxPrefillQueue, maxPrefillInflight)
@@ -291,26 +291,10 @@ func (s *Scorer) bestPrefillFallback(
 	maxQueue int,
 	maxInflight float64,
 ) (*fwkscheduling.ScoredEndpoint, float64) {
-	bestIndices := make([]int, 0, 1)
-	bestBadness := 0.0
-	for i := range pods {
-		badness := s.prefillBadness(pods[i].Endpoint, maxQueue, maxInflight)
-		pods[i].Score = score.FromBadness(badness)
-		switch {
-		case len(bestIndices) == 0 || badness < bestBadness:
-			bestIndices = []int{i}
-			bestBadness = badness
-		case badness == bestBadness:
-			bestIndices = append(bestIndices, i)
-		default:
-			continue
-		}
-	}
-	if len(bestIndices) == 0 {
-		return nil, maxMissingBadness
-	}
-	selected := pods[utils.PickTiedIndex(bestIndices, s.nextRandIntn)]
-	return &selected, bestBadness
+	return score.SelectBestScoredEndpoint(pods, s.nextRandIntn, maxMissingBadness,
+		func(endpoint fwkscheduling.Endpoint) (float64, bool) {
+			return s.prefillBadness(endpoint, maxQueue, maxInflight), true
+		})
 }
 
 func (s *Scorer) bestDecodeFallback(
@@ -318,26 +302,10 @@ func (s *Scorer) bestDecodeFallback(
 	maxQueue int,
 	maxInflight float64,
 ) (*fwkscheduling.ScoredEndpoint, float64) {
-	bestIndices := make([]int, 0, 1)
-	bestBadness := 0.0
-	for i := range pods {
-		badness := s.decodeBadness(pods[i].Endpoint, maxQueue, maxInflight)
-		pods[i].Score = score.FromBadness(badness)
-		switch {
-		case len(bestIndices) == 0 || badness < bestBadness:
-			bestIndices = []int{i}
-			bestBadness = badness
-		case badness == bestBadness:
-			bestIndices = append(bestIndices, i)
-		default:
-			continue
-		}
-	}
-	if len(bestIndices) == 0 {
-		return nil, maxMissingBadness
-	}
-	selected := pods[utils.PickTiedIndex(bestIndices, s.nextRandIntn)]
-	return &selected, bestBadness
+	return score.SelectBestScoredEndpoint(pods, s.nextRandIntn, maxMissingBadness,
+		func(endpoint fwkscheduling.Endpoint) (float64, bool) {
+			return s.decodeBadness(endpoint, maxQueue, maxInflight), true
+		})
 }
 
 func (s *Scorer) nextRandIntn(count int) int {
@@ -353,7 +321,7 @@ func (s *Scorer) nextRandIntn(count int) int {
 }
 
 func (s *Scorer) prefillBadness(endpoint fwkscheduling.Endpoint, maxQueue int, maxInflight float64) float64 {
-	metrics := zeroMetrics(endpoint)
+	metrics := score.ZeroMetrics(endpoint)
 	badness, _ := score.WeightedBadness([]score.Signal{
 		{Name: "kv-cache-usage", Weight: s.kvWeight, Badness: metrics.KVCacheUsagePercent / percentScale},
 		{Name: "waiting-queue", Weight: s.queueWeight, Badness: relativeValue(metrics.WaitingQueueSize, maxQueue)},
@@ -368,7 +336,7 @@ func (s *Scorer) prefillBadness(endpoint fwkscheduling.Endpoint, maxQueue int, m
 }
 
 func (s *Scorer) decodeBadness(endpoint fwkscheduling.Endpoint, maxQueue int, maxInflight float64) float64 {
-	metrics := zeroMetrics(endpoint)
+	metrics := score.ZeroMetrics(endpoint)
 	badness, _ := score.WeightedBadness([]score.Signal{
 		{Name: "kv-cache-usage", Weight: s.kvWeight, Badness: metrics.KVCacheUsagePercent / percentScale},
 		{Name: "waiting-queue", Weight: s.queueWeight, Badness: relativeValue(metrics.WaitingQueueSize, maxQueue)},
@@ -395,7 +363,7 @@ func (s *Scorer) scoreAggregate(
 		})
 		return score.FromBadness(badness)
 	}
-	metrics := zeroMetrics(endpoint)
+	metrics := score.ZeroMetrics(endpoint)
 	badness, _ := score.WeightedBadness([]score.Signal{
 		{Name: "kv-cache-usage", Weight: s.kvWeight, Badness: metrics.KVCacheUsagePercent / percentScale},
 		{Name: "waiting-queue", Weight: s.queueWeight, Badness: relativeValue(metrics.WaitingQueueSize, maxQueue)},
@@ -412,7 +380,7 @@ func (s *Scorer) scoreAggregate(
 func aggregateEndpoints(pods []fwkscheduling.Endpoint) []fwkscheduling.Endpoint {
 	aggregate := make([]fwkscheduling.Endpoint, 0, len(pods))
 	for _, endpoint := range pods {
-		if _, ok := utils.GetDirect(endpoint); ok {
+		if _, ok := pdgroup.GetDirect(endpoint); ok {
 			continue
 		}
 		aggregate = append(aggregate, endpoint)
@@ -437,58 +405,26 @@ func countMissingAggregatePredictions(pods []fwkscheduling.Endpoint) int {
 // keeps single-pod groups comparable to multi-pod groups without depending on
 // pool composition.
 func (s *Scorer) bestByPredictedTTFT(pods []fwkscheduling.ScoredEndpoint) (*fwkscheduling.ScoredEndpoint, float64) {
-	bestIndices := make([]int, 0, 1)
-	bestBadness := 0.0
-	for i := range pods {
-		ttft, ok := ttftPrediction(pods[i].Endpoint)
-		if !ok {
-			continue
-		}
-		badness := score.LatencyBadnessFromMillis(ttft)
-		pods[i].Score = score.FromBadness(badness)
-		switch {
-		case len(bestIndices) == 0 || badness < bestBadness:
-			bestIndices = []int{i}
-			bestBadness = badness
-		case badness == bestBadness:
-			bestIndices = append(bestIndices, i)
-		default:
-			continue
-		}
-	}
-	if len(bestIndices) == 0 {
-		return nil, 0
-	}
-	selected := pods[utils.PickTiedIndex(bestIndices, s.nextRandIntn)]
-	return &selected, bestBadness
+	return score.SelectBestScoredEndpoint(pods, s.nextRandIntn, 0,
+		func(endpoint fwkscheduling.Endpoint) (float64, bool) {
+			ttft, ok := ttftPrediction(endpoint)
+			if !ok {
+				return 0, false
+			}
+			return score.LatencyBadnessFromMillis(ttft), true
+		})
 }
 
 // bestByPredictedTPOT is the decode-pool counterpart to bestByPredictedTTFT.
 func (s *Scorer) bestByPredictedTPOT(pods []fwkscheduling.ScoredEndpoint) (*fwkscheduling.ScoredEndpoint, float64) {
-	bestIndices := make([]int, 0, 1)
-	bestBadness := 0.0
-	for i := range pods {
-		tpot, ok := tpotPrediction(pods[i].Endpoint)
-		if !ok {
-			continue
-		}
-		badness := score.LatencyBadnessFromMillis(tpot)
-		pods[i].Score = score.FromBadness(badness)
-		switch {
-		case len(bestIndices) == 0 || badness < bestBadness:
-			bestIndices = []int{i}
-			bestBadness = badness
-		case badness == bestBadness:
-			bestIndices = append(bestIndices, i)
-		default:
-			continue
-		}
-	}
-	if len(bestIndices) == 0 {
-		return nil, 0
-	}
-	selected := pods[utils.PickTiedIndex(bestIndices, s.nextRandIntn)]
-	return &selected, bestBadness
+	return score.SelectBestScoredEndpoint(pods, s.nextRandIntn, 0,
+		func(endpoint fwkscheduling.Endpoint) (float64, bool) {
+			tpot, ok := tpotPrediction(endpoint)
+			if !ok {
+				return 0, false
+			}
+			return score.LatencyBadnessFromMillis(tpot), true
+		})
 }
 
 func aggregatePrediction(endpoint fwkscheduling.Endpoint) (*latencyattr.LatencyPredictionInfo, bool) {
@@ -537,26 +473,8 @@ func predictionInfo(endpoint fwkscheduling.Endpoint) (*latencyattr.LatencyPredic
 	return prediction, true
 }
 
-func endpointMetrics(endpoint fwkscheduling.Endpoint) (*fwkdl.Metrics, bool) {
-	if endpoint == nil {
-		return nil, false
-	}
-	metrics := endpoint.GetMetrics()
-	if metrics == nil {
-		return nil, false
-	}
-	return metrics, true
-}
-
-func zeroMetrics(endpoint fwkscheduling.Endpoint) *fwkdl.Metrics {
-	if metrics, ok := endpointMetrics(endpoint); ok {
-		return metrics
-	}
-	return fwkdl.NewMetrics()
-}
-
 func hasMetrics(endpoint fwkscheduling.Endpoint) bool {
-	_, ok := endpointMetrics(endpoint)
+	_, ok := score.EndpointMetrics(endpoint)
 	return ok
 }
 
@@ -574,7 +492,7 @@ func maxWaitingQueue(pods []fwkscheduling.Endpoint) int {
 func maxWaitingQueueFromScored(pods []fwkscheduling.ScoredEndpoint) int {
 	maxQueue := 0
 	for _, pod := range pods {
-		metrics := zeroMetrics(pod.Endpoint)
+		metrics := score.ZeroMetrics(pod.Endpoint)
 		if metrics.WaitingQueueSize > maxQueue {
 			maxQueue = metrics.WaitingQueueSize
 		}
@@ -582,7 +500,7 @@ func maxWaitingQueueFromScored(pods []fwkscheduling.ScoredEndpoint) int {
 	return maxQueue
 }
 
-func groupIDLogValue(info *utils.PDGroupInfo) string {
+func groupIDLogValue(info *pdgroup.PDGroupInfo) string {
 	if info == nil || strings.TrimSpace(info.GroupID) == "" {
 		return "<unknown>"
 	}
@@ -656,7 +574,7 @@ func parseAndValidateParameters(raw json.RawMessage) (Config, error) {
 	if config.PredictorAddress != "" && !strings.HasPrefix(config.PredictorAddress, "unix://") {
 		return Config{}, fmt.Errorf("predictorAddress must use unix://")
 	}
-	if hasNegativeWeight(scorerWeights(config)...) {
+	if score.HasNegativeWeight(scorerWeights(config)...) {
 		return Config{}, fmt.Errorf("weights must be greater than or equal to 0")
 	}
 	if config.TTFTWeight+config.TPOTWeight <= 0 {
@@ -702,15 +620,6 @@ func scorerWeights(config Config) []float64 {
 		config.PrefixWeight,
 		config.InflightWeight,
 	}
-}
-
-func hasNegativeWeight(weights ...float64) bool {
-	for _, weight := range weights {
-		if weight < 0 {
-			return true
-		}
-	}
-	return false
 }
 
 type closeablePredictorClient interface {

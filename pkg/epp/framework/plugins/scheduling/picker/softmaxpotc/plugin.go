@@ -26,7 +26,7 @@ import (
 	fwkplugin "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/plugin"
 	fwkscheduling "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/scheduling"
 
-	"hermes-router/pkg/epp/internal/utils"
+	"hermes-router/pkg/epp/internal/pdgroup"
 )
 
 const (
@@ -90,7 +90,7 @@ func (p *Picker) Pick(
 	_ = ctx
 	_ = cycleState
 	candidates := scoredPods
-	if utils.IsScoredPDMode(scoredPods) {
+	if pdgroup.IsScoredPDMode(scoredPods) {
 		candidates = filterReadyLeaders(scoredPods)
 	}
 	if len(candidates) == 0 {
@@ -196,7 +196,7 @@ func filterReadyLeaders(scoredPods []*fwkscheduling.ScoredEndpoint) []*fwkschedu
 		if scoredPod == nil || scoredPod.Endpoint == nil {
 			continue
 		}
-		info, ok := utils.GetDirect(scoredPod.Endpoint)
+		info, ok := pdgroup.GetDirect(scoredPod.Endpoint)
 		if !ok || !selectedMembersReady(info) {
 			continue
 		}
@@ -205,8 +205,8 @@ func filterReadyLeaders(scoredPods []*fwkscheduling.ScoredEndpoint) []*fwkschedu
 	return leaders
 }
 
-func selectedMembersReady(info *utils.PDGroupInfo) bool {
-	if utils.Validate(info) != nil {
+func selectedMembersReady(info *pdgroup.PDGroupInfo) bool {
+	if pdgroup.Validate(info) != nil {
 		return false
 	}
 	return info.SelectedPrefillPod != nil && info.SelectedPrefillPod.Endpoint != nil &&

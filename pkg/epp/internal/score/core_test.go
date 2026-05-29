@@ -17,9 +17,9 @@ import (
 	"math/rand"
 	"testing"
 
-	fwkscheduling "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/scheduling"
+	"hermes-router/pkg/epp/internal/testutil"
 
-	"hermes-router/pkg/epp/internal/utils"
+	fwkscheduling "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/scheduling"
 )
 
 func TestClamp01(t *testing.T) {
@@ -60,7 +60,7 @@ func TestFromBadnessLinearFlip(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			utils.AssertFloatClose(t, FromBadness(tc.in), tc.want)
+			testutil.AssertFloatClose(t, FromBadness(tc.in), tc.want)
 		})
 	}
 }
@@ -75,7 +75,7 @@ func TestWeightedBadnessAveragesActiveSignals(t *testing.T) {
 		t.Fatal("expected weighted badness to be available")
 	}
 	// (1*0.4 + 3*0.8) / (1+3) = 2.8/4 = 0.7
-	utils.AssertFloatClose(t, got, 0.7)
+	testutil.AssertFloatClose(t, got, 0.7)
 }
 
 func TestWeightedBadnessSkipsNonPositiveWeights(t *testing.T) {
@@ -88,7 +88,7 @@ func TestWeightedBadnessSkipsNonPositiveWeights(t *testing.T) {
 	if !ok {
 		t.Fatal("expected weighted badness to be available")
 	}
-	utils.AssertFloatClose(t, got, 0.3)
+	testutil.AssertFloatClose(t, got, 0.3)
 }
 
 func TestWeightedBadnessReturnsFalseWhenAllSkipped(t *testing.T) {
@@ -111,14 +111,14 @@ func TestWeightedBadnessClampsPerSignalBadness(t *testing.T) {
 		t.Fatal("expected weighted badness to be available")
 	}
 	// (1*1 + 1*0) / 2 = 0.5
-	utils.AssertFloatClose(t, got, 0.5)
+	testutil.AssertFloatClose(t, got, 0.5)
 }
 
 func TestSelectBestPrefillRandomizesEqualBadness(t *testing.T) {
 	rng := rand.New(rand.NewSource(1))
 	weights := PrefillWeights{KVWeight: 1, PrefixWeight: 1, QueueWeight: 1, InflightWeight: 1}
-	first := utils.NewScoredEndpoint("prefill-a", "10.0.31.1", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 2, KVUsage: 20, Running: 0}, nil)
-	second := utils.NewScoredEndpoint("prefill-b", "10.0.31.2", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 2, KVUsage: 20, Running: 0}, nil)
+	first := testutil.NewScoredEndpoint("prefill-a", "10.0.31.1", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 2, KVUsage: 20, Running: 0}, nil)
+	second := testutil.NewScoredEndpoint("prefill-b", "10.0.31.2", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 2, KVUsage: 20, Running: 0}, nil)
 
 	selected, badness := SelectBestPrefill([]fwkscheduling.ScoredEndpoint{first, second}, 2, 0, weights, rng.Intn)
 
@@ -136,8 +136,8 @@ func TestSelectBestPrefillRandomizesEqualBadness(t *testing.T) {
 func TestSelectBestDecodeRandomizesEqualBadness(t *testing.T) {
 	rng := rand.New(rand.NewSource(1))
 	weights := DecodeWeights{RunningWeight: 1, KVWeight: 1, QueueWeight: 1, InflightWeight: 1}
-	first := utils.NewScoredEndpoint("decode-a", "10.0.32.1", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 3, KVUsage: 30, Running: 4}, nil)
-	second := utils.NewScoredEndpoint("decode-b", "10.0.32.2", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 3, KVUsage: 30, Running: 4}, nil)
+	first := testutil.NewScoredEndpoint("decode-a", "10.0.32.1", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 3, KVUsage: 30, Running: 4}, nil)
+	second := testutil.NewScoredEndpoint("decode-b", "10.0.32.2", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 3, KVUsage: 30, Running: 4}, nil)
 
 	selected, badness := SelectBestDecode(
 		[]fwkscheduling.ScoredEndpoint{first, second},

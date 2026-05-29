@@ -20,6 +20,7 @@ import (
 	fwkdl "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/datalayer"
 	fwkscheduling "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/scheduling"
 
+	"hermes-router/pkg/epp/internal/pdgroup"
 	"hermes-router/pkg/epp/internal/utils"
 )
 
@@ -39,7 +40,7 @@ func TestExtractPrimaryRouteReadsSelectedLeaderPods(t *testing.T) {
 	leader := newTestEndpoint(testLeaderName, testLeaderAddress)
 	prefill := newTestEndpoint(testPrefillName, testPrefillAddress)
 	decode := newTestEndpoint(testDecodeName, testDecodeAddress)
-	utils.Set(leader, &utils.PDGroupInfo{
+	pdgroup.Set(leader, &pdgroup.PDGroupInfo{
 		GroupID:            "group-a",
 		PrefillPods:        []fwkscheduling.ScoredEndpoint{{Endpoint: prefill, Score: 0}},
 		DecodePods:         []fwkscheduling.ScoredEndpoint{{Endpoint: decode, Score: 0}},
@@ -75,7 +76,7 @@ func TestExtractPrimaryRouteRejectsIncompleteSelectedLeaderPods(t *testing.T) {
 	leader := newTestEndpoint(testLeaderName, testLeaderAddress)
 	prefill := newTestEndpoint(testPrefillName, testPrefillAddress)
 	decode := newTestEndpoint(testDecodeName, testDecodeAddress)
-	utils.Set(leader, &utils.PDGroupInfo{
+	pdgroup.Set(leader, &pdgroup.PDGroupInfo{
 		GroupID:            "group-a",
 		PrefillPods:        []fwkscheduling.ScoredEndpoint{{Endpoint: prefill, Score: 0}},
 		DecodePods:         []fwkscheduling.ScoredEndpoint{{Endpoint: decode, Score: 0}},
@@ -119,7 +120,7 @@ func TestHeaderHandlerPreRequestInjectsHeaders(t *testing.T) {
 	leader := newTestEndpoint(testLeaderName, testLeaderAddress)
 	prefill := newTestEndpoint(testPrefillName, testPrefillAddress)
 	decode := newTestEndpoint(testDecodeName, testDecodeAddress)
-	utils.Set(leader, &utils.PDGroupInfo{
+	pdgroup.Set(leader, &pdgroup.PDGroupInfo{
 		GroupID:            "group-a",
 		PrefillPods:        []fwkscheduling.ScoredEndpoint{{Endpoint: prefill, Score: 0}},
 		DecodePods:         []fwkscheduling.ScoredEndpoint{{Endpoint: decode, Score: 0}},

@@ -10,8 +10,8 @@
  * See the Mulan PSL v2 for more details.
  */
 
-// Package utils provides shared test-only constructors and runtime utilities for EPP plugins.
-package utils
+// Package testutil provides shared test-only constructors and fakes for EPP plugin tests.
+package testutil
 
 import (
 	"context"

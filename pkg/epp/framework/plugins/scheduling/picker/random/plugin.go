@@ -26,6 +26,7 @@ import (
 	fwkscheduling "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/scheduling"
 
 	endpointmeta "hermes-router/pkg/epp/internal/endpointmeta"
+	"hermes-router/pkg/epp/internal/pdgroup"
 	"hermes-router/pkg/epp/internal/utils"
 )
 
@@ -84,7 +85,7 @@ func (p *Picker) Pick(
 	}
 
 	p.ensureRNG()
-	candidates := utils.PreparePickerCandidates(scoredPods, p.rng)
+	candidates := pdgroup.PreparePickerCandidates(scoredPods, p.rng)
 	if len(candidates) == 0 {
 		return &fwkscheduling.ProfileRunResult{}
 	}

@@ -29,8 +29,9 @@ import (
 	latencyattr "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/plugins/datalayer/attribute/latency"
 	prefixattr "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/plugins/datalayer/attribute/prefix"
 
+	"hermes-router/pkg/epp/internal/pdgroup"
 	"hermes-router/pkg/epp/internal/predictiondata"
-	"hermes-router/pkg/epp/internal/utils"
+	"hermes-router/pkg/epp/internal/testutil"
 )
 
 func TestScoreUsesPredictedLatencyWhenAvailable(t *testing.T) {
@@ -44,8 +45,8 @@ func TestScoreUsesPredictedLatencyWhenAvailable(t *testing.T) {
 
 	// Saturating latency badness: lat/(lat+1000). Fast: ttft=tpot=1ms → both
 	// 1/1001. Slow: ttft=3ms → 3/1003, tpot=1ms → 1/1001.
-	utils.AssertFloatClose(t, scores[fast], 1.0-1.0/1001.0)
-	utils.AssertFloatClose(t, scores[slow], 1.0-(3.0*(3.0/1003.0)+1.0/1001.0)/4.0)
+	testutil.AssertFloatClose(t, scores[fast], 1.0-1.0/1001.0)
+	testutil.AssertFloatClose(t, scores[slow], 1.0-(3.0*(3.0/1003.0)+1.0/1001.0)/4.0)
 	if scores[fast] <= scores[slow] {
 		t.Fatalf("expected fast endpoint score %v to be greater than slow score %v", scores[fast], scores[slow])
 	}
@@ -167,7 +168,7 @@ func TestScoreDispatchSkipsPredictWhenFeaturesMissing(t *testing.T) {
 }
 
 func TestScoreLogsFailOpenReasonWhenFeatureSnapshotMissing(t *testing.T) {
-	ctx, sink := utils.ContextWithRecordingLogger()
+	ctx, sink := testutil.ContextWithRecordingLogger()
 	client := &mockPredictorClient{
 		outputs: []PredictOutput{{InputID: 0, PredictedTTFTMillis: 1, PredictedTPOTMillis: 1}},
 	}
@@ -200,7 +201,7 @@ func TestScoreLogsFailOpenReasonWhenFeatureSnapshotMissing(t *testing.T) {
 }
 
 func TestScoreLogsFailOpenReasonWhenPredictorOutputInvalid(t *testing.T) {
-	ctx, sink := utils.ContextWithRecordingLogger()
+	ctx, sink := testutil.ContextWithRecordingLogger()
 	client := &mockPredictorClient{
 		outputs: []PredictOutput{{InputID: 0, PredictedTTFTMillis: math.NaN(), PredictedTPOTMillis: 1}},
 	}
@@ -243,8 +244,8 @@ func TestScoreFallsBackToSnapshotComposite(t *testing.T) {
 	// Fallback path averages KV, Queue, Prefix (Inflight weight 0 → skipped).
 	// good: (0.2 + 0.25 + 0.25)/3 ≈ 0.2333 → score ≈ 0.7667
 	// bad:  (0.8 + 1.0  + 1.0)/3  ≈ 0.9333 → score ≈ 0.0667
-	utils.AssertFloatClose(t, scores[good], 1.0-(0.2+0.25+0.25)/3.0)
-	utils.AssertFloatClose(t, scores[bad], 1.0-(0.8+1.0+1.0)/3.0)
+	testutil.AssertFloatClose(t, scores[good], 1.0-(0.2+0.25+0.25)/3.0)
+	testutil.AssertFloatClose(t, scores[bad], 1.0-(0.8+1.0+1.0)/3.0)
 	if scores[good] <= scores[bad] {
 		t.Fatalf("expected good endpoint score %v to be greater than bad score %v", scores[good], scores[bad])
 	}
@@ -265,8 +266,8 @@ func TestScoreFallsBackForAllAggregateEndpointsWhenAnyPredictionIsMissing(t *tes
 	// Both pods drop to fallback because the fallback pod has no prediction.
 	// predicted: (2·0.1 + 1·0.2 + 1·0)/4 = 0.1 → score 0.9
 	// fallback:  (2·0.5 + 1·1.0 + 1·0.5)/4 = 0.625 → score 0.375
-	utils.AssertFloatClose(t, scores[predicted], 1.0-0.1)
-	utils.AssertFloatClose(t, scores[fallback], 1.0-0.625)
+	testutil.AssertFloatClose(t, scores[predicted], 1.0-0.1)
+	testutil.AssertFloatClose(t, scores[fallback], 1.0-0.625)
 	if len(scores) != 2 {
 		t.Fatalf("expected scores for both endpoints, got %d", len(scores))
 	}
@@ -287,8 +288,8 @@ func TestScoreUsesPredictionForAllAggregateEndpointsOnlyWhenAllPredictionsExist(
 	// Saturating latency badness:
 	// fast: ttft=200/1200=1/6, tpot=50/1050=1/21 → (0.6·1/6 + 0.4·1/21)/1
 	// slow: ttft=400/1400=2/7, tpot=100/1100=1/11 → (0.6·2/7 + 0.4·1/11)/1
-	utils.AssertFloatClose(t, scores[fast], 1.0-(0.6*(1.0/6.0)+0.4*(1.0/21.0)))
-	utils.AssertFloatClose(t, scores[slow], 1.0-(0.6*(2.0/7.0)+0.4*(1.0/11.0)))
+	testutil.AssertFloatClose(t, scores[fast], 1.0-(0.6*(1.0/6.0)+0.4*(1.0/21.0)))
+	testutil.AssertFloatClose(t, scores[slow], 1.0-(0.6*(2.0/7.0)+0.4*(1.0/11.0)))
 	if scores[fast] <= scores[slow] {
 		t.Fatalf("expected fast predicted endpoint score %v to be greater than slow score %v", scores[fast], scores[slow])
 	}
@@ -304,11 +305,11 @@ func TestScoreFallbackTreatsAllZeroQueueAsZeroBadness(t *testing.T) {
 	// Single cold pod with no queue or KV activity and no prefix info: kv=0,
 	// queue=0 (pool max is 0 → 0/0 = 0 in RelativeValue), prefix=1.
 	// Average over 3 active signals = 1/3 → score = 2/3.
-	utils.AssertFloatClose(t, scores[endpoint], 1.0-1.0/3.0)
+	testutil.AssertFloatClose(t, scores[endpoint], 1.0-1.0/3.0)
 }
 
 func TestScoreLogsFailOpenReasonWhenMetricsMissing(t *testing.T) {
-	ctx, sink := utils.ContextWithRecordingLogger()
+	ctx, sink := testutil.ContextWithRecordingLogger()
 	scorer := New("prediction", Config{TTFTWeight: 1, TPOTWeight: 1, KVWeight: 1, QueueWeight: 1, PrefixWeight: 1})
 	endpoint := newTestEndpointWithoutMetrics("missing-metrics", "10.0.73.4")
 
@@ -333,7 +334,7 @@ func TestScoreReturnsOneForZeroLatency(t *testing.T) {
 
 	scores := scorer.Score(context.Background(), fwkscheduling.NewCycleState(), nil, []fwkscheduling.Endpoint{endpoint})
 
-	utils.AssertFloatClose(t, scores[endpoint], 1.0)
+	testutil.AssertFloatClose(t, scores[endpoint], 1.0)
 }
 
 func TestScoreUsesPDPredictionsPerGroup(t *testing.T) {
@@ -361,13 +362,13 @@ func TestScoreUsesPDPredictionsPerGroup(t *testing.T) {
 	//   group = (3·5/1005 + 1·2/1002)/4
 	// groupB: prefillB ttft=20 → 20/1020, decodeB tpot=4 → 4/1004.
 	//   group = (3·20/1020 + 1·4/1004)/4
-	utils.AssertFloatClose(t, scores[leaderA], 1.0-(3.0*(5.0/1005.0)+1.0*(2.0/1002.0))/4.0)
-	utils.AssertFloatClose(t, scores[leaderB], 1.0-(3.0*(20.0/1020.0)+1.0*(4.0/1004.0))/4.0)
+	testutil.AssertFloatClose(t, scores[leaderA], 1.0-(3.0*(5.0/1005.0)+1.0*(2.0/1002.0))/4.0)
+	testutil.AssertFloatClose(t, scores[leaderB], 1.0-(3.0*(20.0/1020.0)+1.0*(4.0/1004.0))/4.0)
 	if scores[leaderA] <= scores[leaderB] {
 		t.Fatalf("expected predicted group-a score %v to be greater than group-b score %v", scores[leaderA], scores[leaderB])
 	}
 
-	infoA, ok := utils.Get(leaderA)
+	infoA, ok := pdgroup.Get(leaderA)
 	if !ok {
 		t.Fatal("expected PD group info on leader-a")
 	}
@@ -414,7 +415,7 @@ func TestScoreDispatchesPredictionsForPDGroupMembers(t *testing.T) {
 	if client.calls != 1 {
 		t.Fatalf("expected one prediction call for PD members, got %d", client.calls)
 	}
-	info, ok := utils.Get(leader)
+	info, ok := pdgroup.Get(leader)
 	if !ok {
 		t.Fatal("expected PD group info on leader")
 	}
@@ -463,13 +464,13 @@ func TestScoreUsesPerGroupFallbackWhenPredictionsMissing(t *testing.T) {
 	//   best decode = decodeNoPrefix (prefix is not a decode signal):
 	//     (1·0.1 + 1·1.0) / 2 = 1.1/2 = 0.55
 	//   group = (0.6·0.65/3 + 0.4·0.55) / 1
-	utils.AssertFloatClose(t, scores[leaderPredicted], 1.0-(0.6*(10.0/1010.0)+0.4*(4.0/1004.0)))
-	utils.AssertFloatClose(t, scores[leaderFallback], 1.0-(0.6*(0.65/3.0)+0.4*0.55))
+	testutil.AssertFloatClose(t, scores[leaderPredicted], 1.0-(0.6*(10.0/1010.0)+0.4*(4.0/1004.0)))
+	testutil.AssertFloatClose(t, scores[leaderFallback], 1.0-(0.6*(0.65/3.0)+0.4*0.55))
 	if scores[leaderPredicted] <= scores[leaderFallback] {
 		t.Fatalf("expected predicted group score %v to be greater than fallback group score %v", scores[leaderPredicted], scores[leaderFallback])
 	}
 
-	infoFallback, ok := utils.Get(leaderFallback)
+	infoFallback, ok := pdgroup.Get(leaderFallback)
 	if !ok {
 		t.Fatal("expected PD group info on fallback leader")
 	}
@@ -502,7 +503,7 @@ func TestScoreRandomizesEqualPredictedGroupMembers(t *testing.T) {
 
 	scorer.Score(context.Background(), fwkscheduling.NewCycleState(), nil, []fwkscheduling.Endpoint{leader})
 
-	info, ok := utils.Get(leader)
+	info, ok := pdgroup.Get(leader)
 	if !ok {
 		t.Fatal("expected PD group info on predicted leader")
 	}
@@ -535,7 +536,7 @@ func TestScoreRandomizesEqualFallbackGroupMembers(t *testing.T) {
 
 	scorer.Score(context.Background(), fwkscheduling.NewCycleState(), nil, []fwkscheduling.Endpoint{leader})
 
-	info, ok := utils.Get(leader)
+	info, ok := pdgroup.Get(leader)
 	if !ok {
 		t.Fatal("expected PD group info on fallback leader")
 	}
@@ -559,12 +560,12 @@ func TestFactoryPreservesRawWeights(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected *Scorer, got %T", plugin)
 	}
-	utils.AssertFloatClose(t, scorer.ttftWeight, 3)
-	utils.AssertFloatClose(t, scorer.tpotWeight, 1)
-	utils.AssertFloatClose(t, scorer.kvWeight, 2)
-	utils.AssertFloatClose(t, scorer.queueWeight, 1)
-	utils.AssertFloatClose(t, scorer.prefixWeight, 1)
-	utils.AssertFloatClose(t, scorer.inflightWeight, 1)
+	testutil.AssertFloatClose(t, scorer.ttftWeight, 3)
+	testutil.AssertFloatClose(t, scorer.tpotWeight, 1)
+	testutil.AssertFloatClose(t, scorer.kvWeight, 2)
+	testutil.AssertFloatClose(t, scorer.queueWeight, 1)
+	testutil.AssertFloatClose(t, scorer.prefixWeight, 1)
+	testutil.AssertFloatClose(t, scorer.inflightWeight, 1)
 	if scorer.timeout != 750*time.Millisecond {
 		t.Fatalf("expected configured timeout, got %v", scorer.timeout)
 	}
@@ -674,7 +675,7 @@ func newPDLeader(
 	decodes []fwkscheduling.ScoredEndpoint,
 ) fwkscheduling.Endpoint {
 	leader := newTestEndpoint(name, address)
-	utils.Set(leader, &utils.PDGroupInfo{GroupID: groupID, PrefillPods: prefills, DecodePods: decodes})
+	pdgroup.Set(leader, &pdgroup.PDGroupInfo{GroupID: groupID, PrefillPods: prefills, DecodePods: decodes})
 	return leader
 }
 

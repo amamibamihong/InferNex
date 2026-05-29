@@ -23,7 +23,7 @@ import (
 	fwkplugin "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/plugin"
 	fwkscheduling "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/scheduling"
 
-	"hermes-router/pkg/epp/internal/utils"
+	"hermes-router/pkg/epp/internal/pdgroup"
 )
 
 func TestFactory(t *testing.T) {
@@ -67,13 +67,13 @@ func TestPickChoosesOneLowestScoreCandidate(t *testing.T) {
 func TestPickPreparesPDCandidates(t *testing.T) {
 	picker := &Picker{typedName: fwkplugin.TypedName{Type: PluginType, Name: "min-score"}, rng: rand.New(rand.NewSource(1))}
 	invalidLeader := newMinScoreTestEndpoint("leader-invalid")
-	utils.Set(invalidLeader, &utils.PDGroupInfo{GroupID: "invalid"})
+	pdgroup.Set(invalidLeader, &pdgroup.PDGroupInfo{GroupID: "invalid"})
 
 	readyLeader := newMinScoreTestEndpoint("leader-ready")
-	utils.Set(readyLeader, newMinScoreTestGroupInfo("group-ready", "prefill-ready", "decode-ready"))
+	pdgroup.Set(readyLeader, newMinScoreTestGroupInfo("group-ready", "prefill-ready", "decode-ready"))
 
 	pendingLeader := newMinScoreTestEndpoint("leader-pending")
-	utils.Set(pendingLeader, &utils.PDGroupInfo{
+	pdgroup.Set(pendingLeader, &pdgroup.PDGroupInfo{
 		GroupID:     "group-pending",
 		PrefillPods: []fwkscheduling.ScoredEndpoint{{Endpoint: newMinScoreTestEndpoint("prefill-pending"), Score: 0.3}},
 		DecodePods:  []fwkscheduling.ScoredEndpoint{{Endpoint: newMinScoreTestEndpoint("decode-pending"), Score: 0.4}},
@@ -90,7 +90,7 @@ func TestPickPreparesPDCandidates(t *testing.T) {
 	if !fwkscheduling.EndpointComparer(result.TargetEndpoints[0], pendingLeader) {
 		t.Fatal("expected lowest score valid PD leader to be selected")
 	}
-	preparedInfo, ok := utils.Get(pendingLeader)
+	preparedInfo, ok := pdgroup.Get(pendingLeader)
 	if !ok {
 		t.Fatal("expected selected PD leader to retain PD metadata")
 	}
@@ -113,10 +113,10 @@ func newMinScoreTestScoredPod(name string, score float64) *fwkscheduling.ScoredE
 	return &fwkscheduling.ScoredEndpoint{Endpoint: newMinScoreTestEndpoint(name), Score: score}
 }
 
-func newMinScoreTestGroupInfo(groupID, prefillName, decodeName string) *utils.PDGroupInfo {
+func newMinScoreTestGroupInfo(groupID, prefillName, decodeName string) *pdgroup.PDGroupInfo {
 	prefill := fwkscheduling.ScoredEndpoint{Endpoint: newMinScoreTestEndpoint(prefillName), Score: 0.1}
 	decode := fwkscheduling.ScoredEndpoint{Endpoint: newMinScoreTestEndpoint(decodeName), Score: 0.2}
-	return &utils.PDGroupInfo{
+	return &pdgroup.PDGroupInfo{
 		GroupID:            groupID,
 		PrefillPods:        []fwkscheduling.ScoredEndpoint{prefill},
 		DecodePods:         []fwkscheduling.ScoredEndpoint{decode},

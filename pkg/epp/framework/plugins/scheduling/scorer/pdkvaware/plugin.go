@@ -24,6 +24,7 @@ import (
 	fwkplugin "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/plugin"
 	fwkscheduling "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/scheduling"
 
+	"hermes-router/pkg/epp/internal/pdgroup"
 	"hermes-router/pkg/epp/internal/score"
 	"hermes-router/pkg/epp/internal/utils"
 )
@@ -37,13 +38,11 @@ const (
 
 type pluginParameters struct {
 	PrefillKVUsageWeight  *float64 `json:"prefillKVUsageWeight,omitempty"`
-	LegacyPrefillKVWeight *float64 `json:"prefillKVWeight,omitempty"`
 	PrefillPrefixWeight   *float64 `json:"prefillPrefixWeight,omitempty"`
 	PrefillQueueWeight    *float64 `json:"prefillQueueWeight,omitempty"`
 	PrefillInflightWeight *float64 `json:"prefillInflightWeight,omitempty"`
 	DecodeRunningWeight   *float64 `json:"decodeRunningWeight,omitempty"`
 	DecodeKVUsageWeight   *float64 `json:"decodeKVUsageWeight,omitempty"`
-	LegacyDecodeKVWeight  *float64 `json:"decodeKVWeight,omitempty"`
 	DecodeQueueWeight     *float64 `json:"decodeQueueWeight,omitempty"`
 	DecodeInflightWeight  *float64 `json:"decodeInflightWeight,omitempty"`
 	PrefillScoreWeight    *float64 `json:"prefillScoreWeight,omitempty"`
@@ -125,7 +124,7 @@ func (s *PDKVCacheAwareScorer) Score(
 	scores := make(map[fwkscheduling.Endpoint]float64, len(pods))
 
 	for _, endpoint := range pods {
-		info, ok := utils.GetDirect(endpoint)
+		info, ok := pdgroup.GetDirect(endpoint)
 		if !ok {
 			continue
 		}
@@ -139,7 +138,7 @@ func (s *PDKVCacheAwareScorer) Score(
 		if !ok {
 			continue
 		}
-		utils.SetOwned(endpoint, updated)
+		pdgroup.SetOwned(endpoint, updated)
 		if endpoint != nil {
 			scores[endpoint] = groupScore
 		}
@@ -194,9 +193,6 @@ func parseAndValidateParameters(raw json.RawMessage) (Config, error) {
 	if params.PrefillKVUsageWeight != nil {
 		config.PrefillKVUsageWeight = *params.PrefillKVUsageWeight
 		hasPrefillWeights = true
-	} else if params.LegacyPrefillKVWeight != nil {
-		config.PrefillKVUsageWeight = *params.LegacyPrefillKVWeight
-		hasPrefillWeights = true
 	}
 	if params.PrefillPrefixWeight != nil {
 		config.PrefillPrefixWeight = *params.PrefillPrefixWeight
@@ -217,9 +213,6 @@ func parseAndValidateParameters(raw json.RawMessage) (Config, error) {
 	}
 	if params.DecodeKVUsageWeight != nil {
 		config.DecodeKVUsageWeight = *params.DecodeKVUsageWeight
-		hasDecodeWeights = true
-	} else if params.LegacyDecodeKVWeight != nil {
-		config.DecodeKVUsageWeight = *params.LegacyDecodeKVWeight
 		hasDecodeWeights = true
 	}
 	if params.DecodeQueueWeight != nil {
@@ -291,7 +284,7 @@ func decodeBadnessSum(config Config) float64 {
 }
 
 func validWeights(config Config) bool {
-	if hasNegativeWeight(pdkvWeights(config)...) {
+	if score.HasNegativeWeight(pdkvWeights(config)...) {
 		return false
 	}
 	return prefillBadnessSum(config) > 0 &&
@@ -312,13 +305,4 @@ func pdkvWeights(config Config) []float64 {
 		config.PrefillScoreWeight,
 		config.DecodeScoreWeight,
 	}
-}
-
-func hasNegativeWeight(weights ...float64) bool {
-	for _, weight := range weights {
-		if weight < 0 {
-			return true
-		}
-	}
-	return false
 }

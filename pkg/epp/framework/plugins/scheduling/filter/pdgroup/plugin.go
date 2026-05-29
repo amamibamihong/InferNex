@@ -22,7 +22,7 @@ import (
 	fwkplugin "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/plugin"
 	fwkscheduling "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/scheduling"
 
-	"hermes-router/pkg/epp/internal/utils"
+	pdg "hermes-router/pkg/epp/internal/pdgroup"
 )
 
 // PluginType is the registered plugin type identifier.
@@ -64,12 +64,12 @@ func (f *Filter) Filter(
 	_ = state
 	_ = request
 	validLeaders := make([]fwkscheduling.Endpoint, 0)
-	groupInfos := make([]*utils.PDGroupInfo, 0)
+	groupInfos := make([]*pdg.PDGroupInfo, 0)
 	for _, endpoint := range pods {
-		info, ok := utils.GetDirect(endpoint)
+		info, ok := pdg.GetDirect(endpoint)
 		if ok {
 			groupInfos = append(groupInfos, info)
-			if utils.Validate(info) == nil {
+			if pdg.Validate(info) == nil {
 				validLeaders = append(validLeaders, endpoint)
 			}
 		}
@@ -80,7 +80,7 @@ func (f *Filter) Filter(
 
 	filtered := make([]fwkscheduling.Endpoint, 0, len(pods))
 	for _, endpoint := range pods {
-		if _, ok := utils.GetDirect(endpoint); ok {
+		if _, ok := pdg.GetDirect(endpoint); ok {
 			continue
 		}
 		if isPDMember(endpoint, groupInfos) {
@@ -91,9 +91,9 @@ func (f *Filter) Filter(
 	return filtered
 }
 
-func isPDMember(endpoint fwkscheduling.Endpoint, groups []*utils.PDGroupInfo) bool {
+func isPDMember(endpoint fwkscheduling.Endpoint, groups []*pdg.PDGroupInfo) bool {
 	for _, info := range groups {
-		if utils.ContainsMember(info, endpoint) {
+		if pdg.ContainsMember(info, endpoint) {
 			return true
 		}
 	}

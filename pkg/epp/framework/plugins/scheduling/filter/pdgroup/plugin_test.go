@@ -20,7 +20,7 @@ import (
 	fwkdl "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/datalayer"
 	fwkscheduling "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/scheduling"
 
-	"hermes-router/pkg/epp/internal/utils"
+	pdg "hermes-router/pkg/epp/internal/pdgroup"
 )
 
 func TestFilterKeepsOnlySelectedGroupLeadersWhenValidGroupsExist(t *testing.T) {
@@ -30,7 +30,7 @@ func TestFilterKeepsOnlySelectedGroupLeadersWhenValidGroupsExist(t *testing.T) {
 	prefill := newTestEndpoint("prefill-a")
 	decode := newTestEndpoint("decode-a")
 	aggregate := newTestEndpoint("aggregate-a")
-	utils.Set(leader, &utils.PDGroupInfo{
+	pdg.Set(leader, &pdg.PDGroupInfo{
 		GroupID:     "group-a",
 		PrefillPods: []fwkscheduling.ScoredEndpoint{{Endpoint: prefill, Score: 0}},
 		DecodePods:  []fwkscheduling.ScoredEndpoint{{Endpoint: decode, Score: 0}},
@@ -49,7 +49,7 @@ func TestFilterDropsUnhealthyLeaderAndPDMembers(t *testing.T) {
 	filter := New("pd-group-filter")
 	leader := newTestEndpoint("leader-a")
 	prefill := newTestEndpoint("prefill-a")
-	utils.Set(leader, &utils.PDGroupInfo{
+	pdg.Set(leader, &pdg.PDGroupInfo{
 		GroupID:     "group-a",
 		PrefillPods: []fwkscheduling.ScoredEndpoint{{Endpoint: prefill, Score: 0}},
 	})

@@ -33,8 +33,8 @@ import (
 	predictioninputattr "hermes-router/pkg/epp/framework/plugins/datalayer/attribute/predictioninput"
 	inflightproducer "hermes-router/pkg/epp/framework/plugins/requestcontrol/dataproducer/inflight"
 	internalinflight "hermes-router/pkg/epp/internal/inflight"
+	"hermes-router/pkg/epp/internal/pdgroup"
 	"hermes-router/pkg/epp/internal/predictiondata"
-	"hermes-router/pkg/epp/internal/utils"
 )
 
 const testPrimaryProfileName = "default"
@@ -352,7 +352,7 @@ func TestPreRequestFailOpenWhenPDRouteMissingPrefill(t *testing.T) {
 	tracker := NewRequestLifecycleTracker("tracker", store)
 	leader := newTestEndpoint("leader-pd", "10.0.25.1")
 	decode := newTestEndpoint("decode-pd", "10.0.25.3")
-	utils.Set(leader, &utils.PDGroupInfo{
+	pdgroup.Set(leader, &pdgroup.PDGroupInfo{
 		GroupID:    "group-a",
 		DecodePods: []fwkscheduling.ScoredEndpoint{{Endpoint: decode, Score: 0}},
 	})
@@ -374,7 +374,7 @@ func TestPreRequestFailOpenWhenPDRouteMissingDecode(t *testing.T) {
 	tracker := NewRequestLifecycleTracker("tracker", store)
 	leader := newTestEndpoint("leader-pd", "10.0.26.1")
 	prefill := newTestEndpoint("prefill-pd", "10.0.26.2")
-	utils.Set(leader, &utils.PDGroupInfo{
+	pdgroup.Set(leader, &pdgroup.PDGroupInfo{
 		GroupID:     "group-a",
 		PrefillPods: []fwkscheduling.ScoredEndpoint{{Endpoint: prefill, Score: 0}},
 	})
@@ -723,7 +723,7 @@ func newTestEndpoint(name, address string) fwkscheduling.Endpoint {
 func setSelectedPDRoute(leader, prefill, decode fwkscheduling.Endpoint) {
 	prefillSelection := fwkscheduling.ScoredEndpoint{Endpoint: prefill, Score: 0}
 	decodeSelection := fwkscheduling.ScoredEndpoint{Endpoint: decode, Score: 0}
-	utils.Set(leader, &utils.PDGroupInfo{
+	pdgroup.Set(leader, &pdgroup.PDGroupInfo{
 		GroupID:            "test-group",
 		PrefillPods:        []fwkscheduling.ScoredEndpoint{prefillSelection},
 		DecodePods:         []fwkscheduling.ScoredEndpoint{decodeSelection},

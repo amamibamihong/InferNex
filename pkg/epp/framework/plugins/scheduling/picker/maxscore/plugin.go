@@ -23,6 +23,7 @@ import (
 	fwkplugin "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/plugin"
 	fwkscheduling "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/scheduling"
 
+	"hermes-router/pkg/epp/internal/pdgroup"
 	"hermes-router/pkg/epp/internal/utils"
 )
 
@@ -66,47 +67,17 @@ func (p *Picker) Pick(
 ) *fwkscheduling.ProfileRunResult {
 	_ = ctx
 	_ = cycleState
-	if len(scoredPods) == 0 {
-		return &fwkscheduling.ProfileRunResult{}
-	}
-
 	p.ensureRNG()
-	candidates := utils.PreparePickerCandidates(scoredPods, p.rng)
-	if len(candidates) == 0 {
-		return &fwkscheduling.ProfileRunResult{}
-	}
-
-	winners := winningCandidates(candidates)
-	selected := winners[p.rng.Intn(len(winners))]
-	if selected == nil || selected.Endpoint == nil {
-		return &fwkscheduling.ProfileRunResult{}
-	}
-	return &fwkscheduling.ProfileRunResult{TargetEndpoints: []fwkscheduling.Endpoint{selected.Endpoint}}
+	candidates := pdgroup.PreparePickerCandidates(scoredPods, p.rng)
+	return utils.SelectExtremeScoreResult(candidates, p.rng, func(candidate, current float64) bool {
+		return candidate > current
+	})
 }
 
 func (p *Picker) ensureRNG() {
 	if p.rng == nil {
 		p.rng = rand.New(rand.NewSource(time.Now().UnixNano()))
 	}
-}
-
-func winningCandidates(scoredPods []*fwkscheduling.ScoredEndpoint) []*fwkscheduling.ScoredEndpoint {
-	maxScore := scoredPods[0].Score
-	winners := []*fwkscheduling.ScoredEndpoint{scoredPods[0]}
-
-	for _, scoredPod := range scoredPods[1:] {
-		switch {
-		case scoredPod.Score > maxScore:
-			maxScore = scoredPod.Score
-			winners = []*fwkscheduling.ScoredEndpoint{scoredPod}
-		case scoredPod.Score == maxScore:
-			winners = append(winners, scoredPod)
-		default:
-			continue
-		}
-	}
-
-	return winners
 }
 
 func parseParameters(raw json.RawMessage) error {

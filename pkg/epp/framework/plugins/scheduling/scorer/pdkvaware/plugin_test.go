@@ -21,7 +21,8 @@ import (
 	fwkscheduling "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/scheduling"
 	prefixattr "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/plugins/datalayer/attribute/prefix"
 
-	"hermes-router/pkg/epp/internal/utils"
+	"hermes-router/pkg/epp/internal/pdgroup"
+	"hermes-router/pkg/epp/internal/testutil"
 )
 
 func TestFactoryRejectsInvalidWeights(t *testing.T) {
@@ -90,7 +91,7 @@ func TestScoreSelectsBestPrefillAndDecode(t *testing.T) {
 	decodeSlow := newTestEndpoint("decode-slow", 6, 80, 8)
 	prefillFast.Put(prefixattr.PrefixCacheMatchInfoKey, prefixattr.NewPrefixCacheMatchInfo(9, 10, 16))
 	prefillSlow.Put(prefixattr.PrefixCacheMatchInfoKey, prefixattr.NewPrefixCacheMatchInfo(1, 10, 16))
-	utils.Set(leader, &utils.PDGroupInfo{
+	pdgroup.Set(leader, &pdgroup.PDGroupInfo{
 		GroupID: "group-a",
 		PrefillPods: []fwkscheduling.ScoredEndpoint{
 			{Endpoint: prefillFast, Score: 0},
@@ -110,7 +111,7 @@ func TestScoreSelectsBestPrefillAndDecode(t *testing.T) {
 	if scores[leader] <= 0 {
 		t.Fatalf("expected positive leader score, got %v", scores[leader])
 	}
-	info, ok := utils.Get(leader)
+	info, ok := pdgroup.Get(leader)
 	if !ok {
 		t.Fatal("expected leader PDGroupInfo after scoring")
 	}
@@ -128,12 +129,12 @@ func TestScoreBypassesAggregateAndInvalidPDEndpointsIndividually(t *testing.T) {
 	decode := newTestEndpoint("decode", 1, 10, 1)
 	aggregate := newTestEndpoint("aggregate", 3, 30, 2)
 	invalidLeader := newTestEndpoint("invalid", 0, 0, 0)
-	utils.Set(leader, &utils.PDGroupInfo{
+	pdgroup.Set(leader, &pdgroup.PDGroupInfo{
 		GroupID:     "group-a",
 		PrefillPods: []fwkscheduling.ScoredEndpoint{{Endpoint: prefill, Score: 0}},
 		DecodePods:  []fwkscheduling.ScoredEndpoint{{Endpoint: decode, Score: 0}},
 	})
-	utils.Set(invalidLeader, &utils.PDGroupInfo{GroupID: "broken"})
+	pdgroup.Set(invalidLeader, &pdgroup.PDGroupInfo{GroupID: "broken"})
 
 	scorer := New("pd-kv", Config{})
 	scores := scorer.Score(context.Background(), fwkscheduling.NewCycleState(), nil, []fwkscheduling.Endpoint{leader, aggregate, invalidLeader})
@@ -157,7 +158,7 @@ func TestScoreCalculatesExpectedGroupScore(t *testing.T) {
 	prefillSlow := newTestEndpoint("prefill-slow", 4, 0, 0)
 	decodeFast := newTestEndpoint("decode-fast", 1, 0, 0)
 	decodeSlow := newTestEndpoint("decode-slow", 4, 0, 0)
-	utils.Set(leader, &utils.PDGroupInfo{
+	pdgroup.Set(leader, &pdgroup.PDGroupInfo{
 		GroupID: "group-a",
 		PrefillPods: []fwkscheduling.ScoredEndpoint{
 			{Endpoint: prefillFast, Score: 0},
@@ -179,16 +180,16 @@ func TestScoreCalculatesExpectedGroupScore(t *testing.T) {
 	// Only queue weights active. PrefillPods queue badnesses: 1/4=0.25 and 4/4=1.
 	// Best prefill badness = 0.25 → score = 0.75. Same for decode.
 	// Group badness = (0.5·0.25 + 0.5·0.25) / 1 = 0.25 → score = 0.75.
-	utils.AssertFloatClose(t, scores[leader], 0.75)
+	testutil.AssertFloatClose(t, scores[leader], 0.75)
 
-	info, ok := utils.Get(leader)
+	info, ok := pdgroup.Get(leader)
 	if !ok {
 		t.Fatal("expected leader PDGroupInfo after scoring")
 	}
-	utils.AssertFloatClose(t, info.PrefillPods[0].Score, 0.75)
-	utils.AssertFloatClose(t, info.PrefillPods[1].Score, 0.0)
-	utils.AssertFloatClose(t, info.DecodePods[0].Score, 0.75)
-	utils.AssertFloatClose(t, info.DecodePods[1].Score, 0.0)
+	testutil.AssertFloatClose(t, info.PrefillPods[0].Score, 0.75)
+	testutil.AssertFloatClose(t, info.PrefillPods[1].Score, 0.0)
+	testutil.AssertFloatClose(t, info.DecodePods[0].Score, 0.75)
+	testutil.AssertFloatClose(t, info.DecodePods[1].Score, 0.0)
 	if info.SelectedPrefillPod == nil || !fwkscheduling.EndpointComparer(info.SelectedPrefillPod.Endpoint, prefillFast) {
 		t.Fatal("expected fastest prefill pod to be selected")
 	}
@@ -203,7 +204,7 @@ func TestScoreRandomizesEqualPDMembers(t *testing.T) {
 	prefillSecond := newTestEndpoint("prefill-second", 2, 20, 1)
 	decodeFirst := newTestEndpoint("decode-first", 3, 30, 4)
 	decodeSecond := newTestEndpoint("decode-second", 3, 30, 4)
-	utils.Set(leader, &utils.PDGroupInfo{
+	pdgroup.Set(leader, &pdgroup.PDGroupInfo{
 		GroupID: "group-equal",
 		PrefillPods: []fwkscheduling.ScoredEndpoint{
 			{Endpoint: prefillFirst, Score: 0},
@@ -222,7 +223,7 @@ func TestScoreRandomizesEqualPDMembers(t *testing.T) {
 		t.Fatalf("expected one scored endpoint, got %d", len(scores))
 	}
 
-	info, ok := utils.Get(leader)
+	info, ok := pdgroup.Get(leader)
 	if !ok {
 		t.Fatal("expected leader PDGroupInfo after scoring")
 	}
@@ -235,5 +236,5 @@ func TestScoreRandomizesEqualPDMembers(t *testing.T) {
 }
 
 func newTestEndpoint(name string, waiting int, kvUsage float64, running int) fwkscheduling.Endpoint {
-	return utils.NewScoredEndpoint(name, name+".svc.cluster.local", "8080", utils.ScoredEndpointMetrics{Score: 0, Waiting: waiting, KVUsage: kvUsage, Running: running}, nil).Endpoint
+	return testutil.NewScoredEndpoint(name, name+".svc.cluster.local", "8080", testutil.ScoredEndpointMetrics{Score: 0, Waiting: waiting, KVUsage: kvUsage, Running: running}, nil).Endpoint
 }

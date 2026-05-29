@@ -21,6 +21,7 @@ import (
 	prefixattr "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/plugins/datalayer/attribute/prefix"
 
 	internalinflight "hermes-router/pkg/epp/internal/inflight"
+	"hermes-router/pkg/epp/internal/pdgroup"
 	"hermes-router/pkg/epp/internal/utils"
 )
 
@@ -104,7 +105,7 @@ func AggregateBadness(
 	maxInflight float64,
 	weights AggregateWeights,
 ) float64 {
-	metrics := zeroMetrics(endpoint)
+	metrics := ZeroMetrics(endpoint)
 	badness, _ := WeightedBadness([]Signal{
 		{
 			Name:    "kv-cache-not-hit",
@@ -128,14 +129,14 @@ func AggregateBadness(
 
 // PDGroup provides the exported PDGroup operation.
 func PDGroup(
-	info *utils.PDGroupInfo,
+	info *pdgroup.PDGroupInfo,
 	prefillWeights PrefillWeights,
 	decodeWeights DecodeWeights,
 	groupWeights GroupWeights,
 	nextRandIntn func(int) int,
-) (float64, *utils.PDGroupInfo, bool) {
-	updated := utils.Clone(info)
-	if err := utils.Validate(updated); err != nil {
+) (float64, *pdgroup.PDGroupInfo, bool) {
+	updated := pdgroup.Clone(info)
+	if err := pdgroup.Validate(updated); err != nil {
 		return 0, updated, false
 	}
 
@@ -180,8 +181,8 @@ func SelectBestPrefill(
 	weights PrefillWeights,
 	nextRandIntn func(int) int,
 ) (*fwkscheduling.ScoredEndpoint, float64) {
-	return selectBestScoredEndpoint(pods, nextRandIntn, func(endpoint fwkscheduling.Endpoint) float64 {
-		return PrefillBadness(endpoint, maxQueue, maxInflight, weights)
+	return SelectBestScoredEndpoint(pods, nextRandIntn, MaxMissingBadness, func(endpoint fwkscheduling.Endpoint) (float64, bool) {
+		return PrefillBadness(endpoint, maxQueue, maxInflight, weights), true
 	})
 }
 
@@ -192,20 +193,31 @@ func SelectBestDecode(
 	weights DecodeWeights,
 	nextRandIntn func(int) int,
 ) (*fwkscheduling.ScoredEndpoint, float64) {
-	return selectBestScoredEndpoint(pods, nextRandIntn, func(endpoint fwkscheduling.Endpoint) float64 {
-		return DecodeBadness(endpoint, limits.MaxRunning, limits.MaxQueue, limits.MaxInflight, weights)
+	return SelectBestScoredEndpoint(pods, nextRandIntn, MaxMissingBadness, func(endpoint fwkscheduling.Endpoint) (float64, bool) {
+		return DecodeBadness(endpoint, limits.MaxRunning, limits.MaxQueue, limits.MaxInflight, weights), true
 	})
 }
 
-func selectBestScoredEndpoint(
+// SelectBestScoredEndpoint scores candidate pods by badness and returns the pod
+// tied for the lowest badness, chosen uniformly at random via nextRandIntn.
+//
+// For each pod, badnessOf reports its badness and whether it qualifies. A
+// qualifying pod has its Score overwritten with FromBadness(badness); pods that
+// do not qualify keep their existing Score and are excluded from selection.
+// emptyBadness is returned when no pod qualifies.
+func SelectBestScoredEndpoint(
 	pods []fwkscheduling.ScoredEndpoint,
 	nextRandIntn func(int) int,
-	badnessOf func(fwkscheduling.Endpoint) float64,
+	emptyBadness float64,
+	badnessOf func(fwkscheduling.Endpoint) (float64, bool),
 ) (*fwkscheduling.ScoredEndpoint, float64) {
 	bestIndices := make([]int, 0, 1)
 	bestBadness := 0.0
 	for i := range pods {
-		badness := badnessOf(pods[i].Endpoint)
+		badness, ok := badnessOf(pods[i].Endpoint)
+		if !ok {
+			continue
+		}
 		pods[i].Score = FromBadness(badness)
 		switch {
 		case len(bestIndices) == 0 || badness < bestBadness:
@@ -218,7 +230,7 @@ func selectBestScoredEndpoint(
 		}
 	}
 	if len(bestIndices) == 0 {
-		return nil, MaxMissingBadness
+		return nil, emptyBadness
 	}
 	selected := pods[utils.PickTiedIndex(bestIndices, nextRandIntn)]
 	return &selected, bestBadness
@@ -231,7 +243,7 @@ func PrefillBadness(
 	maxInflight float64,
 	weights PrefillWeights,
 ) float64 {
-	metrics, ok := endpointMetrics(endpoint)
+	metrics, ok := EndpointMetrics(endpoint)
 	if !ok {
 		return MaxMissingBadness
 	}
@@ -251,7 +263,7 @@ func DecodeBadness(
 	maxInflight float64,
 	weights DecodeWeights,
 ) float64 {
-	metrics, ok := endpointMetrics(endpoint)
+	metrics, ok := EndpointMetrics(endpoint)
 	if !ok {
 		return MaxMissingBadness
 	}
@@ -272,7 +284,7 @@ func DecodeBadness(
 func MaxWaitingQueue(pods []fwkscheduling.Endpoint) int {
 	maxQueue := 0
 	for _, endpoint := range pods {
-		metrics := zeroMetrics(endpoint)
+		metrics := ZeroMetrics(endpoint)
 		if metrics.WaitingQueueSize > maxQueue {
 			maxQueue = metrics.WaitingQueueSize
 		}
@@ -284,7 +296,7 @@ func MaxWaitingQueue(pods []fwkscheduling.Endpoint) int {
 func MaxWaitingQueueFromScored(pods []fwkscheduling.ScoredEndpoint) int {
 	maxQueue := 0
 	for _, pod := range pods {
-		metrics, ok := endpointMetrics(pod.Endpoint)
+		metrics, ok := EndpointMetrics(pod.Endpoint)
 		if ok && metrics.WaitingQueueSize > maxQueue {
 			maxQueue = metrics.WaitingQueueSize
 		}
@@ -296,7 +308,7 @@ func MaxWaitingQueueFromScored(pods []fwkscheduling.ScoredEndpoint) int {
 func MaxRunningRequests(pods []fwkscheduling.ScoredEndpoint) int {
 	maxRunning := 0
 	for _, pod := range pods {
-		metrics, ok := endpointMetrics(pod.Endpoint)
+		metrics, ok := EndpointMetrics(pod.Endpoint)
 		if ok && metrics.RunningRequestsSize > maxRunning {
 			maxRunning = metrics.RunningRequestsSize
 		}
@@ -436,6 +448,16 @@ func WeightedBadness(signals []Signal) (float64, bool) {
 	return Clamp01(totalBadness / totalWeight), true
 }
 
+// HasNegativeWeight reports whether any of the supplied weights is negative.
+func HasNegativeWeight(weights ...float64) bool {
+	for _, weight := range weights {
+		if weight < 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // PrefixCacheScoreFromEndpoint provides the exported PrefixCacheScoreFromEndpoint operation.
 func PrefixCacheScoreFromEndpoint(endpoint fwkscheduling.Endpoint) float64 {
 	if endpoint == nil {
@@ -452,7 +474,9 @@ func PrefixCacheScoreFromEndpoint(endpoint fwkscheduling.Endpoint) float64 {
 	return ComputePrefixCacheScore(matchInfo.MatchBlocks(), matchInfo.TotalBlocks())
 }
 
-func endpointMetrics(endpoint fwkscheduling.Endpoint) (*fwkdl.Metrics, bool) {
+// EndpointMetrics returns the endpoint's metrics along with whether they are
+// present. A nil endpoint or absent metrics yields (nil, false).
+func EndpointMetrics(endpoint fwkscheduling.Endpoint) (*fwkdl.Metrics, bool) {
 	if endpoint == nil {
 		return nil, false
 	}
@@ -463,8 +487,10 @@ func endpointMetrics(endpoint fwkscheduling.Endpoint) (*fwkdl.Metrics, bool) {
 	return metrics, true
 }
 
-func zeroMetrics(endpoint fwkscheduling.Endpoint) *fwkdl.Metrics {
-	if metrics, ok := endpointMetrics(endpoint); ok {
+// ZeroMetrics returns the endpoint's metrics when present, or a freshly
+// allocated zero-valued Metrics so callers can read fields without nil checks.
+func ZeroMetrics(endpoint fwkscheduling.Endpoint) *fwkdl.Metrics {
+	if metrics, ok := EndpointMetrics(endpoint); ok {
 		return metrics
 	}
 	return fwkdl.NewMetrics()

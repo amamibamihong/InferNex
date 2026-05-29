@@ -27,6 +27,7 @@ import (
 	fwkscheduling "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/scheduling"
 
 	"hermes-router/pkg/epp/internal/endpointmeta"
+	pdg "hermes-router/pkg/epp/internal/pdgroup"
 	"hermes-router/pkg/epp/internal/utils"
 )
 
@@ -102,7 +103,7 @@ func (p *Producer) TypedName() fwkplugin.TypedName {
 // Produces declares the request-control data this plugin writes.
 func (p *Producer) Produces() map[string]any {
 	return map[string]any{
-		utils.AttributeKey: &utils.PDGroupInfo{},
+		pdg.AttributeKey: &pdg.PDGroupInfo{},
 	}
 }
 
@@ -162,7 +163,7 @@ func (p *Producer) PrepareRequestData(
 			continue
 		}
 
-		info := &utils.PDGroupInfo{
+		info := &pdg.PDGroupInfo{
 			GroupID:     groupID,
 			PrefillPods: group.prefills,
 			DecodePods:  group.decodes,
@@ -170,7 +171,7 @@ func (p *Producer) PrepareRequestData(
 		// Store the freshly assembled group without cloning so later PrepareData
 		// plugins that add endpoint attributes remain visible when the group is
 		// read and cloned by scheduling plugins.
-		utils.SetOwned(group.leaders[rand.Intn(len(group.leaders))], info)
+		pdg.SetOwned(group.leaders[rand.Intn(len(group.leaders))], info)
 	}
 
 	return nil

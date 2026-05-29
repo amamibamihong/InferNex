@@ -22,14 +22,15 @@ import (
 
 	"hermes-router/pkg/epp/internal/endpointmeta"
 	internalinflight "hermes-router/pkg/epp/internal/inflight"
-	"hermes-router/pkg/epp/internal/utils"
+	"hermes-router/pkg/epp/internal/pdgroup"
+	"hermes-router/pkg/epp/internal/testutil"
 )
 
 func TestPDBucketFactoryAndTypedName(t *testing.T) {
 	plugin, err := PDBucketFactory(
 		"pd-bucket",
 		json.RawMessage(`{"alpha":0.5,"beta":0.5,"decayFactor":1.0,"bucketSeparateLength":10,"tpSizeLabelKey":"tp-size"}`),
-		utils.NewHandle(),
+		testutil.NewHandle(),
 	)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -47,26 +48,8 @@ func TestPDBucketFactoryAndTypedName(t *testing.T) {
 	}
 }
 
-func TestPDBucketFactoryAcceptsLegacyBucketSeparateLengthKey(t *testing.T) {
-	plugin, err := PDBucketFactory(
-		"pd-bucket",
-		json.RawMessage(`{"alpha":0.5,"beta":0.5,"decayFactor":1.0,"bucketSeperateLength":10}`),
-		utils.NewHandle(),
-	)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	bucket, ok := plugin.(*PDBucket)
-	if !ok {
-		t.Fatalf("expected *PDBucket, got %T", plugin)
-	}
-	if got := bucket.separateLength(); got != 10 {
-		t.Fatalf("expected legacy bucket length 10, got %v", got)
-	}
-}
-
 func TestPDBucketFactoryRejectsMissingParams(t *testing.T) {
-	plugin, err := PDBucketFactory("pd-bucket", nil, utils.NewHandle())
+	plugin, err := PDBucketFactory("pd-bucket", nil, testutil.NewHandle())
 	if err == nil {
 		t.Fatal("expected missing parameters error")
 	}
@@ -89,16 +72,16 @@ func TestPDBucketReadsInflightLoadAndTPLabels(t *testing.T) {
 		BucketSeparateLength: 512,
 		TPSizeLabelKey:       "tp-size",
 	})
-	prefillLabeled := utils.NewScoredEndpoint("prefill-labeled", "10.0.21.1", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, map[string]string{"tp-size": "4"})
-	prefillFallback := utils.NewScoredEndpoint("prefill-fallback", "10.0.21.2", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, map[string]string{"tp-size": "bad"})
-	decodeFast := utils.NewScoredEndpoint("decode-fast", "10.0.21.3", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil)
-	decodeSlow := utils.NewScoredEndpoint("decode-slow", "10.0.21.4", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil)
+	prefillLabeled := testutil.NewScoredEndpoint("prefill-labeled", "10.0.21.1", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, map[string]string{"tp-size": "4"})
+	prefillFallback := testutil.NewScoredEndpoint("prefill-fallback", "10.0.21.2", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, map[string]string{"tp-size": "bad"})
+	decodeFast := testutil.NewScoredEndpoint("decode-fast", "10.0.21.3", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil)
+	decodeSlow := testutil.NewScoredEndpoint("decode-slow", "10.0.21.4", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil)
 	setInflightLoad(prefillLabeled.Endpoint, 30)
 	setInflightLoad(prefillFallback.Endpoint, 20)
 	setInflightLoad(decodeFast.Endpoint, 10)
 	setInflightLoad(decodeSlow.Endpoint, 20)
 
-	load, tpSum := bucket.calculateSingleGroupMetrics(&utils.PDGroupInfo{
+	load, tpSum := bucket.calculateSingleGroupMetrics(&pdgroup.PDGroupInfo{
 		GroupID:     "group-a",
 		PrefillPods: []fwkscheduling.ScoredEndpoint{prefillLabeled, prefillFallback},
 		DecodePods:  []fwkscheduling.ScoredEndpoint{decodeFast, decodeSlow},
@@ -120,26 +103,26 @@ func TestPDBucketScoreSelectsLowestInflightMembers(t *testing.T) {
 		BucketSeparateLength: 512,
 		TPSizeLabelKey:       "tp-size",
 	})
-	leaderA := utils.NewScoredEndpoint("leader-a", "10.0.22.1", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil).Endpoint
-	leaderB := utils.NewScoredEndpoint("leader-b", "10.0.23.1", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil).Endpoint
-	prefillA1 := utils.NewScoredEndpoint("prefill-a-1", "10.0.22.2", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, map[string]string{"tp-size": "2"})
-	prefillA2 := utils.NewScoredEndpoint("prefill-a-2", "10.0.22.3", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, map[string]string{"tp-size": "2"})
-	decodeA1 := utils.NewScoredEndpoint("decode-a-1", "10.0.22.4", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil)
-	decodeA2 := utils.NewScoredEndpoint("decode-a-2", "10.0.22.5", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil)
-	prefillB := utils.NewScoredEndpoint("prefill-b", "10.0.23.2", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, map[string]string{"tp-size": "2"})
-	decodeB := utils.NewScoredEndpoint("decode-b", "10.0.23.3", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil)
+	leaderA := testutil.NewScoredEndpoint("leader-a", "10.0.22.1", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil).Endpoint
+	leaderB := testutil.NewScoredEndpoint("leader-b", "10.0.23.1", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil).Endpoint
+	prefillA1 := testutil.NewScoredEndpoint("prefill-a-1", "10.0.22.2", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, map[string]string{"tp-size": "2"})
+	prefillA2 := testutil.NewScoredEndpoint("prefill-a-2", "10.0.22.3", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, map[string]string{"tp-size": "2"})
+	decodeA1 := testutil.NewScoredEndpoint("decode-a-1", "10.0.22.4", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil)
+	decodeA2 := testutil.NewScoredEndpoint("decode-a-2", "10.0.22.5", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil)
+	prefillB := testutil.NewScoredEndpoint("prefill-b", "10.0.23.2", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, map[string]string{"tp-size": "2"})
+	decodeB := testutil.NewScoredEndpoint("decode-b", "10.0.23.3", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil)
 	setInflightLoad(prefillA1.Endpoint, 50)
 	setInflightLoad(prefillA2.Endpoint, 60)
 	setInflightLoad(decodeA1.Endpoint, 40)
 	setInflightLoad(decodeA2.Endpoint, 30)
 	setInflightLoad(prefillB.Endpoint, 5)
 	setInflightLoad(decodeB.Endpoint, 10)
-	utils.Set(leaderA, &utils.PDGroupInfo{
+	pdgroup.Set(leaderA, &pdgroup.PDGroupInfo{
 		GroupID:     "group-a",
 		PrefillPods: []fwkscheduling.ScoredEndpoint{prefillA1, prefillA2},
 		DecodePods:  []fwkscheduling.ScoredEndpoint{decodeA1, decodeA2},
 	})
-	utils.Set(leaderB, &utils.PDGroupInfo{
+	pdgroup.Set(leaderB, &pdgroup.PDGroupInfo{
 		GroupID:     "group-b",
 		PrefillPods: []fwkscheduling.ScoredEndpoint{prefillB},
 		DecodePods:  []fwkscheduling.ScoredEndpoint{decodeB},
@@ -148,7 +131,7 @@ func TestPDBucketScoreSelectsLowestInflightMembers(t *testing.T) {
 	scores := bucket.Score(
 		context.Background(),
 		fwkscheduling.NewCycleState(),
-		utils.NewCompletionsRequest("req-1", "model", "hello hello"),
+		testutil.NewCompletionsRequest("req-1", "model", "hello hello"),
 		[]fwkscheduling.Endpoint{leaderA, leaderB},
 	)
 
@@ -159,7 +142,7 @@ func TestPDBucketScoreSelectsLowestInflightMembers(t *testing.T) {
 		t.Fatalf("expected lower-load leader-b score to be lower than leader-a: got leader-b=%v leader-a=%v", scores[leaderB], scores[leaderA])
 	}
 
-	infoA, ok := utils.Get(leaderA)
+	infoA, ok := pdgroup.Get(leaderA)
 	if !ok {
 		t.Fatal("expected scored PDGroupInfo on leader-a")
 	}
@@ -170,7 +153,7 @@ func TestPDBucketScoreSelectsLowestInflightMembers(t *testing.T) {
 		t.Fatalf("expected decode-a-2 to be selected, got %+v", infoA.SelectedDecodePod)
 	}
 
-	infoB, ok := utils.Get(leaderB)
+	infoB, ok := pdgroup.Get(leaderB)
 	if !ok {
 		t.Fatal("expected scored PDGroupInfo on leader-b")
 	}
@@ -190,22 +173,22 @@ func TestPDBucketUsesTPLabelWhenLoadsAreBalanced(t *testing.T) {
 		BucketSeparateLength: 512,
 		TPSizeLabelKey:       "tp-size",
 	})
-	leaderSmallTP := utils.NewScoredEndpoint("leader-small", "10.0.24.1", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil).Endpoint
-	leaderLargeTP := utils.NewScoredEndpoint("leader-large", "10.0.25.1", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil).Endpoint
-	prefillSmallTP := utils.NewScoredEndpoint("prefill-small", "10.0.24.2", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, map[string]string{"tp-size": "1"})
-	decodeSmallTP := utils.NewScoredEndpoint("decode-small", "10.0.24.3", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil)
-	prefillLargeTP := utils.NewScoredEndpoint("prefill-large", "10.0.25.2", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, map[string]string{"tp-size": "4"})
-	decodeLargeTP := utils.NewScoredEndpoint("decode-large", "10.0.25.3", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil)
+	leaderSmallTP := testutil.NewScoredEndpoint("leader-small", "10.0.24.1", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil).Endpoint
+	leaderLargeTP := testutil.NewScoredEndpoint("leader-large", "10.0.25.1", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil).Endpoint
+	prefillSmallTP := testutil.NewScoredEndpoint("prefill-small", "10.0.24.2", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, map[string]string{"tp-size": "1"})
+	decodeSmallTP := testutil.NewScoredEndpoint("decode-small", "10.0.24.3", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil)
+	prefillLargeTP := testutil.NewScoredEndpoint("prefill-large", "10.0.25.2", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, map[string]string{"tp-size": "4"})
+	decodeLargeTP := testutil.NewScoredEndpoint("decode-large", "10.0.25.3", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil)
 	setInflightLoad(prefillSmallTP.Endpoint, 10)
 	setInflightLoad(decodeSmallTP.Endpoint, 10)
 	setInflightLoad(prefillLargeTP.Endpoint, 10)
 	setInflightLoad(decodeLargeTP.Endpoint, 10)
-	utils.Set(leaderSmallTP, &utils.PDGroupInfo{
+	pdgroup.Set(leaderSmallTP, &pdgroup.PDGroupInfo{
 		GroupID:     "group-small",
 		PrefillPods: []fwkscheduling.ScoredEndpoint{prefillSmallTP},
 		DecodePods:  []fwkscheduling.ScoredEndpoint{decodeSmallTP},
 	})
-	utils.Set(leaderLargeTP, &utils.PDGroupInfo{
+	pdgroup.Set(leaderLargeTP, &pdgroup.PDGroupInfo{
 		GroupID:     "group-large",
 		PrefillPods: []fwkscheduling.ScoredEndpoint{prefillLargeTP},
 		DecodePods:  []fwkscheduling.ScoredEndpoint{decodeLargeTP},
@@ -214,7 +197,7 @@ func TestPDBucketUsesTPLabelWhenLoadsAreBalanced(t *testing.T) {
 	scores := bucket.Score(
 		context.Background(),
 		fwkscheduling.NewCycleState(),
-		utils.NewCompletionsRequest("req-2", "model", "hello"),
+		testutil.NewCompletionsRequest("req-2", "model", "hello"),
 		[]fwkscheduling.Endpoint{leaderSmallTP, leaderLargeTP},
 	)
 
@@ -230,13 +213,13 @@ func TestPDBucketScoreNoOpsWhenInputsAreNotAllPDLeaders(t *testing.T) {
 		DecayFactor:          1.0,
 		BucketSeparateLength: 256,
 	})
-	leader := utils.NewScoredEndpoint("leader", "10.0.26.1", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil).Endpoint
-	aggregate := utils.NewScoredEndpoint("aggregate", "10.0.26.2", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil).Endpoint
-	prefill := utils.NewScoredEndpoint("prefill", "10.0.26.3", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil)
-	decode := utils.NewScoredEndpoint("decode", "10.0.26.4", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil)
+	leader := testutil.NewScoredEndpoint("leader", "10.0.26.1", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil).Endpoint
+	aggregate := testutil.NewScoredEndpoint("aggregate", "10.0.26.2", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil).Endpoint
+	prefill := testutil.NewScoredEndpoint("prefill", "10.0.26.3", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil)
+	decode := testutil.NewScoredEndpoint("decode", "10.0.26.4", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil)
 	setInflightLoad(prefill.Endpoint, 10)
 	setInflightLoad(decode.Endpoint, 5)
-	utils.Set(leader, &utils.PDGroupInfo{
+	pdgroup.Set(leader, &pdgroup.PDGroupInfo{
 		GroupID:     "group-a",
 		PrefillPods: []fwkscheduling.ScoredEndpoint{prefill},
 		DecodePods:  []fwkscheduling.ScoredEndpoint{decode},
@@ -245,14 +228,14 @@ func TestPDBucketScoreNoOpsWhenInputsAreNotAllPDLeaders(t *testing.T) {
 	scores := bucket.Score(
 		context.Background(),
 		fwkscheduling.NewCycleState(),
-		utils.NewCompletionsRequest("req-mixed", "model", "hello world"),
+		testutil.NewCompletionsRequest("req-mixed", "model", "hello world"),
 		[]fwkscheduling.Endpoint{leader, aggregate},
 	)
 
 	if len(scores) != 0 {
 		t.Fatalf("expected PD bucket scorer to no-op on mixed PD and aggregate inputs, got %d scores", len(scores))
 	}
-	info, ok := utils.Get(leader)
+	info, ok := pdgroup.Get(leader)
 	if !ok {
 		t.Fatal("expected leader PDGroupInfo to remain stored")
 	}
@@ -269,8 +252,8 @@ func TestPickMinInflightPodRandomizesEqualInflight(t *testing.T) {
 		BucketSeparateLength: 256,
 	})
 	bucket.rng = rand.New(rand.NewSource(1))
-	first := utils.NewScoredEndpoint("prefill-first", "10.0.27.1", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil)
-	second := utils.NewScoredEndpoint("prefill-second", "10.0.27.2", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil)
+	first := testutil.NewScoredEndpoint("prefill-first", "10.0.27.1", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil)
+	second := testutil.NewScoredEndpoint("prefill-second", "10.0.27.2", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil)
 	setInflightLoad(first.Endpoint, 11)
 	setInflightLoad(second.Endpoint, 11)
 

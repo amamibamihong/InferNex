@@ -34,6 +34,7 @@ import (
 	fwkscheduling "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/scheduling"
 
 	"hermes-router/pkg/epp/internal/endpointmeta"
+	"hermes-router/pkg/epp/internal/pdgroup"
 	"hermes-router/pkg/epp/internal/score"
 	"hermes-router/pkg/epp/internal/utils"
 )
@@ -50,22 +51,18 @@ const (
 )
 
 type scorerPDBucketParameters struct {
-	Alpha                      float64 `json:"alpha"`
-	Beta                       float64 `json:"beta"`
-	DecayFactor                float64 `json:"decayFactor"`
-	BucketSeparateLength       float64 `json:"bucketSeparateLength,omitempty"`
-	LegacyBucketSeparateLength float64 `json:"bucketSeperateLength,omitempty"`
-	TPSizeLabelKey             string  `json:"tpSizeLabelKey,omitempty"`
+	Alpha                float64 `json:"alpha"`
+	Beta                 float64 `json:"beta"`
+	DecayFactor          float64 `json:"decayFactor"`
+	BucketSeparateLength float64 `json:"bucketSeparateLength,omitempty"`
+	TPSizeLabelKey       string  `json:"tpSizeLabelKey,omitempty"`
 }
 
 func (p *scorerPDBucketParameters) separateLength() float64 {
 	if p == nil {
 		return 0
 	}
-	if p.BucketSeparateLength > minParamValue {
-		return p.BucketSeparateLength
-	}
-	return p.LegacyBucketSeparateLength
+	return p.BucketSeparateLength
 }
 
 var _ fwkscheduling.Scorer = &PDBucket{}
@@ -155,7 +152,7 @@ type PDBucket struct {
 
 type leaderGroup struct {
 	endpoint fwkscheduling.Endpoint
-	info     *utils.PDGroupInfo
+	info     *pdgroup.PDGroupInfo
 }
 
 func (pdb *PDBucket) scoreLeaderGroups(
@@ -206,21 +203,21 @@ func (pdb *PDBucket) prepareLeaderGroups(logger logr.Logger, pods []fwkschedulin
 			continue
 		}
 
-		info, ok := utils.GetDirect(pod)
+		info, ok := pdgroup.GetDirect(pod)
 		if !ok {
 			logger.V(logutil.DEBUG).Info("pd group info missing on leader endpoint",
 				"leaderPod", endpointmeta.EndpointPodName(pod))
 			continue
 		}
 
-		updated := utils.Clone(info)
+		updated := pdgroup.Clone(info)
 		updated.SelectedPrefillPod = nil
 		updated.SelectedDecodePod = nil
-		if err := utils.Validate(updated); err != nil {
+		if err := pdgroup.Validate(updated); err != nil {
 			logger.V(logutil.DEFAULT).Info("invalid pd group info on leader endpoint",
 				"leaderPod", endpointmeta.EndpointPodName(pod),
 				"error", err.Error())
-			utils.SetOwned(pod, updated)
+			pdgroup.SetOwned(pod, updated)
 			continue
 		}
 
@@ -231,7 +228,7 @@ func (pdb *PDBucket) prepareLeaderGroups(logger logr.Logger, pods []fwkschedulin
 			logger.V(logutil.DEFAULT).Info("pd group info has no selectable execution pods",
 				"groupID", updated.GroupID,
 				"leaderPod", endpointmeta.EndpointPodName(pod))
-			utils.SetOwned(pod, updated)
+			pdgroup.SetOwned(pod, updated)
 			continue
 		}
 
@@ -239,7 +236,7 @@ func (pdb *PDBucket) prepareLeaderGroups(logger logr.Logger, pods []fwkschedulin
 		selectedDecodeCopy := endpointmeta.CloneScoredEndpoint(*selectedDecode)
 		updated.SelectedPrefillPod = &selectedPrefillCopy
 		updated.SelectedDecodePod = &selectedDecodeCopy
-		utils.SetOwned(pod, updated)
+		pdgroup.SetOwned(pod, updated)
 
 		groups = append(groups, leaderGroup{endpoint: pod, info: updated})
 	}
@@ -265,7 +262,7 @@ func (pdb *PDBucket) calculateGroupLoadsAndPrefillTP(
 	return groupLoads, groupPrefillTP, bucketSeparateLength
 }
 
-func (pdb *PDBucket) calculateSingleGroupMetrics(group *utils.PDGroupInfo) (float64, float64) {
+func (pdb *PDBucket) calculateSingleGroupMetrics(group *pdgroup.PDGroupInfo) (float64, float64) {
 	load := 0.0
 	tpSum := 0.0
 	if group == nil {
@@ -415,11 +412,11 @@ func validateLeaderOnlyInputs(pods []fwkscheduling.Endpoint) error {
 		if pod == nil {
 			continue
 		}
-		info, ok := utils.GetDirect(pod)
+		info, ok := pdgroup.GetDirect(pod)
 		if !ok {
 			return fmt.Errorf("endpoint %q is missing PD group info", endpointmeta.EndpointPodName(pod))
 		}
-		if err := utils.Validate(info); err != nil {
+		if err := pdgroup.Validate(info); err != nil {
 			return fmt.Errorf("endpoint %q has invalid PD group info: %w", endpointmeta.EndpointPodName(pod), err)
 		}
 	}

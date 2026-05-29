@@ -24,6 +24,7 @@ import (
 	fwkplugin "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/plugin"
 	fwkscheduling "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/scheduling"
 
+	"hermes-router/pkg/epp/internal/pdgroup"
 	"hermes-router/pkg/epp/internal/score"
 	"hermes-router/pkg/epp/internal/utils"
 )
@@ -40,23 +41,20 @@ const (
 )
 
 type pluginParameters struct {
-	KVCacheNotHitRateWeight       *float64 `json:"kvCacheNotHitRateWeight,omitempty"`
-	LegacyKVCacheHitNotRateWeight *float64 `json:"kvCacheHitNotRateWeight,omitempty"`
-	XPUCacheUsageWeight           *float64 `json:"xpuCacheUsageWeight,omitempty"`
-	WaitingRequestWeight          *float64 `json:"waitingRequestWeight,omitempty"`
-	InflightWeight                *float64 `json:"inflightWeight,omitempty"`
-	PrefillKVUsageWeight          *float64 `json:"prefillKVUsageWeight,omitempty"`
-	LegacyPrefillKVWeight         *float64 `json:"prefillKVWeight,omitempty"`
-	PrefillPrefixWeight           *float64 `json:"prefillPrefixWeight,omitempty"`
-	PrefillQueueWeight            *float64 `json:"prefillQueueWeight,omitempty"`
-	PrefillInflightWeight         *float64 `json:"prefillInflightWeight,omitempty"`
-	DecodeRunningWeight           *float64 `json:"decodeRunningWeight,omitempty"`
-	DecodeKVUsageWeight           *float64 `json:"decodeKVUsageWeight,omitempty"`
-	LegacyDecodeKVWeight          *float64 `json:"decodeKVWeight,omitempty"`
-	DecodeQueueWeight             *float64 `json:"decodeQueueWeight,omitempty"`
-	DecodeInflightWeight          *float64 `json:"decodeInflightWeight,omitempty"`
-	PrefillScoreWeight            *float64 `json:"prefillScoreWeight,omitempty"`
-	DecodeScoreWeight             *float64 `json:"decodeScoreWeight,omitempty"`
+	KVCacheNotHitRateWeight *float64 `json:"kvCacheNotHitRateWeight,omitempty"`
+	XPUCacheUsageWeight     *float64 `json:"xpuCacheUsageWeight,omitempty"`
+	WaitingRequestWeight    *float64 `json:"waitingRequestWeight,omitempty"`
+	InflightWeight          *float64 `json:"inflightWeight,omitempty"`
+	PrefillKVUsageWeight    *float64 `json:"prefillKVUsageWeight,omitempty"`
+	PrefillPrefixWeight     *float64 `json:"prefillPrefixWeight,omitempty"`
+	PrefillQueueWeight      *float64 `json:"prefillQueueWeight,omitempty"`
+	PrefillInflightWeight   *float64 `json:"prefillInflightWeight,omitempty"`
+	DecodeRunningWeight     *float64 `json:"decodeRunningWeight,omitempty"`
+	DecodeKVUsageWeight     *float64 `json:"decodeKVUsageWeight,omitempty"`
+	DecodeQueueWeight       *float64 `json:"decodeQueueWeight,omitempty"`
+	DecodeInflightWeight    *float64 `json:"decodeInflightWeight,omitempty"`
+	PrefillScoreWeight      *float64 `json:"prefillScoreWeight,omitempty"`
+	DecodeScoreWeight       *float64 `json:"decodeScoreWeight,omitempty"`
 
 	DeprecatedPrefillWaitingRequestWeight *float64 `json:"prefillWaitingRequestWeight,omitempty"`
 	DeprecatedDecodeWaitingRequestWeight  *float64 `json:"decodeWaitingRequestWeight,omitempty"`
@@ -154,7 +152,7 @@ func (s *AutoKVCacheAwareScorer) Score(
 	maxAggregateInflight := score.MaxInflightTokens(aggregatePods)
 
 	for _, endpoint := range pods {
-		if info, ok := utils.GetDirect(endpoint); ok {
+		if info, ok := pdgroup.GetDirect(endpoint); ok {
 			groupScore, updated, ok := score.PDGroup(
 				info,
 				s.prefillWeights(),
@@ -165,7 +163,7 @@ func (s *AutoKVCacheAwareScorer) Score(
 			if !ok {
 				continue
 			}
-			utils.SetOwned(endpoint, updated)
+			pdgroup.SetOwned(endpoint, updated)
 			if endpoint != nil {
 				scores[endpoint] = groupScore
 			}
@@ -234,10 +232,6 @@ func parseAndValidateParameters(raw json.RawMessage) (Config, error) {
 	config := resolveConfig(Config{})
 	if params.KVCacheNotHitRateWeight != nil {
 		config.KVCacheNotHitRateWeight = *params.KVCacheNotHitRateWeight
-	} else if params.LegacyKVCacheHitNotRateWeight != nil {
-		config.KVCacheNotHitRateWeight = *params.LegacyKVCacheHitNotRateWeight
-	} else {
-		// Keep the default weight when neither current nor legacy parameter is set.
 	}
 	if params.XPUCacheUsageWeight != nil {
 		config.XPUCacheUsageWeight = *params.XPUCacheUsageWeight
@@ -250,8 +244,6 @@ func parseAndValidateParameters(raw json.RawMessage) (Config, error) {
 	}
 	if params.PrefillKVUsageWeight != nil {
 		config.PrefillKVUsageWeight = *params.PrefillKVUsageWeight
-	} else if params.LegacyPrefillKVWeight != nil {
-		config.PrefillKVUsageWeight = *params.LegacyPrefillKVWeight
 	}
 	if params.PrefillPrefixWeight != nil {
 		config.PrefillPrefixWeight = *params.PrefillPrefixWeight
@@ -267,8 +259,6 @@ func parseAndValidateParameters(raw json.RawMessage) (Config, error) {
 	}
 	if params.DecodeKVUsageWeight != nil {
 		config.DecodeKVUsageWeight = *params.DecodeKVUsageWeight
-	} else if params.LegacyDecodeKVWeight != nil {
-		config.DecodeKVUsageWeight = *params.LegacyDecodeKVWeight
 	}
 	if params.DecodeQueueWeight != nil {
 		config.DecodeQueueWeight = *params.DecodeQueueWeight
@@ -331,7 +321,7 @@ func decodeBadnessSum(config Config) float64 {
 }
 
 func validWeights(config Config) bool {
-	if hasNegativeWeight(autoWeights(config)...) {
+	if score.HasNegativeWeight(autoWeights(config)...) {
 		return false
 	}
 	return aggregateBadnessSum(config) > 0 &&
@@ -359,19 +349,10 @@ func autoWeights(config Config) []float64 {
 	}
 }
 
-func hasNegativeWeight(weights ...float64) bool {
-	for _, weight := range weights {
-		if weight < 0 {
-			return true
-		}
-	}
-	return false
-}
-
 func aggregateEndpoints(pods []fwkscheduling.Endpoint) []fwkscheduling.Endpoint {
 	aggregate := make([]fwkscheduling.Endpoint, 0, len(pods))
 	for _, endpoint := range pods {
-		if _, ok := utils.GetDirect(endpoint); ok {
+		if _, ok := pdgroup.GetDirect(endpoint); ok {
 			continue
 		}
 		aggregate = append(aggregate, endpoint)

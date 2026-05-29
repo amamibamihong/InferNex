@@ -23,7 +23,7 @@ import (
 	fwkplugin "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/plugin"
 	fwkscheduling "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/scheduling"
 
-	"hermes-router/pkg/epp/internal/utils"
+	"hermes-router/pkg/epp/internal/pdgroup"
 )
 
 // TestPickerMinRandomFactory tests Factory.
@@ -269,10 +269,10 @@ func TestPickPreparesPDCandidates(t *testing.T) {
 	}
 
 	invalidLeader := newRandomTestEndpoint("leader-invalid")
-	utils.Set(invalidLeader, &utils.PDGroupInfo{GroupID: "invalid"})
+	pdgroup.Set(invalidLeader, &pdgroup.PDGroupInfo{GroupID: "invalid"})
 
 	validLeader := newRandomTestEndpoint("leader-valid")
-	utils.Set(validLeader, &utils.PDGroupInfo{
+	pdgroup.Set(validLeader, &pdgroup.PDGroupInfo{
 		GroupID:     "group-valid",
 		PrefillPods: []fwkscheduling.ScoredEndpoint{{Endpoint: newRandomTestEndpoint("prefill-valid"), Score: 0.1}},
 		DecodePods:  []fwkscheduling.ScoredEndpoint{{Endpoint: newRandomTestEndpoint("decode-valid"), Score: 0.2}},
@@ -289,7 +289,7 @@ func TestPickPreparesPDCandidates(t *testing.T) {
 	if !fwkscheduling.EndpointComparer(result.TargetEndpoints[0], validLeader) {
 		t.Fatal("expected valid PD leader to be selected")
 	}
-	preparedInfo, ok := utils.Get(validLeader)
+	preparedInfo, ok := pdgroup.Get(validLeader)
 	if !ok {
 		t.Fatal("expected selected PD leader to retain PD metadata")
 	}

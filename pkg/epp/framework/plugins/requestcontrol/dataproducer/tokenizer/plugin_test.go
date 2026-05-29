@@ -22,7 +22,7 @@ import (
 	"time"
 
 	pb "hermes-router/api/tokenizer/v1"
-	"hermes-router/pkg/epp/internal/utils"
+	"hermes-router/pkg/epp/internal/testutil"
 
 	fwkplugin "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/plugin"
 	fwkscheduling "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/scheduling"
@@ -258,7 +258,7 @@ func TestPrepareRequestData_ChatCompletionUsesChatComplete(t *testing.T) {
 }
 
 func TestPrepareRequestDataLogsTokenizationSummary(t *testing.T) {
-	ctx, sink := utils.ContextWithRecordingLogger()
+	ctx, sink := testutil.ContextWithRecordingLogger()
 	plugin := newTestPlugin(&FakeTokenizer{
 		TokenizeFn: func(_ context.Context, req Request) (*TokenizationResult, error) {
 			if req.Model != "summary-model" {
@@ -297,7 +297,7 @@ func TestPrepareRequestDataLogsTokenizationSummary(t *testing.T) {
 }
 
 func TestPrepareRequestDataAlreadyTokenizedLogsDebugSkip(t *testing.T) {
-	ctx, sink := utils.ContextWithRecordingLogger()
+	ctx, sink := testutil.ContextWithRecordingLogger()
 	plugin := newTestPlugin(&FakeTokenizer{}, "hf")
 
 	req := &fwkscheduling.LLMRequest{
@@ -320,7 +320,7 @@ func TestPrepareRequestDataAlreadyTokenizedLogsDebugSkip(t *testing.T) {
 }
 
 func TestPrepareRequestDataRuntimeFailureLogsAndFailsOpen(t *testing.T) {
-	ctx, sink := utils.ContextWithRecordingLogger()
+	ctx, sink := testutil.ContextWithRecordingLogger()
 	plugin := newTestPlugin(&FakeTokenizer{
 		TokenizeFn: func(_ context.Context, _ Request) (*TokenizationResult, error) {
 			return nil, fmt.Errorf("sidecar unavailable")
@@ -500,7 +500,7 @@ func TestPrepareRequestDataWaitsForReadyTokenizerWithoutStartingInit(t *testing.
 }
 
 func TestPrepareRequestDataFailsOpenWithErrorLogWhenTokenizerStaysUnavailable(t *testing.T) {
-	ctx, sink := utils.ContextWithRecordingLogger()
+	ctx, sink := testutil.ContextWithRecordingLogger()
 	blockInit := make(chan struct{})
 	defer close(blockInit)
 
@@ -533,7 +533,7 @@ func TestPrepareRequestDataFailsOpenWithErrorLogWhenTokenizerStaysUnavailable(t 
 }
 
 func TestBackgroundInitWorkerLogsFailureThenReady(t *testing.T) {
-	ctx, sink := utils.ContextWithRecordingLogger()
+	ctx, sink := testutil.ContextWithRecordingLogger()
 	readyTokenizer := &FakeTokenizer{}
 	plugin := newTestPluginWithInitSequence(
 		initOutcome{err: fmt.Errorf("dial tokenizer grpc server: not ready")},

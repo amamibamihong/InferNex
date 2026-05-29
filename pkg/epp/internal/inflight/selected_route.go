@@ -12,7 +12,10 @@
 
 package inflight
 
-import "time"
+import (
+	"maps"
+	"time"
+)
 
 // SelectedRoute describes SelectedRoute data used by Hermes Router.
 type SelectedRoute struct {
@@ -95,8 +98,8 @@ func (s *EndpointMetricsSnapshot) Clone() *EndpointMetricsSnapshot {
 		return nil
 	}
 	cloned := *s
-	cloned.ActiveModels = cloneIntMap(s.ActiveModels)
-	cloned.WaitingModels = cloneIntMap(s.WaitingModels)
+	cloned.ActiveModels = maps.Clone(s.ActiveModels)
+	cloned.WaitingModels = maps.Clone(s.WaitingModels)
 	return &cloned
 }
 
@@ -161,17 +164,6 @@ func ensureSelectedRoute(route *SelectedRoute, leaderID string) *SelectedRoute {
 	}
 	if cloned.Leader.ID == "" {
 		cloned.Leader.ID = leaderID
-	}
-	return cloned
-}
-
-func cloneIntMap(source map[string]int) map[string]int {
-	if source == nil {
-		return nil
-	}
-	cloned := make(map[string]int, len(source))
-	for key, value := range source {
-		cloned[key] = value
 	}
 	return cloned
 }

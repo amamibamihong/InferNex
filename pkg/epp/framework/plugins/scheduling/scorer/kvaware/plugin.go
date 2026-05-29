@@ -22,8 +22,8 @@ import (
 	fwkplugin "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/plugin"
 	fwkscheduling "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/scheduling"
 
+	"hermes-router/pkg/epp/internal/pdgroup"
 	"hermes-router/pkg/epp/internal/score"
-	"hermes-router/pkg/epp/internal/utils"
 )
 
 const (
@@ -36,11 +36,10 @@ const (
 )
 
 type pluginParameters struct {
-	KVCacheNotHitRateWeight       *float64 `json:"kvCacheNotHitRateWeight,omitempty"`
-	LegacyKVCacheHitNotRateWeight *float64 `json:"kvCacheHitNotRateWeight,omitempty"`
-	XPUCacheUsageWeight           *float64 `json:"xpuCacheUsageWeight,omitempty"`
-	WaitingRequestWeight          *float64 `json:"waitingRequestWeight,omitempty"`
-	InflightWeight                *float64 `json:"inflightWeight,omitempty"`
+	KVCacheNotHitRateWeight *float64 `json:"kvCacheNotHitRateWeight,omitempty"`
+	XPUCacheUsageWeight     *float64 `json:"xpuCacheUsageWeight,omitempty"`
+	WaitingRequestWeight    *float64 `json:"waitingRequestWeight,omitempty"`
+	InflightWeight          *float64 `json:"inflightWeight,omitempty"`
 
 	DeprecatedPrefillWaitingRequestWeight *float64 `json:"prefillWaitingRequestWeight,omitempty"`
 	DeprecatedDecodeWaitingRequestWeight  *float64 `json:"decodeWaitingRequestWeight,omitempty"`
@@ -148,10 +147,6 @@ func parseAndValidateParameters(raw json.RawMessage) (Parameters, error) {
 
 	if decoded.KVCacheNotHitRateWeight != nil {
 		params.KVCacheNotHitRateWeight = *decoded.KVCacheNotHitRateWeight
-	} else if decoded.LegacyKVCacheHitNotRateWeight != nil {
-		params.KVCacheNotHitRateWeight = *decoded.LegacyKVCacheHitNotRateWeight
-	} else {
-		// Keep the default weight when neither current nor legacy parameter is set.
 	}
 	if decoded.XPUCacheUsageWeight != nil {
 		params.XPUCacheUsageWeight = *decoded.XPUCacheUsageWeight
@@ -191,7 +186,7 @@ func defaultParameters() Parameters {
 func aggregateEndpoints(pods []fwkscheduling.Endpoint) []fwkscheduling.Endpoint {
 	aggregate := make([]fwkscheduling.Endpoint, 0, len(pods))
 	for _, endpoint := range pods {
-		if _, ok := utils.GetDirect(endpoint); ok {
+		if _, ok := pdgroup.GetDirect(endpoint); ok {
 			continue
 		}
 		aggregate = append(aggregate, endpoint)

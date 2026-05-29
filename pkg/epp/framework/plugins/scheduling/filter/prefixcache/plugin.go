@@ -26,8 +26,8 @@ import (
 	fwkscheduling "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/scheduling"
 	latencyattr "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/plugins/datalayer/attribute/latency"
 
+	"hermes-router/pkg/epp/internal/pdgroup"
 	"hermes-router/pkg/epp/internal/score"
-	"hermes-router/pkg/epp/internal/utils"
 )
 
 const (
@@ -184,7 +184,7 @@ func bestPredictedTTFT(pods []fwkscheduling.Endpoint) (float64, bool) {
 }
 
 func effectivePredictedTTFT(endpoint fwkscheduling.Endpoint) (float64, bool) {
-	if info, ok := utils.GetDirect(endpoint); ok && utils.Validate(info) == nil {
+	if info, ok := pdgroup.GetDirect(endpoint); ok && pdgroup.Validate(info) == nil {
 		return bestPrefillPredictedTTFT(info.PrefillPods)
 	}
 	prediction, ok := latencyPrediction(endpoint)
@@ -261,7 +261,7 @@ func parseAndValidateParameters(raw json.RawMessage) (Config, error) {
 }
 
 func effectivePrefixScore(endpoint fwkscheduling.Endpoint) float64 {
-	if info, ok := utils.GetDirect(endpoint); ok && utils.Validate(info) == nil {
+	if info, ok := pdgroup.GetDirect(endpoint); ok && pdgroup.Validate(info) == nil {
 		return maxPrefillPrefixScore(info.PrefillPods)
 	}
 	return score.PrefixCacheScoreFromEndpoint(endpoint)

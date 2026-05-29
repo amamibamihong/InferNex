@@ -47,7 +47,7 @@ import (
 	pdkvawarescorer "hermes-router/pkg/epp/framework/plugins/scheduling/scorer/pdkvaware"
 	predictionscorer "hermes-router/pkg/epp/framework/plugins/scheduling/scorer/prediction"
 
-	"hermes-router/pkg/epp/internal/utils"
+	"hermes-router/pkg/epp/internal/pdgroup"
 )
 
 func TestRegisterAllPluginsRegistersFactories(t *testing.T) {
@@ -223,8 +223,8 @@ func TestRegisterAllPluginsBuildsUnifiedSoftmaxPicker(t *testing.T) {
 
 	invalidLeader := newRegisterEndpoint("leader-invalid")
 	validLeader := newRegisterEndpoint("leader-valid")
-	utils.Set(invalidLeader, &utils.PDGroupInfo{GroupID: "invalid"})
-	utils.Set(validLeader, &utils.PDGroupInfo{
+	pdgroup.Set(invalidLeader, &pdgroup.PDGroupInfo{GroupID: "invalid"})
+	pdgroup.Set(validLeader, &pdgroup.PDGroupInfo{
 		GroupID:            "group-a",
 		PrefillPods:        []fwkscheduling.ScoredEndpoint{{Endpoint: newRegisterEndpoint("prefill-a"), Score: 0.2}},
 		DecodePods:         []fwkscheduling.ScoredEndpoint{{Endpoint: newRegisterEndpoint("decode-a"), Score: 0.3}},

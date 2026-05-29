@@ -25,7 +25,7 @@ import (
 	fwkdl "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/datalayer"
 	fwkscheduling "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/scheduling"
 
-	"hermes-router/pkg/epp/internal/utils"
+	"hermes-router/pkg/epp/internal/pdgroup"
 )
 
 func TestPickReturnsSingleCandidateDirectly(t *testing.T) {
@@ -209,14 +209,14 @@ func TestPickUsesReadyPDLeadersOnly(t *testing.T) {
 	picker.randFloat = rand.New(rand.NewSource(1)).Float64
 
 	pendingLeader := newScoredEndpoint("pending", "10.0.87.2", 0.99)
-	utils.Set(pendingLeader.Endpoint, &utils.PDGroupInfo{
+	pdgroup.Set(pendingLeader.Endpoint, &pdgroup.PDGroupInfo{
 		GroupID:     "group-pending",
 		PrefillPods: []fwkscheduling.ScoredEndpoint{{Endpoint: newEndpoint("prefill-pending", "10.0.87.3"), Score: 0.1}},
 		DecodePods:  []fwkscheduling.ScoredEndpoint{{Endpoint: newEndpoint("decode-pending", "10.0.87.4"), Score: 0.2}},
 	})
 
 	readyLeader := newScoredEndpoint("ready", "10.0.87.5", 0.5)
-	utils.Set(readyLeader.Endpoint, &utils.PDGroupInfo{
+	pdgroup.Set(readyLeader.Endpoint, &pdgroup.PDGroupInfo{
 		GroupID:     "group-ready",
 		PrefillPods: []fwkscheduling.ScoredEndpoint{{Endpoint: newEndpoint("prefill-ready", "10.0.87.6"), Score: 0.1}},
 		DecodePods:  []fwkscheduling.ScoredEndpoint{{Endpoint: newEndpoint("decode-ready", "10.0.87.7"), Score: 0.2}},

@@ -21,7 +21,8 @@ import (
 	fwkscheduling "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/scheduling"
 	prefixattr "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/plugins/datalayer/attribute/prefix"
 
-	"hermes-router/pkg/epp/internal/utils"
+	"hermes-router/pkg/epp/internal/pdgroup"
+	"hermes-router/pkg/epp/internal/testutil"
 )
 
 func TestFactoryDefaultsAndName(t *testing.T) {
@@ -47,18 +48,18 @@ func TestScoreUsesPrefixCacheAndNormalizedMetrics(t *testing.T) {
 		XPUCacheUsageWeight:     2.0,
 		WaitingRequestWeight:    3.0,
 	})
-	podA := utils.NewScoredEndpoint("pod-a", "10.0.0.1", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 1, KVUsage: 20, Running: 0}, nil).Endpoint
-	podB := utils.NewScoredEndpoint("pod-b", "10.0.0.2", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 4, KVUsage: 40, Running: 0}, nil).Endpoint
+	podA := testutil.NewScoredEndpoint("pod-a", "10.0.0.1", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 1, KVUsage: 20, Running: 0}, nil).Endpoint
+	podB := testutil.NewScoredEndpoint("pod-b", "10.0.0.2", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 4, KVUsage: 40, Running: 0}, nil).Endpoint
 	setPrefixScore(podA, 8, 10)
 	setPrefixScore(podB, 5, 10)
 
-	scores := scorer.Score(context.Background(), fwkscheduling.NewCycleState(), utils.NewCompletionsRequest("req-1", "model", "hello world"), []fwkscheduling.Endpoint{podA, podB})
+	scores := scorer.Score(context.Background(), fwkscheduling.NewCycleState(), testutil.NewCompletionsRequest("req-1", "model", "hello world"), []fwkscheduling.Endpoint{podA, podB})
 
 	// Weighted average badness over 4 signals (inflight weight 0 → skipped):
 	//   podA: (1·0.2 + 2·0.2 + 3·0.25) / 6 = 0.225 → score 0.775
 	//   podB: (1·0.5 + 2·0.4 + 3·1.0) / 6 ≈ 0.7167 → score ≈ 0.2833
-	utils.AssertFloatClose(t, scores[podA], 0.775)
-	utils.AssertFloatClose(t, scores[podB], 1.0-4.3/6.0)
+	testutil.AssertFloatClose(t, scores[podA], 0.775)
+	testutil.AssertFloatClose(t, scores[podB], 1.0-4.3/6.0)
 	if scores[podA] <= scores[podB] {
 		t.Fatalf("expected pod-a score %v to be greater than pod-b score %v", scores[podA], scores[podB])
 	}
@@ -71,14 +72,14 @@ func TestScoreBypassesPDSeparatedEndpoints(t *testing.T) {
 		WaitingRequestWeight:    0.0,
 	})
 
-	aggregate := utils.NewScoredEndpoint("aggregate", "10.0.0.9", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil).Endpoint
-	leader := utils.NewScoredEndpoint("leader", "10.0.0.10", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil).Endpoint
-	prefill := utils.NewScoredEndpoint("prefill-hot", "10.0.0.12", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil).Endpoint
-	decode := utils.NewScoredEndpoint("decode-hot", "10.0.0.14", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil).Endpoint
+	aggregate := testutil.NewScoredEndpoint("aggregate", "10.0.0.9", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil).Endpoint
+	leader := testutil.NewScoredEndpoint("leader", "10.0.0.10", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil).Endpoint
+	prefill := testutil.NewScoredEndpoint("prefill-hot", "10.0.0.12", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil).Endpoint
+	decode := testutil.NewScoredEndpoint("decode-hot", "10.0.0.14", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil).Endpoint
 	setPrefixScore(aggregate, 8, 10)
 	setPrefixScore(prefill, 9, 10)
 
-	utils.Set(leader, &utils.PDGroupInfo{
+	pdgroup.Set(leader, &pdgroup.PDGroupInfo{
 		GroupID:     "group-hot",
 		PrefillPods: []fwkscheduling.ScoredEndpoint{{Endpoint: prefill, Score: 0}},
 		DecodePods:  []fwkscheduling.ScoredEndpoint{{Endpoint: decode, Score: 0}},
@@ -93,13 +94,13 @@ func TestScoreBypassesPDSeparatedEndpoints(t *testing.T) {
 		t.Fatal("expected PD-separated endpoint to be bypassed")
 	}
 	// Only KV weight is active; badness = 0.2 / 1 = 0.2; score = 1 - 0.2 = 0.8.
-	utils.AssertFloatClose(t, scores[aggregate], 0.8)
+	testutil.AssertFloatClose(t, scores[aggregate], 0.8)
 }
 
 func TestScoreTreatsMissingPrefixInfoAsColdCache(t *testing.T) {
 	scorer := New("agg-kv", defaultParameters())
-	warm := utils.NewScoredEndpoint("warm", "10.0.0.3", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil).Endpoint
-	cold := utils.NewScoredEndpoint("cold", "10.0.0.4", utils.TestInferencePort, utils.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil).Endpoint
+	warm := testutil.NewScoredEndpoint("warm", "10.0.0.3", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil).Endpoint
+	cold := testutil.NewScoredEndpoint("cold", "10.0.0.4", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 0, KVUsage: 0, Running: 0}, nil).Endpoint
 	setPrefixScore(warm, 10, 10)
 
 	scores := scorer.Score(context.Background(), fwkscheduling.NewCycleState(), nil, []fwkscheduling.Endpoint{warm, cold})
@@ -107,8 +108,8 @@ func TestScoreTreatsMissingPrefixInfoAsColdCache(t *testing.T) {
 	// All weights = 1. Warm pod has prefix=1.0 so all signals 0 → score 1.
 	// Cold pod has prefix=0 so kv-not-hit signal contributes 1, others 0;
 	// badness = 1/4 = 0.25 → score = 0.75.
-	utils.AssertFloatClose(t, scores[warm], 1.0)
-	utils.AssertFloatClose(t, scores[cold], 0.75)
+	testutil.AssertFloatClose(t, scores[warm], 1.0)
+	testutil.AssertFloatClose(t, scores[cold], 0.75)
 }
 
 func setPrefixScore(endpoint fwkscheduling.Endpoint, matchBlocks, totalBlocks int) {
