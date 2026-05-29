@@ -1243,8 +1243,8 @@ func TestPingOnePath_Pass(t *testing.T) {
 			"hccn_tool": {stdout: "0.00% packet loss"},
 		},
 	}
-	dstCtx := &NodeCheckContext{Node: types.NodeInfo{Name: "node2"}}
-	result := pingOnePath(m, "node1", 0, dstCtx, "0", "192.168.1.2")
+	path := pingPath{srcName: "node1", srcPhyID: 0, dstName: "node2", dstNic: "0", dstIP: "192.168.1.2"}
+	result := pingOnePath(m, path)
 	if result != "" {
 		t.Errorf("expected empty string on pass, got %q", result)
 	}
@@ -1257,8 +1257,8 @@ func TestPingOnePath_PacketLoss(t *testing.T) {
 			"hccn_tool": {stdout: "100.00% packet loss"},
 		},
 	}
-	dstCtx := &NodeCheckContext{Node: types.NodeInfo{Name: "node2"}}
-	result := pingOnePath(m, "node1", 0, dstCtx, "0", "192.168.1.2")
+	path := pingPath{srcName: "node1", srcPhyID: 0, dstName: "node2", dstNic: "0", dstIP: "192.168.1.2"}
+	result := pingOnePath(m, path)
 	if result == "" {
 		t.Error("expected failure string, got empty")
 	}
@@ -1271,8 +1271,8 @@ func TestPingOnePath_CommandFailed(t *testing.T) {
 			"hccn_tool": {stdout: "Command execute failed"},
 		},
 	}
-	dstCtx := &NodeCheckContext{Node: types.NodeInfo{Name: "node2"}}
-	result := pingOnePath(m, "node1", 0, dstCtx, "0", "192.168.1.2")
+	path := pingPath{srcName: "node1", srcPhyID: 0, dstName: "node2", dstNic: "0", dstIP: "192.168.1.2"}
+	result := pingOnePath(m, path)
 	if result == "" {
 		t.Error("expected failure string, got empty")
 	}
@@ -1285,8 +1285,8 @@ func TestPingOnePath_Error(t *testing.T) {
 			"hccn_tool": {err: errors.New("connection failed")},
 		},
 	}
-	dstCtx := &NodeCheckContext{Node: types.NodeInfo{Name: "node2"}}
-	result := pingOnePath(m, "node1", 0, dstCtx, "0", "192.168.1.2")
+	path := pingPath{srcName: "node1", srcPhyID: 0, dstName: "node2", dstNic: "0", dstIP: "192.168.1.2"}
+	result := pingOnePath(m, path)
 	if result == "" {
 		t.Error("expected failure string on error, got empty")
 	}

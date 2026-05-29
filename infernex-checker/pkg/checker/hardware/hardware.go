@@ -23,6 +23,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"openfuyao/infernex-checker/pkg/executor"
 	"openfuyao/infernex-checker/pkg/log"
@@ -30,12 +31,14 @@ import (
 )
 
 const (
-	regexMinMatchLen    = 2   // minimum length of a regex submatch result (full match + 1 group)
-	hccnPingPacketCount = 128 // number of packets used in hccn_tool ping checks
-	npuStatusGroupIdx   = 2   // regex capture group index for NPU health status field
-	npuIDGroupIdx       = 1   // regex capture group index for NPU ID field
-	hccnConfSplitN      = 2   // max parts when splitting hccn.conf key=value lines
-	crossNodeMinCount   = 2   // minimum number of 910-series nodes required for cross-node check
+	regexMinMatchLen      = 2               // minimum length of a regex submatch result (full match + 1 group)
+	hccnPingPacketCount   = 128             // number of packets used in hccn_tool ping checks
+	hccnPingMaxRetries    = 3               // max retry attempts for hccn_tool ping to tolerate transient failures
+	hccnPingRetryInterval = 1 * time.Second // wait between ping retries to tolerate transient cold-start failures
+	npuStatusGroupIdx     = 2               // regex capture group index for NPU health status field
+	npuIDGroupIdx         = 1               // regex capture group index for NPU ID field
+	hccnConfSplitN        = 2               // max parts when splitting hccn.conf key=value lines
+	crossNodeMinCount     = 2               // minimum number of 910-series nodes required for cross-node check
 )
 
 // newSSHRunner is the default factory for creating a CommandRunner from a NodeInfo.
@@ -734,11 +737,22 @@ func checkH07Connectivity(ssh executor.CommandRunner, phyIDs []int, ipMap map[st
 			if ip == "" || nic == strconv.Itoa(i) {
 				continue
 			}
-			stdout, _, err := ssh.Run(fmt.Sprintf("hccn_tool -i %d -ping -g address %s pkt %d", i, ip, hccnPingPacketCount))
-			pingErr := err != nil ||
-				strings.Contains(stdout, "Command execute failed") ||
-				strings.Contains(stdout, "100.00% packet loss")
-			if pingErr {
+			var failed bool
+			for attempt := 0; attempt < hccnPingMaxRetries; attempt++ {
+				stdout, _, err := ssh.Run(fmt.Sprintf("hccn_tool -i %d -ping -g address %s pkt %d", i, ip, hccnPingPacketCount))
+				pingErr := err != nil ||
+					strings.Contains(stdout, "Command execute failed") ||
+					strings.Contains(stdout, "100.00% packet loss")
+				if !pingErr {
+					failed = false
+					break
+				}
+				failed = true
+				if attempt < hccnPingMaxRetries-1 {
+					time.Sleep(hccnPingRetryInterval)
+				}
+			}
+			if failed {
 				pingFailed = append(pingFailed, fmt.Sprintf("NPU%d->%s(%s)", i, nic, ip))
 			}
 		}
@@ -902,14 +916,22 @@ func pingToDestination(ssh executor.CommandRunner, src *NodeCheckContext, dstCtx
 }
 
 func pingOnePath(ssh executor.CommandRunner, path pingPath) string {
-	stdout, _, err := ssh.Run(fmt.Sprintf("hccn_tool -i %d -ping -g address %s pkt %d",
-		path.srcPhyID, path.dstIP, hccnPingPacketCount))
-	if err != nil || strings.Contains(stdout, "Command execute failed") ||
-		strings.Contains(stdout, "100.00% packet loss") {
-		return fmt.Sprintf("%s:NPU%d -> %s:%s(%s)",
-			path.srcName, path.srcPhyID, path.dstName, path.dstNic, path.dstIP)
+	for attempt := 0; attempt < hccnPingMaxRetries; attempt++ {
+		stdout, _, err := ssh.Run(fmt.Sprintf("hccn_tool -i %d -ping -g address %s pkt %d",
+			path.srcPhyID, path.dstIP, hccnPingPacketCount))
+		pingFailed := err != nil ||
+			strings.Contains(stdout, "Command execute failed") ||
+			strings.Contains(stdout, "100.00% packet loss")
+		if !pingFailed {
+			return ""
+		}
+		if attempt < hccnPingMaxRetries-1 {
+			// wait before retrying to tolerate transient RoCE/HCCS link fluctuations
+			time.Sleep(hccnPingRetryInterval)
+		}
 	}
-	return ""
+	return fmt.Sprintf("%s:NPU%d -> %s:%s(%s)",
+		path.srcName, path.srcPhyID, path.dstName, path.dstNic, path.dstIP)
 }
 
 func crossNodeConnectivity(ctxs []*NodeCheckContext) types.CheckResult {

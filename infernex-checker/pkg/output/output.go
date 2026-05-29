@@ -72,7 +72,7 @@ func PrintReport(report *types.Report) {
 
 func printCheck(check types.CheckResult) {
 	fmt.Printf("  %s %-4s  %s\n", statusIcon(check.Status), check.ID, check.Message)
-	if check.Status == types.StatusFailed && check.Suggestion != "" {
+	if (check.Status == types.StatusFailed || check.Status == types.StatusWarning || check.Status == types.StatusInfo) && check.Suggestion != "" {
 		fmt.Printf("    → %s\n", check.Suggestion)
 	}
 }
