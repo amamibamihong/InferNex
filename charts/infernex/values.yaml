@@ -20,9 +20,9 @@ global:
     - name: VLLM_KV_EVENTS_USE_INT_BLOCK_HASHES # 与 cache-indexer 的 BlockHash 归一化规则保持一致
       value: "1"
 
-  modelName: "Qwen/Qwen3-8B" # 推理模型名称
+  modelName: "Qwen/Qwen3-8B" # 推理模型名称（用于 served-model-name 和标签）
   modelPath: "" # 推理模型本地路径（可选）。若配置，则 vLLM 使用该路径启动模型，否则使用 modelName。
-  autoDownloadModel: true # 是否自动通过 huggingface (hf download) 下载模型
+  autoDownloadModel: true # 是否自动通过 huggingface (hf download) 下载模型，本地已有模型时建议关闭自动下载
   cachePath: "/home/llm_cache" # 推理侧缓存目录（如 HuggingFace / vLLM 的下载与编译缓存）
 
 hermes-router: 
@@ -161,13 +161,12 @@ inference-backend:
       enable: true
 
   services:
-  - name: vllm-pd-1p1d-01
+  - name: qwen3-8b-1p1d-01
     enabled: true
     mode: pd # 推理后端模式：pd（分离部署）或 aggregated（聚合部署）
     service:
       port: 8000
-    pdGroupID: "qwen3-8b-pd-01"
-
+    pdGroupID: "qwen3-8b-1p1d-01"
     kvTransferConfig:
       connectorConfig:
         kv_connector: "MultiConnector"
@@ -221,12 +220,18 @@ inference-backend:
             valueFrom:
               fieldRef:
                 fieldPath: status.podIP
+        tolerations:
+          - operator: Exists
         volumeMounts: []
         volumes: []
+<<<<<<< HEAD
         extraArgs:
           - --prefix-caching-hash-algo sha256_cbor
           - --enable-prompt-tokens-details
 
+=======
+        extraArgs: []
+>>>>>>> f13480a (chore: update default values.yaml to qwen3-8b config)
       decode:
         replicas: 1
         enablePrefixCaching: true
@@ -238,6 +243,7 @@ inference-backend:
         maxModelLen: 10000
         maxNumBatchedTokens: 40960
         gpuMemoryUtilization: 0.8
+<<<<<<< HEAD
         blockSize: 128
         env: []
         volumeMounts: []
@@ -246,16 +252,29 @@ inference-backend:
           - --prefix-caching-hash-algo sha256_cbor
           - --enable-prompt-tokens-details
 
+=======
+        env:
+          - name: HCCL_IF_IP
+            valueFrom:
+              fieldRef:
+                fieldPath: status.podIP
+        tolerations:
+          - operator: Exists
+        volumeMounts: []
+        volumes: []
+        extraArgs: []
+>>>>>>> f13480a (chore: update default values.yaml to qwen3-8b config)
       proxyServer:
+        enabled: true
         discoveryInterval: 10
 
     resources: # p/d 节点资源配置
       requests:
         cpu: "4"
-        memory: "32Gi"
+        memory: "64Gi"
       limits:
         cpu: "8"
-        memory: "64Gi"
+        memory: "128Gi"
 
 # cache indexer
 cache-indexer:
@@ -339,14 +358,14 @@ pd-orchestrator:
       targetResources:
       - name: prefill
         resourceRef:
-          apiVersion: apps/v1
-          kind: Deployment
-          name: deepseek-v32-pd-lws-prefill
+          apiVersion: leaderworkerset.x-k8s.io/v1
+          kind: LeaderWorkerSet
+          name: qwen3-8b-1p1d-01-prefill
       - name: decode
         resourceRef:
-          apiVersion: apps/v1
-          kind: Deployment
-          name: deepseek-v32-pd-lws-decode
+          apiVersion: leaderworkerset.x-k8s.io/v1
+          kind: LeaderWorkerSet
+          name: qwen3-8b-1p1d-01-decode
       scalingStrategy:
         type: GroupReplication
         groupConfig: 
