@@ -103,7 +103,6 @@ hermes-router:
       # artifactRoot must be the parent directory that contains:
       #   Qwen/Qwen3-8B/baseline-conversation-data/
       artifactRoot: /models/hermes
-      targetModel: "Qwen/Qwen3-8B"
       modelVersion: "baseline-conversation-data"
       # Provide artifact mounts via an environment-specific override when
       # enabling non-mock prediction, for example with a PVC or a node-local
@@ -136,7 +135,7 @@ hermes-router:
             mode: SIMPLE         
             insecureSkipVerify: true
       retryConfig:
-        enabled: false
+        enabled: retry
         retryOn: "connect-failure,refused-stream,unavailable,cancelled,retriable-status-codes,5xx,reset"
         numRetries: 3
 
