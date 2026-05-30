@@ -13,7 +13,7 @@ vLLM chart
 {{- end }}
 
 {{/*
-vLLM instance deployment name
+vLLM instance inference service name
 */}}
 {{- define "vllm.instance.deploymentName" -}}
 {{- .service.name | trunc 63 | trimSuffix "-" }}
@@ -27,8 +27,22 @@ vLLM instance service name
 {{- end }}
 
 {{/*
+LWS spec.replicas: reads node.replicas when set (including 0); otherwise dict "default" (defaults to 1).
+Pass dict: node (e.g. .pd.prefill), optional "default".
+*/}}
+{{- define "vllm.lwsReplicas" -}}
+{{- $node := index . "node" -}}
+{{- $def := index . "default" | default 1 -}}
+{{- if hasKey $node "replicas" -}}
+{{- index $node "replicas" -}}
+{{- else -}}
+{{- $def -}}
+{{- end -}}
+{{- end }}
+
+{{/*
 Common labels for a vllm service instance
-Used for Deployment metadata.labels
+Used on workload metadata (e.g. LeaderWorkerSet, Deployment) and related Service / Pod template labels.
 */}}
 {{- define "vllm.instance.labels" -}}
 helm.sh/chart: {{ include "vllm.chart" . }}
@@ -42,7 +56,7 @@ app.kubernetes.io/name: {{ include "vllm.name" . }}
 
 {{/*
 Selector labels for a vllm service instance
-Used for Deployment spec.selector.matchLabels and Pod template.metadata.labels
+Used where stable selectors are needed (e.g. Service spec.selector, LWS/worker Pod template labels, proxy Deployment).
 */}}
 {{- define "vllm.instance.selectorLabels" -}}
 app.kubernetes.io/name: {{ include "vllm.name" . }}
@@ -115,6 +129,19 @@ Get proxy server image tag
 {{- end }}
 
 {{/*
+Merged pd.proxyServer config. Defaults enabled=true and discoveryInterval=10; user map overlays without dropping unset keys.
+Pass dict: proxyServer (optional .pd.proxyServer map).
+*/}}
+{{- define "vllm.pdProxyServerConfig" -}}
+{{- $defaults := dict "enabled" true "discoveryInterval" 10 -}}
+{{- if .proxyServer -}}
+{{- mergeOverwrite $defaults .proxyServer | toJson -}}
+{{- else -}}
+{{- $defaults | toJson -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
 Get complete proxy server image (repository:tag)
 */}}
 {{- define "vllm.proxy.image" -}}
@@ -182,19 +209,15 @@ Get model name for labels (formatted)
 {{/*
 Calculate resources for vLLM inference node
 Merges service-level and node-level resources, with node-level overriding service-level
-Adds NPU card resource for each vLLM node.
-
-By default, physical card count is calculated from logical parallel sizes:
-tensorParallelSize * dataParallelSize * pipelineParallelSize
-
-You can also override the physical card count via cardCount.
+Adds NPU card resource from tensorParallelSize * pipelineParallelSize * dataParallelSizeLocal (unless cardCount set).
 */}}
 {{- define "vllm.node.resources" -}}
 {{- $baseResources := .baseResources | default (dict "requests" dict "limits" dict) }}
 {{- $nodeResources := .nodeResources }}
 {{- $tensorParallelSize := .tensorParallelSize | default 1 | int }}
-{{- $dataParallelSize := .dataParallelSize | default 1 | int }}
 {{- $pipelineParallelSize := .pipelineParallelSize | default 1 | int }}
+{{- $dataParallelSizeLocal := .dataParallelSizeLocal | default 1 | int }}
+{{- /* cardCount may be 0 (no extended resource); explicit 0 must not fall through to the formula. */ -}}
 {{- $cardCount := 0 }}
 {{- /*
 Semantics:
@@ -204,7 +227,7 @@ Semantics:
 {{- if hasKey . "cardCount" }}
 {{- $cardCount = index . "cardCount" | int }}
 {{- else }}
-{{- $cardCount = mul (mul $tensorParallelSize $dataParallelSize) $pipelineParallelSize }}
+{{- $cardCount = mul $tensorParallelSize (mul $pipelineParallelSize $dataParallelSizeLocal) }}
 {{- end }}
 {{- $cardResourceName := "huawei.com/Ascend910" }}
 {{- if and .Values .Values.inferenceDevice }}
@@ -244,7 +267,7 @@ Calculate resources for prefill node
 */}}
 {{- define "vllm.prefill.resources" -}}
 {{- $baseResources := .service.resources | default (dict "requests" dict "limits" dict) }}
-{{- $opts := dict "baseResources" $baseResources "nodeResources" .service.pd.prefill.resources "tensorParallelSize" .service.pd.prefill.tensorParallelSize "dataParallelSize" .service.pd.prefill.dataParallelSize "pipelineParallelSize" .service.pd.prefill.pipelineParallelSize "Values" .Values }}
+{{- $opts := dict "baseResources" $baseResources "nodeResources" .service.pd.prefill.resources "tensorParallelSize" .service.pd.prefill.tensorParallelSize "dataParallelSizeLocal" (.service.pd.prefill.dataParallelSizeLocal | default 1) "pipelineParallelSize" (.service.pd.prefill.pipelineParallelSize | default 1) "Values" .Values }}
 {{- if hasKey .service.pd.prefill "cardCount" }}
 {{- $_ := set $opts "cardCount" .service.pd.prefill.cardCount }}
 {{- end }}
@@ -256,7 +279,7 @@ Calculate resources for decode node
 */}}
 {{- define "vllm.decode.resources" -}}
 {{- $baseResources := .service.resources | default (dict "requests" dict "limits" dict) }}
-{{- $opts := dict "baseResources" $baseResources "nodeResources" .service.pd.decode.resources "tensorParallelSize" .service.pd.decode.tensorParallelSize "dataParallelSize" .service.pd.decode.dataParallelSize "pipelineParallelSize" .service.pd.decode.pipelineParallelSize "Values" .Values }}
+{{- $opts := dict "baseResources" $baseResources "nodeResources" .service.pd.decode.resources "tensorParallelSize" .service.pd.decode.tensorParallelSize "dataParallelSizeLocal" (.service.pd.decode.dataParallelSizeLocal | default 1) "pipelineParallelSize" (.service.pd.decode.pipelineParallelSize | default 1) "Values" .Values }}
 {{- if hasKey .service.pd.decode "cardCount" }}
 {{- $_ := set $opts "cardCount" .service.pd.decode.cardCount }}
 {{- end }}
@@ -268,7 +291,7 @@ Calculate resources for aggregated node
 */}}
 {{- define "vllm.aggregated.resources" -}}
 {{- $baseResources := .service.resources | default (dict "requests" dict "limits" dict) }}
-{{- $opts := dict "baseResources" $baseResources "nodeResources" .service.aggregated.resources "tensorParallelSize" .service.aggregated.tensorParallelSize "dataParallelSize" .service.aggregated.dataParallelSize "pipelineParallelSize" .service.aggregated.pipelineParallelSize "Values" .Values }}
+{{- $opts := dict "baseResources" $baseResources "nodeResources" .service.aggregated.resources "tensorParallelSize" .service.aggregated.tensorParallelSize "dataParallelSizeLocal" (.service.aggregated.dataParallelSizeLocal | default 1) "pipelineParallelSize" (.service.aggregated.pipelineParallelSize | default 1) "Values" .Values }}
 {{- if hasKey .service.aggregated "cardCount" }}
 {{- $_ := set $opts "cardCount" .service.aggregated.cardCount }}
 {{- end }}
@@ -437,9 +460,10 @@ The master Deployment is shared per release; only one resource profile is applie
 {{- end -}}
 {{- end -}}
 {{- end -}}
-{{- if $picked -}}
-{{- toYaml $resources -}}
+{{- if not $picked -}}
+{{- $resources = dict "requests" (dict "cpu" "8") "limits" (dict "cpu" "8") -}}
 {{- end -}}
+{{- toYaml $resources -}}
 {{- end }}
 
 {{/*
@@ -503,7 +527,7 @@ Parameters:
 {{- $processedExtraConfig = set $processedExtraConfig $key $value }}
 {{- end }}
 {{- end }}
-{{- /* Calculate prefill/decode sizes */}}
+{{- /* Calculate prefill/decode sizes for kv_connector_extra_config (tp/dp only; pp not injected here yet). */}}
 {{- $prefillTpSize := 1 }}
 {{- $prefillDpSize := 1 }}
 {{- $decodeTpSize := 1 }}
@@ -582,5 +606,28 @@ Parameters:
 {{- end }}
 {{- $finalConfig = set $finalConfig "kv_connector_extra_config" $processedExtraConfig }}
 {{- $finalConfig | toJson }}
+{{- end }}
+{{- end }}
+
+{{/*
+LWS / multi-DP: shell fragment setting DP_PARALLEL_FLAGS (Helm-expanded dpSize / dpLocal / rpcPort).
+When dpSize>1 only: sets START_RANK then DP_PARALLEL_FLAGS with hybrid LB flags; backslash-newlines inside
+"..." are for readable generated YAML only (bash still produces one flag string).
+Dict keys: dpSize, dpLocal, rpcPort (same semantics as the role's dataParallelRpcPort; may be empty).
+*/}}
+{{- define "vllm.dpParallelConfig" -}}
+{{- $ds := .dpSize | int -}}
+{{- $dl := .dpLocal | int -}}
+{{- $rpc := .rpcPort | default "" | toString -}}
+{{- if gt $ds 1 }}
+START_RANK=$(( ${LWS_WORKER_INDEX:-0} * {{ $dl }} ))
+DP_PARALLEL_FLAGS="--data-parallel-size {{ $ds }} \
+ --data-parallel-size-local {{ $dl }} \
+ --data-parallel-start-rank ${START_RANK} \
+ --data-parallel-address ${LWS_LEADER_ADDRESS} \
+ --data-parallel-rpc-port {{ $rpc }} \
+ --data-parallel-hybrid-lb"
+{{- else }}
+DP_PARALLEL_FLAGS="--data-parallel-size {{ $ds }}"
 {{- end }}
 {{- end }}
