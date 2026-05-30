@@ -50,7 +50,8 @@ spec:
             --eviction_ratio 0.1
         {{- with (include "vllm.mooncake.master.resources" .) }}
         resources:
-          {{- include "vllm.mooncake.master.resources" . | nindent 10 }}
+          {{- . | nindent 10 }}
+        {{- end }}
 ---
 # Mooncake Master Service
 apiVersion: v1
