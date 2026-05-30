@@ -207,6 +207,8 @@ inference-backend:
         tensorParallelSize: 1
         dataParallelSize: 1
         pipelineParallelSize: 1
+        dataParallelAddress: "localhost"
+        dataParallelRpcPort: 12890
         maxModelLen: 10000
         maxNumBatchedTokens: 40960
         gpuMemoryUtilization: 0.8
@@ -224,6 +226,8 @@ inference-backend:
         tensorParallelSize: 1
         dataParallelSize: 1
         pipelineParallelSize: 1
+        dataParallelAddress: "localhost"
+        dataParallelRpcPort: 12777
         maxModelLen: 10000
         maxNumBatchedTokens: 40960
         gpuMemoryUtilization: 0.8
