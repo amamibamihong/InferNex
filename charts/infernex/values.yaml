@@ -32,7 +32,7 @@ hermes-router:
     replicas: 1
     image:
       registry: cr.openfuyao.cn/openfuyao
-      repository: hermes-router-epp
+      repository: hermes-router
       tag: latest
     pluginsConfigFile: "default-plugins.yaml"
     routing:
