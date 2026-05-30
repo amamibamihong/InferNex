@@ -25,6 +25,7 @@ dependencies:
   - name: hermes-router
     version: 0.0.0-latest
     repository: "oci://cr.openfuyao.cn/charts"
+    condition: hermes-router.enabled
   - name: cache-indexer
     version: 0.0.0-latest
     repository: "oci://cr.openfuyao.cn/charts"
