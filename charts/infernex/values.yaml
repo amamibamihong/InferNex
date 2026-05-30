@@ -117,6 +117,7 @@ hermes-router:
           # expected to be empty on each machine. Override this with an actual model
           # volume in your environment-specific values when enabling prediction.
           emptyDir: {}
+    affinity: {}
 
   inferencePool:
     targetPorts:
