@@ -28,11 +28,6 @@ spec:
       - name: mooncake-master
         image: {{ include "vllm.image" (dict "Values" $.Values) | quote }}
         imagePullPolicy: {{ include "vllm.image.pullPolicy" (dict "Values" $.Values) }}
-        resources:
-          requests:
-            cpu: "8"
-          limits:
-            cpu: "8"
         ports:
         - name: rpc
           containerPort: {{ index $masterConfig "rpcPort" | default 50051 }}
@@ -55,8 +50,7 @@ spec:
             --eviction_ratio 0.1
         {{- with (include "vllm.mooncake.master.resources" .) }}
         resources:
-          {{- . | nindent 10 }}
-        {{- end }}
+          {{- include "vllm.mooncake.master.resources" . | nindent 10 }}
 ---
 # Mooncake Master Service
 apiVersion: v1
