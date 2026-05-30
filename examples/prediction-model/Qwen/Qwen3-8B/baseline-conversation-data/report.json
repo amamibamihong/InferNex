@@ -1,0 +1,32 @@
+{
+  "backend": "xgboost",
+  "dropReasons": {
+    "prediction_inputs_missing": 1,
+    "tpot_label_invalid": 104
+  },
+  "modelVersion": "baseline-conversation-data",
+  "quantile": 0.9,
+  "slots": {
+    "aggregate_tpot_no_queue": {
+      "coverage": 0.8446782178217822,
+      "holdoutSamples": 1616,
+      "mae": 39.163478653910715,
+      "pinballLoss": 12.97046099598233,
+      "rmse": 101.1051412794979,
+      "samples": 8079,
+      "trainSamples": 6463,
+      "violationRate": 0.1553217821782178
+    },
+    "aggregate_ttft_no_queue": {
+      "coverage": 0.8362858888210141,
+      "holdoutSamples": 1637,
+      "mae": 1265.4888307658946,
+      "pinballLoss": 269.202290056192,
+      "rmse": 1554.1073838741786,
+      "samples": 8182,
+      "trainSamples": 6545,
+      "violationRate": 0.16371411117898593
+    }
+  },
+  "targetModel": "Qwen/Qwen3-8B"
+}

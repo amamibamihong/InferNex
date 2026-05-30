@@ -19,11 +19,11 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/gateway-api-inference-extension/cmd/epp/runner"
 
-	"hermes-router/pkg/plugins"
+	"hermes-router/pkg/epp"
 )
 
 func main() {
-	plugins.RegisterAllPlugins()
+	epp.RegisterAllPlugins()
 
 	if err := runner.NewRunner().Run(ctrl.SetupSignalHandler()); err != nil {
 		os.Exit(1)

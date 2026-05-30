@@ -13,9 +13,10 @@
 #######################################################################
 
 FROM --platform=$BUILDPLATFORM quay.io/projectquay/golang:1.25 AS builder
-ARG TARGETOS
-ARG TARGETARCH
-ARG COMMIT_SHA=unknown
+ARG TARGETOS=linux
+ARG TARGETARCH=arm64
+ARG COMMIT_SHA
+ARG COMMIT=unknown
 ARG BUILD_REF=unknown
 
 WORKDIR /workspace
@@ -24,7 +25,8 @@ COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod \
     go mod download
 
-# Copy the go source
+# Copy the build inputs needed by ./cmd/epp.
+COPY api/ ./api/
 COPY cmd/ ./cmd/
 COPY pkg/ ./pkg/
 
@@ -32,22 +34,23 @@ ENV CGO_ENABLED=0
 
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
-    GOOS=${TARGETOS:-linux} \
+    mkdir -p /out && \
+    GOOS=${TARGETOS} \
     GOARCH=${TARGETARCH} \
     go build \
         -trimpath \
         -buildvcs=false \
-        -o /workspace/bin/epp \
+        -o /out/epp \
         -ldflags="-s -w \
         -X sigs.k8s.io/gateway-api-inference-extension/version.CommitSHA=${COMMIT_SHA} \
         -X sigs.k8s.io/gateway-api-inference-extension/version.BuildRef=${BUILD_REF}" \
-        cmd/epp/main.go
+        ./cmd/epp
 
 
 FROM registry.access.redhat.com/ubi9/ubi-minimal:latest
 WORKDIR /app
 
-COPY --from=builder /workspace/bin/epp /app/epp
+COPY --from=builder /out/epp /app/epp
 
 USER 65532:65532
 
