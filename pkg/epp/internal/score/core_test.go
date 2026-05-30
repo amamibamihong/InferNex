@@ -114,6 +114,90 @@ func TestWeightedBadnessClampsPerSignalBadness(t *testing.T) {
 	testutil.AssertFloatClose(t, got, 0.5)
 }
 
+func TestResolvePDWeightDefaultsFillsEmptyGroups(t *testing.T) {
+	prefillKV := 0.0
+	prefillPrefix := 0.0
+	prefillQueue := 0.0
+	prefillInflight := 0.0
+	decodeRunning := 0.0
+	decodeKV := 0.0
+	decodeQueue := 0.0
+	decodeInflight := 0.0
+	prefillScore := 0.0
+	decodeScore := 0.0
+
+	ResolvePDWeightDefaults(
+		&prefillKV,
+		&prefillPrefix,
+		&prefillQueue,
+		&prefillInflight,
+		&decodeRunning,
+		&decodeKV,
+		&decodeQueue,
+		&decodeInflight,
+		&prefillScore,
+		&decodeScore,
+		1,
+		0.5,
+	)
+
+	for name, got := range map[string]float64{
+		"prefillKV":       prefillKV,
+		"prefillPrefix":   prefillPrefix,
+		"prefillQueue":    prefillQueue,
+		"prefillInflight": prefillInflight,
+		"decodeRunning":   decodeRunning,
+		"decodeKV":        decodeKV,
+		"decodeQueue":     decodeQueue,
+		"decodeInflight":  decodeInflight,
+	} {
+		if got != 1 {
+			t.Fatalf("expected %s to default to 1, got %v", name, got)
+		}
+	}
+	if prefillScore != 0.5 || decodeScore != 0.5 {
+		t.Fatalf("expected group weights to default to 0.5, got (%v, %v)", prefillScore, decodeScore)
+	}
+}
+
+func TestResolvePDWeightDefaultsKeepsConfiguredGroups(t *testing.T) {
+	prefillKV := 2.0
+	prefillPrefix := 0.0
+	prefillQueue := 0.0
+	prefillInflight := 0.0
+	decodeRunning := 0.0
+	decodeKV := 0.75
+	decodeQueue := 0.0
+	decodeInflight := 0.0
+	prefillScore := 0.3
+	decodeScore := 0.0
+
+	ResolvePDWeightDefaults(
+		&prefillKV,
+		&prefillPrefix,
+		&prefillQueue,
+		&prefillInflight,
+		&decodeRunning,
+		&decodeKV,
+		&decodeQueue,
+		&decodeInflight,
+		&prefillScore,
+		&decodeScore,
+		1,
+		0.5,
+	)
+
+	if prefillKV != 2 || prefillPrefix != 0 || prefillQueue != 0 || prefillInflight != 0 {
+		t.Fatalf("expected prefill weights to stay configured, got (%v, %v, %v, %v)", prefillKV, prefillPrefix, prefillQueue, prefillInflight)
+	}
+	if decodeRunning != 0 || decodeKV != 0.75 || decodeQueue != 0 || decodeInflight != 0 {
+		t.Fatalf("expected decode weights to stay configured, got (%v, %v, %v, %v)", decodeRunning, decodeKV, decodeQueue, decodeInflight)
+	}
+	if prefillScore != 0.3 || decodeScore != 0 {
+		t.Fatalf("expected group weights to stay configured, got (%v, %v)", prefillScore, decodeScore)
+	}
+}
+
 func TestSelectBestPrefillRandomizesEqualBadness(t *testing.T) {
 	rng := rand.New(rand.NewSource(1))
 	weights := PrefillWeights{KVWeight: 1, PrefixWeight: 1, QueueWeight: 1, InflightWeight: 1}

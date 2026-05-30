@@ -263,17 +263,15 @@ func (s *RecordingSink) record(target *[]RecordedLogEntry, entry RecordedLogEntr
 
 func keyValuesMap(keysAndValues []any) map[string]any {
 	result := map[string]any{}
-	key := ""
-	hasKey := false
-	for index, value := range keysAndValues {
-		if index%logKeyValuePairWidth == 0 {
-			key, hasKey = value.(string)
+	for index := 0; index < len(keysAndValues); index += logKeyValuePairWidth {
+		if index+1 >= len(keysAndValues) {
+			break
+		}
+		key, ok := keysAndValues[index].(string)
+		if !ok {
 			continue
 		}
-		if hasKey {
-			result[key] = value
-			hasKey = false
-		}
+		result[key] = keysAndValues[index+1]
 	}
 	return result
 }

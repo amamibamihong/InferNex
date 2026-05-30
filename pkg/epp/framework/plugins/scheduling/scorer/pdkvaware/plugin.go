@@ -189,6 +189,17 @@ func parseAndValidateParameters(raw json.RawMessage) (Config, error) {
 		return Config{}, err
 	}
 	config := Config{}
+	hasPrefillWeights := applyPrefillWeights(params, &config)
+	hasDecodeWeights := applyDecodeWeights(params, &config)
+	hasGroupWeights := applyGroupWeights(params, &config)
+	applyDefaultWeights(&config, hasPrefillWeights, hasDecodeWeights, hasGroupWeights)
+	if !validWeights(config) {
+		return Config{}, fmt.Errorf("weights must be non-negative and subgroup sums must be greater than 0")
+	}
+	return config, nil
+}
+
+func applyPrefillWeights(params pluginParameters, config *Config) bool {
 	hasPrefillWeights := false
 	if params.PrefillKVUsageWeight != nil {
 		config.PrefillKVUsageWeight = *params.PrefillKVUsageWeight
@@ -206,6 +217,10 @@ func parseAndValidateParameters(raw json.RawMessage) (Config, error) {
 		config.PrefillInflightWeight = *params.PrefillInflightWeight
 		hasPrefillWeights = true
 	}
+	return hasPrefillWeights
+}
+
+func applyDecodeWeights(params pluginParameters, config *Config) bool {
 	hasDecodeWeights := false
 	if params.DecodeRunningWeight != nil {
 		config.DecodeRunningWeight = *params.DecodeRunningWeight
@@ -223,6 +238,10 @@ func parseAndValidateParameters(raw json.RawMessage) (Config, error) {
 		config.DecodeInflightWeight = *params.DecodeInflightWeight
 		hasDecodeWeights = true
 	}
+	return hasDecodeWeights
+}
+
+func applyGroupWeights(params pluginParameters, config *Config) bool {
 	hasGroupWeights := false
 	if params.PrefillScoreWeight != nil {
 		config.PrefillScoreWeight = *params.PrefillScoreWeight
@@ -232,6 +251,10 @@ func parseAndValidateParameters(raw json.RawMessage) (Config, error) {
 		config.DecodeScoreWeight = *params.DecodeScoreWeight
 		hasGroupWeights = true
 	}
+	return hasGroupWeights
+}
+
+func applyDefaultWeights(config *Config, hasPrefillWeights, hasDecodeWeights, hasGroupWeights bool) {
 	if !hasPrefillWeights {
 		config.PrefillKVUsageWeight = defaultWeight
 		config.PrefillPrefixWeight = defaultWeight
@@ -248,10 +271,6 @@ func parseAndValidateParameters(raw json.RawMessage) (Config, error) {
 		config.PrefillScoreWeight = defaultGroupWeight
 		config.DecodeScoreWeight = defaultGroupWeight
 	}
-	if !validWeights(config) {
-		return Config{}, fmt.Errorf("weights must be non-negative and subgroup sums must be greater than 0")
-	}
-	return config, nil
 }
 
 func resolveConfig(config Config) Config {

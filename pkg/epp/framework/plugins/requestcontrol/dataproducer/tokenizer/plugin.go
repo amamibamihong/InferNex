@@ -206,7 +206,7 @@ func (p *Plugin) PrepareRequestData(
 	}
 	if state != initStateReady || tokenizer == nil {
 		logger.Error(
-			tokenizerUnavailableError(state, err),
+			unavailableError(state, err),
 			"Tokenizer unavailable after bounded readiness wait; continuing without tokenized prompt",
 			"requestId", request.RequestId,
 			"state", state,
@@ -289,7 +289,7 @@ func (p *Plugin) waitForReadyTokenizer(ctx context.Context) (Backend, initState,
 	return nil, initStateFailed, nil
 }
 
-func tokenizerUnavailableError(state initState, err error) error {
+func unavailableError(state initState, err error) error {
 	if err != nil {
 		return err
 	}
