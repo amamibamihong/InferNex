@@ -64,6 +64,7 @@ func main() {
 
 	if err := root.Execute(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
+		log.Close()
 		os.Exit(1)
 	}
 }
