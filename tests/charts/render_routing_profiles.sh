@@ -24,7 +24,7 @@ assert_render_contains() {
 
   local output
   output=$(helm template smoke "$chart_path" -f "$values_file")
-  if ! printf '%s\n' "$output" | rg -q "$pattern"; then
+  if ! printf '%s\n' "$output" | rg -U -q -- "$pattern"; then
     echo "[FAIL] $chart_path with $values_file missing pattern: $pattern" >&2
     return 1
   fi
@@ -94,7 +94,9 @@ assert_render_contains charts/hermes-router examples/profiles/pd-bucket.yaml 'ty
 assert_render_contains charts/hermes-router examples/profiles/pd-bucket.yaml 'tpSizeLabelKey: "openfuyao.com/tpSize"'
 assert_render_contains charts/standalone examples/profiles/aggregate-prediction.yaml 'type: prediction-scorer'
 assert_render_contains charts/standalone examples/profiles/aggregate-prediction.yaml 'type: tokenizer'
-assert_render_not_contains charts/standalone examples/profiles/aggregate-prediction.yaml '/home/llq/hermes-router/examples/prediction-model'
+assert_render_contains charts/standalone examples/profiles/aggregate-prediction.yaml '--artifact-root\n[[:space:]]+- "/models/hermes"'
+assert_render_contains charts/standalone examples/profiles/aggregate-prediction.yaml 'mountPath: /models/hermes\n[[:space:]]+name: prediction-model'
+assert_render_contains charts/standalone examples/profiles/aggregate-prediction.yaml 'emptyDir: \{\}\n[[:space:]]+name: prediction-model'
 assert_render_contains charts/standalone examples/profiles/pd-prediction.yaml 'type: pd-group-producer'
 assert_render_contains charts/standalone examples/profiles/pd-prediction.yaml 'type: pd-group-filter'
 assert_render_contains charts/standalone examples/profiles/pd-prediction.yaml 'type: pd-header-handler'
