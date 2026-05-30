@@ -205,15 +205,22 @@ inference-backend:
         replicas: 1
         enablePrefixCaching: true
         tensorParallelSize: 1
-        dataParallelSize: 1
         pipelineParallelSize: 1
-        dataParallelAddress: "localhost"
+        # 多DP部署时，data-parallel-size、data-parallel-size-local、data-parallel-start-rank、
+        # data-parallel-address、data-parallel-rpc-port、data-parallel-hybrid-lb 等由 chart 
+        # 自动填充，无需在 extraArgs 中手动配置。
+        dataParallelSize: 2
+        dataParallelSizeLocal: 1
         dataParallelRpcPort: 12890
         maxModelLen: 10000
         maxNumBatchedTokens: 40960
         gpuMemoryUtilization: 0.8
         blockSize: 128
-        env: []
+        env:
+          - name: HCCL_IF_IP
+            valueFrom:
+              fieldRef:
+                fieldPath: status.podIP
         volumeMounts: []
         volumes: []
         extraArgs:
@@ -224,9 +231,9 @@ inference-backend:
         replicas: 1
         enablePrefixCaching: true
         tensorParallelSize: 1
-        dataParallelSize: 1
         pipelineParallelSize: 1
-        dataParallelAddress: "localhost"
+        dataParallelSize: 2
+        dataParallelSizeLocal: 1
         dataParallelRpcPort: 12777
         maxModelLen: 10000
         maxNumBatchedTokens: 40960
@@ -334,12 +341,12 @@ pd-orchestrator:
         resourceRef:
           apiVersion: apps/v1
           kind: Deployment
-          name: vllm-pd-2p1d-01-prefill # 该 name 需要和 inference backend 的 prefill deployment name 对应
+          name: deepseek-v32-pd-lws-prefill
       - name: decode
         resourceRef:
           apiVersion: apps/v1
           kind: Deployment
-          name: vllm-pd-2p1d-01-decode # 该 name 需要和 inference backend 的 decode deployment name 对应
+          name: deepseek-v32-pd-lws-decode
       scalingStrategy:
         type: GroupReplication
         groupConfig: 

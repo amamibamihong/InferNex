@@ -31,7 +31,7 @@ images:
 
 inferenceDevice: "huawei.com/Ascend910" # NPU operator 所使用的推理设备资源名称
 
-# 推理后端角色标识 Label（用于 deployment labels）
+# 推理后端角色标识 Label（用于 Pod / Service 等 labels）
 inferenceRoleLabels:
   proxy: "leader" # 推理后端 Proxy Server 标识 Label
   prefill: "prefill" # 推理后端 prefill 标识 Label
@@ -102,7 +102,7 @@ env: # 推理后端服务的推理后端pod环境变量注入
     value: "eth0"
 
 services:
-  - name: vllm-pd-2p1d-01
+  - name: qwen3-8b-1p1d-01
     enabled: true
     mode: pd
     service:
@@ -160,13 +160,15 @@ services:
     pd:      
       prefill:
         replicas: 1
-        # cardCount: 用户指定物理卡数（允许填 0）。
-        # 不填或填 null 时，默认按 tensorParallelSize * dataParallelSize * pipelineParallelSize 计算
-        cardCount: null
         enablePrefixCaching: true
-        tensorParallelSize: 2
-        dataParallelSize: 1
+        tensorParallelSize: 1
         pipelineParallelSize: 1
+        # 多DP部署时，data-parallel-size、data-parallel-size-local、data-parallel-start-rank、
+        # data-parallel-address、data-parallel-rpc-port、data-parallel-hybrid-lb 等由 chart 
+        # 自动填充，无需在 extraArgs 中手动配置。
+        dataParallelSizeLocal: 1
+        dataParallelSize: 1
+        dataParallelRpcPort: 12890
         maxModelLen: 10000
         maxNumBatchedTokens: 40960
         gpuMemoryUtilization: 0.8
@@ -176,8 +178,6 @@ services:
             value: "4294967296"
           - name: UB_SHARE_MEMORY
             value: "true"
-        dataParallelAddress: "localhost" 
-        dataParallelRpcPort: 12890 
         volumeMounts: [] # prefill 节点特定的 volumeMounts
         volumes: [] # prefill 节点特定的 volumes
         extraArgs: [] # prefill 节点额外的 vLLM 启动参数，例如: ["--dtype float16", "--max-num-seqs 256"]
@@ -186,8 +186,10 @@ services:
         replicas: 1
         enablePrefixCaching: false
         tensorParallelSize: 1
-        dataParallelSize: 1
         pipelineParallelSize: 1
+        dataParallelSize: 1
+        dataParallelSizeLocal: 1
+        dataParallelRpcPort: 12777
         maxModelLen: 10000
         maxNumBatchedTokens: 40960
         gpuMemoryUtilization: 0.8
@@ -195,8 +197,6 @@ services:
         env:
           - name: UB_SHARE_MEMORY
             value: "true"
-        dataParallelAddress: "localhost" 
-        dataParallelRpcPort: 12777 
         volumeMounts: [] # decode 节点特定的 volumeMounts
         volumes: [] # decode 节点特定的 volumes
         extraArgs: [] # decode 节点额外的 vLLM 启动参数，例如: ["--dtype float16", "--max-num-seqs 256"]
@@ -219,7 +219,7 @@ services:
         cpu: "8"
         memory: "64Gi"
 
-  - name: vllm-aggregated-tp2-01
+  - name: qwen3-8b-aggregated-01
     enabled: false
     mode: aggregated
     service:
@@ -265,9 +265,11 @@ services:
     aggregated:
       replicas: 1
       enablePrefixCaching: true
-      tensorParallelSize: 2
-      dataParallelSize: 1
+      tensorParallelSize: 1
       pipelineParallelSize: 1
+      dataParallelSize: 1
+      dataParallelSizeLocal: 1
+      dataParallelRpcPort: 12890
       gpuMemoryUtilization: 0.8
       blockSize: 128
       maxModelLen: 10000
@@ -275,8 +277,6 @@ services:
       env:
         - name: UB_SHARE_MEMORY
           value: "true"
-      dataParallelAddress: "localhost" 
-      dataParallelRpcPort: 12777
       volumeMounts: [] # aggregated 节点特定的 volumeMounts
       volumes: [] # aggregated 节点特定的 volumes
       extraArgs: [] # aggregated 节点额外的 vLLM 启动参数，例如: ["--dtype float16", "--max-num-seqs 256"]
