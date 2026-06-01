@@ -157,18 +157,18 @@ Chart 默认模板（`infernex-default-aggregate-template`、`infernex-default-p
 以 Chart release（`internal/assets` + chart 模板）为准。除下表列出的版本/镜像外，其它版本暂未经过验证。
 
 
-| 组件                           | 版本/标签                                        | 镜像                                                       |
-| ---------------------------- | -------------------------------------------- | -------------------------------------------------------- |
-| vLLM-Ascend                  | v0.13.0                                      | `quay.io/ascend/vllm-ascend`                             |
-| mooncake-master              | v0.13.0                                      | `hub.oepkgs.net/openfuyao/ascend/vllm-ascend`            |
-| mooncake-metadata            | 7-alpine                                     | `docker.io/library/redis`                                |
-| hermes-router                | 0.22.0                                       | `cr.openfuyao.cn/openfuyao/hermes-router`                |
-| cache-indexer                | 0.21.1                                       | `cr.openfuyao.cn/openfuyao/cache-indexer`                |
-| proxy-server                 | 0.22.2                                       | `cr.openfuyao.cn/openfuyao/proxy-server`                 |
-| elastic-scaler               | 0.21.1                                       | `cr.openfuyao.cn/openfuyao/elastic-scaler`               |
-| tidal                        | latest*（暂用 `latest`（补丁更新中），后续 release 将固定版本） | `cr.openfuyao.cn/openfuyao/tidal`                        |
-| resource-scaling-group       | 0.21.0                                       | `cr.openfuyao.cn/openfuyao/resource-scaling-group`       |
-| eagle-eye-hardware-monitor   | 0.22.0                                       | `cr.openfuyao.cn/openfuyao/eagle-eye-hardware-monitor`   |
-| eagle-eye-hardware-diagnosis | 0.22.0                                       | `cr.openfuyao.cn/openfuyao/eagle-eye-hardware-diagnosis` |
+| 组件                                                   | 版本/标签   | 镜像                                                       |
+| ---------------------------------------------------- | ------- | -------------------------------------------------------- |
+| vLLM-Ascend                                          | v0.13.0 | `hub.oepkgs.net/openfuyao/ascend/vllm-ascend`            |
+| mooncake-master                                      | v0.13.0 | `hub.oepkgs.net/openfuyao/ascend/vllm-ascend`            |
+| mooncake-metadata                                    | 8.6.1   | `hub.oepkgs.net/openfuyao/redis`                         |
+| hermes-router                                        | 0.22.0  | `cr.openfuyao.cn/openfuyao/hermes-router`                |
+| cache-indexer                                        | 0.21.1  | `cr.openfuyao.cn/openfuyao/cache-indexer`                |
+| proxy-server                                         | 0.22.2  | `cr.openfuyao.cn/openfuyao/proxy-server`                 |
+| elastic-scaler                                       | 0.21.1  | `cr.openfuyao.cn/openfuyao/elastic-scaler`               |
+| resource-scaling-group                               | 0.21.0  | `cr.openfuyao.cn/openfuyao/resource-scaling-group`       |
+| tidal                                                | 0.22.0  | `cr.openfuyao.cn/openfuyao/tidal`                        |
+| eagle-eye-hardware-monitor                           | 0.22.0  | `cr.openfuyao.cn/openfuyao/eagle-eye-hardware-monitor`   |
+| eagle-eye-hardware-diagnosis                         | 0.22.0  | `cr.openfuyao.cn/openfuyao/eagle-eye-hardware-diagnosis` |
 
 

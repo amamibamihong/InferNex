@@ -28,7 +28,7 @@ hermes-router:
     image:
       registry: cr.openfuyao.cn/openfuyao
       repository: hermes-router
-      tag: latest
+      tag: "0.23.0"
     pluginsConfigFile: "default-plugins.yaml"
     routing:
       deploymentMode: pd
@@ -65,7 +65,7 @@ hermes-router:
         address: http://cache-indexer-service:8080
     tokenizer:
       enabled: true
-      image: "cr.openfuyao.cn/openfuyao/hermes-router-tokenizer:latest"
+      image: "cr.openfuyao.cn/openfuyao/hermes-router-tokenizer:0.23.0"
       # routing.tokenizer.socketPath defaults to this socket when the sidecar is enabled.
       socketPath: /var/run/tokenizer/tokenizer.sock
       provider: huggingface
@@ -90,7 +90,7 @@ hermes-router:
       enabled: false
       image:
         repository: cr.openfuyao.cn/openfuyao/hermes-router-prediction
-        tag: latest
+        tag: "0.23.0"
       socketPath: /var/run/hermes/prediction.sock
       timeout: 1s
       maxBatchSize: 128
@@ -136,7 +136,7 @@ inference-backend:
       tag: "v0.18.0"
     proxyServer:
       repository: "cr.openfuyao.cn/openfuyao/proxy-server"
-      tag: "latest"
+      tag: "0.24.0"
   inferenceDevice: "huawei.com/Ascend910"
   # 默认 volumeMounts（所有 vLLM deployment 共享）
   volumeMounts:
@@ -247,7 +247,7 @@ cache-indexer:
   enabled: true
   image:
     repository: cr.openfuyao.cn/openfuyao/cache-indexer
-    tag: "latest"
+    tag: "0.22.0"
   resources: # cache-indexer 运行资源，生产环境可按集群规模调整
     requests:
       cpu: 100m
@@ -275,17 +275,17 @@ eagle-eye:
     images:
       core:
         repository: cr.openfuyao.cn/openfuyao/eagle-eye-hardware-monitor
-        tag: "latest"
+        tag: "0.23.0"
   hardware-diagnosis:
     images:
       core:
         repository: cr.openfuyao.cn/openfuyao/eagle-eye-hardware-diagnosis
-        tag: "latest"
+        tag: "0.23.0"
   network-performance-exporter:
     images:
       core:
         repository: cr.openfuyao.cn/openfuyao/eagle-eye-network-performance-exporter
-        tag: "latest"
+        tag: "0.23.0"
     networkPerformanceExporter:
       metricsPort: 8222
       collectInterval: 15
@@ -294,7 +294,7 @@ pd-orchestrator:
     enabled: true # elastic-scaler 组件部署开关
     image:
       repository: cr.openfuyao.cn/openfuyao/elastic-scaler
-      tag: latest
+      tag: "0.22.0"
     elasticScaler:
       enabled: true # chart包中默认提供的 elastic-scaler CR 实例开关，开启后会默认安装 elastic-scaler CR
     name: elastic-scaler # 通过 HPA 扩缩的最大副本数和最小副本数
@@ -315,7 +315,7 @@ pd-orchestrator:
     enabled: true # resourcescalinggroup 组件的部署开关
     image:
       repository: cr.openfuyao.cn/openfuyao/resource-scaling-group
-      tag: latest
+      tag: "0.22.0"
     instanceConfig:
       enabled: true # chart包中默认提供的 resource scaling group CR 实例开关，开启后会默认安装 CR 实例
       name: rsg
@@ -345,4 +345,4 @@ pd-orchestrator:
     enabled: true # tidal 组件的部署开关
     image:
       repository: cr.openfuyao.cn/openfuyao/tidal
-      tag: latest
+      tag: "0.22.0"
