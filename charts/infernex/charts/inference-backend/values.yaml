@@ -17,7 +17,7 @@ global:
 
 images:
   inferenceEngine:
-    repository: "quay.io/ascend/vllm-ascend"
+    repository: "hub.oepkgs.net/openfuyao/ascend/vllm-ascend"
     tag: "v0.18.0"
   proxyServer:
     repository: "cr.openfuyao.cn/proxy-server"
