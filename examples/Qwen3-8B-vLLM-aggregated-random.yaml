@@ -15,10 +15,14 @@ global:
   env:
     - name: HF_HUB_OFFLINE # HuggingFace Hub 离线开关（1=离线；0=在线）
       value: "0"
+    - name: PYTHONHASHSEED # cache-indexer 要求与所有目标 vLLM Pod 保持一致
+      value: "0"
+    - name: VLLM_KV_EVENTS_USE_INT_BLOCK_HASHES # 与 cache-indexer 的 BlockHash 归一化规则保持一致
+      value: "1"
 
-  modelName: "Qwen/Qwen3-8B" # 推理模型名称
+  modelName: "Qwen/Qwen3-8B" # 推理模型名称（用于 served-model-name 和标签）
   modelPath: "" # 推理模型本地路径（可选）。若配置，则 vLLM 使用该路径启动模型，否则使用 modelName。
-  autoDownloadModel: true # 是否自动通过 huggingface (hf download) 下载模型
+  autoDownloadModel: true # 是否自动通过 huggingface (hf download) 下载模型，本地已有模型时建议关闭自动下载
   cachePath: "/home/llm_cache" # 推理侧缓存目录（如 HuggingFace / vLLM 的下载与编译缓存）
 
 hermes-router: 
@@ -30,17 +34,12 @@ hermes-router:
 
   inferenceExtension:
     replicas: 1
-    pluginsConfigFile: "epp-aggregate-random.yaml"
-    pluginsCustomConfig:
-      epp-aggregate-random.yaml: |
-        apiVersion: inference.networking.x-k8s.io/v1alpha1
-        kind: EndpointPickerConfig
-        plugins:
-        - type: picker-min-random
-        schedulingProfiles:
-        - name: default
-          plugins:
-          - pluginRef: picker-min-random
+    pluginsConfigFile: default-plugins.yaml
+    routing:
+      deploymentMode: aggregate
+      profile: random
+    tokenizer:
+      enabled: false
 
   inferencePool:
     targetPorts:
@@ -51,6 +50,7 @@ hermes-router:
     inferenceGatewayName: "inference-gateway"
 
   provider:
+    name: istio
     istio:
       destinationRule:
         trafficPolicy:
@@ -58,7 +58,7 @@ hermes-router:
             mode: SIMPLE         
             insecureSkipVerify: true
       retryConfig:
-        enabled: false
+        enabled: retry
         retryOn: "connect-failure,refused-stream,unavailable,cancelled,retriable-status-codes,5xx,reset"
         numRetries: 3
 
@@ -66,7 +66,7 @@ inference-backend:
   images: 
     inferenceEngine:
       repository: "hub.oepkgs.net/openfuyao/ascend/vllm-ascend"
-      tag: "v0.13.0"
+      tag: "v0.18.0"
     proxyServer:
       repository: "cr.openfuyao.cn/openfuyao/proxy-server"
       tag: "latest"
@@ -98,6 +98,10 @@ inference-backend:
       mooncake: # mooncake store提供的内存挂载配置
         configPath: "/app/mooncake.json"
         use_store: true
+        master:
+          rpcPort: 50051
+          servicePort: 30089
+          httpPort: 9003 # cache-indexer L3 依赖该 admin HTTP 端口（/get_all_keys、/query_key、/get_all_segments）
         # mooncake 配置文件内容（YAML 格式，initContainer 会自动替换 $POD_IP 并转换为 JSON）
         config: |
           local_hostname: "$POD_IP"
@@ -109,10 +113,13 @@ inference-backend:
           use_ascend_direct: true
 
     aggregated:
-      replicas: 1
+      replicas: 2
       enablePrefixCaching: true
-      tensorParallelSize: 2
+      tensorParallelSize: 1
+      pipelineParallelSize: 1
       dataParallelSize: 1
+      dataParallelSizeLocal: 1
+      dataParallelRpcPort: 12890
       gpuMemoryUtilization: 0.8
       blockSize: 128
       maxModelLen: 10000
@@ -122,7 +129,9 @@ inference-backend:
           value: "true"
       volumeMounts: [] # aggregated 节点特定的 volumeMounts
       volumes: [] # aggregated 节点特定的 volumes
-      extraArgs: [] # aggregated 节点额外的 vLLM 启动参数，例如: ["--dtype float16", "--max-num-seqs 256"]
+      extraArgs:
+        - --prefix-caching-hash-algo sha256_cbor
+        - --enable-prompt-tokens-details
 
     resources: # aggregated 节点资源配置
       requests:
@@ -134,20 +143,31 @@ inference-backend:
 
 # cache indexer
 cache-indexer:
-  enabled: true
-  app:
-    serviceDiscovery: 
-      labelSelector: "openfuyao.com/engine=vllm" # 推理后端的推理引擎标识 Label
-      refreshInterval: 10
-
-  service:
-    name: cache-indexer-service
-    port: 8080
-  
+  enabled: false # 该 example 为 random example，不使用 cache-indexer
   image:
     repository: cr.openfuyao.cn/openfuyao/cache-indexer
     tag: "latest"
-
+  resources: # cache-indexer 运行资源，生产环境可按集群规模调整
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: "1"
+      memory: 2Gi
+  blockKey: # 需与 vLLM 的 PYTHONHASHSEED / hash algo / int hash 开关保持一致
+    pythonHashSeed: "0"
+    prefixCachingHashAlgo: sha256_cbor
+    useIntBlockHashes: true
+  discovery:
+    refreshInterval: 10s
+    vllm:
+      zmqPortName: zmq-pub
+    mooncakeMaster:
+      httpPortName: http
+      httpPort: 9003
+  service:
+    name: cache-indexer-service
+    port: 8080
 
 eagle-eye:
   enabled: true
@@ -164,6 +184,15 @@ eagle-eye:
         repository: cr.openfuyao.cn/openfuyao/eagle-eye-hardware-diagnosis
         tag: "latest"
 
+  network-performance-exporter:
+    images:
+      core:
+        repository: cr.openfuyao.cn/openfuyao/eagle-eye-network-performance-exporter
+        tag: "latest"
+
+    networkPerformanceExporter:
+      metricsPort: 8222
+      collectInterval: 15
 
 pd-orchestrator:
   elastic-scaler:
@@ -174,9 +203,6 @@ pd-orchestrator:
 
     elasticScaler:
       enabled: true # chart包中默认提供的 elastic-scaler CR 实例开关，开启后会默认安装 elastic-scaler CR
-    namespace: 
-      name: scaling-system
-      create: false # 若集群中不存在 namespace scaling-system，create 需设置成 true；否则需要手动创建 namespace scaling-system 
 
     name: elastic-scaler # 通过 HPA 扩缩的最大副本数和最小副本数
     minReplicas: 1
@@ -188,8 +214,8 @@ pd-orchestrator:
       apiVersion: autoscaling.openfuyao.com/v1alpha1
 
     trigger:
-      scalingAlgorithm: HPA
-      # 设置 HPA 扩缩资源指标
+      scalingAlgorithm: apa
+      # 设置 apa 扩缩资源指标
       resource:
         metricsName: cpu
         targetType: Utilization
@@ -207,9 +233,9 @@ pd-orchestrator:
       targetResources:
       - name: aggregated
         resourceRef:
-          apiVersion: apps/v1
-          kind: Deployment
-          name: qwen3-8b-aggregated-0-aggregated # 该 name 需要和 inference backend 的 aggregated deployment name 对应
+          apiVersion: leaderworkerset.x-k8s.io/v1
+          kind: LeaderWorkerSet
+          name: qwen3-8b-aggregated-01 # 该 name 需要和 inference backend 的 aggregated deployment name 对应
       scalingStrategy:
         type: GroupReplication
         groupConfig: 
