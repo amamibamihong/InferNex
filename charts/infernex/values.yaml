@@ -26,8 +26,7 @@ hermes-router:
   inferenceExtension:
     replicas: 1
     image:
-      registry: cr.openfuyao.cn/openfuyao
-      repository: hermes-router
+      repository: cr.openfuyao.cn/openfuyao/hermes-router
       tag: "0.23.0"
     pluginsConfigFile: "default-plugins.yaml"
     routing:
@@ -65,7 +64,9 @@ hermes-router:
         address: http://cache-indexer-service:8080
     tokenizer:
       enabled: true
-      image: "cr.openfuyao.cn/openfuyao/hermes-router-tokenizer:0.23.0"
+      image: 
+        repository: cr.openfuyao.cn/openfuyao/hermes-router-tokenizer
+        tag: "0.23.0"
       # routing.tokenizer.socketPath defaults to this socket when the sidecar is enabled.
       socketPath: /var/run/tokenizer/tokenizer.sock
       provider: huggingface
