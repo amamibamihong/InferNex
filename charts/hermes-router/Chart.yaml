@@ -10,6 +10,6 @@ appVersion: "latest"
 
 dependencies:
   - name: inference-extension
-    version: 0.0.0
+    version: 0.0.0-latest
     repository: "file://../epplib"
     alias: inferenceExtension

@@ -10,7 +10,7 @@ appVersion: "0.0.0"
 
 dependencies:
   - name: inference-extension
-    version: 0.0.0
+    version: 0.0.0-latest
     repository: "file://../epplib"
     # This is needed to make use of the common values.yaml in ./config/charts/epplib/values.yaml
     alias: inferenceExtension

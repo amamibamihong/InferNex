@@ -75,7 +75,7 @@ spec:
       {{- include "inference-extension.prediction.container" . | nindent 8 }}
       {{- include "inference-extension.tokenizer.container" . | nindent 8 }}
         - name: epp
-          image: {{ .Values.inferenceExtension.image.registry }}/{{ .Values.inferenceExtension.image.repository }}:{{ .Values.inferenceExtension.image.tag }}
+          image: {{ .Values.inferenceExtension.image.repository }}:{{ .Values.inferenceExtension.image.tag }}
           imagePullPolicy: {{ include "gateway-api-inference-extension.imagePullPolicy" (dict "root" . "localPolicy" .Values.inferenceExtension.image.pullPolicy) }}
           args:
           {{- /* 1. Determine Model Server Type Logic */ -}}

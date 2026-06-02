@@ -4,7 +4,7 @@ description: A library Helm chart for Endpoint Picker
 
 type: library
 
-version: 0.0.0
+version: 0.0.0-latest
 
-appVersion: "0.0.0"
+appVersion: "latest"
 

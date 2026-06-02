@@ -33,8 +33,8 @@ callers can include unconditionally.
 {{- $socketPath := include "inference-extension.tokenizer.socketPath" . -}}
 {{- $socketDir := dir $socketPath -}}
 - name: tokenizer
-  image: {{ required "inferenceExtension.tokenizer.image is required when tokenizer is enabled" $cfg.image }}
-  imagePullPolicy: {{ include "gateway-api-inference-extension.imagePullPolicy" (dict "root" . "localPolicy" $cfg.imagePullPolicy) }}
+  image: {{ required "inferenceExtension.tokenizer.image.repository is required when tokenizer is enabled" $cfg.image.repository }}:{{ $cfg.image.tag | default "latest" }}
+  imagePullPolicy: {{ include "gateway-api-inference-extension.imagePullPolicy" (dict "root" . "localPolicy" $cfg.image.pullPolicy) }}
   {{- if $cfg.args }}
   args:
     {{- range $cfg.args }}

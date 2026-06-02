@@ -8,8 +8,7 @@ inferenceExtension:
     v: "1"
   replicas: 1
   image:
-    registry: cr.openfuyao.cn/openfuyao
-    repository: hermes-router
+    repository: cr.openfuyao.cn/openfuyao/hermes-router
     tag: latest
     pullPolicy: IfNotPresent
   extProcPort: 9002
@@ -62,8 +61,10 @@ inferenceExtension:
 
   tokenizer:
     enabled: true
-    image: "cr.openfuyao.cn/openfuyao/hermes-router-tokenizer:latest"
-    imagePullPolicy: IfNotPresent
+    image:
+      repository: cr.openfuyao.cn/openfuyao/hermes-router-tokenizer
+      tag: latest
+      pullPolicy: IfNotPresent
     # routing.tokenizer.socketPath defaults to this socket when the sidecar is enabled.
     socketPath: /var/run/tokenizer/tokenizer.sock
     provider: huggingface
