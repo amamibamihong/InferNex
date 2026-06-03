@@ -1,67 +1,74 @@
-# Prediction Model 示例 Bundle
+# Prediction Model 示例制品
 
-这个目录存放的是 prediction artifact bundle 示例，它们已经满足 Hermes prediction sidecar 运行时所需的目录布局。
+> 本目录提供一份可被 **Hermes Prediction Sidecar** 直接加载的预测模型制品示例，目录结构已满足运行时加载要求，开箱即用。
 
-## 这个示例是什么
+## 示例概览
 
-`Qwen/Qwen3-8B/baseline-conversation-data/` 这个 bundle 是为 `Qwen/Qwen3-8B` 训练出来的 artifact bundle。
+`Qwen/Qwen3-8B/baseline-conversation-data/` 是为 `Qwen/Qwen3-8B` 生成的一份模型制品：
 
-- `targetModel`: `Qwen/Qwen3-8B`
-- `modelVersion`: `baseline-conversation-data`
-- `backend`: `xgboost`
+| 字段           | 值                           |
+| -------------- | ---------------------------- |
+| `targetModel`  | `Qwen/Qwen3-8B`              |
+| `modelVersion` | `baseline-conversation-data` |
+| `backend`      | `xgboost`                    |
 
-这个目录不是原始训练数据集，也不是训练源码目录。它就是 sidecar 从 `artifactRoot/targetModel/modelVersion` 直接加载的磁盘 bundle。
+需要强调的是，它**不是**原始训练数据集，也**不是**训练源码，而是一份已训练完成、可供 Prediction Sidecar 从 `artifactRoot/targetModel/modelVersion` 路径直接加载的产物。
 
-## 目录与文件布局
+该示例以 `xgboost` 为后端，且只包含 aggregate 无排队场景所需的两个 slot。
+
+## 目录结构
 
 ```text
 examples/prediction-model/Qwen/Qwen3-8B/baseline-conversation-data/
-  manifest.json
-  metadata.json
-  report.json
-  slots/
-    aggregate_tpot_no_queue.xgboost.json
-    aggregate_ttft_no_queue.xgboost.json
+├── manifest.json
+├── metadata.json
+├── report.json
+└── slots/
+    ├── aggregate_tpot_no_queue.xgboost.json
+    └── aggregate_ttft_no_queue.xgboost.json
 ```
 
-当前这个示例 bundle 使用 `xgboost` backend，并且只提升了两个 aggregate no-queue slot。
+各文件职责：
 
-- `manifest.json` 是加载时最关键的 runtime manifest。它声明 bundle 标识、backend、promoted slots，以及 slot 到文件的映射。
-- `metadata.json` 是运行时元数据文件。它记录 feature 列、threshold、holdout 配置，以及每个 slot 的状态，包括仍然低于 threshold 的 slot。
-- `report.json` 是训练报告。它记录 promoted slot 的指标，以及加载和样本生成阶段合并后的 `dropReasons`。
-- `slots/` 保存 `manifest.json` 所引用的具体模型文件。
+- **`manifest.json`** — 加载阶段最关键的运行时清单。声明制品标识、后端、已启用的 slot，以及 slot 到文件的映射（`slotFiles`）。
+- **`metadata.json`** — 运行时元数据。记录特征列、阈值、holdout 配置，以及每个 slot 的状态（含尚未达到阈值、未被启用的 slot）。
+- **`report.json`** — 训练报告。记录 promoted slot 的指标，以及加载阶段与样本生成阶段合并后的 `dropReasons`。
+- **`slots/`** — 存放 `manifest.json` 所引用的实际模型文件。
 
-## Sidecar 在什么条件下能加载这个 Bundle
+## 加载条件：Prediction Sidecar 能否启动
 
-只有满足以下条件，bundle 才是可加载的：
+只有满足以下全部条件，Prediction Sidecar 才能成功加载该制品：
 
-- bundle 位于 `artifactRoot/targetModel/modelVersion`
-- sidecar 的 `--target-model` 和 `--model-version` 与 manifest 中的值完全一致
-- `manifest.json` 和 `metadata.json` 都存在，且是合法 JSON
-- 两个文件声明的 `backend` 完全一致
-- `promotedSlots` 中的每个 slot 也都存在于 `slotFiles` 里
-- 每个 promoted slot 对应的文件都真实存在于磁盘上
-- bundle 的 backend 被当前 sidecar 支持
+- 制品位于 `artifactRoot/targetModel/modelVersion` 路径下；
+- Sidecar 的启动参数 `--target-model`、`--model-version` 与 manifest 中声明的值完全一致；
+- `manifest.json` 与 `metadata.json` 都存在，且均为合法 JSON；
+- 两个文件声明的 `backend` 一致；
+- `promotedSlots` 中的每个 slot 都能在 `slotFiles` 中找到映射；
+- 每个 promoted slot 对应的文件都真实存在于磁盘；
+- 当前 Sidecar 支持制品声明的 `backend`。
 
-“可加载”只表示 predictor 可以成功启动，不代表 Hermes Router 会对每个请求都使用 prediction。
+> **注意**：「可加载」只代表预测器能成功启动，并不代表 Hermes Router 会对每个请求都使用预测结果——这是两道相互独立的门槛。
 
-## Hermes Router 在什么条件下会实际使用预测结果
+## 生效条件：Hermes Router 何时真正使用预测结果
 
-只有在以下条件同时满足时，Hermes Router 才会真正使用 prediction 输出：
+只有同时满足以下条件，Router 才会把预测输出用于路由决策：
 
-- 请求里带有非空的 `target_model`
-- 请求中的目标模型与已加载 bundle 的目标模型一致
-- prediction feature extractor 能构造出完整的 endpoint 输入
-- sidecar 对当前 pod type 和 queue family 拥有运行时所需的完整 promoted slot 组合：aggregate 需要同时具备对应 queue family 的 TTFT 和 TPOT slot；prefill 需要对应的 disagg TTFT slot；decode 需要对应的 disagg TPOT slot
-- sidecar 返回的输出是 schema-valid 的，并且能映射回已收集的 endpoint
+- 请求携带非空的 `target_model`；
+- 请求的目标模型与已加载制品的目标模型一致；
+- 特征提取器能为端点构造出完整的输入；
+- Sidecar 具备当前 Pod 类型与 queue family 运行所需的完整 promoted slot 组合：
+  - **aggregate**：需要对应 queue family 的 TTFT 与 TPOT 两个 slot；
+  - **prefill**：需要对应的 disagg TTFT slot；
+  - **decode**：需要对应的 disagg TPOT slot；
+- Sidecar 的输出通过 schema 校验，且能映射回已收集的端点。
 
-当前示例 bundle 只提升了 `aggregate_ttft_no_queue` 和 `aggregate_tpot_no_queue`。这意味着它可以影响 aggregate 且无排队场景下的流量，但并不提供 queued 或 disaggregated 场景下的 promoted slot。
+本示例只提供 `aggregate_ttft_no_queue` 与 `aggregate_tpot_no_queue` 两个 slot，因此它**只能影响 aggregate 无排队场景的流量**，无法覆盖排队或 disaggregated 场景所需的 slot 组合。
 
-如果 feature 缺失、输出无效，或者相关 prediction 不可用，prediction scorer 会 fail open，回退到 snapshot-based scoring，而不是直接让路由失败。
+当特征缺失、输出非法或相关预测不可用时，预测评分器采用 **fail-open** 策略：回退到基于快照的评分，而不是直接让路由失败。
 
-## 最小接入方式
+## 最小接入
 
-至少需要让 sidecar 用与 bundle 一致的标识启动：
+至少要让 Prediction Sidecar 以与制品一致的标识启动：
 
 ```yaml
 inferenceExtension:
@@ -72,12 +79,12 @@ inferenceExtension:
     modelVersion: baseline-conversation-data
 ```
 
-同时要保证 Unix socket 的接线保持一致：
+同时保证 Unix socket 配置前后一致：
 
-- 共享 chart helper 在配置这些值时会传入 `--artifact-root`、`--target-model` 和 `--model-version`
-- sidecar socket 默认是 `/var/run/hermes/prediction.sock`
-- scorer 的 `predictorAddress` 必须使用 `unix://` 地址，例如 `unix:///var/run/hermes/prediction.sock`
+- 共享 Chart helper 会把上述值转换为 `--artifact-root`、`--target-model`、`--model-version` 传给 sidecar；
+- sidecar 套接字默认路径为 `/var/run/hermes/prediction.sock`；
+- scorer 的 `predictorAddress` 必须使用 `unix://` 地址，例如 `unix:///var/run/hermes/prediction.sock`。
 
-## 去哪里看训练说明
+## 训练
 
-如果你想看完整训练命令、输入要求、promotion threshold、backend 选择以及 artifact 发布行为，请参考 [../../sidecar/prediction/README.md](../../sidecar/prediction/README.md)。
+完整的训练命令、输入要求、提升阈值（promotion threshold）、后端选择，以及制品的发布行为，参见 [sidecar/prediction/README.md](../../sidecar/prediction/README.md)。
