@@ -31,47 +31,24 @@ hermes-router:
   inferenceExtension:
     replicas: 1
     image:
-      registry: cr.openfuyao.cn/openfuyao
-      repository: hermes-router
+      repository: cr.openfuyao.cn/openfuyao/hermes-router
       tag: latest
     pluginsConfigFile: "default-plugins.yaml"
     routing:
       deploymentMode: pd
       # Supported profiles: "" (disabled), random, kv-cache-aware, bucket (pd only), prediction.
-      profile: kv-cache-aware
+      profile: random
       pd:
         pdLabelName: openfuyao.com/pdRole
         pdGroupLabelName: openfuyao.com/pdGroupID
         prefillValue: prefill
         decodeValue: decode
         leaderValue: leader
-      tokenizer:
-        # Provide a tokenizer backend on this UDS path, for example by enabling
-        # inferenceExtension.tokenizer in an environment-specific override.
-        model: Qwen/Qwen3-Coder-30B-A3B-Instruct
-        socketPath: /var/run/tokenizer/tokenizer.sock
-      kvCacheAware:
-        prefillKVUsageWeight: 1.0
-        prefillPrefixWeight: 1.0
-        prefillQueueWeight: 1.0
-        prefillInflightWeight: 1.0
-        decodeKVUsageWeight: 1.0
-        decodeQueueWeight: 1.0
-        decodeInflightWeight: 1.0
-        prefillScoreWeight: 1.0
-        decodeScoreWeight: 1.0
-      requestTracking:
-        storeName: hermes-inflight
-        persistence:
-          enabled: false
-          flushThreshold: 100
-          outputPath: /tmp/hermes-inflight/completed.jsonl
-      cacheIndexer:
-        address: http://cache-indexer-service:8080
-
     tokenizer:
-      enabled: true
-      image: "cr.openfuyao.cn/openfuyao/hermes-router-tokenizer:latest"
+      enabled: false
+      image:
+        repository: cr.openfuyao.cn/openfuyao/hermes-router-tokenizer
+        tag: latest
       # routing.tokenizer.socketPath defaults to this socket when the sidecar is enabled.
       socketPath: /var/run/tokenizer/tokenizer.sock
       provider: huggingface
@@ -254,6 +231,8 @@ inference-backend:
         extraArgs:
           - "--enable-expert-parallel"
           - "--enforce-eager"
+          - --prefix-caching-hash-algo sha256_cbor
+          - --enable-prompt-tokens-details
       decode:
         replicas: 1
         # cardCount: 4
@@ -276,6 +255,8 @@ inference-backend:
           - "--enable-expert-parallel"
           - "--enforce-eager"
           - "--seed 1024"
+          - --prefix-caching-hash-algo sha256_cbor
+          - --enable-prompt-tokens-details
       proxyServer:
         enabled: true
         discoveryInterval: 10
@@ -289,7 +270,7 @@ inference-backend:
 
 # cache indexer
 cache-indexer:
-  enabled: true
+  enabled: false
   image:
     repository: cr.openfuyao.cn/openfuyao/cache-indexer
     tag: "latest"
