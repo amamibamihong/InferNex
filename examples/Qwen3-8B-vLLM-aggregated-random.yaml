@@ -235,7 +235,7 @@ pd-orchestrator:
         resourceRef:
           apiVersion: leaderworkerset.x-k8s.io/v1
           kind: LeaderWorkerSet
-          name: qwen3-8b-aggregated-01 # 该 name 需要和 inference backend 的 aggregated deployment name 对应
+          name: qwen3-8b-aggregated-0-aggregated # 该 name 需要和 inference backend 的 aggregated lws name 对应
       scalingStrategy:
         type: GroupReplication
         groupConfig: 
