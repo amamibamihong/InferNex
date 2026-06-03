@@ -5,16 +5,17 @@
 
   [![Docs](https://img.shields.io/badge/docs-live-brightgreen)](https://gitcode.com/openFuyao/sig-ai-inference/blob/main/docs/zh/ai_inference_hermes_routing/user_guide/ai_inference_hermes_routing.md)
    [![License](https://img.shields.io/badge/License-Mulan_PSL_v2-blue.svg)](./LICENSE)
-   [![Go Version](https://img.shields.io/badge/Go-1.24.5-blue.svg)](https://golang.org/)
-   [![GIE](https://img.shields.io/badge/Gateway_API_Inference_Extension-v1.1.0-orange.svg)](https://github.com/kubernetes-sigs/gateway-api-inference-extension)
+   [![Go Version](https://img.shields.io/badge/Go-1.25.0-blue.svg)](https://golang.org/)
+   [![GIE](https://img.shields.io/badge/Gateway_API_Inference_Extension-v1.5.0-orange.svg)](https://github.com/kubernetes-sigs/gateway-api-inference-extension)
 </div>
 <br/>
 
-Hermes-router 是一个基于 K8s GIE 框架构建的智能路由 EPP（Endpointer Picker）组件，支持 kv cache aware、bucket 等多种高级路由策略，通过将推理请求路由到最合适的后端服务实例，优化大语言模型（LLM）推理服务的效率和性能。
+Hermes-router 是一个基于 K8s GIE 框架构建的智能路由 EPP（Endpoint Picker）组件，支持 kv cache aware、prediction、bucket 等多种高级路由策略，通过将推理请求路由到最合适的后端服务实例，优化大语言模型（LLM）推理服务的效率和性能。
 
 ## 最新进展 🔥
+- [2026-06] 新增基于算力饱和度与时延预测的路由策略（`aggregate-prediction`、`pd-prediction`），在 NPU 高负载场景下显著降低尾延迟。
 - [2026-03] 新增生产场景容灾能力，包含自动切流、故障感知以及推理请求重试。
-- [2025-12] 基于 K8s GIE（Gateway API Inference Extension）重构，现支持与 Istio 等开源网关集成，新增3种适用于PD分离架构的路由策略：分桶调度策略 pd-bucket、随机调度策略 pd-random-bucket 以及多因素KVCache感知策略 pd-kv-cache-aware。新架构支持开发者快速创建新的路由策略。
+- [2025-12] 基于 K8s GIE（Gateway API Inference Extension）重构，现支持与 Istio 等开源网关集成，新增3种适用于PD分离架构的路由策略：分桶调度策略 pd-bucket、随机调度策略 pd-random 以及多因素KVCache感知策略 pd-kv-cache-aware。新架构支持开发者快速创建新的路由策略。
 - [2025-09] v25.09 首版本发布，基于 Gin 实现高性能路由策略，推出2种适用于聚合架构的路由策略：多因素KVCache感知策略 kv-cache-aware、轮询路由策略。
 
 ## 关键特性
@@ -23,38 +24,56 @@ Hermes-router 是一个基于 K8s GIE 框架构建的智能路由 EPP（Endpoint
 - 提供多种创新路由策略，支持 聚合/PD分离等多种推理后端架构。
    - kv-cache-aware(PD aggregate/disaggregate)：支持自定义得分函数的多因素KV Cache感知路由策略，在KV Cache高重复率场景（工具/智能体、多轮对话等）显著提升推理性能。
    - pd-bucket (PD disaggregate)：支持自定义参数的分桶调度策略，在长短请求、中高并发场景提升推理吞吐量。
+   - prediction (PD aggregate/disaggregate)：基于算力饱和度与时延预测的多因素路由策略，实时采集算力饱和度指标并结合 TTFT/TPOT 时延预测数据评分，在 NPU 高负载场景下显著降低尾延迟。
 - 动态推理服务发现，支持在运行时新增/删除推理后端，灵活进行路由调度。
 - 基于 Istio 等开源网关提供容灾能力。
 
 ## 整体架构
 
-Hermes-router处理推理请求分为以下步骤：
-
 1. **服务发现**：Hermes-router 通过 InferencePool 资源发现匹配的后端模型服务 Pod；
 2. **模型匹配**：当请求到达 Gateway 时，Gateway 通过 HTTPRoute 将请求转发到 InferencePool；
-3. **路由决策**：InferencePool 调用 Hermes-router 作为 EPP 进行路由决策：
-   - Filter 插件：过滤符合条件的 Pod（如按 Prefill/Decode 角色过滤）；
-   - Scorer 插件：对每个 Pod 进行评分（考虑负载、KV Cache 命中率等）；
-   - Picker 插件：根据评分选择最优的 Pod 或 Pod组；
+3. **路由决策**：InferencePool 调用 Hermes-router 作为 EPP，经由数据层、请求控制层、调度层三层插件协同完成路由决策（详见下方插件体系）；
 4. **请求转发**：Gateway 根据 Hermes-router 的决策结果，将请求转发到选中的后端 Pod；
 5. **请求重试**（可选）：Gateway 检测到请求异常，重新选取后端 Pod 发送请求。
 
+### 插件体系
+
+GIE v1.5.0 将插件分为三个层次，各层职责独立、可单独扩展：
+
+- **数据层（Data Layer）**：周期性从外部系统（如 NPU exporter）采集指标，将原始数据解析为结构化 endpoint 属性，供上层插件消费；
+
+- **请求控制层（Request Control Layer）**：在路由决策前对请求进行预处理：
+  - **PreRequest 插件**：请求到达时执行前置操作（如 PD 角色 header 注入）；
+  - **DataProducer 插件**：为 endpoint 生成请求级数据（分词、prefix cache 匹配、inflight 计数、预测特征提取等）；
+
+- **调度层（Scheduling Layer）**：基于上述数据执行路由决策：
+  - **Filter 插件**：过滤不符合条件的 endpoint（如 Prefill/Decode 角色、prefix cache 命中率）；
+  - **Scorer 插件**：对候选 endpoint 进行多因素评分（KV Cache、算力饱和度、时延预测等）；
+  - **Picker 插件**：根据评分结果选出最优 endpoint 或 endpoint 组；
+
 ## 快速开始
 
-这里演示在聚合架构下部署 Hermes-router，路由策略使用 kv-cache-aware。
+部署时可按接入方式选择以下两种模式：
+
+- **standalone**：内置 Envoy sidecar，无需额外 Gateway，适合已有推理后端、只需接入路由层的场景；
+- **gateway 集成模式（`charts/hermes-router`）**：通过 Gateway、HTTPRoute 和 InferencePool 接入，适合统一纳入 Istio 等网关体系。
+
+本节演示前者，即以 **standalone** 模式部署 Hermes-router，并启用 **PD KVCache Aware** 路由策略。
 
 ### 场景说明
 
-在 KV Cache 感知路由模式下，Hermes-router 会实时查询 KV Cache 管理器 cache-indexner，获取每个后端实例的 KV Cache 命中情况，优先将请求路由到命中率更高的实例，从而减少重复计算，提升推理效率。
+本示例选择 standalone 模式，是因为它内置 Envoy sidecar，便于在已有推理后端之上快速验证路由能力。如需通过 Istio 等网关统一管理 HTTPRoute 和 InferencePool，请改用 `charts/hermes-router`。
 
-### 组件说明
+在 PD KVCache Aware 路由模式下，Hermes-router 会区分 Prefill/Decode 角色，并实时查询 KV Cache 管理器 cache-indexer，获取各 Prefill endpoint 的 prefix cache 命中情况，优先将请求路由到命中率更高的实例，从而减少重复计算，提升推理效率。
 
-该示例包含以下 Helm Charts：
+### 前置条件
 
-- **gateway**: 部署 Kubernetes Gateway 资源
-- **hermes-router**: 部署 Hermes-router 和 InferencePool，配置 KV Cache 感知路由策略
-- **vllm**: 部署标准的聚合 vLLM 服务（本示例使用）
-- **vllm-pd**: 部署 PD 分离的 vLLM 服务（可选）
+部署前，请确认 vLLM 推理后端满足以下条件：
+
+- **监听端口与 `inferencePool.targetPorts` 一致**：InferencePool 会将流量转发到 `targetPorts` 中配置的端口（示例中为 8000），确保 vLLM Pod 监听同一端口，或按实际端口修改 `inferencePool.targetPorts`；
+- **Pod 打上 PD 角色标签**：PD KVCache Aware 策略依赖 `openfuyao.com/pdRole` 区分 Prefill/Decode 角色、依赖 `openfuyao.com/pdGroupID` 将 Prefill-Decode 配对成组；标签名可通过 `routing.pd.pdLabelName` / `routing.pd.pdGroupLabelName` 自定义，但 vLLM Pod 上需打上对应的标签值；
+- **Pod 标签与 `inferencePool.modelServers.matchLabels` 一致**：InferencePool 通过该 selector 发现候选 Pod，selector 与 Pod 上的标签需完全匹配；
+- **cache-indexer 服务已部署并可访问**：KV Cache 感知路由在请求控制阶段查询 cache-indexer 获取 prefix cache 命中信息，需在 `routing.cacheIndexer.address` 中配置正确的服务地址。
 
 ### 开始部署
 
@@ -63,73 +82,56 @@ Hermes-router处理推理请求分为以下步骤：
    cd /path/to/hermes-router
    ```
 
-2. **配置 Prefix Cache 数据源**
-    确保 Prefix Cache 数据源已部署并能为请求控制阶段写入 endpoint 上的 `PrefixCacheMatchInfo`。KV Cache scorer 现在直接消费该属性，不再读取 scorer 侧的 manager 连接参数。对应配置示例如下：
-    ```yaml
-    inferenceExtension:
-       pluginsConfigFile: default-plugins.yaml
-       routing:
-          enabled: true
-          deploymentMode: aggregate
-          profile: kv-cache-aware
-          tokenizer:
-             model: Qwen/Qwen3-8B
-             socketPath: /var/run/tokenizer/tokenizer.sock
-          requestTracking:
-             storeName: hermes-inflight
-             persistence:
-                enabled: false
-          cacheIndexer:
-             address: http://cache-indexer-service:8080
-          kvCacheAware:
-             kvCacheNotHitRateWeight: 1.0
-             xpuCacheUsageWeight: 1.0
-             waitingRequestWeight: 1.0
-             inflightWeight: 1.0
-    ```
+2. **准备配置**
 
-      当 `routing.profile=kv-cache-aware` 时，Chart 会自动渲染 `tokenizer`、`prefix-cache-producer`、`request-lifecycle-tracker` 和 `inflight-data-producer`。其中 `prefix-cache-producer` 会消费 tokenizer 生成的 `TokenizedPrompt`，因此需要显式设置 `inferenceExtension.routing.tokenizer.model`，并确保最终解析出的 `tokenizer.socketPath` 上有可用的 tokenizer 后端。`routing.tokenizer.backend` 在插件里默认就是 `hf`，所以 values 和示例里不再默认暴露；只有需要覆盖成非默认行为时再显式设置。若启用了 chart 管理的 tokenizer sidecar，则 `routing.tokenizer.socketPath` 可以省略，模板会默认复用 `inferenceExtension.tokenizer.socketPath`，避免在 plugin 和 sidecar 两处重复维护同一个 UDS 路径。`standalone` chart 的默认 values 已经按这个方式收口；`hermes-router` chart 则可以通过环境覆盖显式开启或接入现有 tokenizer sidecar。同时也需要配置 `inferenceExtension.routing.cacheIndexer.address` 与 `inferenceExtension.routing.requestTracking.storeName`。`requestTracking.persistence.enabled` 默认关闭；只有显式开启时才需要配置落盘路径。`prefix-cache-filter` 相关阈值配置位于 `inferenceExtension.routing.prefixCacheFilter`，当前仅 prediction 路由会消费它；如果不配置，Chart 会默认使用 `threshold: 0.5`。
+   `charts/standalone` 默认已启用 PD KVCache Aware 路由，只需按实际环境覆盖以下参数，创建 `my-values.yaml`：
+   ```yaml
+   inferenceExtension:
+     routing:
+       cacheIndexer:
+         address: http://<cache-indexer-service>:8080  # 替换为实际地址
 
-    当前仓库提供 3 个 KV 感知 scorer：`kvcache-aware-scorer` 仅用于聚合部署，`pd-kvcache-aware-scorer` 仅用于 PD 分离部署，`auto-kvcache-aware-scorer` 自动识别两种 endpoint 形态并分别打分。
+   inferencePool:
+     targetPorts:
+       - number: 8000
+     modelServerType: vllm
+     modelServers:
+       matchLabels:
+         openfuyao.com/model: qwen-qwen3-8b  # 与 vLLM Pod 上的标签保持一致
+   ```
+
+3. **部署 Hermes-router**
+   ```bash
+   helm dependency update charts/standalone
+
+   helm install hermes-standalone charts/standalone \
+     -n <namespace> --create-namespace \
+     -f my-values.yaml
+   ```
 
    如需开启容灾能力，详见[独立部署时开启容灾](https://gitcode.com/openFuyao/sig-ai-inference/blob/main/docs/zh/ai_inference_hermes_routing/user_guide/ai_inference_hermes_routing.md#%E7%8B%AC%E7%AB%8B%E9%83%A8%E7%BD%B2%E6%97%B6%E5%BC%80%E5%90%AF%E5%AE%B9%E7%81%BE)
 
-3. **部署服务**
-   ```bash
-   # 更新本地 chart 依赖
-   helm dependency update charts/hermes-router
-
-   # 部署 Gateway
-   helm install inference-gateway ./charts/gateway -n <namespace> --create-namespace
-   
-   # 部署 vLLM 服务
-   helm install vllm ./charts/vllm -n <namespace>
-   
-   # 部署 Hermes-router
-   helm install vllm-qwen-qwen3-8b ./charts/hermes-router -n <namespace> -f examples/profiles/aggregate-kv-cache-aware.yaml
-   ```
 4. **验证部署**（可选）
    ```bash
-   # 检查 Gateway 状态
-   kubectl get gateway -n <namespace>
-   
    # 检查 InferencePool 状态
    kubectl get inferencepool -n <namespace>
-   
+
    # 检查 Hermes-router Pod 状态
-   kubectl get pods -n <namespace> -l inferencepool=<INFERENCEPOOL_NAME>-epp
-   
-   # 检查 vLLM Pod 状态
+   kubectl get pods -n <namespace> -l inferencepool=hermes-standalone-epp
+
+   # 检查 vLLM Pod 标签
    kubectl get pods -n <namespace> -l openfuyao.com/pdRole
    ```
 
 5. **发送测试请求**（可选）
    ```bash
-   # 获取 Gateway 地址
-   GATEWAY_IP=$(kubectl get gateway inference-gateway -n <namespace> -o jsonpath='{.status.addresses[0].value}')
-   
+   # 获取 EPP Pod IP（Envoy sidecar 监听 8081 端口）
+   EPP_POD_IP=$(kubectl get pod -n <namespace> \
+     -l inferencepool=hermes-standalone-epp \
+     -o jsonpath='{.items[0].status.podIP}')
+
    # 发送推理请求
-   curl -X POST http://${GATEWAY_IP}/v1/completions \
+   curl -X POST http://${EPP_POD_IP}:8081/v1/completions \
      -H "Content-Type: application/json" \
      -d '{
        "model": "Qwen/Qwen3-8B",
