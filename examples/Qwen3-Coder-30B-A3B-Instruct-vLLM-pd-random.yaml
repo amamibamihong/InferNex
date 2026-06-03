@@ -31,8 +31,7 @@ hermes-router:
   inferenceExtension:
     replicas: 1
     image:
-      registry: cr.openfuyao.cn/openfuyao
-      repository: hermes-router
+      repository: cr.openfuyao.cn/openfuyao/hermes-router
       tag: latest
     pluginsConfigFile: "default-plugins.yaml"
     routing:
@@ -71,7 +70,9 @@ hermes-router:
 
     tokenizer:
       enabled: true
-      image: "cr.openfuyao.cn/openfuyao/hermes-router-tokenizer:latest"
+      image:
+        repository: cr.openfuyao.cn/openfuyao/hermes-router-tokenizer
+        tag: latest
       # routing.tokenizer.socketPath defaults to this socket when the sidecar is enabled.
       socketPath: /var/run/tokenizer/tokenizer.sock
       provider: huggingface
@@ -254,6 +255,8 @@ inference-backend:
         extraArgs:
           - "--enable-expert-parallel"
           - "--enforce-eager"
+          - --prefix-caching-hash-algo sha256_cbor
+          - --enable-prompt-tokens-details
       decode:
         replicas: 1
         # cardCount: 4
@@ -276,6 +279,8 @@ inference-backend:
           - "--enable-expert-parallel"
           - "--enforce-eager"
           - "--seed 1024"
+          - --prefix-caching-hash-algo sha256_cbor
+          - --enable-prompt-tokens-details
       proxyServer:
         enabled: true
         discoveryInterval: 10
