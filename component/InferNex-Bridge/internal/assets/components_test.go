@@ -1,6 +1,7 @@
 package assets
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -57,6 +58,34 @@ func TestLoadManagedComponent(t *testing.T) {
 		}
 		if !found {
 			t.Fatalf("expected proxy-server container in template, got %#v", spec.Template.Spec.Containers)
+		}
+	})
+
+	t.Run("cache-indexer and elastic-scaler use 0.22.0 with webhook args", func(t *testing.T) {
+		t.Parallel()
+		ci, err := LoadManagedComponent("cache-indexer")
+		if err != nil {
+			t.Fatalf("LoadManagedComponent(cache-indexer) error: %v", err)
+		}
+		if !strings.Contains(ci.Template.Spec.Containers[0].Image, ":0.22.0") {
+			t.Fatalf("unexpected cache-indexer image: %s", ci.Template.Spec.Containers[0].Image)
+		}
+		es, err := LoadManagedComponent("pd-orchestrator-elastic-scaler")
+		if err != nil {
+			t.Fatalf("LoadManagedComponent(elastic-scaler) error: %v", err)
+		}
+		c := es.Template.Spec.Containers[0]
+		if !strings.Contains(c.Image, ":0.22.0") {
+			t.Fatalf("unexpected elastic-scaler image: %s", c.Image)
+		}
+		foundWebhook := false
+		for _, arg := range c.Args {
+			if arg == "--enable-admission-webhook" {
+				foundWebhook = true
+			}
+		}
+		if !foundWebhook {
+			t.Fatalf("expected --enable-admission-webhook in args, got %#v", c.Args)
 		}
 	})
 

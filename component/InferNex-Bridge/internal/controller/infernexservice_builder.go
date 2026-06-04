@@ -18,7 +18,6 @@ import (
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
 
 	infernexv1alpha1 "gitcode.com/openFuyao/InferNex/api/v1alpha1"
@@ -28,11 +27,8 @@ func (r *InferNexServiceReconciler) buildInferNexServiceFromLLMInferenceService(
 	ctx context.Context,
 	nn types.NamespacedName,
 ) error {
-	llm := &unstructured.Unstructured{}
-	llm.SetAPIVersion("serving.kserve.io/v1alpha1")
-	llm.SetKind("LLMInferenceService")
-
-	if err := r.Get(ctx, nn, llm); err != nil {
+	llm, err := r.getLLMInferenceService(ctx, nn, "")
+	if err != nil {
 		if apierrors.IsNotFound(err) {
 			if err := r.Delete(ctx, &infernexv1alpha1.InferNexService{
 				ObjectMeta: metav1.ObjectMeta{Name: nn.Name, Namespace: nn.Namespace},
@@ -68,7 +64,7 @@ func (r *InferNexServiceReconciler) buildInferNexServiceFromLLMInferenceService(
 			},
 			Spec: infernexv1alpha1.InferNexServiceSpec{
 				SourceRef: &infernexv1alpha1.SourceRef{
-					APIVersion: "serving.kserve.io/v1alpha1",
+					APIVersion: llm.GetAPIVersion(),
 					Kind:       "LLMInferenceService",
 					Name:       nn.Name,
 					Namespace:  nn.Namespace,

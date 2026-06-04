@@ -163,11 +163,11 @@ Chart 默认模板（`infernex-default-aggregate-template`、`infernex-default-p
 | mooncake-master              | v0.13.0                                      | `hub.oepkgs.net/openfuyao/ascend/vllm-ascend`            |
 | mooncake-metadata            | 7-alpine                                     | `docker.io/library/redis`                                |
 | hermes-router                | 0.22.0                                       | `cr.openfuyao.cn/openfuyao/hermes-router`                |
-| cache-indexer                | 0.21.1                                       | `cr.openfuyao.cn/openfuyao/cache-indexer`                |
+| cache-indexer                | 0.22.0                                       | `cr.openfuyao.cn/openfuyao/cache-indexer`                |
 | proxy-server                 | 0.22.2                                       | `cr.openfuyao.cn/openfuyao/proxy-server`                 |
-| elastic-scaler               | 0.21.1                                       | `cr.openfuyao.cn/openfuyao/elastic-scaler`               |
-| tidal                        | latest*（暂用 `latest`（补丁更新中），后续 release 将固定版本） | `cr.openfuyao.cn/openfuyao/tidal`                        |
-| resource-scaling-group       | 0.21.0                                       | `cr.openfuyao.cn/openfuyao/resource-scaling-group`       |
+| elastic-scaler               | 0.22.0（admission webhook 开启）                  | `cr.openfuyao.cn/openfuyao/elastic-scaler`               |
+| tidal                        | 0.22.0                                       | `cr.openfuyao.cn/openfuyao/tidal`                        |
+| resource-scaling-group       | 0.22.0                                       | `cr.openfuyao.cn/openfuyao/resource-scaling-group`       |
 | eagle-eye-hardware-monitor   | 0.22.0                                       | `cr.openfuyao.cn/openfuyao/eagle-eye-hardware-monitor`   |
 | eagle-eye-hardware-diagnosis | 0.22.0                                       | `cr.openfuyao.cn/openfuyao/eagle-eye-hardware-diagnosis` |
 

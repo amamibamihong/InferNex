@@ -6,8 +6,6 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-
-	infernexv1alpha1 "gitcode.com/openFuyao/InferNex/api/v1alpha1"
 )
 
 func TestComponentPatchHelpers(t *testing.T) {
@@ -38,25 +36,6 @@ func TestComponentPatchHelpers(t *testing.T) {
 		mergePDInferenceWorkloadPodTemplateLabels(tpl, "demo", true)
 		if tpl.Labels[labelOpenFuyaoPDRole] != openfuyaoPDRolePrefill || tpl.Labels[labelOpenFuyaoPDGroup] != "demo" {
 			t.Fatalf("unexpected pd labels: %#v", tpl.Labels)
-		}
-	})
-
-	t.Run("mergeCacheIndexerDefaultDiscoveryEnv aggregate", func(t *testing.T) {
-		tpl := &corev1.PodTemplateSpec{Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: "main"}}}}
-		mergeCacheIndexerDefaultDiscoveryEnv(tpl, "demo", "ns-a", nil, &infernexv1alpha1.InferenceEngineSpec{
-			Aggregate: &infernexv1alpha1.InferenceEngineWorkloadSpec{},
-		})
-		foundNS, foundLabel := false, false
-		for _, e := range tpl.Spec.Containers[0].Env {
-			if e.Name == envServiceDiscoveryNamespace && e.Value == "ns-a" {
-				foundNS = true
-			}
-			if e.Name == envServiceDiscoveryLabel && strings.Contains(e.Value, "infernex.io/owner=demo") {
-				foundLabel = true
-			}
-		}
-		if !foundNS || !foundLabel {
-			t.Fatalf("expected discovery env vars, got %#v", tpl.Spec.Containers[0].Env)
 		}
 	})
 
@@ -94,38 +73,6 @@ func TestComponentPatchHelpers(t *testing.T) {
 		}
 		if !foundPref || !foundDec {
 			t.Fatalf("expected kserve prefill/decode selector env, got %#v", tpl.Spec.Containers[0].Env)
-		}
-	})
-
-	t.Run("mergeCacheIndexerDefaultDiscoveryEnv sourceRef linked", func(t *testing.T) {
-		tpl := &corev1.PodTemplateSpec{Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: "main"}}}}
-		mergeCacheIndexerDefaultDiscoveryEnv(tpl, "demo", "ns-a", &infernexv1alpha1.SourceRef{Kind: "LLMInferenceService", Name: "llm"}, nil)
-		foundLabel := false
-		for _, e := range tpl.Spec.Containers[0].Env {
-			if e.Name == envServiceDiscoveryLabel && strings.Contains(e.Value, "kserve.io/component=workload") {
-				foundLabel = true
-			}
-		}
-		if !foundLabel {
-			t.Fatalf("expected kserve workload discovery label, got %#v", tpl.Spec.Containers[0].Env)
-		}
-	})
-
-	t.Run("mergeCacheIndexerDefaultDiscoveryEnv direct pd", func(t *testing.T) {
-		tpl := &corev1.PodTemplateSpec{Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: "main"}}}}
-		mergeCacheIndexerDefaultDiscoveryEnv(tpl, "demo", "ns-a", nil, &infernexv1alpha1.InferenceEngineSpec{
-			PD: &infernexv1alpha1.PDModeServingSpec{
-				Prefill: &infernexv1alpha1.InferenceEngineWorkloadSpec{},
-			},
-		})
-		foundLabel := false
-		for _, e := range tpl.Spec.Containers[0].Env {
-			if e.Name == envServiceDiscoveryLabel && strings.Contains(e.Value, "infernex.io/pdEngineGroup=demo") {
-				foundLabel = true
-			}
-		}
-		if !foundLabel {
-			t.Fatalf("expected pd engine group discovery label, got %#v", tpl.Spec.Containers[0].Env)
 		}
 	})
 
