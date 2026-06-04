@@ -99,6 +99,17 @@ decodeValue: {{ default "decode" $pd.decodeValue | quote }}
 leaderValue: {{ default "leader" $pd.leaderValue | quote }}
 {{- end -}}
 
+{{- define "gateway-api-inference-extension.routing.pdTargetPodSelectorParameters" -}}
+{{- $routing := default (dict) .Values.inferenceExtension.routing -}}
+{{- $pd := default (dict) $routing.pd -}}
+targetPodSelector:
+  exists:
+  - {{ default "openfuyao.com/pdGroupID" $pd.pdGroupLabelName | quote }}
+  in:
+    {{ default "openfuyao.com/pdRole" $pd.pdLabelName | quote }}:
+    - {{ default "prefill" $pd.prefillValue | quote }}
+{{- end -}}
+
 {{- define "gateway-api-inference-extension.routing.requestTrackingPlugins" -}}
 {{- $routing := default (dict) .Values.inferenceExtension.routing -}}
 {{- $requestTracking := default (dict) $routing.requestTracking -}}
@@ -199,6 +210,7 @@ leaderValue: {{ default "leader" $pd.leaderValue | quote }}
 - type: prefix-cache-producer
   parameters:
     cacheIndexerAddress: {{ $cacheIndexer.address | quote }}
+{{ include "gateway-api-inference-extension.routing.pdTargetPodSelectorParameters" . | indent 4 }}
 - type: pd-group-filter
 - type: pd-kvcache-aware-scorer
   parameters:
@@ -289,12 +301,7 @@ leaderValue: {{ default "leader" $pd.leaderValue | quote }}
 - type: prefix-cache-producer
   parameters:
     cacheIndexerAddress: {{ $cacheIndexer.address | quote }}
-    targetPodSelector:
-      exists:
-      - openfuyao.com/pdGroupID
-      in:
-        openfuyao.com/pdRole:
-        - prefill
+{{ include "gateway-api-inference-extension.routing.pdTargetPodSelectorParameters" . | indent 4 }}
 - type: prediction-feature-extractor
   parameters:
     pdLabelName: {{ default "openfuyao.com/pdRole" $pd.pdLabelName | quote }}
