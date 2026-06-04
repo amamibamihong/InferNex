@@ -18,7 +18,10 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
-const llmdTokenizerContainerName = "tokenizer"
+const (
+	llmdTokenizerContainerName     = "tokenizer"
+	llmdSchedulerMainContainerName = "main"
+)
 
 var llmdTokenizerVolumeNames = map[string]struct{}{
 	"tokenizer-tmp":   {},
@@ -40,10 +43,10 @@ var llmdTokenizerContainerFields = []string{
 
 var schedulerTemplatePath = []string{"spec", "router", "scheduler", "template"}
 
-// stripLLMDTokenizerFromSchedulerTemplate sanitizes the llm-d tokenizer sidecar in
-// spec.router.scheduler.template (KServe kserve-config-llm-scheduler preset): keeps the
-// tokenizer container shell (image, resources, securityContext, etc.) but removes
-// llm-d-only probes, ports, env, and volumeMounts; drops pod volumes used only by llm-d.
+// stripLLMDTokenizerFromSchedulerTemplate sanitizes the llm-d scheduler preset
+// (kserve-config-llm-scheduler spec.router.scheduler.template): keeps the tokenizer
+// container shell but removes llm-d-only fields; drops llm-d pod volumes; removes
+// main.command so Hermes EPP can run via image ENTRYPOINT (/app/epp) + LLMISVC args only.
 func stripLLMDTokenizerFromSchedulerTemplate(obj map[string]interface{}) {
 	containersPath := append(schedulerTemplatePath, "containers")
 	containers, found, err := unstructured.NestedSlice(obj, containersPath...)
@@ -59,9 +62,13 @@ func stripLLMDTokenizerFromSchedulerTemplate(obj map[string]interface{}) {
 			continue
 		}
 		name, _ := cm["name"].(string)
-		if strings.EqualFold(strings.TrimSpace(name), llmdTokenizerContainerName) {
+		trimmed := strings.TrimSpace(name)
+		if strings.EqualFold(trimmed, llmdTokenizerContainerName) {
 			sanitizeLLMDTokenizerContainer(cm)
 		} else {
+			if strings.EqualFold(trimmed, llmdSchedulerMainContainerName) {
+				delete(cm, "command")
+			}
 			stripLLMDTokenizerVolumeMounts(cm)
 		}
 		out = append(out, cm)
