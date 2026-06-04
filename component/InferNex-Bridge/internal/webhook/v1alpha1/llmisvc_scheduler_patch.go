@@ -86,6 +86,29 @@ func stripLLMDTokenizerFromSchedulerTemplate(obj map[string]interface{}) {
 		return
 	}
 	_ = unstructured.SetNestedSlice(obj, filteredVolumes, volumesPath...)
+
+	removeSpuriousWorkloadTemplate(obj)
+}
+
+// removeSpuriousWorkloadTemplate deletes spec.template when a prior patch only injected an empty
+// initContainers list (scheduler Config has no workload template in KServe upstream).
+func removeSpuriousWorkloadTemplate(obj map[string]interface{}) {
+	tpl, found, err := unstructured.NestedMap(obj, "spec", "template")
+	if err != nil || !found {
+		return
+	}
+	if len(tpl) == 0 {
+		unstructured.RemoveNestedField(obj, "spec", "template")
+		return
+	}
+	if len(tpl) != 1 {
+		return
+	}
+	inits, ok := tpl["initContainers"].([]interface{})
+	if !ok || len(inits) != 0 {
+		return
+	}
+	unstructured.RemoveNestedField(obj, "spec", "template")
 }
 
 func sanitizeLLMDTokenizerContainer(container map[string]interface{}) {

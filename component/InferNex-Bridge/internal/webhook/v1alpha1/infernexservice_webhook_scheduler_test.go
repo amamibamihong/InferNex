@@ -19,10 +19,62 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
+func TestApplyInferNexPatchesToLLMInferenceServiceConfig_schedulerNoWorkloadTemplate(t *testing.T) {
+	raw := `{
+  "apiVersion": "serving.kserve.io/v1alpha2",
+  "kind": "LLMInferenceServiceConfig",
+  "metadata": { "name": "kserve-config-llm-scheduler" },
+  "spec": {
+    "router": {
+      "scheduler": {
+        "template": {
+          "containers": [{ "name": "main" }]
+        }
+      }
+    }
+  }
+}`
+	var obj map[string]interface{}
+	if err := json.Unmarshal([]byte(raw), &obj); err != nil {
+		t.Fatal(err)
+	}
+	applyInferNexPatchesToLLMInferenceServiceConfig(obj)
+	if _, found, _ := unstructured.NestedMap(obj, "spec", "template"); found {
+		t.Fatalf("scheduler config should not have spec.template, got %v", obj["spec"])
+	}
+}
+
+func TestApplyInferNexPatchesToLLMInferenceServiceConfig_schedulerRemovesSpuriousTemplate(t *testing.T) {
+	raw := `{
+  "apiVersion": "serving.kserve.io/v1alpha2",
+  "kind": "LLMInferenceServiceConfig",
+  "metadata": { "name": "kserve-config-llm-scheduler" },
+  "spec": {
+    "template": { "initContainers": [] },
+    "router": {
+      "scheduler": {
+        "template": {
+          "containers": [{ "name": "main" }]
+        }
+      }
+    }
+  }
+}`
+	var obj map[string]interface{}
+	if err := json.Unmarshal([]byte(raw), &obj); err != nil {
+		t.Fatal(err)
+	}
+	applyInferNexPatchesToLLMInferenceServiceConfig(obj)
+	if _, found, _ := unstructured.NestedMap(obj, "spec", "template"); found {
+		t.Fatal("spurious spec.template.initContainers should be removed")
+	}
+}
+
 func TestApplyInferNexPatchesToLLMInferenceServiceConfig_schedulerStripTokenizer(t *testing.T) {
 	raw := `{
   "apiVersion": "serving.kserve.io/v1alpha2",
   "kind": "LLMInferenceServiceConfig",
+  "metadata": { "name": "kserve-config-llm-scheduler" },
   "spec": {
     "router": {
       "scheduler": {
@@ -174,15 +226,14 @@ func TestStripLLMDTokenizerFromSchedulerTemplate_noScheduler(t *testing.T) {
 
 func TestTryMutateConfigInNamespace_schedulerConfigName(t *testing.T) {
 	t.Parallel()
-	const schedulerConfig = "kserve-config-llm-scheduler"
 	found := false
 	for _, name := range infernexMutateTargetLLMInferenceServiceConfigNames {
-		if name == schedulerConfig {
+		if name == schedulerLLMInferenceServiceConfigName {
 			found = true
 			break
 		}
 	}
 	if !found {
-		t.Fatalf("%q should be in infernexMutateTargetLLMInferenceServiceConfigNames", schedulerConfig)
+		t.Fatalf("%q should be in infernexMutateTargetLLMInferenceServiceConfigNames", schedulerLLMInferenceServiceConfigName)
 	}
 }
