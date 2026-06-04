@@ -13,8 +13,8 @@
 package v1alpha1
 
 // infernexMutateTargetLLMInferenceServiceConfigNames lists LLMInferenceServiceConfig objects that
-// need InferNex patches (strip llm-d sidecar initContainers on decode template, remove capabilities.drop ALL,
-// strip llm-d tokenizer sidecar from scheduler template).
+// need InferNex patches (strip llm-d initContainers on decode template, remove capabilities.drop ALL on
+// workload templates only, sanitize llm-d fields on scheduler template without stripping scheduler drop ALL).
 //
 // Not listed (add if you install and use them in-cluster):
 //   - kserve-config-llm-*-pipeline-parallel (PP worker presets from KServe combineBaseRefsConfig)

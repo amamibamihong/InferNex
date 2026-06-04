@@ -263,9 +263,8 @@ func applyInferNexPatchesToLLMInferenceServiceConfig(obj map[string]interface{})
 	removeCapabilitiesDropAllFromContainersInTemplate(obj, "spec", "prefill", "template")
 
 	// Router scheduler pod template (EPP / inference scheduler).
+	// Do not strip capabilities.drop ALL here; Hermes/LLMISVC scheduler keeps preset hardening.
 	stripLLMDTokenizerFromSchedulerTemplate(obj)
-	removeDropAllInTemplate(obj, "spec", "router", "scheduler", "template")
-	removeCapabilitiesDropAllFromContainersInTemplate(obj, "spec", "router", "scheduler", "template")
 
 	// Multi-node worker blocks use spec.worker / spec.prefill.worker with containers at the same level.
 	removeDropAllInTemplate(obj, "spec", "worker")
