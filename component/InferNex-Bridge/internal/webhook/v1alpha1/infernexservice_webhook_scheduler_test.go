@@ -1,0 +1,157 @@
+/*
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * openFuyao is licensed under Mulan PSL v2.
+ * You can use this software according to the terms and conditions of the Mulan PSL v2.
+ * You may obtain a copy of Mulan PSL v2 at:
+ *          http://license.coscl.org.cn/MulanPSL2
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
+ * EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
+ * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
+ * See the Mulan PSL v2 for more details.
+ */
+package v1alpha1
+
+import (
+	"encoding/json"
+	"testing"
+
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+)
+
+func TestApplyInferNexPatchesToLLMInferenceServiceConfig_schedulerStripTokenizer(t *testing.T) {
+	raw := `{
+  "apiVersion": "serving.kserve.io/v1alpha2",
+  "kind": "LLMInferenceServiceConfig",
+  "spec": {
+    "router": {
+      "scheduler": {
+        "template": {
+          "containers": [
+            {
+              "name": "main",
+              "image": "ghcr.io/llm-d/llm-d-inference-scheduler:v0.7.1",
+              "securityContext": {
+                "capabilities": { "drop": ["ALL"] }
+              },
+              "volumeMounts": [
+                { "name": "tls-certs", "mountPath": "/var/run/kserve/tls" },
+                { "name": "tokenizer-uds", "mountPath": "/tmp/tokenizer" }
+              ]
+            },
+            {
+              "name": "tokenizer",
+              "image": "ghcr.io/llm-d/llm-d-uds-tokenizer:v0.7.1",
+              "ports": [{ "containerPort": 8082, "name": "health" }],
+              "startupProbe": {
+                "httpGet": { "path": "/healthz", "port": 8082 }
+              },
+              "readinessProbe": {
+                "httpGet": { "path": "/healthz", "port": 8082 }
+              },
+              "livenessProbe": {
+                "httpGet": { "path": "/healthz", "port": 8082 }
+              },
+              "volumeMounts": [
+                { "name": "tokenizer-tmp", "mountPath": "/tmp" },
+                { "name": "tokenizer-cache", "mountPath": "/.cache" },
+                { "name": "tokenizer-uds", "mountPath": "/tmp/tokenizer" }
+              ]
+            }
+          ],
+          "volumes": [
+            { "name": "tls-certs", "secret": { "secretName": "svc-kserve-self-signed-certs" } },
+            { "name": "tokenizer-uds", "emptyDir": {} },
+            { "name": "tokenizer-tmp", "emptyDir": {} },
+            { "name": "tokenizer-cache", "emptyDir": {} }
+          ]
+        }
+      }
+    }
+  }
+}`
+	var obj map[string]interface{}
+	if err := json.Unmarshal([]byte(raw), &obj); err != nil {
+		t.Fatal(err)
+	}
+	applyInferNexPatchesToLLMInferenceServiceConfig(obj)
+
+	containers, found, err := unstructured.NestedSlice(obj, "spec", "router", "scheduler", "template", "containers")
+	if err != nil || !found {
+		t.Fatalf("containers: found=%v err=%v", found, err)
+	}
+	if len(containers) != 1 {
+		t.Fatalf("expected 1 container after patch, got %d", len(containers))
+	}
+	main, ok := containers[0].(map[string]interface{})
+	if !ok {
+		t.Fatalf("main container type %T", containers[0])
+	}
+	if name, _ := main["name"].(string); name != "main" {
+		t.Fatalf("expected main container, got %q", name)
+	}
+	mounts, _ := main["volumeMounts"].([]interface{})
+	for _, m := range mounts {
+		mm, ok := m.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		if volName, _ := mm["name"].(string); volName == "tokenizer-uds" {
+			t.Fatalf("main should not mount tokenizer-uds, got %v", mounts)
+		}
+	}
+	sc, ok := main["securityContext"].(map[string]interface{})
+	if ok {
+		if caps, ok := sc["capabilities"].(map[string]interface{}); ok {
+			if drop, ok := caps["drop"].([]interface{}); ok && len(drop) != 0 {
+				t.Fatalf("expected drop ALL removed from main, got %v", drop)
+			}
+		}
+	}
+
+	volumes, found, err := unstructured.NestedSlice(obj, "spec", "router", "scheduler", "template", "volumes")
+	if err != nil || !found {
+		t.Fatalf("volumes: found=%v err=%v", found, err)
+	}
+	for _, v := range volumes {
+		vm, ok := v.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		name, _ := vm["name"].(string)
+		if _, drop := llmdTokenizerVolumeNames[name]; drop {
+			t.Fatalf("volume %q should be removed", name)
+		}
+	}
+}
+
+func TestStripLLMDTokenizerFromSchedulerTemplate_noScheduler(t *testing.T) {
+	obj := map[string]interface{}{
+		"spec": map[string]interface{}{
+			"template": map[string]interface{}{
+				"containers": []interface{}{
+					map[string]interface{}{"name": "main"},
+				},
+			},
+		},
+	}
+	stripLLMDTokenizerFromSchedulerTemplate(obj)
+	containers, found, err := unstructured.NestedSlice(obj, "spec", "template", "containers")
+	if err != nil || !found || len(containers) != 1 {
+		t.Fatalf("workload template should be untouched: found=%v len=%d err=%v", found, len(containers), err)
+	}
+}
+
+func TestTryMutateConfigInNamespace_schedulerConfigName(t *testing.T) {
+	t.Parallel()
+	const schedulerConfig = "kserve-config-llm-scheduler"
+	found := false
+	for _, name := range infernexMutateTargetLLMInferenceServiceConfigNames {
+		if name == schedulerConfig {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("%q should be in infernexMutateTargetLLMInferenceServiceConfigNames", schedulerConfig)
+	}
+}
