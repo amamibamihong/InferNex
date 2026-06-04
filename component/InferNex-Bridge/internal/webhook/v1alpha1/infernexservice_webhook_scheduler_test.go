@@ -30,6 +30,7 @@ func TestApplyInferNexPatchesToLLMInferenceServiceConfig_schedulerStripTokenizer
             {
               "name": "main",
               "image": "ghcr.io/llm-d/llm-d-inference-scheduler:v0.7.1",
+              "command": ["/app/epp", "--pool-name", "pool", "--grpc-port", "9002"],
               "securityContext": {
                 "capabilities": { "drop": ["ALL"] }
               },
@@ -99,6 +100,9 @@ func TestApplyInferNexPatchesToLLMInferenceServiceConfig_schedulerStripTokenizer
 	}
 	if main == nil || tokenizer == nil {
 		t.Fatal("missing main or tokenizer container")
+	}
+	if _, ok := main["command"]; ok {
+		t.Fatal("main should not retain llm-d command after patch")
 	}
 	mounts, _ := main["volumeMounts"].([]interface{})
 	for _, m := range mounts {
