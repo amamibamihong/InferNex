@@ -128,7 +128,7 @@ Chart 默认模板（`infernex-default-aggregate-template`、`infernex-default-p
 
 **LLM Mutating Webhook**（`infernex.io/runtime=true`）：**不修改** LLM 对象；幂等地 patch `kserve` 与 **LLM 所在命名空间**内附录 A 名单 Config。`spec.model.uri` 等校验归 **KServe**，InferNex-Bridge 无 LLM validating webhook。
 
-**可能影响（简述）**：该 Webhook 会对名单内 `LLMInferenceServiceConfig` 做一次性兼容补丁（详见附录 A），包括清空 decode 路径的 `initContainers`、移除 `securityContext.capabilities.drop: ["ALL"]`。若你需要拉起 **LLM-D**（或需要保留特定权限配置），须在 `LLMInferenceService` 或 `LLMInferenceServiceConfig` 中**显式**补回对应的 `initContainers` 与 `securityContext`。
+**可能影响（简述）**：该 Webhook 会对名单内 `LLMInferenceServiceConfig` 做一次性兼容补丁（详见附录 A），包括清空 decode 路径的 `initContainers`、移除 `securityContext.capabilities.drop: ["ALL"]`、从 `kserve-config-llm-scheduler` 剥离 llm-d `tokenizer` 侧车。若你需要拉起 **LLM-D**（或需要保留特定权限配置），须在 `LLMInferenceService` 或 `LLMInferenceServiceConfig` 中**显式**补回对应的 `initContainers`、`tokenizer` 与 `securityContext`。
 
 **InferNexService Validating Webhook**：仅 **无** `sourceRef`（或非 LLM 的 sourceRef）时校验 **InferNexService** 字段合法性 。
 
@@ -142,13 +142,19 @@ Chart 默认模板（`infernex-default-aggregate-template`、`infernex-default-p
 
 ## 附录 A：Webhook 补丁明细
 
-**名单内 Config（6 个）**：`kserve-config-llm-template`、`kserve-config-llm-worker-data-parallel`、`kserve-config-llm-decode-template`、`kserve-config-llm-decode-worker-data-parallel`、`kserve-config-llm-prefill-template`、`kserve-config-llm-prefill-worker-data-parallel`。
+**名单内 Config（7 个）**：`kserve-config-llm-template`、`kserve-config-llm-worker-data-parallel`、`kserve-config-llm-decode-template`、`kserve-config-llm-decode-worker-data-parallel`、`kserve-config-llm-prefill-template`、`kserve-config-llm-prefill-worker-data-parallel`、`kserve-config-llm-scheduler`。
 
-**补丁内容**：（1）清空 `spec.template.initContainers`（移除 LLM-D decode init）；（2）去掉各 Pod 路径 `securityContext.capabilities.drop` 中的 `ALL`。
+**补丁内容**：
 
-**不在名单内**：`kserve-config-llm-scheduler`、`kserve-config-llm-router-route` → InferNex-Bridge 不补丁。
+1. 清空 `spec.template.initContainers`（移除 LLM-D decode init）。
+2. 去掉各 Pod 路径 `securityContext.capabilities.drop` 中的 `ALL`（含 `spec.router.scheduler.template` 内各容器）。
+3. 对 `kserve-config-llm-scheduler`：从 `spec.router.scheduler.template` 移除 llm-d **`tokenizer` 容器**（含 HTTP 8082 探针），并删除卷 `tokenizer-tmp`、`tokenizer-cache`、`tokenizer-uds` 及剩余容器上对上述卷的 `volumeMounts`；保留 `pool` 与 `main` 骨架。
 
-**恢复 LLM-D**：须在 `LLMInferenceService` 或 `LLMInferenceServiceConfig` 片段中**显式**补回 decode 路径的 `initContainers`，并按需补回相关 `securityContext`（例如 `capabilities.drop`）；勿仅覆盖回原始 Config 文件。
+**不在名单内**：`kserve-config-llm-router-route`（HTTPRoute-only，通常 no-op）。
+
+**幂等**：每个 Config 首次补丁后写入注解 `infernex.io/llm-inference-service-config-mutated=infernex`；**已带该注解的 Config 不会再次执行补丁**。若集群在增加 scheduler tokenizer 剥离逻辑之前已变异，需删除该注解后重新触发带 `infernex.io/runtime=true` 的 `LLMInferenceService` 创建/更新，或替换 Config 后再触发。
+
+**恢复 LLM-D**：须在 `LLMInferenceService` 或 `LLMInferenceServiceConfig` 片段中**显式**补回 decode 路径的 `initContainers`、scheduler 的 llm-d `tokenizer` 侧车，并按需补回相关 `securityContext`（例如 `capabilities.drop`）；勿仅覆盖回原始 Config 文件。
 
 ---
 

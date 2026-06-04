@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"strings"
 
+	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
@@ -155,7 +156,7 @@ func (h *llmInferenceServiceMutatingHandler) tryMutateConfigInNamespace(
 		candidate.SetAPIVersion(apiVersion)
 		candidate.SetKind("LLMInferenceServiceConfig")
 		if err := h.client.Get(ctx, key, candidate); err != nil {
-			if client.IgnoreNotFound(err) == nil {
+			if client.IgnoreNotFound(err) == nil || meta.IsNoMatchError(err) {
 				continue
 			}
 			return false, err
@@ -262,6 +263,7 @@ func applyInferNexPatchesToLLMInferenceServiceConfig(obj map[string]interface{})
 	removeCapabilitiesDropAllFromContainersInTemplate(obj, "spec", "prefill", "template")
 
 	// Router scheduler pod template (EPP / inference scheduler).
+	stripLLMDTokenizerFromSchedulerTemplate(obj)
 	removeDropAllInTemplate(obj, "spec", "router", "scheduler", "template")
 	removeCapabilitiesDropAllFromContainersInTemplate(obj, "spec", "router", "scheduler", "template")
 
