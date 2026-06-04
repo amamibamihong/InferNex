@@ -128,7 +128,7 @@ Chart 默认模板（`infernex-default-aggregate-template`、`infernex-default-p
 
 **LLM Mutating Webhook**（`infernex.io/runtime=true`）：**不修改** LLM 对象；幂等地 patch `kserve` 与 **LLM 所在命名空间**内附录 A 名单 Config。`spec.model.uri` 等校验归 **KServe**，InferNex-Bridge 无 LLM validating webhook。
 
-**可能影响（简述）**：该 Webhook 会对名单内 `LLMInferenceServiceConfig` 做一次性兼容补丁（详见附录 A），包括清空 decode 路径的 `initContainers`、对 **workload** 类 Config 移除 `securityContext.capabilities.drop: ["ALL"]`（**不含** `kserve-config-llm-scheduler` 的 router/scheduler 模板）、对 scheduler **保留** `tokenizer` 容器骨架并剥离 llm-d 专用字段，并从 preset `main` 删除 `command`（Hermes 仅用 `args`）。若你需要拉起 **LLM-D**，须在 `LLMInferenceService` 或片段 Config 中**显式**补回 decode `initContainers`、scheduler llm-d 字段等。
+**可能影响（简述）**：该 Webhook 会对名单内 `LLMInferenceServiceConfig` 做一次性兼容补丁（详见附录 A）。**Workload 类 6 个 Config**：清空 decode `initContainers`、移除 `drop: ALL`。**`kserve-config-llm-scheduler` 仅**改 `spec.router.scheduler.template`（剥离 llm-d tokenizer 字段、删 `main.command`），**不**写 `spec.template`、**不**清 init、**不**剥 scheduler 的 `drop: ALL`。若需 LLM-D，须在 LLMISVC 或片段 Config 中显式补回相应字段。
 
 **InferNexService Validating Webhook**：仅 **无** `sourceRef`（或非 LLM 的 sourceRef）时校验 **InferNexService** 字段合法性 。
 
@@ -146,10 +146,8 @@ Chart 默认模板（`infernex-default-aggregate-template`、`infernex-default-p
 
 **补丁内容**：
 
-1. 清空 `spec.template.initContainers`（移除 LLM-D decode init）。
-2. 去掉 **workload** 路径（`spec.template`、`spec.prefill.template`、`spec.worker`、`spec.prefill.worker`）上 `securityContext.capabilities.drop` 中的 `ALL`。**不**改动 `kserve-config-llm-scheduler` 的 `spec.router.scheduler.template`（scheduler `main`/`tokenizer` 保留 preset 的 `drop: ALL` 等 `securityContext`）。
-3. 对 `kserve-config-llm-scheduler`：在 `spec.router.scheduler.template` **保留** `tokenizer` 容器骨架（`image`/`resources`/`securityContext` 等可由 LLMISVC 覆盖），仅剥离 llm-d 字段（HTTP 8082 `ports` 与探针、`workingDir`、`env`、`volumeMounts`）；删除卷 `tokenizer-tmp`、`tokenizer-uds` 及 `main` 上对 `tokenizer-uds` 的挂载与 llm-d 同名 emptyDir `tokenizer-cache`（Hermes Chart 使用 hostPath `tokenizer-cache`，由 LLMISVC 覆盖）；从 **`main` 删除整段 preset `command`**（见下条）；保留 `pool` 与 `main`/`tokenizer` 其余骨架（含 `capabilities.drop: ALL`）。
-4. **Scheduler `main` 与 `command`（KServe 0.18+ preset）**：上游 preset 将 `/app/epp` 与 pool/grpc 等 flag 写在 `command` 中；Hermes Router 镜像已在 `ENTRYPOINT` 固定 `/app/epp`，Pod 侧只需 **`args`**。Webhook 因此删除 preset `main.command`，避免 strategic merge 后出现 `command` 与 `args` 并存。用户在 `LLMInferenceService.spec.router.scheduler.template` 中：**只写 `args`**（与 hermes-router Chart 一致），**不要**写 `command: []`（无法清空 preset，会按下标 merge 出空元素）。KServe **0.17** preset 本身使用 `args` 且无 llm-d tokenizer，通常无此 `command` 冲突；0.18+ 托管 Hermes 时需依赖本条 patch 或等价的无 llm-d scheduler preset。
+1. **Workload 类 Config**（6 个，**不含** `kserve-config-llm-scheduler`）：清空 `spec.template.initContainers`；去掉 `spec.template` / `spec.prefill.template` / `spec.worker` / `spec.prefill.worker` 上 `capabilities.drop` 中的 `ALL`。
+2. **`kserve-config-llm-scheduler` only**（`spec.router.scheduler.template`）：**保留** `tokenizer` 容器骨架，剥离 llm-d 字段（8082 `ports` 与探针、`workingDir`、`env`、`volumeMounts`）；删除 `tokenizer-tmp` / `tokenizer-uds` / llm-d `tokenizer-cache` 三卷及 `main` 上 `tokenizer-uds` 挂载；删除 **`main.command`**；保留 `drop: ALL` 与其余 `securityContext`。**不**执行 workload 补丁（无 `spec.template`、无 `clearInitContainers`）；若历史上已注入空 `spec.template`，会**删除**整段 `spec.template`。LLMISVC 侧 **只写 `args`**，**不要** `command: []`。
 
 **不在名单内**：`kserve-config-llm-router-route`（HTTPRoute-only，通常 no-op）。
 
