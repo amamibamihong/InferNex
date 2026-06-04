@@ -11,6 +11,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/utils/ptr"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	infernexv1alpha1 "gitcode.com/openFuyao/InferNex/api/v1alpha1"
@@ -129,6 +130,23 @@ func TestManagedAssetsAndBuildManagedComponentPodTemplate(t *testing.T) {
 	}
 	if tpl.Spec.ServiceAccountName != componentControllerSAName(cacheIndexerComponent) {
 		t.Fatalf("expected cache-indexer service account assigned, got %q", tpl.Spec.ServiceAccountName)
+	}
+	c := preferredContainer(tpl, "cache-indexer", "main")
+	if c == nil {
+		t.Fatal("expected cache-indexer container")
+	}
+	foundNS := false
+	for _, e := range c.Env {
+		if e.Name == envPodNamespace && e.ValueFrom != nil {
+			foundNS = true
+		}
+	}
+	if !foundNS {
+		t.Fatalf("expected POD_NAMESPACE env, got %#v", c.Env)
+	}
+	cm := &corev1.ConfigMap{}
+	if err := cl.Get(ctx, client.ObjectKey{Namespace: "ns-a", Name: cacheIndexerConfigMapName("demo")}, cm); err != nil {
+		t.Fatalf("expected cache-indexer configmap reconciled: %v", err)
 	}
 }
 

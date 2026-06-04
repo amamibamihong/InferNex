@@ -18,8 +18,6 @@ import (
 	"strings"
 
 	corev1 "k8s.io/api/core/v1"
-
-	infernexv1alpha1 "gitcode.com/openFuyao/InferNex/api/v1alpha1"
 )
 
 // InferNexService-managed PD labels: openfuyao + infernex branding (no kserve.io/*; distinct from llmisvc KServe templates).
@@ -55,9 +53,6 @@ const (
 	kserveWorkloadComponentPrefill = "llminferenceservice-workload-prefill"
 	valueKServeAppPartOf           = "llminferenceservice"
 	valueKServeProxyComponent      = "pd-proxy"
-
-	envServiceDiscoveryNamespace   = "SERVICE_DISCOVERY_NAMESPACE"
-	envServiceDiscoveryLabel       = "SERVICE_DISCOVERY_LABEL_SELECTOR"
 
 	envProxyPrefillLabel      = "INFERNEX_PROXY_PREFILLER_LABEL"
 	envProxyDecoderLabel      = "INFERNEX_PROXY_DECODER_LABEL"
@@ -126,35 +121,6 @@ func mergePDInferenceWorkloadPodTemplateLabels(tpl *corev1.PodTemplateSpec, work
 		mergePodTemplateLabelIfAbsent(tpl, labelOpenFuyaoPDRole, openfuyaoPDRoleDecode)
 	}
 	mergePodTemplateLabelIfAbsent(tpl, labelOpenFuyaoPDGroup, workloadName)
-}
-
-// mergeCacheIndexerDefaultDiscoveryEnv fills discovery envs from reconcile-time effective engine
-// (merged InferNexService + baseRefs + platform defaults), not raw owner.Spec.Engine.
-func mergeCacheIndexerDefaultDiscoveryEnv(
-	tpl *corev1.PodTemplateSpec,
-	workloadName, workloadNS string,
-	sourceRef *infernexv1alpha1.SourceRef,
-	effectiveEngine *infernexv1alpha1.InferenceEngineSpec,
-) {
-	if tpl == nil {
-		return
-	}
-	c := preferredContainer(tpl, "cache-indexer", "main")
-	if c == nil {
-		return
-	}
-	mergeEnvVar(c, envServiceDiscoveryNamespace, strings.TrimSpace(workloadNS))
-	if sourceRef != nil {
-		mergeEnvVar(c, envServiceDiscoveryLabel, fmt.Sprintf("%s=workload", labelKServeComponent))
-		return
-	}
-	if effectiveEngine != nil && effectiveEngine.PD != nil {
-		mergeEnvVar(c, envServiceDiscoveryLabel, fmt.Sprintf("%s=%s", labelInfernexPDEngineGroup, strings.TrimSpace(workloadName)))
-		return
-	}
-	mergeEnvVar(c, envServiceDiscoveryLabel, fmt.Sprintf("%s=%s,%s=%s",
-		labelInfernexOwner, strings.TrimSpace(workloadName),
-		labelInfernexComponent, valueInfernexEngineAggregate))
 }
 
 func preferredContainer(tpl *corev1.PodTemplateSpec, names ...string) *corev1.Container {

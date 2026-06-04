@@ -148,15 +148,23 @@ func (h *llmInferenceServiceMutatingHandler) tryMutateConfigInNamespace(
 	namespace,
 	configName string,
 ) (bool, error) {
-	cfg := &unstructured.Unstructured{}
-	cfg.SetAPIVersion("serving.kserve.io/v1alpha1")
-	cfg.SetKind("LLMInferenceServiceConfig")
+	var cfg *unstructured.Unstructured
 	key := types.NamespacedName{Namespace: namespace, Name: configName}
-	if err := h.client.Get(ctx, key, cfg); err != nil {
-		if client.IgnoreNotFound(err) == nil {
-			return false, nil
+	for _, apiVersion := range []string{"serving.kserve.io/v1alpha2", "serving.kserve.io/v1alpha1"} {
+		candidate := &unstructured.Unstructured{}
+		candidate.SetAPIVersion(apiVersion)
+		candidate.SetKind("LLMInferenceServiceConfig")
+		if err := h.client.Get(ctx, key, candidate); err != nil {
+			if client.IgnoreNotFound(err) == nil {
+				continue
+			}
+			return false, err
 		}
-		return false, err
+		cfg = candidate
+		break
+	}
+	if cfg == nil {
+		return false, nil
 	}
 
 	obj := cfg.Object
