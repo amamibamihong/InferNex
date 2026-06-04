@@ -190,20 +190,46 @@ func TestApplyInferNexPatchesToLLMInferenceServiceConfig_schedulerStripTokenizer
 			t.Fatalf("tokenizer should not have llm-d field %q", field)
 		}
 	}
+	tokenizerMounts, _ := tokenizer["volumeMounts"].([]interface{})
+	var keptTmp bool
+	for _, m := range tokenizerMounts {
+		mm, ok := m.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		volName, _ := mm["name"].(string)
+		mountPath, _ := mm["mountPath"].(string)
+		if volName == hermesTokenizerWritableTmpVolume && mountPath == "/tmp" {
+			keptTmp = true
+		}
+		if _, drop := llmdTokenizerVolumesToDrop[volName]; drop {
+			t.Fatalf("tokenizer should not mount llm-d volume %q", volName)
+		}
+	}
+	if !keptTmp {
+		t.Fatalf("tokenizer should keep %s mount at /tmp, got %v", hermesTokenizerWritableTmpVolume, tokenizerMounts)
+	}
 
 	volumes, found, err := unstructured.NestedSlice(obj, "spec", "router", "scheduler", "template", "volumes")
 	if err != nil || !found {
 		t.Fatalf("volumes: found=%v err=%v", found, err)
 	}
+	var keptTmpVol bool
 	for _, v := range volumes {
 		vm, ok := v.(map[string]interface{})
 		if !ok {
 			continue
 		}
 		name, _ := vm["name"].(string)
-		if _, drop := llmdTokenizerVolumeNames[name]; drop {
+		if name == hermesTokenizerWritableTmpVolume {
+			keptTmpVol = true
+		}
+		if _, drop := llmdTokenizerVolumesToDrop[name]; drop {
 			t.Fatalf("volume %q should be removed", name)
 		}
+	}
+	if !keptTmpVol {
+		t.Fatal("pod should keep tokenizer-tmp emptyDir volume")
 	}
 }
 

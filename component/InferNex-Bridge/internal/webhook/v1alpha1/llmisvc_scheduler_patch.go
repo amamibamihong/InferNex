@@ -19,18 +19,19 @@ import (
 )
 
 const (
-	llmdTokenizerContainerName     = "tokenizer"
-	llmdSchedulerMainContainerName = "main"
+	llmdTokenizerContainerName       = "tokenizer"
+	llmdSchedulerMainContainerName   = "main"
+	hermesTokenizerWritableTmpVolume = "tokenizer-tmp"
 )
 
-var llmdTokenizerVolumeNames = map[string]struct{}{
-	"tokenizer-tmp":   {},
+// llmdTokenizerVolumesToDrop removes llm-d-only pod volumes and mounts (not tokenizer-tmp).
+var llmdTokenizerVolumesToDrop = map[string]struct{}{
 	"tokenizer-cache": {},
 	"tokenizer-uds":   {},
 }
 
 // llmdTokenizerContainerFields are stripped from the preset tokenizer container so
-// LLMInferenceService router.scheduler.template can override image, probes, and mounts.
+// LLMInferenceService router.scheduler.template can override image, probes, and env.
 var llmdTokenizerContainerFields = []string{
 	"ports",
 	"startupProbe",
@@ -38,15 +39,14 @@ var llmdTokenizerContainerFields = []string{
 	"livenessProbe",
 	"workingDir",
 	"env",
-	"volumeMounts",
 }
 
 var schedulerTemplatePath = []string{"spec", "router", "scheduler", "template"}
 
 // stripLLMDTokenizerFromSchedulerTemplate sanitizes the llm-d scheduler preset
 // (kserve-config-llm-scheduler spec.router.scheduler.template): keeps the tokenizer
-// container shell but removes llm-d-only fields; drops llm-d pod volumes; removes
-// main.command so Hermes EPP can run via image ENTRYPOINT (/app/epp) + LLMISVC args only.
+// container shell and writable /tmp (tokenizer-tmp); removes llm-d-only volumes/mounts;
+// removes main.command so Hermes EPP uses image ENTRYPOINT + LLMISVC args.
 func stripLLMDTokenizerFromSchedulerTemplate(obj map[string]interface{}) {
 	containersPath := append(schedulerTemplatePath, "containers")
 	containers, found, err := unstructured.NestedSlice(obj, containersPath...)
@@ -69,7 +69,7 @@ func stripLLMDTokenizerFromSchedulerTemplate(obj map[string]interface{}) {
 			if strings.EqualFold(trimmed, llmdSchedulerMainContainerName) {
 				delete(cm, "command")
 			}
-			stripLLMDTokenizerVolumeMounts(cm)
+			stripLLMDOnlyTokenizerVolumeMounts(cm)
 		}
 		out = append(out, cm)
 	}
@@ -80,7 +80,7 @@ func stripLLMDTokenizerFromSchedulerTemplate(obj map[string]interface{}) {
 	if err != nil || !found {
 		return
 	}
-	filteredVolumes := filterVolumesNotLLMDTokenizer(volumes)
+	filteredVolumes := filterPodVolumesDropLLMDOnly(volumes)
 	if len(filteredVolumes) == 0 {
 		unstructured.RemoveNestedField(obj, volumesPath...)
 		return
@@ -115,9 +115,10 @@ func sanitizeLLMDTokenizerContainer(container map[string]interface{}) {
 	for _, field := range llmdTokenizerContainerFields {
 		delete(container, field)
 	}
+	stripLLMDOnlyTokenizerVolumeMounts(container)
 }
 
-func stripLLMDTokenizerVolumeMounts(container map[string]interface{}) {
+func stripLLMDOnlyTokenizerVolumeMounts(container map[string]interface{}) {
 	mounts, ok := container["volumeMounts"].([]interface{})
 	if !ok || len(mounts) == 0 {
 		return
@@ -130,7 +131,7 @@ func stripLLMDTokenizerVolumeMounts(container map[string]interface{}) {
 			continue
 		}
 		volName, _ := mm["name"].(string)
-		if _, drop := llmdTokenizerVolumeNames[strings.TrimSpace(volName)]; drop {
+		if _, drop := llmdTokenizerVolumesToDrop[strings.TrimSpace(volName)]; drop {
 			continue
 		}
 		filtered = append(filtered, mm)
@@ -142,7 +143,7 @@ func stripLLMDTokenizerVolumeMounts(container map[string]interface{}) {
 	container["volumeMounts"] = filtered
 }
 
-func filterVolumesNotLLMDTokenizer(volumes []interface{}) []interface{} {
+func filterPodVolumesDropLLMDOnly(volumes []interface{}) []interface{} {
 	filtered := make([]interface{}, 0, len(volumes))
 	for _, v := range volumes {
 		vm, ok := v.(map[string]interface{})
@@ -151,7 +152,7 @@ func filterVolumesNotLLMDTokenizer(volumes []interface{}) []interface{} {
 			continue
 		}
 		name, _ := vm["name"].(string)
-		if _, drop := llmdTokenizerVolumeNames[strings.TrimSpace(name)]; drop {
+		if _, drop := llmdTokenizerVolumesToDrop[strings.TrimSpace(name)]; drop {
 			continue
 		}
 		filtered = append(filtered, vm)
