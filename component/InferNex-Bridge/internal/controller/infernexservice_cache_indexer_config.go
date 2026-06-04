@@ -1,0 +1,331 @@
+/*
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * openFuyao is licensed under Mulan PSL v2.
+ */
+
+package controller
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/intstr"
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
+
+	infernexv1alpha1 "gitcode.com/openFuyao/InferNex/api/v1alpha1"
+)
+
+const (
+	envPodNamespace              = "POD_NAMESPACE"
+	cacheIndexerConfigVolumeName = "config"
+	cacheIndexerConfigMountPath  = "/etc/cache-indexer"
+	cacheIndexerConfigFileKey    = "config.yaml"
+
+	labelOpenFuyaoEngine     = "openfuyao.com/engine"
+	labelOpenFuyaoKVManager  = "openfuyao.com/kvmanager"
+	openfuyaoKVManagerMooncake = "mooncake"
+	openfuyaoEngineValueVLLM = "vllm"
+	openfuyaoPDRoleAggregate   = "aggregate"
+)
+
+// cacheIndexerDiscoveryMode selects which label contract cache-indexer uses in ConfigMap.
+// KServe-linked engines are not labeled by Bridge; discovery must use KServe/llm-d keys.
+// Direct InferNexService engines use openfuyao.com/pdRole (Bridge-managed labels).
+type cacheIndexerDiscoveryMode int
+
+const (
+	cacheIndexerDiscoveryInsvcAggregate cacheIndexerDiscoveryMode = iota
+	cacheIndexerDiscoveryInsvcPD
+	cacheIndexerDiscoveryKServeWorkload
+	cacheIndexerDiscoveryKServePD
+)
+
+type cacheIndexerDiscoveryProfile struct {
+	engineKey    string
+	engineValue  string
+	pdRoleKey    string
+	pdRoleValues []string
+}
+
+func cacheIndexerConfigMapName(ownerName string) string {
+	return fmt.Sprintf("%s-%s-config", ownerName, cacheIndexerComponent)
+}
+
+func (r *InferNexServiceReconciler) resolveCacheIndexerDiscoveryMode(
+	ctx context.Context,
+	owner *infernexv1alpha1.InferNexService,
+	effectiveEngine *infernexv1alpha1.InferenceEngineSpec,
+) (cacheIndexerDiscoveryMode, error) {
+	if owner.Spec.SourceRef != nil {
+		hasPD, err := r.linkedLLMHasPDMode(ctx, owner)
+		if err != nil {
+			return 0, err
+		}
+		if hasPD {
+			return cacheIndexerDiscoveryKServePD, nil
+		}
+		return cacheIndexerDiscoveryKServeWorkload, nil
+	}
+	if effectiveEngine != nil && effectiveEngine.PD != nil {
+		return cacheIndexerDiscoveryInsvcPD, nil
+	}
+	return cacheIndexerDiscoveryInsvcAggregate, nil
+}
+
+func cacheIndexerDiscoveryProfileFor(mode cacheIndexerDiscoveryMode) cacheIndexerDiscoveryProfile {
+	switch mode {
+	case cacheIndexerDiscoveryInsvcPD:
+		// L1 ingest targets prefill (kv-events); decode is excluded. "aggregate" is unused in PD but
+		// kept for parity with chart defaults (prefill + aggregate, never decode).
+		return cacheIndexerDiscoveryProfile{
+			engineKey:    labelOpenFuyaoEngine,
+			engineValue:  openfuyaoEngineValueVLLM,
+			pdRoleKey:    labelOpenFuyaoPDRole,
+			pdRoleValues: []string{openfuyaoPDRolePrefill, openfuyaoPDRoleAggregate},
+		}
+	case cacheIndexerDiscoveryInsvcAggregate:
+		return cacheIndexerDiscoveryProfile{
+			engineKey:    labelOpenFuyaoEngine,
+			engineValue:  openfuyaoEngineValueVLLM,
+			pdRoleKey:    labelOpenFuyaoPDRole,
+			pdRoleValues: []string{openfuyaoPDRolePrefill, openfuyaoPDRoleAggregate},
+		}
+	case cacheIndexerDiscoveryKServePD:
+		// KServe PD: decode shares app.kubernetes.io/component=llminferenceservice-workload with
+		// aggregate-style pods; use component=prefill suffix only (not llm-d.ai/role=decode).
+		return cacheIndexerDiscoveryProfile{
+			engineKey:    labelKServeComponent,
+			engineValue:  "workload",
+			pdRoleKey:    labelAppKubernetesIOComponent,
+			pdRoleValues: []string{kserveWorkloadComponentPrefill},
+		}
+	case cacheIndexerDiscoveryKServeWorkload:
+		// Non-PD aggregate engine: kserve workload + llminferenceservice-workload component.
+		return cacheIndexerDiscoveryProfile{
+			engineKey:    labelKServeComponent,
+			engineValue:  "workload",
+			pdRoleKey:    labelAppKubernetesIOComponent,
+			pdRoleValues: []string{kserveWorkloadComponentDecode},
+		}
+	default:
+		return cacheIndexerDiscoveryProfileFor(cacheIndexerDiscoveryInsvcAggregate)
+	}
+}
+
+func cacheIndexerConfigYAML(mode cacheIndexerDiscoveryMode) string {
+	p := cacheIndexerDiscoveryProfileFor(mode)
+	var pdRoleLines strings.Builder
+	for _, v := range p.pdRoleValues {
+		// Must indent under pdRoleValue (6 spaces) or YAML is invalid and cache-indexer ignores the file.
+		pdRoleLines.WriteString("      - ")
+		pdRoleLines.WriteString(v)
+		pdRoleLines.WriteByte('\n')
+	}
+	return fmt.Sprintf(`http:
+  addr: ":28080"
+  shutdownTimeout: 10s
+  readHeaderTimeout: 10s
+  readTimeout: 30s
+  writeTimeout: 30s
+  idleTimeout: 120s
+  maxHeaderBytes: 1048576
+  maxHitRateBodyBytes: 4194304
+log:
+  level: info
+blockKey:
+  pythonHashSeed: "0"
+  prefixCachingHashAlgo: sha256_cbor
+  useIntBlockHashes: true
+discovery:
+  refreshInterval: 10s
+  segmentsFetchTimeout: 2s
+  labels:
+    engineKey: %s
+    engineValue: %s
+    pdRoleKey: %s
+    pdRoleValue:
+%s    kvManagerKey: openfuyao.com/kvmanager
+    kvManagerValue: mooncake
+  vllm:
+    zmqPortName: zmq-pub
+  mooncakeMaster:
+    httpPortName: http
+    rpcPortName: rpc
+    httpPort: 9003
+    rpcPort: 0
+ingest:
+  l1:
+    backoffInitial: 1s
+    backoffMax: 30s
+  l3:
+    scheme: http
+    pollInterval: 10s
+    httpTimeout: 5s
+`, p.engineKey, p.engineValue, p.pdRoleKey, pdRoleLines.String())
+}
+
+func (r *InferNexServiceReconciler) reconcileCacheIndexerConfigMap(
+	ctx context.Context,
+	owner *infernexv1alpha1.InferNexService,
+	effectiveEngine *infernexv1alpha1.InferenceEngineSpec,
+) (string, error) {
+	mode, err := r.resolveCacheIndexerDiscoveryMode(ctx, owner, effectiveEngine)
+	if err != nil {
+		return "", err
+	}
+	name := cacheIndexerConfigMapName(owner.Name)
+	cm := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: owner.Namespace}}
+	_, err = controllerutil.CreateOrUpdate(ctx, r.Client, cm, func() error {
+		if cm.Labels == nil {
+			cm.Labels = map[string]string{}
+		}
+		cm.Labels["infernex.io/owner"] = owner.Name
+		cm.Labels["infernex.io/component"] = cacheIndexerComponent
+		if cm.Data == nil {
+			cm.Data = map[string]string{}
+		}
+		cm.Data[cacheIndexerConfigFileKey] = cacheIndexerConfigYAML(mode)
+		return controllerutil.SetControllerReference(owner, cm, r.Scheme)
+	})
+	if err != nil {
+		return "", err
+	}
+	return name, nil
+}
+
+func (r *InferNexServiceReconciler) deleteCacheIndexerConfigMap(
+	ctx context.Context,
+	owner *infernexv1alpha1.InferNexService,
+) error {
+	cm := &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Name: cacheIndexerConfigMapName(owner.Name), Namespace: owner.Namespace}}
+	if err := r.Delete(ctx, cm); err != nil && !apierrors.IsNotFound(err) {
+		return err
+	}
+	return nil
+}
+
+func (r *InferNexServiceReconciler) pruneCacheIndexerConfigMap(
+	ctx context.Context,
+	owner *infernexv1alpha1.InferNexService,
+	desired map[string]componentPlan,
+) error {
+	if _, ok := desired[cacheIndexerComponent]; ok {
+		return nil
+	}
+	return r.deleteCacheIndexerConfigMap(ctx, owner)
+}
+
+// mergeAggregateInferenceWorkloadPodTemplateLabels adds openfuyao discovery labels for direct
+// InferNexService aggregate engines only (not KServe-linked workloads).
+func mergeAggregateInferenceWorkloadPodTemplateLabels(tpl *corev1.PodTemplateSpec) {
+	if tpl == nil {
+		return
+	}
+	mergePodTemplateLabelIfAbsent(tpl, labelOpenFuyaoEngine, openfuyaoEngineValueVLLM)
+	mergePodTemplateLabelIfAbsent(tpl, labelOpenFuyaoPDRole, openfuyaoPDRoleAggregate)
+}
+
+func applyCacheIndexerPodTemplate(tpl *corev1.PodTemplateSpec, configMapName string) {
+	if tpl == nil || strings.TrimSpace(configMapName) == "" {
+		return
+	}
+	c := preferredContainer(tpl, "cache-indexer", "main")
+	if c == nil {
+		return
+	}
+	mergeEnvVarFromFieldRef(c, envPodNamespace, "metadata.namespace")
+	ensureCacheIndexerProbes(c)
+	ensureCacheIndexerConfigVolume(tpl, configMapName)
+}
+
+func mergeEnvVarFromFieldRef(c *corev1.Container, name, fieldPath string) {
+	if c == nil || strings.TrimSpace(name) == "" || strings.TrimSpace(fieldPath) == "" {
+		return
+	}
+	for i := range c.Env {
+		if c.Env[i].Name == name {
+			c.Env[i].ValueFrom = &corev1.EnvVarSource{
+				FieldRef: &corev1.ObjectFieldSelector{FieldPath: fieldPath},
+			}
+			c.Env[i].Value = ""
+			return
+		}
+	}
+	c.Env = append(c.Env, corev1.EnvVar{
+		Name: name,
+		ValueFrom: &corev1.EnvVarSource{
+			FieldRef: &corev1.ObjectFieldSelector{FieldPath: fieldPath},
+		},
+	})
+}
+
+func ensureCacheIndexerProbes(c *corev1.Container) {
+	if c == nil {
+		return
+	}
+	if c.LivenessProbe == nil {
+		c.LivenessProbe = &corev1.Probe{
+			ProbeHandler: corev1.ProbeHandler{
+				HTTPGet: &corev1.HTTPGetAction{Path: "/healthz", Port: intstr.FromString("http")},
+			},
+			InitialDelaySeconds: 5,
+			PeriodSeconds:       10,
+		}
+	}
+	if c.ReadinessProbe == nil {
+		c.ReadinessProbe = &corev1.Probe{
+			ProbeHandler: corev1.ProbeHandler{
+				HTTPGet: &corev1.HTTPGetAction{Path: "/readyz", Port: intstr.FromString("http")},
+			},
+			InitialDelaySeconds: 2,
+			PeriodSeconds:       5,
+		}
+	}
+}
+
+func ensureCacheIndexerConfigVolume(tpl *corev1.PodTemplateSpec, configMapName string) {
+	volumeFound := false
+	for i := range tpl.Spec.Volumes {
+		if tpl.Spec.Volumes[i].Name == cacheIndexerConfigVolumeName {
+			tpl.Spec.Volumes[i].ConfigMap = &corev1.ConfigMapVolumeSource{
+				LocalObjectReference: corev1.LocalObjectReference{Name: configMapName},
+			}
+			volumeFound = true
+			break
+		}
+	}
+	if !volumeFound {
+		tpl.Spec.Volumes = append(tpl.Spec.Volumes, corev1.Volume{
+			Name: cacheIndexerConfigVolumeName,
+			VolumeSource: corev1.VolumeSource{
+				ConfigMap: &corev1.ConfigMapVolumeSource{
+					LocalObjectReference: corev1.LocalObjectReference{Name: configMapName},
+				},
+			},
+		})
+	}
+	c := preferredContainer(tpl, "cache-indexer", "main")
+	if c == nil {
+		return
+	}
+	mountFound := false
+	for i := range c.VolumeMounts {
+		if c.VolumeMounts[i].Name == cacheIndexerConfigVolumeName {
+			c.VolumeMounts[i].MountPath = cacheIndexerConfigMountPath
+			c.VolumeMounts[i].ReadOnly = true
+			mountFound = true
+			break
+		}
+	}
+	if !mountFound {
+		c.VolumeMounts = append(c.VolumeMounts, corev1.VolumeMount{
+			Name:      cacheIndexerConfigVolumeName,
+			MountPath: cacheIndexerConfigMountPath,
+			ReadOnly:  true,
+		})
+	}
+}

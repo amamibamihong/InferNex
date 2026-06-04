@@ -133,6 +133,7 @@ func (r *InferNexServiceReconciler) buildDesiredComponents(
 			if err != nil {
 				return nil, err
 			}
+			mergePodTemplateLabelIfAbsent(tpl, labelOpenFuyaoKVManager, openfuyaoKVManagerMooncake)
 			out["mooncake-master"] = componentPlan{
 				Replicas:    ptr.To(replicas(c.Master.Replicas)),
 				Template:    tpl,
@@ -410,19 +411,11 @@ func (r *InferNexServiceReconciler) getLinkedLLM(
 	infsvc *infernexv1alpha1.InferNexService,
 	sourceNS, sourceName string,
 ) (*unstructured.Unstructured, error) {
-	for _, apiVersion := range preferredLLMInferenceServiceAPIVersions(infsvc.Spec.SourceRef.APIVersion) {
-		llm := &unstructured.Unstructured{}
-		llm.SetKind("LLMInferenceService")
-		llm.SetAPIVersion(apiVersion)
-		if err := r.Get(ctx, types.NamespacedName{Namespace: sourceNS, Name: sourceName}, llm); err != nil {
-			if apierrors.IsNotFound(err) {
-				continue
-			}
-			return nil, err
-		}
-		return llm, nil
+	preferred := ""
+	if infsvc.Spec.SourceRef != nil {
+		preferred = infsvc.Spec.SourceRef.APIVersion
 	}
-	return nil, apierrors.NewNotFound(infernexv1alpha1.GroupVersion.WithResource("llminferenceservices").GroupResource(), sourceName)
+	return r.getLLMInferenceService(ctx, types.NamespacedName{Namespace: sourceNS, Name: sourceName}, preferred)
 }
 
 func preferredLLMInferenceServiceAPIVersions(sourceRefAPIVersion string) []string {
@@ -494,7 +487,7 @@ func (r *InferNexServiceReconciler) getLLMInferenceServiceConfig(
 	ctx context.Context,
 	namespace, name string,
 ) (*unstructured.Unstructured, error) {
-	for _, apiVersion := range []string{"serving.kserve.io/v1alpha2", "serving.kserve.io/v1alpha1"} {
+	for _, apiVersion := range llmInferenceServiceConfigAPIVersions() {
 		cfg := &unstructured.Unstructured{}
 		cfg.SetKind("LLMInferenceServiceConfig")
 		cfg.SetAPIVersion(apiVersion)
@@ -637,8 +630,14 @@ func (r *InferNexServiceReconciler) buildManagedComponentPodTemplate(
 	// Managed-by is integration metadata; do not clobber a non-empty user value.
 	mergePodTemplateLabelIfAbsent(tpl, labelInfernexManagedBy, valueInfernexBridgeManagedBy)
 	if component == cacheIndexerComponent {
-		workloadName, workloadNS := pdWorkloadIdentity(owner)
-		mergeCacheIndexerDefaultDiscoveryEnv(tpl, workloadName, workloadNS, owner.Spec.SourceRef, effectiveEngine)
+		cmName, cmErr := r.reconcileCacheIndexerConfigMap(ctx, owner, effectiveEngine)
+		if cmErr != nil {
+			return nil, cmErr
+		}
+		applyCacheIndexerPodTemplate(tpl, cmName)
+	}
+	if component == "engine-aggregate" {
+		mergeAggregateInferenceWorkloadPodTemplateLabels(tpl)
 	}
 	if component == "engine-pd-prefill" || component == "engine-pd-decode" {
 		wlGroup, _ := pdWorkloadIdentity(owner)
