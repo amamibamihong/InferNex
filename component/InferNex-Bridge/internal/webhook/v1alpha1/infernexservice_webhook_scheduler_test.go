@@ -79,15 +79,26 @@ func TestApplyInferNexPatchesToLLMInferenceServiceConfig_schedulerStripTokenizer
 	if err != nil || !found {
 		t.Fatalf("containers: found=%v err=%v", found, err)
 	}
-	if len(containers) != 1 {
-		t.Fatalf("expected 1 container after patch, got %d", len(containers))
+	if len(containers) != 2 {
+		t.Fatalf("expected main+tokenizer after patch, got %d", len(containers))
 	}
-	main, ok := containers[0].(map[string]interface{})
-	if !ok {
-		t.Fatalf("main container type %T", containers[0])
+	var main, tokenizer map[string]interface{}
+	for _, c := range containers {
+		cm, ok := c.(map[string]interface{})
+		if !ok {
+			t.Fatalf("container type %T", c)
+		}
+		switch name, _ := cm["name"].(string); name {
+		case "main":
+			main = cm
+		case "tokenizer":
+			tokenizer = cm
+		default:
+			t.Fatalf("unexpected container %q", name)
+		}
 	}
-	if name, _ := main["name"].(string); name != "main" {
-		t.Fatalf("expected main container, got %q", name)
+	if main == nil || tokenizer == nil {
+		t.Fatal("missing main or tokenizer container")
 	}
 	mounts, _ := main["volumeMounts"].([]interface{})
 	for _, m := range mounts {
@@ -105,6 +116,14 @@ func TestApplyInferNexPatchesToLLMInferenceServiceConfig_schedulerStripTokenizer
 			if drop, ok := caps["drop"].([]interface{}); ok && len(drop) != 0 {
 				t.Fatalf("expected drop ALL removed from main, got %v", drop)
 			}
+		}
+	}
+	if img, _ := tokenizer["image"].(string); img == "" {
+		t.Fatal("tokenizer image should be preserved for strategic merge override")
+	}
+	for _, field := range llmdTokenizerContainerFields {
+		if _, ok := tokenizer[field]; ok {
+			t.Fatalf("tokenizer should not have llm-d field %q", field)
 		}
 	}
 
