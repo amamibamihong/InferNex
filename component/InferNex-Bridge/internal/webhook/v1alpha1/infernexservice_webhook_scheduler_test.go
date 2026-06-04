@@ -13,6 +13,7 @@ package v1alpha1
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -115,12 +116,19 @@ func TestApplyInferNexPatchesToLLMInferenceServiceConfig_schedulerStripTokenizer
 		}
 	}
 	sc, ok := main["securityContext"].(map[string]interface{})
-	if ok {
-		if caps, ok := sc["capabilities"].(map[string]interface{}); ok {
-			if drop, ok := caps["drop"].([]interface{}); ok && len(drop) != 0 {
-				t.Fatalf("expected drop ALL removed from main, got %v", drop)
-			}
-		}
+	if !ok {
+		t.Fatal("main securityContext should be preserved")
+	}
+	caps, ok := sc["capabilities"].(map[string]interface{})
+	if !ok {
+		t.Fatal("main capabilities should be preserved")
+	}
+	drop, ok := caps["drop"].([]interface{})
+	if !ok || len(drop) != 1 {
+		t.Fatalf("scheduler preset main should keep drop ALL, got %v", drop)
+	}
+	if s, _ := drop[0].(string); !strings.EqualFold(s, "ALL") {
+		t.Fatalf("scheduler preset main drop should be ALL, got %q", s)
 	}
 	if img, _ := tokenizer["image"].(string); img == "" {
 		t.Fatal("tokenizer image should be preserved for strategic merge override")
