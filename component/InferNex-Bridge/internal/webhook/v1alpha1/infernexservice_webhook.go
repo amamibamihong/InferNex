@@ -250,9 +250,16 @@ func setStringMap(obj map[string]interface{}, val map[string]string, path ...str
 	cur[last] = m
 }
 
-// applyInferNexPatchesToLLMInferenceServiceConfig strips capabilities.drop ALL and clears decode
-// initContainers (llm-d sidecar) on well-known KServe LLMInferenceServiceConfig shapes.
+// applyInferNexPatchesToLLMInferenceServiceConfig patches well-known KServe LLMInferenceServiceConfig
+// objects for InferNex/Hermes. Workload presets get initContainers cleared and drop ALL stripped;
+// kserve-config-llm-scheduler only gets router.scheduler template sanitization (no spec.template).
 func applyInferNexPatchesToLLMInferenceServiceConfig(obj map[string]interface{}) {
+	if isSchedulerLLMInferenceServiceConfig(obj) {
+		stripLLMDTokenizerFromSchedulerTemplate(obj)
+		removeSpuriousWorkloadTemplate(obj)
+		return
+	}
+
 	// Main workload templates (decode / aggregate).
 	removeDropAllInTemplate(obj, "spec", "template")
 	removeCapabilitiesDropAllFromContainersInTemplate(obj, "spec", "template")
@@ -262,8 +269,7 @@ func applyInferNexPatchesToLLMInferenceServiceConfig(obj map[string]interface{})
 	removeDropAllInTemplate(obj, "spec", "prefill", "template")
 	removeCapabilitiesDropAllFromContainersInTemplate(obj, "spec", "prefill", "template")
 
-	// Router scheduler pod template (EPP / inference scheduler).
-	// Do not strip capabilities.drop ALL here; Hermes/LLMISVC scheduler keeps preset hardening.
+	// Scheduler sanitize is a no-op when router.scheduler is absent.
 	stripLLMDTokenizerFromSchedulerTemplate(obj)
 
 	// Multi-node worker blocks use spec.worker / spec.prefill.worker with containers at the same level.
@@ -271,6 +277,14 @@ func applyInferNexPatchesToLLMInferenceServiceConfig(obj map[string]interface{})
 	removeCapabilitiesDropAllFromContainersInTemplate(obj, "spec", "worker")
 	removeDropAllInTemplate(obj, "spec", "prefill", "worker")
 	removeCapabilitiesDropAllFromContainersInTemplate(obj, "spec", "prefill", "worker")
+}
+
+func isSchedulerLLMInferenceServiceConfig(obj map[string]interface{}) bool {
+	name, found, err := unstructured.NestedString(obj, "metadata", "name")
+	if err != nil || !found {
+		return false
+	}
+	return strings.EqualFold(strings.TrimSpace(name), schedulerLLMInferenceServiceConfigName)
 }
 
 func removeDropAllInTemplate(obj map[string]interface{}, path ...string) {

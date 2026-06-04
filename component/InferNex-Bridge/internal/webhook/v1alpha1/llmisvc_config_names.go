@@ -20,6 +20,9 @@ package v1alpha1
 //   - kserve-config-llm-*-pipeline-parallel (PP worker presets from KServe combineBaseRefsConfig)
 //   - kserve-config-llm-router-route (HTTPRoute-only; usually no-op for this webhook)
 //
+// schedulerLLMInferenceServiceConfigName is router-only; workload patches must not touch it.
+const schedulerLLMInferenceServiceConfigName = "kserve-config-llm-scheduler"
+
 // Resource names match metadata.name in each YAML (prefix kserve-config-llm-*).
 var infernexMutateTargetLLMInferenceServiceConfigNames = []string{
 	"kserve-config-llm-template",
@@ -28,5 +31,5 @@ var infernexMutateTargetLLMInferenceServiceConfigNames = []string{
 	"kserve-config-llm-decode-worker-data-parallel",
 	"kserve-config-llm-prefill-template",
 	"kserve-config-llm-prefill-worker-data-parallel",
-	"kserve-config-llm-scheduler",
+	schedulerLLMInferenceServiceConfigName,
 }
