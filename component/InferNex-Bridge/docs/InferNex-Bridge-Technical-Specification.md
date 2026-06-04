@@ -128,7 +128,7 @@ Chart 默认模板（`infernex-default-aggregate-template`、`infernex-default-p
 
 **LLM Mutating Webhook**（`infernex.io/runtime=true`）：**不修改** LLM 对象；幂等地 patch `kserve` 与 **LLM 所在命名空间**内附录 A 名单 Config。`spec.model.uri` 等校验归 **KServe**，InferNex-Bridge 无 LLM validating webhook。
 
-**可能影响（简述）**：该 Webhook 会对名单内 `LLMInferenceServiceConfig` 做一次性兼容补丁（详见附录 A），包括清空 decode 路径的 `initContainers`、移除 `securityContext.capabilities.drop: ["ALL"]`、从 `kserve-config-llm-scheduler` 剥离 llm-d `tokenizer` 侧车。若你需要拉起 **LLM-D**（或需要保留特定权限配置），须在 `LLMInferenceService` 或 `LLMInferenceServiceConfig` 中**显式**补回对应的 `initContainers`、`tokenizer` 与 `securityContext`。
+**可能影响（简述）**：该 Webhook 会对名单内 `LLMInferenceServiceConfig` 做一次性兼容补丁（详见附录 A），包括清空 decode 路径的 `initContainers`、移除 `securityContext.capabilities.drop: ["ALL"]`、对 `kserve-config-llm-scheduler` **保留** `tokenizer` 容器骨架并剥离 llm-d 专用字段（8082 探针、ports、env、volumeMounts 及三卷）。若你需要拉起 **LLM-D**（或需要保留特定权限配置），须在 `LLMInferenceService` 或 `LLMInferenceServiceConfig` 中**显式**补回对应的 `initContainers`、scheduler `tokenizer` 的 llm-d 字段与 `securityContext`。
 
 **InferNexService Validating Webhook**：仅 **无** `sourceRef`（或非 LLM 的 sourceRef）时校验 **InferNexService** 字段合法性 。
 
@@ -148,13 +148,13 @@ Chart 默认模板（`infernex-default-aggregate-template`、`infernex-default-p
 
 1. 清空 `spec.template.initContainers`（移除 LLM-D decode init）。
 2. 去掉各 Pod 路径 `securityContext.capabilities.drop` 中的 `ALL`（含 `spec.router.scheduler.template` 内各容器）。
-3. 对 `kserve-config-llm-scheduler`：从 `spec.router.scheduler.template` 移除 llm-d **`tokenizer` 容器**（含 HTTP 8082 探针），并删除卷 `tokenizer-tmp`、`tokenizer-cache`、`tokenizer-uds` 及剩余容器上对上述卷的 `volumeMounts`；保留 `pool` 与 `main` 骨架。
+3. 对 `kserve-config-llm-scheduler`：在 `spec.router.scheduler.template` **保留** `tokenizer` 容器骨架（`image`/`resources`/`securityContext` 等可由 LLMISVC 覆盖），仅剥离 llm-d 字段（HTTP 8082 `ports` 与探针、`workingDir`、`env`、`volumeMounts`）；删除卷 `tokenizer-tmp`、`tokenizer-cache`、`tokenizer-uds` 及 `main` 上对 `tokenizer-uds` 的挂载；保留 `pool` 与 `main` 其余骨架。
 
 **不在名单内**：`kserve-config-llm-router-route`（HTTPRoute-only，通常 no-op）。
 
 **幂等**：每个 Config 首次补丁后写入注解 `infernex.io/llm-inference-service-config-mutated=infernex`；**已带该注解的 Config 不会再次执行补丁**。若集群在增加 scheduler tokenizer 剥离逻辑之前已变异，需删除该注解后重新触发带 `infernex.io/runtime=true` 的 `LLMInferenceService` 创建/更新，或替换 Config 后再触发。
 
-**恢复 LLM-D**：须在 `LLMInferenceService` 或 `LLMInferenceServiceConfig` 片段中**显式**补回 decode 路径的 `initContainers`、scheduler 的 llm-d `tokenizer` 侧车，并按需补回相关 `securityContext`（例如 `capabilities.drop`）；勿仅覆盖回原始 Config 文件。
+**恢复 LLM-D**：须在 `LLMInferenceService` 或 `LLMInferenceServiceConfig` 片段中**显式**补回 decode 路径的 `initContainers`、scheduler `tokenizer` 的 llm-d 探针/ports/env/volumeMounts 及 `tokenizer-*` 卷，并按需补回相关 `securityContext`（例如 `capabilities.drop`）；勿仅覆盖回原始 Config 文件。
 
 ---
 

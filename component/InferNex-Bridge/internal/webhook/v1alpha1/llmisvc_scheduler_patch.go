@@ -26,10 +26,24 @@ var llmdTokenizerVolumeNames = map[string]struct{}{
 	"tokenizer-uds":   {},
 }
 
+// llmdTokenizerContainerFields are stripped from the preset tokenizer container so
+// LLMInferenceService router.scheduler.template can override image, probes, and mounts.
+var llmdTokenizerContainerFields = []string{
+	"ports",
+	"startupProbe",
+	"readinessProbe",
+	"livenessProbe",
+	"workingDir",
+	"env",
+	"volumeMounts",
+}
+
 var schedulerTemplatePath = []string{"spec", "router", "scheduler", "template"}
 
-// stripLLMDTokenizerFromSchedulerTemplate removes the llm-d tokenizer sidecar and volumes used only
-// for that sidecar from spec.router.scheduler.template (KServe kserve-config-llm-scheduler preset).
+// stripLLMDTokenizerFromSchedulerTemplate sanitizes the llm-d tokenizer sidecar in
+// spec.router.scheduler.template (KServe kserve-config-llm-scheduler preset): keeps the
+// tokenizer container shell (image, resources, securityContext, etc.) but removes
+// llm-d-only probes, ports, env, and volumeMounts; drops pod volumes used only by llm-d.
 func stripLLMDTokenizerFromSchedulerTemplate(obj map[string]interface{}) {
 	containersPath := append(schedulerTemplatePath, "containers")
 	containers, found, err := unstructured.NestedSlice(obj, containersPath...)
@@ -37,25 +51,22 @@ func stripLLMDTokenizerFromSchedulerTemplate(obj map[string]interface{}) {
 		return
 	}
 
-	filtered := make([]interface{}, 0, len(containers))
+	out := make([]interface{}, 0, len(containers))
 	for _, c := range containers {
 		cm, ok := c.(map[string]interface{})
 		if !ok {
-			filtered = append(filtered, c)
+			out = append(out, c)
 			continue
 		}
 		name, _ := cm["name"].(string)
 		if strings.EqualFold(strings.TrimSpace(name), llmdTokenizerContainerName) {
-			continue
+			sanitizeLLMDTokenizerContainer(cm)
+		} else {
+			stripLLMDTokenizerVolumeMounts(cm)
 		}
-		stripLLMDTokenizerVolumeMounts(cm)
-		filtered = append(filtered, cm)
+		out = append(out, cm)
 	}
-	if len(filtered) == 0 {
-		unstructured.RemoveNestedField(obj, containersPath...)
-	} else {
-		_ = unstructured.SetNestedSlice(obj, filtered, containersPath...)
-	}
+	_ = unstructured.SetNestedSlice(obj, out, containersPath...)
 
 	volumesPath := append(schedulerTemplatePath, "volumes")
 	volumes, found, err := unstructured.NestedSlice(obj, volumesPath...)
@@ -68,6 +79,12 @@ func stripLLMDTokenizerFromSchedulerTemplate(obj map[string]interface{}) {
 		return
 	}
 	_ = unstructured.SetNestedSlice(obj, filteredVolumes, volumesPath...)
+}
+
+func sanitizeLLMDTokenizerContainer(container map[string]interface{}) {
+	for _, field := range llmdTokenizerContainerFields {
+		delete(container, field)
+	}
 }
 
 func stripLLMDTokenizerVolumeMounts(container map[string]interface{}) {
