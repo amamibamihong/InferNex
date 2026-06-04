@@ -147,7 +147,7 @@ Chart 默认模板（`infernex-default-aggregate-template`、`infernex-default-p
 **补丁内容**：
 
 1. **Workload 类 Config**（6 个，**不含** `kserve-config-llm-scheduler`）：清空 `spec.template.initContainers`；去掉 `spec.template` / `spec.prefill.template` / `spec.worker` / `spec.prefill.worker` 上 `capabilities.drop` 中的 `ALL`。
-2. **`kserve-config-llm-scheduler` only**（`spec.router.scheduler.template`）：**保留** `tokenizer` 容器骨架，剥离 llm-d 字段（8082 `ports` 与探针、`workingDir`、`env`、`volumeMounts`）；删除 `tokenizer-tmp` / `tokenizer-uds` / llm-d `tokenizer-cache` 三卷及 `main` 上 `tokenizer-uds` 挂载；删除 **`main.command`**；保留 `drop: ALL` 与其余 `securityContext`。**不**执行 workload 补丁（无 `spec.template`、无 `clearInitContainers`）；若历史上已注入空 `spec.template`，会**删除**整段 `spec.template`。LLMISVC 侧 **只写 `args`**，**不要** `command: []`。
+2. **`kserve-config-llm-scheduler` only**（`spec.router.scheduler.template`）：**保留** `tokenizer` 容器骨架与可写 **`tokenizer-tmp`→`/tmp`**（Hermes chart 无此项，供 `readOnlyRootFilesystem` 下 torch 使用）；剥离 llm-d 探针/`ports`/`env` 等；删除 `tokenizer-uds` 与 preset emptyDir `tokenizer-cache`（LLMISVC 用 hostPath `tokenizer-cache` 覆盖）；删除 `main.command` 与 `main` 上 `tokenizer-uds`。**不**执行 workload 补丁。LLMISVC template 宜显式声明 `tokenizer-tmp` 与 `tokenizer-cache`（与 chart 一致）。
 
 **不在名单内**：`kserve-config-llm-router-route`（HTTPRoute-only，通常 no-op）。
 
