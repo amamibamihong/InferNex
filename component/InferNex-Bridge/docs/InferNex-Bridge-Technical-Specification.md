@@ -128,7 +128,7 @@ Chart 默认模板（`infernex-default-aggregate-template`、`infernex-default-p
 
 **LLM Mutating Webhook**（`infernex.io/runtime=true`）：**不修改** LLM 对象；幂等地 patch `kserve` 与 **LLM 所在命名空间**内附录 A 名单 Config。`spec.model.uri` 等校验归 **KServe**，InferNex-Bridge 无 LLM validating webhook。
 
-**可能影响（简述）**：该 Webhook 会对名单内 `LLMInferenceServiceConfig` 做一次性兼容补丁（详见附录 A），包括清空 decode 路径的 `initContainers`、移除 `securityContext.capabilities.drop: ["ALL"]`。若你需要拉起 **LLM-D**（或需要保留特定权限配置），须在 `LLMInferenceService` 或 `LLMInferenceServiceConfig` 中**显式**补回对应的 `initContainers` 与 `securityContext`。
+**可能影响（简述）**：该 Webhook 会对名单内 `LLMInferenceServiceConfig` 做一次性兼容补丁（详见附录 A）。**Workload 类 6 个 Config**：清空 decode `initContainers`、移除 `drop: ALL`。**`kserve-config-llm-scheduler` 仅**改 `spec.router.scheduler.template`（剥离 llm-d tokenizer 字段、删 `main.command`），**不**写 `spec.template`、**不**清 init、**不**剥 scheduler 的 `drop: ALL`。若需 LLM-D，须在 LLMISVC 或片段 Config 中显式补回相应字段。
 
 **InferNexService Validating Webhook**：仅 **无** `sourceRef`（或非 LLM 的 sourceRef）时校验 **InferNexService** 字段合法性 。
 
@@ -142,13 +142,66 @@ Chart 默认模板（`infernex-default-aggregate-template`、`infernex-default-p
 
 ## 附录 A：Webhook 补丁明细
 
-**名单内 Config（6 个）**：`kserve-config-llm-template`、`kserve-config-llm-worker-data-parallel`、`kserve-config-llm-decode-template`、`kserve-config-llm-decode-worker-data-parallel`、`kserve-config-llm-prefill-template`、`kserve-config-llm-prefill-worker-data-parallel`。
+**名单内 Config（7 个）**：`kserve-config-llm-template`、`kserve-config-llm-worker-data-parallel`、`kserve-config-llm-decode-template`、`kserve-config-llm-decode-worker-data-parallel`、`kserve-config-llm-prefill-template`、`kserve-config-llm-prefill-worker-data-parallel`、`kserve-config-llm-scheduler`。
 
-**补丁内容**：（1）清空 `spec.template.initContainers`（移除 LLM-D decode init）；（2）去掉各 Pod 路径 `securityContext.capabilities.drop` 中的 `ALL`。
+**补丁内容**：
 
-**不在名单内**：`kserve-config-llm-scheduler`、`kserve-config-llm-router-route` → InferNex-Bridge 不补丁。
+1. **Workload 类 Config**（6 个，**不含** `kserve-config-llm-scheduler`）：清空 `spec.template.initContainers`；去掉 `spec.template` / `spec.prefill.template` / `spec.worker` / `spec.prefill.worker` 上 `capabilities.drop` 中的 `ALL`。
+2. **`kserve-config-llm-scheduler` only**（`spec.router.scheduler.template`）：**保留** `tokenizer` 容器骨架与可写 **`tokenizer-tmp`→`/tmp`**（Hermes chart 无此项，供 `readOnlyRootFilesystem` 下 torch 使用）；剥离 llm-d 探针/`ports`/`env` 等；删除 `tokenizer-uds` 与 preset emptyDir `tokenizer-cache`（LLMISVC 用 hostPath `tokenizer-cache` 覆盖）；删除 `main.command` 与 `main` 上 `tokenizer-uds`。**不**执行 workload 补丁。LLMISVC template 宜显式声明 `tokenizer-tmp` 与 `tokenizer-cache`（与 chart 一致）。
 
-**恢复 LLM-D**：须在 `LLMInferenceService` 或 `LLMInferenceServiceConfig` 片段中**显式**补回 decode 路径的 `initContainers`，并按需补回相关 `securityContext`（例如 `capabilities.drop`）；勿仅覆盖回原始 Config 文件。
+**不在名单内**：`kserve-config-llm-router-route`（HTTPRoute-only，通常 no-op）。
+
+**幂等**：每个 Config 首次补丁后写入注解 `infernex.io/llm-inference-service-config-mutated=infernex`；**已带该注解的 Config 不会再次执行补丁**。若集群在增加 scheduler tokenizer 剥离逻辑之前已变异，需删除该注解后重新触发带 `infernex.io/runtime=true` 的 `LLMInferenceService` 创建/更新，或替换 Config 后再触发。
+
+**恢复 LLM-D**：须在 `LLMInferenceService` 或 `LLMInferenceServiceConfig` 片段中**显式**补回 decode 路径的 `initContainers`、scheduler `tokenizer` 的 llm-d 探针/ports/env/volumeMounts 及 `tokenizer-*` 卷，并按需补回相关 `securityContext`（例如 `capabilities.drop`）；勿仅覆盖回原始 Config 文件。
+
+---
+
+## 附录 C：cache-indexer 引擎发现（`InferNexService` 直管）
+
+cache-indexer **0.22+** 仅从 ConfigMap `<InferNexService名>-cache-indexer-config` 的 `config.yaml` 读取 `discovery.labels`（不再使用 `SERVICE_DISCOVERY_LABEL_SELECTOR` env）。
+
+**直管 PD**（无 `spec.sourceRef` 且 `spec.engine.pd`）：
+
+
+| 项                                  | 值                                                       |
+| ---------------------------------- | ------------------------------------------------------- |
+| 引擎 Pod `infernex.io/pdEngineGroup` | `<namespace>.<InferNexService名>`（`.` 分隔；label 值不可含 `/`） |
+| CM `engineKey` / `engineValue`     | `infernex.io/pdEngineGroup` / 同上                        |
+| CM `pdRoleValue`                   | `[prefill]`（decode 有 `pdEngineGroup` 但 **不** 被发现）       |
+| `openfuyao.com/pdGroupID`          | 短 workload 名（Hermes 路由；与 cache-indexer 解耦）              |
+
+
+**直管 aggregate**（无 `spec.sourceRef` 且 `spec.engine.aggregate`）：
+
+
+| 项                                   | 值                                 |
+| ----------------------------------- | --------------------------------- |
+| 引擎 Pod `infernex.io/aggregateGroup` | `<namespace>.<InferNexService名>`  |
+| CM `engineKey` / `engineValue`      | `infernex.io/aggregateGroup` / 同上 |
+| CM `pdRoleValue`                    | `[aggregate]`                     |
+
+
+**`spec.sourceRef`（KServe）**：仍用 `kserve.io/component=workload` 与 `app.kubernetes.io/component` 后缀（prefill / workload），见 `component-runtime-matrix.md`。
+
+---
+
+## 附录 D：Hermes Router 模板契约（`router.template`）
+
+启用 `spec.intelligentGatewayRouting.router` 时，InferNex-Bridge **Admission Webhook** 与 **Service reconcile** 共用下列约定（详见 `component-runtime-matrix.md` § Hermes Router）：
+
+
+| 项        | 要求                                                          |
+| -------- | ----------------------------------------------------------- |
+| EPP 容器名  | **`main`**（固定；不可仅用 `epp` 或依赖 `containers[0]`）               |
+| EPP 命名端口 | **`grpc`**，`containerPort > 0`（常见 `9002`）                   |
+| 可选健康端口   | `grpc-health`（若声明，Bridge 会为 Service 增加第二端口）                 |
+| Sidecar  | `tokenizer`、`prediction` 等任意名称与顺序；**不得**承载 `grpc` 作为 EPP 入口 |
+
+
+**原因**：`EndpointPickerRef` 经 `<infsvc-name>-hermes-router` Service 的 `targetPort` 访问 Pod；若按列表首容器解析端口，tokenizer 在前时会把 `targetPort` 写成 `8000`，Envoy `ext_proc` 连接失败，对外请求常表现为 **HTTP 500 空体**。
+
+**KServe `LLMInferenceService` 路径**：scheduler 模板由 KServe 调和；Bridge 附录 A 补丁保留 `main` 命名。直连 `InferNexService` 时用户须在 `router.template` 中显式满足上表。
 
 ---
 
@@ -157,18 +210,18 @@ Chart 默认模板（`infernex-default-aggregate-template`、`infernex-default-p
 以 Chart release（`internal/assets` + chart 模板）为准。除下表列出的版本/镜像外，其它版本暂未经过验证。
 
 
-| 组件                           | 版本/标签                                        | 镜像                                                       |
-| ---------------------------- | -------------------------------------------- | -------------------------------------------------------- |
-| vLLM-Ascend                  | v0.13.0                                      | `quay.io/ascend/vllm-ascend`                             |
-| mooncake-master              | v0.13.0                                      | `hub.oepkgs.net/openfuyao/ascend/vllm-ascend`            |
-| mooncake-metadata            | 7-alpine                                     | `docker.io/library/redis`                                |
-| hermes-router                | 0.22.0                                       | `cr.openfuyao.cn/openfuyao/hermes-router`                |
-| cache-indexer                | 0.21.1                                       | `cr.openfuyao.cn/openfuyao/cache-indexer`                |
-| proxy-server                 | 0.22.2                                       | `cr.openfuyao.cn/openfuyao/proxy-server`                 |
-| elastic-scaler               | 0.21.1                                       | `cr.openfuyao.cn/openfuyao/elastic-scaler`               |
-| tidal                        | latest*（暂用 `latest`（补丁更新中），后续 release 将固定版本） | `cr.openfuyao.cn/openfuyao/tidal`                        |
-| resource-scaling-group       | 0.21.0                                       | `cr.openfuyao.cn/openfuyao/resource-scaling-group`       |
-| eagle-eye-hardware-monitor   | 0.22.0                                       | `cr.openfuyao.cn/openfuyao/eagle-eye-hardware-monitor`   |
-| eagle-eye-hardware-diagnosis | 0.22.0                                       | `cr.openfuyao.cn/openfuyao/eagle-eye-hardware-diagnosis` |
+| 组件                           | 版本/标签                        | 镜像                                                       |
+| ---------------------------- | ---------------------------- | -------------------------------------------------------- |
+| vLLM-Ascend                  | v0.13.0                      | `quay.io/ascend/vllm-ascend`                             |
+| mooncake-master              | v0.13.0                      | `hub.oepkgs.net/openfuyao/ascend/vllm-ascend`            |
+| mooncake-metadata            | 8.6.1                        | `hub.oepkgs.net/openfuyao/redis`                         |
+| hermes-router                | 0.23.0                       | `cr.openfuyao.cn/openfuyao/hermes-router`                |
+| cache-indexer                | 0.22.0                       | `cr.openfuyao.cn/openfuyao/cache-indexer`                |
+| proxy-server                 | 0.22.2                       | `cr.openfuyao.cn/openfuyao/proxy-server`                 |
+| elastic-scaler               | 0.22.0（admission webhook 开启） | `cr.openfuyao.cn/openfuyao/elastic-scaler`               |
+| tidal                        | 0.22.0                       | `cr.openfuyao.cn/openfuyao/tidal`                        |
+| resource-scaling-group       | 0.22.0                       | `cr.openfuyao.cn/openfuyao/resource-scaling-group`       |
+| eagle-eye-hardware-monitor   | 0.22.0                       | `cr.openfuyao.cn/openfuyao/eagle-eye-hardware-monitor`   |
+| eagle-eye-hardware-diagnosis | 0.22.0                       | `cr.openfuyao.cn/openfuyao/eagle-eye-hardware-diagnosis` |
 
 

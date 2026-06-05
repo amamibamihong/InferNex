@@ -25,6 +25,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/tools/record"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -202,6 +203,9 @@ func (r *InferNexServiceReconciler) reconcileWorkloadsAndRBAC(
 	if err := r.pruneComponentDeployments(ctx, infsvc, desired); err != nil {
 		return nil, infernexv1alpha1.InferNexServiceSpec{}, "", err
 	}
+	if err := r.pruneCacheIndexerConfigMap(ctx, infsvc, desired); err != nil {
+		return nil, infernexv1alpha1.InferNexServiceSpec{}, "", err
+	}
 	if err := r.pruneComponentDaemonSets(ctx, infsvc, desired); err != nil {
 		return nil, infernexv1alpha1.InferNexServiceSpec{}, "", err
 	}
@@ -271,13 +275,11 @@ func (r *InferNexServiceReconciler) syncSourceRefLifecycle(
 		sourceName = infsvc.Name
 	}
 
-	llm := &unstructured.Unstructured{}
-	llm.SetAPIVersion("serving.kserve.io/v1alpha1")
-	llm.SetKind("LLMInferenceService")
-	if err := r.Get(ctx, types.NamespacedName{
+	llm, err := r.getLLMInferenceService(ctx, types.NamespacedName{
 		Namespace: sourceNS,
 		Name:      sourceName,
-	}, llm); err != nil {
+	}, infsvc.Spec.SourceRef.APIVersion)
+	if err != nil {
 		if apierrors.IsNotFound(err) {
 			if delErr := r.Delete(ctx, infsvc); delErr != nil && !apierrors.IsNotFound(delErr) {
 				return false, delErr
@@ -404,22 +406,27 @@ func (r *InferNexServiceReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	if r.Recorder == nil {
 		r.Recorder = mgr.GetEventRecorderFor("infernexservice-controller")
 	}
-	llm := &unstructured.Unstructured{}
-	llm.SetAPIVersion("serving.kserve.io/v1alpha1")
-	llm.SetKind("LLMInferenceService")
+	enqueueFromLinkedLLM := func(_ context.Context, obj client.Object) []reconcile.Request {
+		return []reconcile.Request{{
+			NamespacedName: types.NamespacedName{
+				Name:      obj.GetName(),
+				Namespace: obj.GetNamespace(),
+			},
+		}}
+	}
+	llmV1 := &unstructured.Unstructured{}
+	llmV1.SetGroupVersionKind(schema.GroupVersionKind{
+		Group: llmInferenceServiceGroup, Version: "v1alpha1", Kind: llmInferenceServiceKind,
+	})
+	llmV2 := &unstructured.Unstructured{}
+	llmV2.SetGroupVersionKind(schema.GroupVersionKind{
+		Group: llmInferenceServiceGroup, Version: "v1alpha2", Kind: llmInferenceServiceKind,
+	})
 
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&infernexv1alpha1.InferNexService{}).
-		Watches(llm, handler.EnqueueRequestsFromMapFunc(
-			func(_ context.Context, obj client.Object) []reconcile.Request {
-				return []reconcile.Request{{
-					NamespacedName: types.NamespacedName{
-						Name:      obj.GetName(),
-						Namespace: obj.GetNamespace(),
-					},
-				}}
-			},
-		)).
+		Watches(llmV1, handler.EnqueueRequestsFromMapFunc(enqueueFromLinkedLLM)).
+		Watches(llmV2, handler.EnqueueRequestsFromMapFunc(enqueueFromLinkedLLM)).
 		Owns(&appsv1.Deployment{}).
 		Owns(&appsv1.DaemonSet{}).
 		Owns(&corev1.Service{}).
