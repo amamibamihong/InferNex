@@ -1,42 +1,31 @@
-# Generated from aggregate_llmisvc_mooncake.yaml / pd_llmisvc_mooncake.yaml patterns.
-# Namespace infernex must match Helm value infernexBridge.operator.templateNamespace (INFERNEX_TEMPLATE_NAMESPACE)
-# so InferNexServiceConfig objects resolve from baseRefs.
-#
-# Prerequisites: Gateway API + inference extension CRDs; GatewayClass 'envoy'; optional Secret infernex-engine-tls for engine tls-certs volume.
-# Adjust nodeName, hostPath volumes, images, and Hermes args for your cluster.
+# InferNex-Bridge config example — PD Mooncake (synced with insvc_yaml/rc3/insvc-pd-rc3.yaml).
+# Minimal Mooncake PD example (InferNexService + custom InferNexServiceConfig).
+# Prefill/decode probes mirror InferNex/charts/infernex/charts/inference-backend/templates/decode-engine-deployment.yaml
+# (startup/readiness /v1/models, liveness /health). No engine TLS Secret — same as chart vllm.baseMounts.
+# - This file keeps only spec.engine.pd.prefill/decode (vLLM + Mooncake). Proxy-server, cache indexer,
+#   Mooncake master/redis, PD orchestrator, eagleEye merge from InferNexServiceConfig infernex-default-pd
+#   after baseRefs (mergePlatformDefaultTemplates).
+# - InferNexService: baseRefs, model, intelligentGatewayRouting.router (Hermes). Keep router.enabled true so
+#   Gateway/HTTPRoute/InferencePool and the router pod reconcile; otherwise traffic will not reach prefill/decode.
+# Prerequisites: Helm templates.installDefaultConfigs (infernex-default-pd in template namespace); Gateway API;
+#   GatewayClass 'envoy'. Namespace must match INFERNEX_TEMPLATE_NAMESPACE.
+# Adjust nodeName, hostPath volumes, images, Hermes pool/cache-indexer DNS for your cluster.
+# Hermes scorer kvCacheManagerIP must equal <InferNexService.metadata.name>-cache-indexer (same namespace as the infsvc).
+# rc3 KServe path: llmisvc-pd-rc3.yaml (serving.kserve.io/v1alpha2, router on LLMInferenceService).
+# Standalone InferNex path (this file): infernex.infernex.io/v1alpha1.
 #
 apiVersion: infernex.infernex.io/v1alpha1
 kind: InferNexServiceConfig
 metadata:
-  name: vllm-ascend-pd-mooncake-engine
-  namespace: infernex
+  name: vllm-ascend-pd-engine-with-mooncake-template
+  namespace: infernex-bridge-system
 spec:
-  intelligentGatewayRouting:
-    router:
-      enabled: false
-  components:
-    cacheIndexer:
-      enabled: true
-    mooncake:
-      enabled: true
-      master:
-        replicas: 1
-        template:
-          metadata:
-            labels:
-              infernex.io/component: mooncake-master
-          spec:
-            containers:
-            - name: mooncake-master
-              image: cr.openfuyao.cn/openfuyao/mooncake-master:latest
-              imagePullPolicy: IfNotPresent
   engine:
     pd:
       prefill:
+        replicas: 1
         template:
-          metadata: {}
           spec:
-            nodeName: n0
             initContainers:
             - name: mooncake-config-init
               image: hub.oepkgs.net/openfuyao/mikefarah/yq:4.50.1
@@ -70,8 +59,7 @@ spec:
 
                 POD_IP_VALUE="${POD_IP:-0.0.0.0}"
 
-                sed "s/\$POD_IP/${POD_IP_VALUE}/g" /tmp/mooncake_config.tpl | yq eval
-                - -o=json > "$CONFIG_PATH"
+                sed "s/\$POD_IP/${POD_IP_VALUE}/g" /tmp/mooncake_config.tpl | yq eval - -o=json > "$CONFIG_PATH"
 
                 '
               env:
@@ -96,6 +84,10 @@ spec:
               env:
               - name: HF_HUB_OFFLINE
                 value: '0'
+              - name: PYTHONHASHSEED
+                value: '0'
+              - name: VLLM_KV_EVENTS_USE_INT_BLOCK_HASHES
+                value: '1'
               - name: VLLM_USE_V1
                 value: '1'
               - name: GLOO_SOCKET_IFNAME
@@ -111,7 +103,7 @@ spec:
                 mountPath: /root/.cache
             containers:
             - name: main
-              image: quay.io/ascend/vllm-ascend:v0.13.0
+              image: hub.oepkgs.net/openfuyao/ascend/vllm-ascend:v0.13.0
               imagePullPolicy: IfNotPresent
               ports:
               - name: prefill-port
@@ -119,34 +111,28 @@ spec:
               - name: zmq-pub
                 containerPort: 5557
               command:
-              - python3
-              - -m
-              - vllm.entrypoints.openai.api_server
+              - /bin/bash
+              - -c
               args:
-              - --model
-              - Qwen/Qwen3-8B
-              - --port
-              - '8000'
-              - --host
-              - 0.0.0.0
-              - --trust-remote-code
-              - --enable-prefix-caching
-              - --tensor-parallel-size
-              - '1'
-              - --data-parallel-size
-              - '1'
-              - --max-model-len
-              - '10000'
-              - --max-num-batched-tokens
-              - '40960'
-              - --gpu-memory-utilization
-              - '0.8'
-              - --block-size
-              - '128'
-              - --kv-events-config
-              - '{"enable_kv_cache_events": true, "publisher":"zmq", "topic":"kv-events"}'
-              - --kv-transfer-config
-              - '{"engine_id":"$(POD_NAME)","kv_connector":"MultiConnector","kv_connector_extra_config":{"connectors":[{"kv_buffer_device":"npu","kv_connector":"MooncakeConnectorV1","kv_connector_extra_config":{"decode":{"dp_size":1,"tp_size":1},"prefill":{"dp_size":1,"tp_size":1},"use_ascend_direct":true},"kv_parallel_size":1,"kv_port":"20000","kv_role":"kv_producer"},{"kv_buffer_device":"npu","kv_connector":"AscendStoreConnector","kv_connector_extra_config":{"backend":"mooncake","decode":{"dp_size":1,"tp_size":1},"lookup_rpc_port":"0","prefill":{"dp_size":1,"tp_size":1}},"kv_parallel_size":1,"kv_port":"20000","kv_role":"kv_producer"}],"decode":{"dp_size":1,"tp_size":1},"prefill":{"dp_size":1,"tp_size":1}},"kv_port":"20000","kv_rank":0,"kv_role":"kv_producer"}'
+              - |
+                set -euo pipefail
+                export PHYSICAL_DEVICES=$(ls /dev/davinci* 2>/dev/null | grep -o '[0-9]\+' | sort -n | paste -sd',' - || true)
+                export LD_LIBRARY_PATH="/usr/local/lib:${LD_LIBRARY_PATH:-}"
+                exec vllm serve Qwen/Qwen3-8B \
+                  --served-model-name Qwen/Qwen3-8B \
+                  --trust-remote-code \
+                  --enable-prefix-caching \
+                  --prefix-caching-hash-algo sha256_cbor \
+                  --enable-prompt-tokens-details \
+                  --port 8000 \
+                  --tensor-parallel-size 1 \
+                  --pipeline-parallel-size 1 \
+                  --max-model-len 10000 \
+                  --max-num-batched-tokens 40960 \
+                  --gpu-memory-utilization 0.8 \
+                  --block-size 128 \
+                  --kv-events-config '{"enable_kv_cache_events": true, "publisher":"zmq", "topic":"kv-events"}' \
+                  --kv-transfer-config '{"engine_id":"$(POD_NAME)","kv_connector":"MultiConnector","kv_connector_extra_config":{"connectors":[{"kv_buffer_device":"npu","kv_connector":"MooncakeConnectorV1","kv_connector_extra_config":{"decode":{"dp_size":1,"tp_size":1},"prefill":{"dp_size":1,"tp_size":1},"use_ascend_direct":true},"kv_parallel_size":1,"kv_port":"20000","kv_role":"kv_producer"},{"kv_buffer_device":"npu","kv_connector":"AscendStoreConnector","kv_connector_extra_config":{"backend":"mooncake","decode":{"dp_size":1,"tp_size":1},"lookup_rpc_port":"0","prefill":{"dp_size":1,"tp_size":1}},"kv_parallel_size":1,"kv_port":"20000","kv_role":"kv_producer"}],"decode":{"dp_size":1,"tp_size":1},"prefill":{"dp_size":1,"tp_size":1}},"kv_port":"20000","kv_rank":0,"kv_role":"kv_producer"}'
               env:
               - name: HOME
                 value: /home
@@ -154,6 +140,10 @@ spec:
                 value: INFO
               - name: HF_HUB_OFFLINE
                 value: '0'
+              - name: PYTHONHASHSEED
+                value: '0'
+              - name: VLLM_KV_EVENTS_USE_INT_BLOCK_HASHES
+                value: '1'
               - name: VLLM_USE_V1
                 value: '1'
               - name: GLOO_SOCKET_IFNAME
@@ -188,33 +178,28 @@ spec:
                 allowPrivilegeEscalation: false
                 readOnlyRootFilesystem: false
                 runAsNonRoot: false
+              startupProbe:
+                httpGet:
+                  path: /v1/models
+                  port: prefill-port
+                initialDelaySeconds: 30
+                periodSeconds: 30
+                timeoutSeconds: 5
+                failureThreshold: 60
               livenessProbe:
                 httpGet:
                   path: /health
-                  port: 8000
-                  scheme: HTTP
-                initialDelaySeconds: 120
+                  port: prefill-port
                 periodSeconds: 10
                 timeoutSeconds: 10
                 failureThreshold: 3
               readinessProbe:
                 httpGet:
-                  path: /health
-                  port: 8000
-                  scheme: HTTP
-                initialDelaySeconds: 10
+                  path: /v1/models
+                  port: prefill-port
                 periodSeconds: 10
                 timeoutSeconds: 5
-                failureThreshold: 60
-              startupProbe:
-                httpGet:
-                  path: /health
-                  port: 8000
-                  scheme: HTTP
-                initialDelaySeconds: 10
-                periodSeconds: 10
-                timeoutSeconds: 10
-                failureThreshold: 60
+                failureThreshold: 3
               volumeMounts:
               - name: mooncake-config
                 mountPath: /app
@@ -277,10 +262,9 @@ spec:
                 path: /home/llm_cache
                 type: Directory
       decode:
+        replicas: 1
         template:
-          metadata: {}
           spec:
-            nodeName: n0
             initContainers:
             - name: mooncake-config-init
               image: hub.oepkgs.net/openfuyao/mikefarah/yq:4.50.1
@@ -314,8 +298,7 @@ spec:
 
                 POD_IP_VALUE="${POD_IP:-0.0.0.0}"
 
-                sed "s/\$POD_IP/${POD_IP_VALUE}/g" /tmp/mooncake_config.tpl | yq eval
-                - -o=json > "$CONFIG_PATH"
+                sed "s/\$POD_IP/${POD_IP_VALUE}/g" /tmp/mooncake_config.tpl | yq eval - -o=json > "$CONFIG_PATH"
 
                 '
               env:
@@ -340,6 +323,10 @@ spec:
               env:
               - name: HF_HUB_OFFLINE
                 value: '0'
+              - name: PYTHONHASHSEED
+                value: '0'
+              - name: VLLM_KV_EVENTS_USE_INT_BLOCK_HASHES
+                value: '1'
               - name: VLLM_USE_V1
                 value: '1'
               - name: GLOO_SOCKET_IFNAME
@@ -355,37 +342,33 @@ spec:
                 mountPath: /root/.cache
             containers:
             - name: main
-              image: quay.io/ascend/vllm-ascend:v0.13.0
+              image: hub.oepkgs.net/openfuyao/ascend/vllm-ascend:v0.13.0
               imagePullPolicy: IfNotPresent
               ports:
-              - name: http
+              - name: decode-port
                 containerPort: 8000
-                protocol: TCP
               command:
-              - python3
-              - -m
-              - vllm.entrypoints.openai.api_server
+              - /bin/bash
+              - -c
               args:
-              - --model
-              - Qwen/Qwen3-8B
-              - --port
-              - '8000'
-              - --host
-              - 0.0.0.0
-              - --trust-remote-code
-              - --no-enable-prefix-caching
-              - --tensor-parallel-size
-              - '1'
-              - --data-parallel-size
-              - '1'
-              - --max-model-len
-              - '10000'
-              - --max-num-batched-tokens
-              - '40960'
-              - --gpu-memory-utilization
-              - '0.8'
-              - --kv-transfer-config
-              - '{"engine_id":"$(POD_NAME)","kv_connector":"MultiConnector","kv_connector_extra_config":{"connectors":[{"kv_buffer_device":"npu","kv_connector":"MooncakeConnectorV1","kv_connector_extra_config":{"decode":{"dp_size":1,"tp_size":1},"prefill":{"dp_size":1,"tp_size":1},"use_ascend_direct":true},"kv_parallel_size":1,"kv_port":"20001","kv_role":"kv_consumer"},{"kv_buffer_device":"npu","kv_connector":"AscendStoreConnector","kv_connector_extra_config":{"backend":"mooncake","decode":{"dp_size":1,"tp_size":1},"lookup_rpc_port":"0","prefill":{"dp_size":1,"tp_size":1}},"kv_parallel_size":1,"kv_port":"20001","kv_role":"kv_consumer"}],"decode":{"dp_size":1,"tp_size":1},"prefill":{"dp_size":1,"tp_size":1}},"kv_port":"20001","kv_rank":1,"kv_role":"kv_consumer"}'
+              - |
+                set -euo pipefail
+                export PHYSICAL_DEVICES=$(ls /dev/davinci* 2>/dev/null | grep -o '[0-9]\+' | sort -n | paste -sd',' - || true)
+                export LD_LIBRARY_PATH="/usr/local/lib:${LD_LIBRARY_PATH:-}"
+                exec vllm serve Qwen/Qwen3-8B \
+                  --served-model-name Qwen/Qwen3-8B \
+                  --trust-remote-code \
+                  --no-enable-prefix-caching \
+                  --prefix-caching-hash-algo sha256_cbor \
+                  --enable-prompt-tokens-details \
+                  --port 8000 \
+                  --tensor-parallel-size 1 \
+                  --pipeline-parallel-size 1 \
+                  --max-model-len 10000 \
+                  --max-num-batched-tokens 40960 \
+                  --gpu-memory-utilization 0.8 \
+                  --block-size 128 \
+                  --kv-transfer-config '{"engine_id":"$(POD_NAME)","kv_connector":"MultiConnector","kv_connector_extra_config":{"connectors":[{"kv_buffer_device":"npu","kv_connector":"MooncakeConnectorV1","kv_connector_extra_config":{"decode":{"dp_size":1,"tp_size":1},"prefill":{"dp_size":1,"tp_size":1},"use_ascend_direct":true},"kv_parallel_size":1,"kv_port":"20001","kv_role":"kv_consumer"},{"kv_buffer_device":"npu","kv_connector":"AscendStoreConnector","kv_connector_extra_config":{"backend":"mooncake","decode":{"dp_size":1,"tp_size":1},"lookup_rpc_port":"0","prefill":{"dp_size":1,"tp_size":1}},"kv_parallel_size":1,"kv_port":"20001","kv_role":"kv_consumer"}],"decode":{"dp_size":1,"tp_size":1},"prefill":{"dp_size":1,"tp_size":1}},"kv_port":"20001","kv_rank":1,"kv_role":"kv_consumer"}'
               env:
               - name: HOME
                 value: /home
@@ -393,6 +376,10 @@ spec:
                 value: INFO
               - name: HF_HUB_OFFLINE
                 value: '0'
+              - name: PYTHONHASHSEED
+                value: '0'
+              - name: VLLM_KV_EVENTS_USE_INT_BLOCK_HASHES
+                value: '1'
               - name: VLLM_USE_V1
                 value: '1'
               - name: GLOO_SOCKET_IFNAME
@@ -427,33 +414,28 @@ spec:
                 allowPrivilegeEscalation: false
                 readOnlyRootFilesystem: false
                 runAsNonRoot: false
+              startupProbe:
+                httpGet:
+                  path: /v1/models
+                  port: decode-port
+                initialDelaySeconds: 30
+                periodSeconds: 30
+                timeoutSeconds: 5
+                failureThreshold: 60
               livenessProbe:
                 httpGet:
                   path: /health
-                  port: 8000
-                  scheme: HTTP
-                initialDelaySeconds: 120
+                  port: decode-port
                 periodSeconds: 10
                 timeoutSeconds: 10
                 failureThreshold: 3
               readinessProbe:
                 httpGet:
-                  path: /health
-                  port: 8000
-                  scheme: HTTP
-                initialDelaySeconds: 10
+                  path: /v1/models
+                  port: decode-port
                 periodSeconds: 10
                 timeoutSeconds: 5
-                failureThreshold: 60
-              startupProbe:
-                httpGet:
-                  path: /health
-                  port: 8000
-                  scheme: HTTP
-                initialDelaySeconds: 10
-                periodSeconds: 10
-                timeoutSeconds: 10
-                failureThreshold: 60
+                failureThreshold: 3
               volumeMounts:
               - name: mooncake-config
                 mountPath: /app
@@ -519,13 +501,11 @@ spec:
 apiVersion: infernex.infernex.io/v1alpha1
 kind: InferNexService
 metadata:
-  name: qwen3-8b-direct-pd
-  namespace: infernex
-  labels:
-    infernex.io/runtime: 'true'
+  name: qwen3-8b-pd
+  namespace: infernex-bridge-system
 spec:
   baseRefs:
-  - name: vllm-ascend-pd-mooncake-engine
+  - name: vllm-ascend-pd-engine-with-mooncake-template
   model:
     uri: hf://Qwen/Qwen3-8B
     name: Qwen/Qwen3-8B
@@ -537,6 +517,28 @@ spec:
       template:
         spec:
           containers:
+          - name: tokenizer
+            image: cr.openfuyao.cn/openfuyao/hermes-router-tokenizer:latest
+            imagePullPolicy: IfNotPresent
+            args:
+            - --socket-path
+            - /var/run/tokenizer/tokenizer.sock
+            env:
+            - name: TOKENIZER_PROVIDER
+              value: huggingface
+            - name: TOKENIZER_CACHE_DIR
+              value: /workspace/.cache/huggingface/hub
+            resources:
+              requests:
+                cpu: "2"
+                memory: 8Gi
+              limits:
+                memory: 16Gi
+            volumeMounts:
+            - name: tokenizer-socket-volume
+              mountPath: /var/run/tokenizer
+            - name: tokenizer-cache
+              mountPath: /workspace/.cache/huggingface/hub
           - name: main
             image: cr.openfuyao.cn/openfuyao/hermes-router:latest
             imagePullPolicy: IfNotPresent
@@ -552,58 +554,85 @@ spec:
               protocol: TCP
             args:
             - --pool-name
-            - qwen3-8b-direct-pd-inference-pool
+            - qwen3-8b-pd-inference-pool
             - --pool-namespace
-            - infernex
+            - infernex-bridge-system
+            - --pool-group
+            - inference.networking.k8s.io
             - --zap-encoder
             - json
-            - --grpc-port
-            - "9002"
-            - --grpc-health-port
-            - "9003"
             - --config-text
             - |-
               apiVersion: inference.networking.x-k8s.io/v1alpha1
               kind: EndpointPickerConfig
               plugins:
-              # pd-header-handler must run before filter/scorer/picker so shared state has PD group info.
-              # pdGroupLabelName must match openfuyao.com/pdGroupID on prefill/decode/proxy pods (here = InferNexService name qwen3-8b-direct-pd).
-              - type: pd-header-handler
-              - type: filter-by-pd-label
+              - type: metrics-data-source
+                parameters:
+                  scheme: http
+                  path: /metrics
+                  insecureSkipVerify: true
+              - type: core-metrics-extractor
+              - type: tokenizer
+                parameters:
+                  model: Qwen/Qwen3-8B
+                  socketPath: /var/run/tokenizer/tokenizer.sock
+              - type: pd-group-producer
                 parameters:
                   pdLabelName: openfuyao.com/pdRole
                   pdGroupLabelName: openfuyao.com/pdGroupID
                   prefillValue: prefill
                   decodeValue: decode
                   leaderValue: leader
-              - type: scorer-pd-kv-cache-aware
+              - type: request-lifecycle-tracker
                 parameters:
-                  kvCacheHitNotRateWeight: 1.0
-                  xpuCacheUsageWeight: 1.0
-                  prefillWaitingRequestWeight: 1.0
-                  decodeWaitingRequestWeight: 1.0
-                  prefillPodScoreWeight: 1.0
-                  decodePodScoreWeight: 1.0
-                  kvCacheManagerIP: qwen3-8b-direct-pd-cache-indexer
-                  kvCacheManagerPort: 8080
-                  kvCacheManagerPath: /match_sort
-                  kvCacheManagerTimeout: 10
-              - type: picker-pd-kv-cache-aware
+                  storeName: hermes-inflight
+                  persistence:
+                    enabled: false
+              - type: inflight-data-producer
+                parameters:
+                  storeName: hermes-inflight
+              - type: prefix-cache-producer
+                parameters:
+                  cacheIndexerAddress: http://qwen3-8b-pd-cache-indexer:8080
+              - type: pd-group-filter
+              - type: pd-kvcache-aware-scorer
+                parameters:
+                  prefillKVUsageWeight: 1
+                  prefillPrefixWeight: 1
+                  prefillQueueWeight: 1
+                  prefillInflightWeight: 1
+                  decodeKVUsageWeight: 1
+                  decodeQueueWeight: 1
+                  decodeInflightWeight: 1
+                  prefillScoreWeight: 1
+                  decodeScoreWeight: 1
+              - type: min-score-picker
+              - type: pd-header-handler
               schedulingProfiles:
               - name: default
                 plugins:
+                - pluginRef: tokenizer
+                - pluginRef: pd-group-producer
+                - pluginRef: request-lifecycle-tracker
+                - pluginRef: inflight-data-producer
+                - pluginRef: prefix-cache-producer
+                - pluginRef: pd-group-filter
+                - pluginRef: pd-kvcache-aware-scorer
+                - pluginRef: min-score-picker
                 - pluginRef: pd-header-handler
-                - pluginRef: filter-by-pd-label
-                - pluginRef: scorer-pd-kv-cache-aware
-                - pluginRef: picker-pd-kv-cache-aware
             - --v
-            - '4'
+            - '1'
             - --tracing=false
             - --metrics-endpoint-auth=false
+            volumeMounts:
+            - name: tokenizer-socket-volume
+              mountPath: /var/run/tokenizer
             resources:
               requests:
-                cpu: 256m
-                memory: 500Mi
+                cpu: "4"
+                memory: 8Gi
+              limits:
+                memory: 16Gi
             securityContext:
               allowPrivilegeEscalation: false
               readOnlyRootFilesystem: true
@@ -613,6 +642,13 @@ spec:
                 - ALL
               seccompProfile:
                 type: RuntimeDefault
+          volumes:
+          - name: tokenizer-socket-volume
+            emptyDir: {}
+          - name: tokenizer-cache
+            hostPath:
+              path: /home/llm_cache/huggingface/hub
+              type: Directory
           dnsPolicy: ClusterFirst
           restartPolicy: Always
           terminationGracePeriodSeconds: 30

@@ -13,14 +13,16 @@
 package v1alpha1
 
 // infernexMutateTargetLLMInferenceServiceConfigNames lists LLMInferenceServiceConfig objects that
-// need InferNex patches (strip llm-d sidecar initContainers on decode template, remove capabilities.drop ALL).
-// Only workload templates shipped in llmisvcconfig/ for aggregate + P/D + data-parallel are included here.
+// need InferNex patches (strip llm-d initContainers on decode template, remove capabilities.drop ALL on
+// workload templates only, sanitize llm-d fields on scheduler template without stripping scheduler drop ALL).
 //
 // Not listed (add if you install and use them in-cluster):
 //   - kserve-config-llm-*-pipeline-parallel (PP worker presets from KServe combineBaseRefsConfig)
-//   - kserve-config-llm-scheduler (router scheduler pod has drop ALL; include if using default scheduler Config)
 //   - kserve-config-llm-router-route (HTTPRoute-only; usually no-op for this webhook)
 //
+// schedulerLLMInferenceServiceConfigName is router-only; workload patches must not touch it.
+const schedulerLLMInferenceServiceConfigName = "kserve-config-llm-scheduler"
+
 // Resource names match metadata.name in each YAML (prefix kserve-config-llm-*).
 var infernexMutateTargetLLMInferenceServiceConfigNames = []string{
 	"kserve-config-llm-template",
@@ -29,4 +31,5 @@ var infernexMutateTargetLLMInferenceServiceConfigNames = []string{
 	"kserve-config-llm-decode-worker-data-parallel",
 	"kserve-config-llm-prefill-template",
 	"kserve-config-llm-prefill-worker-data-parallel",
+	schedulerLLMInferenceServiceConfigName,
 }

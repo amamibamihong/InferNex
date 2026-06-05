@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"strings"
 
+	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
@@ -148,15 +149,23 @@ func (h *llmInferenceServiceMutatingHandler) tryMutateConfigInNamespace(
 	namespace,
 	configName string,
 ) (bool, error) {
-	cfg := &unstructured.Unstructured{}
-	cfg.SetAPIVersion("serving.kserve.io/v1alpha1")
-	cfg.SetKind("LLMInferenceServiceConfig")
+	var cfg *unstructured.Unstructured
 	key := types.NamespacedName{Namespace: namespace, Name: configName}
-	if err := h.client.Get(ctx, key, cfg); err != nil {
-		if client.IgnoreNotFound(err) == nil {
-			return false, nil
+	for _, apiVersion := range []string{"serving.kserve.io/v1alpha2", "serving.kserve.io/v1alpha1"} {
+		candidate := &unstructured.Unstructured{}
+		candidate.SetAPIVersion(apiVersion)
+		candidate.SetKind("LLMInferenceServiceConfig")
+		if err := h.client.Get(ctx, key, candidate); err != nil {
+			if client.IgnoreNotFound(err) == nil || meta.IsNoMatchError(err) {
+				continue
+			}
+			return false, err
 		}
-		return false, err
+		cfg = candidate
+		break
+	}
+	if cfg == nil {
+		return false, nil
 	}
 
 	obj := cfg.Object
@@ -241,9 +250,16 @@ func setStringMap(obj map[string]interface{}, val map[string]string, path ...str
 	cur[last] = m
 }
 
-// applyInferNexPatchesToLLMInferenceServiceConfig strips capabilities.drop ALL and clears decode
-// initContainers (llm-d sidecar) on well-known KServe LLMInferenceServiceConfig shapes.
+// applyInferNexPatchesToLLMInferenceServiceConfig patches well-known KServe LLMInferenceServiceConfig
+// objects for InferNex/Hermes. Workload presets get initContainers cleared and drop ALL stripped;
+// kserve-config-llm-scheduler only gets router.scheduler template sanitization (no spec.template).
 func applyInferNexPatchesToLLMInferenceServiceConfig(obj map[string]interface{}) {
+	if isSchedulerLLMInferenceServiceConfig(obj) {
+		stripLLMDTokenizerFromSchedulerTemplate(obj)
+		removeSpuriousWorkloadTemplate(obj)
+		return
+	}
+
 	// Main workload templates (decode / aggregate).
 	removeDropAllInTemplate(obj, "spec", "template")
 	removeCapabilitiesDropAllFromContainersInTemplate(obj, "spec", "template")
@@ -253,15 +269,22 @@ func applyInferNexPatchesToLLMInferenceServiceConfig(obj map[string]interface{})
 	removeDropAllInTemplate(obj, "spec", "prefill", "template")
 	removeCapabilitiesDropAllFromContainersInTemplate(obj, "spec", "prefill", "template")
 
-	// Router scheduler pod template (EPP / inference scheduler).
-	removeDropAllInTemplate(obj, "spec", "router", "scheduler", "template")
-	removeCapabilitiesDropAllFromContainersInTemplate(obj, "spec", "router", "scheduler", "template")
+	// Scheduler sanitize is a no-op when router.scheduler is absent.
+	stripLLMDTokenizerFromSchedulerTemplate(obj)
 
 	// Multi-node worker blocks use spec.worker / spec.prefill.worker with containers at the same level.
 	removeDropAllInTemplate(obj, "spec", "worker")
 	removeCapabilitiesDropAllFromContainersInTemplate(obj, "spec", "worker")
 	removeDropAllInTemplate(obj, "spec", "prefill", "worker")
 	removeCapabilitiesDropAllFromContainersInTemplate(obj, "spec", "prefill", "worker")
+}
+
+func isSchedulerLLMInferenceServiceConfig(obj map[string]interface{}) bool {
+	name, found, err := unstructured.NestedString(obj, "metadata", "name")
+	if err != nil || !found {
+		return false
+	}
+	return strings.EqualFold(strings.TrimSpace(name), schedulerLLMInferenceServiceConfigName)
 }
 
 func removeDropAllInTemplate(obj map[string]interface{}, path ...string) {

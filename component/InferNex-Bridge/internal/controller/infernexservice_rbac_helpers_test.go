@@ -194,6 +194,69 @@ func TestSyncComponentControllerRBACCleanup_PrunesUndesired(t *testing.T) {
 	}
 }
 
+func TestEnsureHermesRouterRBAC_GIEWatchRules(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := rbacTestScheme(t)
+	owner := &infernexv1alpha1.InferNexService{
+		ObjectMeta: metav1.ObjectMeta{Name: "demo", Namespace: "ns-a"},
+	}
+	cl := fake.NewClientBuilder().WithScheme(s).WithObjects(owner).Build()
+	r := &InferNexServiceReconciler{Client: cl, Scheme: s}
+
+	if err := r.ensureHermesRouterRBAC(ctx, owner); err != nil {
+		t.Fatalf("ensureHermesRouterRBAC error: %v", err)
+	}
+	roleName, _ := hermesRouterRBACObjectNames(owner.Name)
+	role := &rbacv1.Role{}
+	if err := cl.Get(ctx, types.NamespacedName{Namespace: owner.Namespace, Name: roleName}, role); err != nil {
+		t.Fatalf("get hermes role: %v", err)
+	}
+	for _, tc := range []struct {
+		group    string
+		resource string
+	}{
+		{"inference.networking.x-k8s.io", "inferencemodelrewrites"},
+		{"inference.networking.x-k8s.io", "inferencepoolimports"},
+		{"discovery.k8s.io", "endpointslices"},
+	} {
+		if !rbacPolicyRuleAllows(role.Rules, tc.group, tc.resource, "list") {
+			t.Fatalf("hermes role missing %s/%s list: %#v", tc.group, tc.resource, role.Rules)
+		}
+	}
+}
+
+func rbacPolicyRuleAllows(rules []rbacv1.PolicyRule, group, resource, verb string) bool {
+	for _, rule := range rules {
+		groupOK := false
+		for _, g := range rule.APIGroups {
+			if g == group {
+				groupOK = true
+				break
+			}
+		}
+		if !groupOK {
+			continue
+		}
+		resourceOK := false
+		for _, res := range rule.Resources {
+			if res == resource {
+				resourceOK = true
+				break
+			}
+		}
+		if !resourceOK {
+			continue
+		}
+		for _, v := range rule.Verbs {
+			if v == verb || v == "*" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func TestDeleteHermesRouterRBAC(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
