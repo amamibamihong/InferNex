@@ -94,14 +94,8 @@ func insvcCacheIndexerDiscoveryProfile(mode cacheIndexerDiscoveryMode, engineVal
 			pdRoleKey:    labelOpenFuyaoPDRole,
 			pdRoleValues: []string{openfuyaoPDRoleAggregate},
 		}
-	default:
-		return cacheIndexerDiscoveryProfile{
-			engineKey:    labelInfernexAggregateGroup,
-			engineValue:  engineValue,
-			pdRoleKey:    labelOpenFuyaoPDRole,
-			pdRoleValues: []string{openfuyaoPDRoleAggregate},
-		}
 	}
+	return cacheIndexerDiscoveryProfile{}
 }
 
 func cacheIndexerDiscoveryProfileFor(mode cacheIndexerDiscoveryMode) cacheIndexerDiscoveryProfile {
@@ -123,9 +117,8 @@ func cacheIndexerDiscoveryProfileFor(mode cacheIndexerDiscoveryMode) cacheIndexe
 			pdRoleKey:    labelAppKubernetesIOComponent,
 			pdRoleValues: []string{kserveWorkloadComponentDecode},
 		}
-	default:
-		return cacheIndexerDiscoveryProfileFor(cacheIndexerDiscoveryKServeWorkload)
 	}
+	return cacheIndexerDiscoveryProfile{}
 }
 
 func cacheIndexerConfigYAML(mode cacheIndexerDiscoveryMode, namespace, name string) string {

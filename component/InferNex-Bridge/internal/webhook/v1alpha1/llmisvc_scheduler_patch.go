@@ -112,6 +112,9 @@ func removeSpuriousWorkloadTemplate(obj map[string]interface{}) {
 }
 
 func sanitizeLLMDTokenizerContainer(container map[string]interface{}) {
+	if container == nil {
+		return
+	}
 	for _, field := range llmdTokenizerContainerFields {
 		delete(container, field)
 	}
@@ -119,6 +122,9 @@ func sanitizeLLMDTokenizerContainer(container map[string]interface{}) {
 }
 
 func stripLLMDOnlyTokenizerVolumeMounts(container map[string]interface{}) {
+	if container == nil {
+		return
+	}
 	mounts, ok := container["volumeMounts"].([]interface{})
 	if !ok || len(mounts) == 0 {
 		return
