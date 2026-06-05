@@ -157,6 +157,31 @@ Chart 默认模板（`infernex-default-aggregate-template`、`infernex-default-p
 
 ---
 
+## 附录 C：cache-indexer 引擎发现（`InferNexService` 直管）
+
+cache-indexer **0.22+** 仅从 ConfigMap `<InferNexService名>-cache-indexer-config` 的 `config.yaml` 读取 `discovery.labels`（不再使用 `SERVICE_DISCOVERY_LABEL_SELECTOR` env）。
+
+**直管 PD**（无 `spec.sourceRef` 且 `spec.engine.pd`）：
+
+| 项 | 值 |
+| --- | --- |
+| 引擎 Pod `infernex.io/pdEngineGroup` | `<namespace>.<InferNexService名>`（`.` 分隔；label 值不可含 `/`） |
+| CM `engineKey` / `engineValue` | `infernex.io/pdEngineGroup` / 同上 |
+| CM `pdRoleValue` | `[prefill]`（decode 有 `pdEngineGroup` 但 **不** 被发现） |
+| `openfuyao.com/pdGroupID` | 短 workload 名（Hermes 路由；与 cache-indexer 解耦） |
+
+**直管 aggregate**（无 `spec.sourceRef` 且 `spec.engine.aggregate`）：
+
+| 项 | 值 |
+| --- | --- |
+| 引擎 Pod `infernex.io/aggregateGroup` | `<namespace>.<InferNexService名>` |
+| CM `engineKey` / `engineValue` | `infernex.io/aggregateGroup` / 同上 |
+| CM `pdRoleValue` | `[aggregate]` |
+
+**`spec.sourceRef`（KServe）**：仍用 `kserve.io/component=workload` 与 `app.kubernetes.io/component` 后缀（prefill / workload），见 `component-runtime-matrix.md`。
+
+---
+
 ## 附录 B：默认镜像版本
 
 以 Chart release（`internal/assets` + chart 模板）为准。除下表列出的版本/镜像外，其它版本暂未经过验证。

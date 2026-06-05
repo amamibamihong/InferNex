@@ -639,12 +639,12 @@ func (r *InferNexServiceReconciler) buildManagedComponentPodTemplate(
 		applyCacheIndexerPodTemplate(tpl, cmName)
 	}
 	if component == "engine-aggregate" {
-		mergeAggregateInferenceWorkloadPodTemplateLabels(tpl)
+		mergeAggregateInferenceWorkloadPodTemplateLabels(tpl, owner.Namespace, owner.Name)
 	}
 	if component == "engine-pd-prefill" || component == "engine-pd-decode" {
 		wlGroup, _ := pdWorkloadIdentity(owner)
 		prefill := component == "engine-pd-prefill"
-		mergePDInferenceWorkloadPodTemplateLabels(tpl, wlGroup, prefill)
+		mergePDInferenceWorkloadPodTemplateLabels(tpl, owner.Namespace, wlGroup, prefill)
 	}
 	if plan.IsProxyServer {
 		mergeProxyPDLabelsAndEnv(tpl, plan.ProxyPDWorkloadName, plan.ProxyPDWorkloadNS, 10, owner.Spec.SourceRef != nil)
