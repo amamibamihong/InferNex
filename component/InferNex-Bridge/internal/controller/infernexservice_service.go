@@ -32,6 +32,10 @@ const (
 	managedServiceLabelKey       = "infernex.io/managed-service"
 	managedServiceLabelValueTrue = "true"
 	pdWorkloadServiceComponent   = "pd-workload"
+	// hermesEPPContainerName is the required Hermes / gateway-api-inference-extension
+	// container name in InferNexService router templates. Sidecars (tokenizer, prediction, …)
+	// may appear in any order; Service targetPorts are resolved from this container only.
+	hermesEPPContainerName = "main"
 )
 
 func (r *InferNexServiceReconciler) reconcileComponentService(
@@ -183,10 +187,25 @@ func pdWorkloadServiceName(ownerName string) string {
 	return fmt.Sprintf("%s-workload-svc", ownerName)
 }
 
+func hermesEPPContainer(tpl *corev1.PodTemplateSpec) (*corev1.Container, bool) {
+	if tpl == nil {
+		return nil, false
+	}
+	for i := range tpl.Spec.Containers {
+		if tpl.Spec.Containers[i].Name == hermesEPPContainerName {
+			return &tpl.Spec.Containers[i], true
+		}
+	}
+	return nil, false
+}
+
 func firstContainerTargetPort(component string, tpl *corev1.PodTemplateSpec) intstr.IntOrString {
 	defaultPort := defaultComponentServicePort
 	if component == "cache-indexer" {
 		defaultPort = cacheIndexerServicePort
+	}
+	if component == hermesRouterComponent {
+		return hermesNamedContainerTargetPort(tpl, "grpc", intstr.FromInt(defaultEndpointPickerPort))
 	}
 	if tpl == nil || len(tpl.Spec.Containers) == 0 {
 		return intstr.FromInt(defaultPort)
@@ -219,10 +238,10 @@ func componentServicePorts(component string, plan componentPlan, defaultTarget i
 		Name:       "grpc",
 		Port:       plan.ServicePort,
 		Protocol:   corev1.ProtocolTCP,
-		TargetPort: namedContainerTargetPort(plan.Template, "grpc", defaultTarget),
+		TargetPort: hermesNamedContainerTargetPort(plan.Template, "grpc", defaultTarget),
 	}}
 
-	if healthPort, ok := namedContainerPort(plan.Template, "grpc-health"); ok {
+	if healthPort, ok := hermesNamedContainerPort(plan.Template, "grpc-health"); ok {
 		ports = append(ports, corev1.ServicePort{
 			Name:       "grpc-health",
 			Port:       healthPort,
@@ -234,12 +253,28 @@ func componentServicePorts(component string, plan componentPlan, defaultTarget i
 	return ports
 }
 
-func namedContainerTargetPort(tpl *corev1.PodTemplateSpec, name string, fallback intstr.IntOrString) intstr.IntOrString {
-	if tpl == nil || len(tpl.Spec.Containers) == 0 {
+func hermesNamedContainerTargetPort(tpl *corev1.PodTemplateSpec, portName string, fallback intstr.IntOrString) intstr.IntOrString {
+	c, ok := hermesEPPContainer(tpl)
+	if !ok {
 		return fallback
 	}
-	for _, p := range tpl.Spec.Containers[0].Ports {
-		if p.Name != name {
+	return namedPortTargetOnContainer(c, portName, fallback)
+}
+
+func hermesNamedContainerPort(tpl *corev1.PodTemplateSpec, portName string) (int32, bool) {
+	c, ok := hermesEPPContainer(tpl)
+	if !ok {
+		return 0, false
+	}
+	return namedPortOnContainer(c, portName)
+}
+
+func namedPortTargetOnContainer(c *corev1.Container, portName string, fallback intstr.IntOrString) intstr.IntOrString {
+	if c == nil {
+		return fallback
+	}
+	for _, p := range c.Ports {
+		if p.Name != portName {
 			continue
 		}
 		if p.Name != "" {
@@ -252,12 +287,12 @@ func namedContainerTargetPort(tpl *corev1.PodTemplateSpec, name string, fallback
 	return fallback
 }
 
-func namedContainerPort(tpl *corev1.PodTemplateSpec, name string) (int32, bool) {
-	if tpl == nil || len(tpl.Spec.Containers) == 0 {
+func namedPortOnContainer(c *corev1.Container, portName string) (int32, bool) {
+	if c == nil {
 		return 0, false
 	}
-	for _, p := range tpl.Spec.Containers[0].Ports {
-		if p.Name == name && p.ContainerPort > 0 {
+	for _, p := range c.Ports {
+		if p.Name == portName && p.ContainerPort > 0 {
 			return p.ContainerPort, true
 		}
 	}

@@ -168,7 +168,44 @@ func validateMergedRouterTemplate(igr *infernexv1alpha1.IntelligentGatewayRoutin
 	if !isComponentEnabled(igr.Router.Enabled) {
 		return nil
 	}
-	return validatePodTemplate("spec.intelligentGatewayRouting.router.template", igr.Router.Template)
+	path := "spec.intelligentGatewayRouting.router.template"
+	if err := validatePodTemplate(path, igr.Router.Template); err != nil {
+		return err
+	}
+	return validateHermesRouterEPPContainer(path, igr.Router.Template)
+}
+
+const hermesRouterEPPContainerName = "main"
+
+// validateHermesRouterEPPContainer requires the gateway-api-inference-extension (Hermes)
+// process container to be named "main" with a named port "grpc", matching controller Service
+// targetPort resolution. Sidecars (tokenizer, prediction, …) may appear in any order.
+func validateHermesRouterEPPContainer(path string, tpl *corev1.PodTemplateSpec) error {
+	if tpl == nil {
+		return nil
+	}
+	var epp *corev1.Container
+	for i := range tpl.Spec.Containers {
+		if tpl.Spec.Containers[i].Name == hermesRouterEPPContainerName {
+			epp = &tpl.Spec.Containers[i]
+			break
+		}
+	}
+	if epp == nil {
+		return fmt.Errorf(
+			"%s.spec.containers must include a container named %q (Hermes EPP); sidecars may use any other name and order",
+			path, hermesRouterEPPContainerName,
+		)
+	}
+	for _, p := range epp.Ports {
+		if p.Name == "grpc" && p.ContainerPort > 0 {
+			return nil
+		}
+	}
+	return fmt.Errorf(
+		"%s.spec.containers (name=%q).ports must declare named port %q with containerPort > 0",
+		path, hermesRouterEPPContainerName, "grpc",
+	)
 }
 
 // validateDirectInferNexServiceExplicitComponents requires every declared optional component block

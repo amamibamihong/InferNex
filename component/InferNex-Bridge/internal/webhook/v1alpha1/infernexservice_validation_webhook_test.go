@@ -201,13 +201,85 @@ func TestValidateDirectInferNexService_ExplicitEnabled(t *testing.T) {
 				Enabled: ptr.To(true),
 				Template: &corev1.PodTemplateSpec{
 					Spec: corev1.PodSpec{
-						Containers: []corev1.Container{{Name: "main", Image: "router:v1"}},
+						Containers: []corev1.Container{{
+							Name:  "main",
+							Image: "router:v1",
+							Ports: []corev1.ContainerPort{{Name: "grpc", ContainerPort: 9002}},
+						}},
 					},
 				},
 			},
 		}
 		if err := validateRawRouterExplicitEnabledIfPresent(ins); err != nil {
 			t.Fatal(err)
+		}
+		eff := buildEffective(t, ins)
+		if err := validateMergedDirectInferNexService(eff); err != nil {
+			t.Fatal(err)
+		}
+	})
+
+	t.Run("denies router without main EPP container", func(t *testing.T) {
+		t.Parallel()
+		ins := base()
+		ins.Spec.IntelligentGatewayRouting = &infernexv1alpha1.IntelligentGatewayRoutingSpec{
+			Router: &infernexv1alpha1.ComponentSpec{
+				Enabled: ptr.To(true),
+				Template: &corev1.PodTemplateSpec{
+					Spec: corev1.PodSpec{
+						Containers: []corev1.Container{
+							{Name: "tokenizer", Image: "tok:v1"},
+							{Name: "epp", Image: "router:v1", Ports: []corev1.ContainerPort{{Name: "grpc", ContainerPort: 9002}}},
+						},
+					},
+				},
+			},
+		}
+		eff := buildEffective(t, ins)
+		err := validateMergedDirectInferNexService(eff)
+		if err == nil || !strings.Contains(err.Error(), `container named "main"`) {
+			t.Fatalf("expected main container error, got %v", err)
+		}
+	})
+
+	t.Run("denies router when main lacks grpc port", func(t *testing.T) {
+		t.Parallel()
+		ins := base()
+		ins.Spec.IntelligentGatewayRouting = &infernexv1alpha1.IntelligentGatewayRoutingSpec{
+			Router: &infernexv1alpha1.ComponentSpec{
+				Enabled: ptr.To(true),
+				Template: &corev1.PodTemplateSpec{
+					Spec: corev1.PodSpec{
+						Containers: []corev1.Container{
+							{Name: "tokenizer", Image: "tok:v1"},
+							{Name: "main", Image: "router:v1"},
+						},
+					},
+				},
+			},
+		}
+		eff := buildEffective(t, ins)
+		err := validateMergedDirectInferNexService(eff)
+		if err == nil || !strings.Contains(err.Error(), `named port "grpc"`) {
+			t.Fatalf("expected grpc port error, got %v", err)
+		}
+	})
+
+	t.Run("allows router with tokenizer before main", func(t *testing.T) {
+		t.Parallel()
+		ins := base()
+		ins.Spec.IntelligentGatewayRouting = &infernexv1alpha1.IntelligentGatewayRoutingSpec{
+			Router: &infernexv1alpha1.ComponentSpec{
+				Enabled: ptr.To(true),
+				Template: &corev1.PodTemplateSpec{
+					Spec: corev1.PodSpec{
+						Containers: []corev1.Container{
+							{Name: "tokenizer", Image: "tok:v1"},
+							{Name: "main", Image: "router:v1", Ports: []corev1.ContainerPort{{Name: "grpc", ContainerPort: 9002}}},
+						},
+					},
+				},
+			},
 		}
 		eff := buildEffective(t, ins)
 		if err := validateMergedDirectInferNexService(eff); err != nil {
