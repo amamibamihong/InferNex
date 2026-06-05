@@ -77,63 +77,59 @@ func (r *InferNexServiceReconciler) resolveCacheIndexerDiscoveryMode(
 	return cacheIndexerDiscoveryInsvcAggregate, nil
 }
 
-func cacheIndexerConfigYAML(mode cacheIndexerDiscoveryMode, namespace, name string) string {
-	engineValue := infernexEngineGroupValue(namespace, name)
-
-	// cacheIndexerDiscoveryProfile maps each discovery mode to the label contract cache-indexer
-	// expects in the ConfigMap.
-	var p cacheIndexerDiscoveryProfile
+// discoveryProfileForCacheIndexer maps discovery mode to cache-indexer ConfigMap label keys.
+// Insvc PD: prefill only. KServe PD: prefill component suffix (decode shares workload component).
+func discoveryProfileForCacheIndexer(mode cacheIndexerDiscoveryMode, engineValue string) cacheIndexerDiscoveryProfile {
 	switch mode {
 	case cacheIndexerDiscoveryInsvcPD:
-		// Direct InferNexService PD: L1 ingest targets prefill only; decode is excluded.
-		p = cacheIndexerDiscoveryProfile{
+		return cacheIndexerDiscoveryProfile{
 			engineKey:    labelInfernexPDEngineGroup,
 			engineValue:  engineValue,
 			pdRoleKey:    labelOpenFuyaoPDRole,
 			pdRoleValues: []string{openfuyaoPDRolePrefill},
 		}
 	case cacheIndexerDiscoveryInsvcAggregate:
-		// Direct InferNexService aggregate.
-		p = cacheIndexerDiscoveryProfile{
+		return cacheIndexerDiscoveryProfile{
 			engineKey:    labelInfernexAggregateGroup,
 			engineValue:  engineValue,
 			pdRoleKey:    labelOpenFuyaoPDRole,
 			pdRoleValues: []string{openfuyaoPDRoleAggregate},
 		}
 	case cacheIndexerDiscoveryKServePD:
-		// KServe PD: decode shares app.kubernetes.io/component=llminferenceservice-workload with
-		// aggregate-style pods; use component=prefill suffix only (not llm-d.ai/role=decode).
-		p = cacheIndexerDiscoveryProfile{
+		return cacheIndexerDiscoveryProfile{
 			engineKey:    labelKServeComponent,
 			engineValue:  "workload",
 			pdRoleKey:    labelAppKubernetesIOComponent,
 			pdRoleValues: []string{kserveWorkloadComponentPrefill},
 		}
 	case cacheIndexerDiscoveryKServeWorkload:
-		// Non-PD aggregate engine: kserve workload + llminferenceservice-workload component.
-		p = cacheIndexerDiscoveryProfile{
+		return cacheIndexerDiscoveryProfile{
 			engineKey:    labelKServeComponent,
 			engineValue:  "workload",
 			pdRoleKey:    labelAppKubernetesIOComponent,
 			pdRoleValues: []string{kserveWorkloadComponentDecode},
 		}
 	default:
-		// Defensive fallback: treat unknown mode as KServe aggregate.
-		p = cacheIndexerDiscoveryProfile{
+		return cacheIndexerDiscoveryProfile{
 			engineKey:    labelKServeComponent,
 			engineValue:  "workload",
 			pdRoleKey:    labelAppKubernetesIOComponent,
 			pdRoleValues: []string{kserveWorkloadComponentDecode},
 		}
 	}
-	var pdRoleLines strings.Builder
-	for _, v := range p.pdRoleValues {
-		// Must indent under pdRoleValue (6 spaces) or YAML is invalid and cache-indexer ignores the file.
-		pdRoleLines.WriteString("      - ")
-		pdRoleLines.WriteString(v)
-		pdRoleLines.WriteByte('\n')
+}
+
+func cacheIndexerPDRoleYAMLFragment(values []string) string {
+	var lines strings.Builder
+	for _, v := range values {
+		lines.WriteString("      - ")
+		lines.WriteString(v)
+		lines.WriteByte('\n')
 	}
-	return fmt.Sprintf(`http:
+	return lines.String()
+}
+
+const cacheIndexerConfigYAMLTemplate = `http:
   addr: ":28080"
   shutdownTimeout: 10s
   readHeaderTimeout: 10s
@@ -173,7 +169,18 @@ ingest:
     scheme: http
     pollInterval: 10s
     httpTimeout: 5s
-`, p.engineKey, p.engineValue, p.pdRoleKey, pdRoleLines.String())
+`
+
+func renderCacheIndexerConfigYAML(p cacheIndexerDiscoveryProfile) string {
+	return fmt.Sprintf(
+		cacheIndexerConfigYAMLTemplate,
+		p.engineKey, p.engineValue, p.pdRoleKey, cacheIndexerPDRoleYAMLFragment(p.pdRoleValues),
+	)
+}
+
+func cacheIndexerConfigYAML(mode cacheIndexerDiscoveryMode, namespace, name string) string {
+	p := discoveryProfileForCacheIndexer(mode, infernexEngineGroupValue(namespace, name))
+	return renderCacheIndexerConfigYAML(p)
 }
 
 func (r *InferNexServiceReconciler) reconcileCacheIndexerConfigMap(
