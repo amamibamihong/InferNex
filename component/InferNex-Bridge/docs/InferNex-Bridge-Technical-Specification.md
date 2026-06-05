@@ -163,20 +163,24 @@ cache-indexer **0.22+** 仅从 ConfigMap `<InferNexService名>-cache-indexer-con
 
 **直管 PD**（无 `spec.sourceRef` 且 `spec.engine.pd`）：
 
-| 项 | 值 |
-| --- | --- |
+
+| 项                                  | 值                                                       |
+| ---------------------------------- | ------------------------------------------------------- |
 | 引擎 Pod `infernex.io/pdEngineGroup` | `<namespace>.<InferNexService名>`（`.` 分隔；label 值不可含 `/`） |
-| CM `engineKey` / `engineValue` | `infernex.io/pdEngineGroup` / 同上 |
-| CM `pdRoleValue` | `[prefill]`（decode 有 `pdEngineGroup` 但 **不** 被发现） |
-| `openfuyao.com/pdGroupID` | 短 workload 名（Hermes 路由；与 cache-indexer 解耦） |
+| CM `engineKey` / `engineValue`     | `infernex.io/pdEngineGroup` / 同上                        |
+| CM `pdRoleValue`                   | `[prefill]`（decode 有 `pdEngineGroup` 但 **不** 被发现）       |
+| `openfuyao.com/pdGroupID`          | 短 workload 名（Hermes 路由；与 cache-indexer 解耦）              |
+
 
 **直管 aggregate**（无 `spec.sourceRef` 且 `spec.engine.aggregate`）：
 
-| 项 | 值 |
-| --- | --- |
-| 引擎 Pod `infernex.io/aggregateGroup` | `<namespace>.<InferNexService名>` |
-| CM `engineKey` / `engineValue` | `infernex.io/aggregateGroup` / 同上 |
-| CM `pdRoleValue` | `[aggregate]` |
+
+| 项                                   | 值                                 |
+| ----------------------------------- | --------------------------------- |
+| 引擎 Pod `infernex.io/aggregateGroup` | `<namespace>.<InferNexService名>`  |
+| CM `engineKey` / `engineValue`      | `infernex.io/aggregateGroup` / 同上 |
+| CM `pdRoleValue`                    | `[aggregate]`                     |
+
 
 **`spec.sourceRef`（KServe）**：仍用 `kserve.io/component=workload` 与 `app.kubernetes.io/component` 后缀（prefill / workload），见 `component-runtime-matrix.md`。
 
@@ -186,12 +190,14 @@ cache-indexer **0.22+** 仅从 ConfigMap `<InferNexService名>-cache-indexer-con
 
 启用 `spec.intelligentGatewayRouting.router` 时，InferNex-Bridge **Admission Webhook** 与 **Service reconcile** 共用下列约定（详见 `component-runtime-matrix.md` § Hermes Router）：
 
-| 项 | 要求 |
-| --- | --- |
-| EPP 容器名 | **`main`**（固定；不可仅用 `epp` 或依赖 `containers[0]`） |
-| EPP 命名端口 | **`grpc`**，`containerPort > 0`（常见 `9002`） |
-| 可选健康端口 | `grpc-health`（若声明，Bridge 会为 Service 增加第二端口） |
-| Sidecar | `tokenizer`、`prediction` 等任意名称与顺序；**不得**承载 `grpc` 作为 EPP 入口 |
+
+| 项        | 要求                                                          |
+| -------- | ----------------------------------------------------------- |
+| EPP 容器名  | **`main`**（固定；不可仅用 `epp` 或依赖 `containers[0]`）               |
+| EPP 命名端口 | **`grpc`**，`containerPort > 0`（常见 `9002`）                   |
+| 可选健康端口   | `grpc-health`（若声明，Bridge 会为 Service 增加第二端口）                 |
+| Sidecar  | `tokenizer`、`prediction` 等任意名称与顺序；**不得**承载 `grpc` 作为 EPP 入口 |
+
 
 **原因**：`EndpointPickerRef` 经 `<infsvc-name>-hermes-router` Service 的 `targetPort` 访问 Pod；若按列表首容器解析端口，tokenizer 在前时会把 `targetPort` 写成 `8000`，Envoy `ext_proc` 连接失败，对外请求常表现为 **HTTP 500 空体**。
 
@@ -204,18 +210,18 @@ cache-indexer **0.22+** 仅从 ConfigMap `<InferNexService名>-cache-indexer-con
 以 Chart release（`internal/assets` + chart 模板）为准。除下表列出的版本/镜像外，其它版本暂未经过验证。
 
 
-| 组件                           | 版本/标签                                        | 镜像                                                       |
-| ---------------------------- | -------------------------------------------- | -------------------------------------------------------- |
-| vLLM-Ascend                  | v0.13.0                                      | `quay.io/ascend/vllm-ascend`                             |
-| mooncake-master              | v0.13.0                                      | `hub.oepkgs.net/openfuyao/ascend/vllm-ascend`            |
-| mooncake-metadata            | 7-alpine                                     | `docker.io/library/redis`                                |
-| hermes-router                | 0.22.0                                       | `cr.openfuyao.cn/openfuyao/hermes-router`                |
-| cache-indexer                | 0.22.0                                       | `cr.openfuyao.cn/openfuyao/cache-indexer`                |
-| proxy-server                 | 0.22.2                                       | `cr.openfuyao.cn/openfuyao/proxy-server`                 |
-| elastic-scaler               | 0.22.0（admission webhook 开启）                  | `cr.openfuyao.cn/openfuyao/elastic-scaler`               |
-| tidal                        | 0.22.0                                       | `cr.openfuyao.cn/openfuyao/tidal`                        |
-| resource-scaling-group       | 0.22.0                                       | `cr.openfuyao.cn/openfuyao/resource-scaling-group`       |
-| eagle-eye-hardware-monitor   | 0.22.0                                       | `cr.openfuyao.cn/openfuyao/eagle-eye-hardware-monitor`   |
-| eagle-eye-hardware-diagnosis | 0.22.0                                       | `cr.openfuyao.cn/openfuyao/eagle-eye-hardware-diagnosis` |
+| 组件                           | 版本/标签                        | 镜像                                                       |
+| ---------------------------- | ---------------------------- | -------------------------------------------------------- |
+| vLLM-Ascend                  | v0.13.0                      | `quay.io/ascend/vllm-ascend`                             |
+| mooncake-master              | v0.13.0                      | `hub.oepkgs.net/openfuyao/ascend/vllm-ascend`            |
+| mooncake-metadata            | 8.6.1                        | `hub.oepkgs.net/openfuyao/redis`                         |
+| hermes-router                | 0.23.0                       | `cr.openfuyao.cn/openfuyao/hermes-router`                |
+| cache-indexer                | 0.22.0                       | `cr.openfuyao.cn/openfuyao/cache-indexer`                |
+| proxy-server                 | 0.22.2                       | `cr.openfuyao.cn/openfuyao/proxy-server`                 |
+| elastic-scaler               | 0.22.0（admission webhook 开启） | `cr.openfuyao.cn/openfuyao/elastic-scaler`               |
+| tidal                        | 0.22.0                       | `cr.openfuyao.cn/openfuyao/tidal`                        |
+| resource-scaling-group       | 0.22.0                       | `cr.openfuyao.cn/openfuyao/resource-scaling-group`       |
+| eagle-eye-hardware-monitor   | 0.22.0                       | `cr.openfuyao.cn/openfuyao/eagle-eye-hardware-monitor`   |
+| eagle-eye-hardware-diagnosis | 0.22.0                       | `cr.openfuyao.cn/openfuyao/eagle-eye-hardware-diagnosis` |
 
 

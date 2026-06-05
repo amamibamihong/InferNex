@@ -3,7 +3,7 @@ template:
   spec:
     containers:
       - name: mooncake-metadata
-        image: docker.io/library/redis:7-alpine
+        image: hub.oepkgs.net/openfuyao/redis:8.6.1
         imagePullPolicy: IfNotPresent
         ports:
           - containerPort: 6379
