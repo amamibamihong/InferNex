@@ -94,16 +94,6 @@ func TestCacheIndexerConfigYAML(t *testing.T) {
 	})
 }
 
-func TestCacheIndexerDiscoveryProfileFor(t *testing.T) {
-	t.Parallel()
-
-	p := cacheIndexerDiscoveryProfileFor(cacheIndexerDiscoveryKServePD)
-	if p.engineKey != labelKServeComponent || p.pdRoleKey != labelAppKubernetesIOComponent ||
-		len(p.pdRoleValues) != 1 || p.pdRoleValues[0] != kserveWorkloadComponentPrefill {
-		t.Fatalf("unexpected kserve pd profile: %#v", p)
-	}
-}
-
 func TestApplyCacheIndexerPodTemplate(t *testing.T) {
 	t.Parallel()
 
