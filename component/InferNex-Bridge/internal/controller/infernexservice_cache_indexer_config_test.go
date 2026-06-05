@@ -8,33 +8,53 @@ import (
 	corev1 "k8s.io/api/core/v1"
 )
 
+func TestInfernexEngineGroupValue(t *testing.T) {
+	t.Parallel()
+
+	if got := infernexEngineGroupValue("infernex-bridge-system", "qwen3-8b-pd"); got != "infernex-bridge-system.qwen3-8b-pd" {
+		t.Fatalf("unexpected value: %q", got)
+	}
+	if got := infernexEngineGroupValue("  ns  ", "  name  "); got != "ns.name" {
+		t.Fatalf("unexpected trimmed value: %q", got)
+	}
+}
+
 func TestCacheIndexerConfigYAML(t *testing.T) {
 	t.Parallel()
 
-	t.Run("insvc aggregate uses openfuyao labels", func(t *testing.T) {
-		yaml := cacheIndexerConfigYAML(cacheIndexerDiscoveryInsvcAggregate)
-		if !strings.Contains(yaml, "engineKey: openfuyao.com/engine") ||
+	const (
+		ns   = "infernex-bridge-system"
+		name = "qwen3-8b-pd"
+		val  = "infernex-bridge-system.qwen3-8b-pd"
+	)
+
+	t.Run("insvc aggregate uses aggregateGroup and namespace.name value", func(t *testing.T) {
+		yaml := cacheIndexerConfigYAML(cacheIndexerDiscoveryInsvcAggregate, ns, name)
+		if !strings.Contains(yaml, "engineKey: infernex.io/aggregateGroup") ||
+			!strings.Contains(yaml, "engineValue: "+val) ||
 			!strings.Contains(yaml, "pdRoleKey: openfuyao.com/pdRole") {
-			t.Fatalf("expected openfuyao discovery keys, got:\n%s", yaml)
+			t.Fatalf("expected aggregateGroup discovery keys, got:\n%s", yaml)
 		}
 		if !strings.Contains(yaml, "- aggregate") || strings.Contains(yaml, "kserve.io/component") {
 			t.Fatalf("expected insvc aggregate pdRole only, got:\n%s", yaml)
 		}
 	})
 
-	t.Run("insvc pd uses openfuyao prefill and aggregate not decode", func(t *testing.T) {
-		yaml := cacheIndexerConfigYAML(cacheIndexerDiscoveryInsvcPD)
-		if !strings.Contains(yaml, "pdRoleKey: openfuyao.com/pdRole") ||
-			!strings.Contains(yaml, "- prefill") || !strings.Contains(yaml, "- aggregate") {
-			t.Fatalf("expected openfuyao prefill+aggregate, got:\n%s", yaml)
+	t.Run("insvc pd uses pdEngineGroup prefill only", func(t *testing.T) {
+		yaml := cacheIndexerConfigYAML(cacheIndexerDiscoveryInsvcPD, ns, name)
+		if !strings.Contains(yaml, "engineKey: infernex.io/pdEngineGroup") ||
+			!strings.Contains(yaml, "engineValue: "+val) ||
+			!strings.Contains(yaml, "pdRoleKey: openfuyao.com/pdRole") ||
+			!strings.Contains(yaml, "- prefill") {
+			t.Fatalf("expected pdEngineGroup prefill discovery, got:\n%s", yaml)
 		}
-		if strings.Contains(yaml, "- decode") {
-			t.Fatal("insvc pd must not discover decode pods")
+		if strings.Contains(yaml, "- aggregate") || strings.Contains(yaml, "- decode") {
+			t.Fatalf("insvc pd must not discover aggregate or decode pods, got:\n%s", yaml)
 		}
 	})
 
 	t.Run("kserve pd uses app.kubernetes.io component prefill only", func(t *testing.T) {
-		yaml := cacheIndexerConfigYAML(cacheIndexerDiscoveryKServePD)
+		yaml := cacheIndexerConfigYAML(cacheIndexerDiscoveryKServePD, ns, name)
 		if !strings.Contains(yaml, "engineKey: kserve.io/component") ||
 			!strings.Contains(yaml, "pdRoleKey: app.kubernetes.io/component") ||
 			!strings.Contains(yaml, "llminferenceservice-workload-prefill") {
@@ -54,14 +74,15 @@ func TestCacheIndexerConfigYAML(t *testing.T) {
 		}
 		for _, mode := range modes {
 			var doc map[string]any
-			if err := yaml.Unmarshal([]byte(cacheIndexerConfigYAML(mode)), &doc); err != nil {
-				t.Fatalf("mode %d: invalid config yaml: %v\n%s", mode, err, cacheIndexerConfigYAML(mode))
+			cfg := cacheIndexerConfigYAML(mode, ns, name)
+			if err := yaml.Unmarshal([]byte(cfg), &doc); err != nil {
+				t.Fatalf("mode %d: invalid config yaml: %v\n%s", mode, err, cfg)
 			}
 		}
 	})
 
 	t.Run("kserve workload uses app component aggregate label", func(t *testing.T) {
-		yaml := cacheIndexerConfigYAML(cacheIndexerDiscoveryKServeWorkload)
+		yaml := cacheIndexerConfigYAML(cacheIndexerDiscoveryKServeWorkload, ns, name)
 		if !strings.Contains(yaml, "engineKey: kserve.io/component") ||
 			!strings.Contains(yaml, "pdRoleKey: app.kubernetes.io/component") ||
 			!strings.Contains(yaml, "llminferenceservice-workload") {
@@ -132,9 +153,15 @@ func TestMergeAggregateInferenceWorkloadPodTemplateLabels(t *testing.T) {
 	t.Parallel()
 
 	tpl := &corev1.PodTemplateSpec{}
-	mergeAggregateInferenceWorkloadPodTemplateLabels(tpl)
-	if tpl.Labels[labelOpenFuyaoEngine] != openfuyaoEngineValueVLLM ||
-		tpl.Labels[labelOpenFuyaoPDRole] != openfuyaoPDRoleAggregate {
-		t.Fatalf("unexpected aggregate openfuyao labels: %#v", tpl.Labels)
+	mergeAggregateInferenceWorkloadPodTemplateLabels(tpl, "infernex-bridge-system", "qwen3-8b-aggregate")
+	want := infernexEngineGroupValue("infernex-bridge-system", "qwen3-8b-aggregate")
+	if tpl.Labels[labelInfernexAggregateGroup] != want {
+		t.Fatalf("expected aggregateGroup %q, got %#v", want, tpl.Labels)
+	}
+	if tpl.Labels[labelOpenFuyaoPDRole] != openfuyaoPDRoleAggregate {
+		t.Fatalf("unexpected aggregate pdRole: %#v", tpl.Labels)
+	}
+	if _, ok := tpl.Labels[labelInfernexPDEngineGroup]; ok {
+		t.Fatal("aggregate must not set pdEngineGroup")
 	}
 }

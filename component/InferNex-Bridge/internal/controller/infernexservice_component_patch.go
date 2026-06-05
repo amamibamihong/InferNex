@@ -26,7 +26,8 @@ const (
 	labelAppKubernetesIOName      = "app.kubernetes.io/name"
 	labelAppKubernetesIOComponent = "app.kubernetes.io/component"
 	labelAppKubernetesIOPartOf    = "app.kubernetes.io/part-of"
-	labelInfernexPDEngineGroup    = "infernex.io/pdEngineGroup" // prefill+decode only; default cache-indexer discovery (single key=value)
+	labelInfernexPDEngineGroup    = "infernex.io/pdEngineGroup"    // prefill+decode; cache-indexer insvc PD discovery engineKey
+	labelInfernexAggregateGroup   = "infernex.io/aggregateGroup" // aggregate engine; cache-indexer insvc aggregate discovery engineKey
 	labelInfernexOwner            = "infernex.io/owner"
 	labelInfernexComponent        = "infernex.io/component"
 	valueInfernexEngineAggregate  = "engine-aggregate"
@@ -62,6 +63,12 @@ const (
 	envProxyLegacyDecoderArg  = "INFERNEX_PROXY_ARG_DECODER_LABEL"
 	defaultProxyDiscoverySec  = 10
 )
+
+// infernexEngineGroupValue is the cache-indexer discovery engineValue for direct InferNexService engines.
+// Uses "namespace.name" (not "/") because Kubernetes label values cannot contain slashes.
+func infernexEngineGroupValue(namespace, name string) string {
+	return fmt.Sprintf("%s.%s", strings.TrimSpace(namespace), strings.TrimSpace(name))
+}
 
 func openfuyaoPDPodSelectorString(pdRole, workloadName string) string {
 	return fmt.Sprintf("%s=%s,%s=%s",
@@ -103,8 +110,8 @@ func llmisvcPDPodSelectorString(prefill bool, workloadName string) string {
 // k8s_proxy_server discovery. Missing keys are filled; existing non-empty user labels are not overwritten.
 // Deployment pod selector uses openfuyao.com/pdRole|pdGroupID for direct PD (see deploymentPodMatchLabels);
 // infernex.io/* resource labels are applied in reconcile.
-func mergePDInferenceWorkloadPodTemplateLabels(tpl *corev1.PodTemplateSpec, workloadName string, prefill bool) {
-	if tpl == nil || strings.TrimSpace(workloadName) == "" {
+func mergePDInferenceWorkloadPodTemplateLabels(tpl *corev1.PodTemplateSpec, namespace, workloadName string, prefill bool) {
+	if tpl == nil || strings.TrimSpace(namespace) == "" || strings.TrimSpace(workloadName) == "" {
 		return
 	}
 	if tpl.Labels == nil {
@@ -112,7 +119,7 @@ func mergePDInferenceWorkloadPodTemplateLabels(tpl *corev1.PodTemplateSpec, work
 	}
 	mergePodTemplateLabelIfAbsent(tpl, labelAppKubernetesIOPartOf, valueInfernexAppPartOf)
 	mergePodTemplateLabelIfAbsent(tpl, labelAppKubernetesIOName, workloadName)
-	mergePodTemplateLabelIfAbsent(tpl, labelInfernexPDEngineGroup, workloadName)
+	mergePodTemplateLabelIfAbsent(tpl, labelInfernexPDEngineGroup, infernexEngineGroupValue(namespace, workloadName))
 	if prefill {
 		mergePodTemplateLabelIfAbsent(tpl, labelAppKubernetesIOComponent, valueInfernexPDPrefillComponent)
 		mergePodTemplateLabelIfAbsent(tpl, labelOpenFuyaoPDRole, openfuyaoPDRolePrefill)
