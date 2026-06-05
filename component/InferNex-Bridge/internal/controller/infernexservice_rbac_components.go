@@ -170,7 +170,7 @@ func (r *InferNexServiceReconciler) syncComponentControllerRBACCleanup(
 }
 
 // ensureHermesRouterRBAC grants the Hermes / gateway-api-inference-extension EPP in-process
-// controller watches on Pods, InferencePool, and InferenceObjective within the InferNexService namespace.
+// controller watches (aligned with KServe LLMISVC scheduler EPP Role) within the InferNexService namespace.
 func (r *InferNexServiceReconciler) ensureHermesRouterRBAC(
 	ctx context.Context,
 	owner *infernexv1alpha1.InferNexService,
@@ -198,14 +198,24 @@ func (r *InferNexServiceReconciler) ensureHermesRouterRBAC(
 				Verbs:     []string{"get", "list", "watch"},
 			},
 			{
-				APIGroups: []string{"inference.networking.k8s.io"},
-				Resources: []string{"inferencepools"},
+				APIGroups: []string{"inference.networking.k8s.io", "inference.networking.x-k8s.io"},
+				Resources: []string{"inferencepools", "inferenceobjectives", "inferencemodels"},
 				Verbs:     []string{"get", "list", "watch"},
 			},
 			{
 				APIGroups: []string{"inference.networking.x-k8s.io"},
-				Resources: []string{"inferenceobjectives"},
+				Resources: []string{"inferencemodelrewrites", "inferencepoolimports"},
 				Verbs:     []string{"get", "list", "watch"},
+			},
+			{
+				APIGroups: []string{"discovery.k8s.io"},
+				Resources: []string{"endpointslices"},
+				Verbs:     []string{"get", "list", "watch"},
+			},
+			{
+				APIGroups: []string{"coordination.k8s.io"},
+				Resources: []string{"leases"},
+				Verbs:     []string{"get", "list", "watch", "create", "update", "patch", "delete"},
 			},
 		}
 		return controllerutil.SetControllerReference(owner, role, r.Scheme)
