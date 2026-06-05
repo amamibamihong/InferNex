@@ -25,16 +25,17 @@ const (
 	cacheIndexerConfigMountPath  = "/etc/cache-indexer"
 	cacheIndexerConfigFileKey    = "config.yaml"
 
-	labelOpenFuyaoEngine     = "openfuyao.com/engine"
-	labelOpenFuyaoKVManager  = "openfuyao.com/kvmanager"
+	labelOpenFuyaoEngine       = "openfuyao.com/engine"
+	labelOpenFuyaoKVManager    = "openfuyao.com/kvmanager"
 	openfuyaoKVManagerMooncake = "mooncake"
-	openfuyaoEngineValueVLLM = "vllm"
-	openfuyaoPDRoleAggregate   = "aggregate"
+	openfuyaoEngineValueVLLM   = "vllm"
+	openfuyaoPDRoleAggregate     = "aggregate"
 )
 
 // cacheIndexerDiscoveryMode selects which label contract cache-indexer uses in ConfigMap.
 // KServe-linked engines are not labeled by Bridge; discovery must use KServe/llm-d keys.
-// Direct InferNexService engines use openfuyao.com/pdRole (Bridge-managed labels).
+// Direct InferNexService engines use infernex.io/pdEngineGroup or infernex.io/aggregateGroup
+// with engineValue namespace.name (see infernexEngineGroupValue).
 type cacheIndexerDiscoveryMode int
 
 const (
@@ -76,24 +77,35 @@ func (r *InferNexServiceReconciler) resolveCacheIndexerDiscoveryMode(
 	return cacheIndexerDiscoveryInsvcAggregate, nil
 }
 
-func cacheIndexerDiscoveryProfileFor(mode cacheIndexerDiscoveryMode) cacheIndexerDiscoveryProfile {
+func insvcCacheIndexerDiscoveryProfile(mode cacheIndexerDiscoveryMode, engineValue string) cacheIndexerDiscoveryProfile {
 	switch mode {
 	case cacheIndexerDiscoveryInsvcPD:
-		// L1 ingest targets prefill (kv-events); decode is excluded. "aggregate" is unused in PD but
-		// kept for parity with chart defaults (prefill + aggregate, never decode).
+		// L1 ingest targets prefill only; decode is excluded.
 		return cacheIndexerDiscoveryProfile{
-			engineKey:    labelOpenFuyaoEngine,
-			engineValue:  openfuyaoEngineValueVLLM,
+			engineKey:    labelInfernexPDEngineGroup,
+			engineValue:  engineValue,
 			pdRoleKey:    labelOpenFuyaoPDRole,
-			pdRoleValues: []string{openfuyaoPDRolePrefill, openfuyaoPDRoleAggregate},
+			pdRoleValues: []string{openfuyaoPDRolePrefill},
 		}
 	case cacheIndexerDiscoveryInsvcAggregate:
 		return cacheIndexerDiscoveryProfile{
-			engineKey:    labelOpenFuyaoEngine,
-			engineValue:  openfuyaoEngineValueVLLM,
+			engineKey:    labelInfernexAggregateGroup,
+			engineValue:  engineValue,
 			pdRoleKey:    labelOpenFuyaoPDRole,
-			pdRoleValues: []string{openfuyaoPDRolePrefill, openfuyaoPDRoleAggregate},
+			pdRoleValues: []string{openfuyaoPDRoleAggregate},
 		}
+	default:
+		return cacheIndexerDiscoveryProfile{
+			engineKey:    labelInfernexAggregateGroup,
+			engineValue:  engineValue,
+			pdRoleKey:    labelOpenFuyaoPDRole,
+			pdRoleValues: []string{openfuyaoPDRoleAggregate},
+		}
+	}
+}
+
+func cacheIndexerDiscoveryProfileFor(mode cacheIndexerDiscoveryMode) cacheIndexerDiscoveryProfile {
+	switch mode {
 	case cacheIndexerDiscoveryKServePD:
 		// KServe PD: decode shares app.kubernetes.io/component=llminferenceservice-workload with
 		// aggregate-style pods; use component=prefill suffix only (not llm-d.ai/role=decode).
@@ -112,12 +124,18 @@ func cacheIndexerDiscoveryProfileFor(mode cacheIndexerDiscoveryMode) cacheIndexe
 			pdRoleValues: []string{kserveWorkloadComponentDecode},
 		}
 	default:
-		return cacheIndexerDiscoveryProfileFor(cacheIndexerDiscoveryInsvcAggregate)
+		return cacheIndexerDiscoveryProfileFor(cacheIndexerDiscoveryKServeWorkload)
 	}
 }
 
-func cacheIndexerConfigYAML(mode cacheIndexerDiscoveryMode) string {
-	p := cacheIndexerDiscoveryProfileFor(mode)
+func cacheIndexerConfigYAML(mode cacheIndexerDiscoveryMode, namespace, name string) string {
+	var p cacheIndexerDiscoveryProfile
+	switch mode {
+	case cacheIndexerDiscoveryInsvcPD, cacheIndexerDiscoveryInsvcAggregate:
+		p = insvcCacheIndexerDiscoveryProfile(mode, infernexEngineGroupValue(namespace, name))
+	default:
+		p = cacheIndexerDiscoveryProfileFor(mode)
+	}
 	var pdRoleLines strings.Builder
 	for _, v := range p.pdRoleValues {
 		// Must indent under pdRoleValue (6 spaces) or YAML is invalid and cache-indexer ignores the file.
@@ -188,7 +206,7 @@ func (r *InferNexServiceReconciler) reconcileCacheIndexerConfigMap(
 		if cm.Data == nil {
 			cm.Data = map[string]string{}
 		}
-		cm.Data[cacheIndexerConfigFileKey] = cacheIndexerConfigYAML(mode)
+		cm.Data[cacheIndexerConfigFileKey] = cacheIndexerConfigYAML(mode, owner.Namespace, owner.Name)
 		return controllerutil.SetControllerReference(owner, cm, r.Scheme)
 	})
 	if err != nil {
@@ -219,12 +237,13 @@ func (r *InferNexServiceReconciler) pruneCacheIndexerConfigMap(
 	return r.deleteCacheIndexerConfigMap(ctx, owner)
 }
 
-// mergeAggregateInferenceWorkloadPodTemplateLabels adds openfuyao discovery labels for direct
-// InferNexService aggregate engines only (not KServe-linked workloads).
-func mergeAggregateInferenceWorkloadPodTemplateLabels(tpl *corev1.PodTemplateSpec) {
-	if tpl == nil {
+// mergeAggregateInferenceWorkloadPodTemplateLabels adds discovery labels for direct InferNexService
+// aggregate engines (not KServe-linked workloads).
+func mergeAggregateInferenceWorkloadPodTemplateLabels(tpl *corev1.PodTemplateSpec, namespace, workloadName string) {
+	if tpl == nil || strings.TrimSpace(namespace) == "" || strings.TrimSpace(workloadName) == "" {
 		return
 	}
+	mergePodTemplateLabelIfAbsent(tpl, labelInfernexAggregateGroup, infernexEngineGroupValue(namespace, workloadName))
 	mergePodTemplateLabelIfAbsent(tpl, labelOpenFuyaoEngine, openfuyaoEngineValueVLLM)
 	mergePodTemplateLabelIfAbsent(tpl, labelOpenFuyaoPDRole, openfuyaoPDRoleAggregate)
 }

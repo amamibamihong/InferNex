@@ -33,8 +33,11 @@ func TestComponentPatchHelpers(t *testing.T) {
 
 	t.Run("mergePDInferenceWorkloadPodTemplateLabels", func(t *testing.T) {
 		tpl := &corev1.PodTemplateSpec{}
-		mergePDInferenceWorkloadPodTemplateLabels(tpl, "demo", true)
-		if tpl.Labels[labelOpenFuyaoPDRole] != openfuyaoPDRolePrefill || tpl.Labels[labelOpenFuyaoPDGroup] != "demo" {
+		mergePDInferenceWorkloadPodTemplateLabels(tpl, "infernex-bridge-system", "demo", true)
+		wantGroup := infernexEngineGroupValue("infernex-bridge-system", "demo")
+		if tpl.Labels[labelInfernexPDEngineGroup] != wantGroup ||
+			tpl.Labels[labelOpenFuyaoPDRole] != openfuyaoPDRolePrefill ||
+			tpl.Labels[labelOpenFuyaoPDGroup] != "demo" {
 			t.Fatalf("unexpected pd labels: %#v", tpl.Labels)
 		}
 	})
