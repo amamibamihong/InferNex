@@ -4,5 +4,5 @@ resources:
 - manager.yaml
 images:
 - name: controller
-  newName: docker.io/xinhchen/infernex-bridge
-  newTag: "06032000"
+  newName: cr.openfuyao.cn/openfuyao/infernex-bridge
+  newTag: latest
