@@ -58,7 +58,7 @@ hermes-router:
             mode: SIMPLE         
             insecureSkipVerify: true
       retryConfig:
-        enabled: retry
+        enabled: true
         retryOn: "connect-failure,refused-stream,unavailable,cancelled,retriable-status-codes,5xx,reset"
         numRetries: 3
 
