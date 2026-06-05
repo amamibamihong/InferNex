@@ -23,7 +23,7 @@ inference-backend:
       tag: "v0.13.0"
     proxyServer:
       repository: "cr.openfuyao.cn/openfuyao/proxy-server"
-      tag: "latest"
+      tag: "26.6.0-rc.2"
 
   inferenceDevice: "huawei.com/Ascend910"
 
