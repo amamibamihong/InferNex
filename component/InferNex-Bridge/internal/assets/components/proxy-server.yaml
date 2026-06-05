@@ -3,7 +3,7 @@ template:
   spec:
     containers:
       - name: proxy-server
-        image: cr.openfuyao.cn/openfuyao/proxy-server:0.22.2
+        image: cr.openfuyao.cn/openfuyao/proxy-server:26.6.0-rc.2
         imagePullPolicy: IfNotPresent
         command: ["/bin/bash", "-c"]
         args:
