@@ -84,15 +84,72 @@ func TestServiceHelpers(t *testing.T) {
 		if p := firstContainerTargetPort("cache-indexer", nil); p.IntVal != cacheIndexerServicePort {
 			t.Fatalf("cache indexer default target port mismatch: %v", p)
 		}
-		if p := namedContainerTargetPort(tpl, "grpc", intstr.FromInt(80)); p.Type != intstr.String || p.StrVal != "grpc" {
+		if p := hermesNamedContainerTargetPort(tpl, "grpc", intstr.FromInt(80)); p.Type != intstr.String || p.StrVal != "grpc" {
 			t.Fatalf("expected named target port grpc, got %v", p)
 		}
-		if hp, ok := namedContainerPort(tpl, "grpc-health"); !ok || hp != 9003 {
+		if hp, ok := hermesNamedContainerPort(tpl, "grpc-health"); !ok || hp != 9003 {
 			t.Fatalf("expected grpc-health=9003, got %d %v", hp, ok)
 		}
 		ports := componentServicePorts(hermesRouterComponent, componentPlan{ServicePort: 9002, Template: tpl}, intstr.FromInt(9002))
 		if len(ports) != 2 {
 			t.Fatalf("expected grpc + grpc-health ports, got %v", ports)
+		}
+	})
+
+	t.Run("hermes service targets main container when tokenizer is first", func(t *testing.T) {
+		tpl := &corev1.PodTemplateSpec{
+			Spec: corev1.PodSpec{
+				Containers: []corev1.Container{
+					{Name: "tokenizer"},
+					{
+						Name: "main",
+						Ports: []corev1.ContainerPort{
+							{Name: "grpc", ContainerPort: 9002},
+							{Name: "grpc-health", ContainerPort: 9003},
+						},
+					},
+				},
+			},
+		}
+		ports := componentServicePorts(hermesRouterComponent, componentPlan{ServicePort: 9002, Template: tpl}, intstr.FromInt(8000))
+		if len(ports) < 1 || ports[0].TargetPort.StrVal != "grpc" {
+			t.Fatalf("expected grpc targetPort on main, got %#v", ports)
+		}
+	})
+
+	t.Run("hermes service ignores sidecars before and after main", func(t *testing.T) {
+		tpl := &corev1.PodTemplateSpec{
+			Spec: corev1.PodSpec{
+				Containers: []corev1.Container{
+					{Name: "tokenizer", Ports: []corev1.ContainerPort{{Name: "grpc", ContainerPort: 1}}},
+					{Name: "prediction"},
+					{
+						Name: "main",
+						Ports: []corev1.ContainerPort{
+							{Name: "grpc", ContainerPort: 9002},
+							{Name: "grpc-health", ContainerPort: 9003},
+						},
+					},
+				},
+			},
+		}
+		ports := componentServicePorts(hermesRouterComponent, componentPlan{ServicePort: 9002, Template: tpl}, intstr.FromInt(8000))
+		if len(ports) < 1 || ports[0].TargetPort.StrVal != "grpc" {
+			t.Fatalf("expected grpc on main only, got %#v", ports)
+		}
+	})
+
+	t.Run("hermes service falls back when main missing", func(t *testing.T) {
+		tpl := &corev1.PodTemplateSpec{
+			Spec: corev1.PodSpec{
+				Containers: []corev1.Container{
+					{Name: "epp", Ports: []corev1.ContainerPort{{Name: "grpc", ContainerPort: 9002}}},
+				},
+			},
+		}
+		ports := componentServicePorts(hermesRouterComponent, componentPlan{ServicePort: 9002, Template: tpl}, intstr.FromInt(8000))
+		if len(ports) < 1 || ports[0].TargetPort.IntVal != 8000 {
+			t.Fatalf("expected numeric fallback without main, got %#v", ports)
 		}
 	})
 }

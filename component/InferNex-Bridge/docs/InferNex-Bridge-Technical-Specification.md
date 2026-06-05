@@ -182,6 +182,23 @@ cache-indexer **0.22+** 仅从 ConfigMap `<InferNexService名>-cache-indexer-con
 
 ---
 
+## 附录 D：Hermes Router 模板契约（`router.template`）
+
+启用 `spec.intelligentGatewayRouting.router` 时，InferNex-Bridge **Admission Webhook** 与 **Service reconcile** 共用下列约定（详见 `component-runtime-matrix.md` § Hermes Router）：
+
+| 项 | 要求 |
+| --- | --- |
+| EPP 容器名 | **`main`**（固定；不可仅用 `epp` 或依赖 `containers[0]`） |
+| EPP 命名端口 | **`grpc`**，`containerPort > 0`（常见 `9002`） |
+| 可选健康端口 | `grpc-health`（若声明，Bridge 会为 Service 增加第二端口） |
+| Sidecar | `tokenizer`、`prediction` 等任意名称与顺序；**不得**承载 `grpc` 作为 EPP 入口 |
+
+**原因**：`EndpointPickerRef` 经 `<infsvc-name>-hermes-router` Service 的 `targetPort` 访问 Pod；若按列表首容器解析端口，tokenizer 在前时会把 `targetPort` 写成 `8000`，Envoy `ext_proc` 连接失败，对外请求常表现为 **HTTP 500 空体**。
+
+**KServe `LLMInferenceService` 路径**：scheduler 模板由 KServe 调和；Bridge 附录 A 补丁保留 `main` 命名。直连 `InferNexService` 时用户须在 `router.template` 中显式满足上表。
+
+---
+
 ## 附录 B：默认镜像版本
 
 以 Chart release（`internal/assets` + chart 模板）为准。除下表列出的版本/镜像外，其它版本暂未经过验证。
