@@ -2,8 +2,8 @@ apiVersion: v2
 name: inference-gateway-crds
 description: A Helm chart for Custom Resource Definitions (CRDs) used by infernex
 type: application
-version: 0.0.0-latest
-appVersion: latest
+version: 26.6.0-rc.2
+appVersion: 26.6.0-rc.2
 keywords:
   - crd
   - custom-resource-definition
