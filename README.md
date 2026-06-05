@@ -16,7 +16,8 @@
 <hr>
 
 ## Updates
-
+ - [26-06] 推理后端切换为 LeaderWorkerSet（LWS）部署编排，原生支持多 DP 协同；PD-Orchestrator 的 elastic-scaler 新增 APA 扩缩算法，支持多样指标扩缩；Hermes-router 新增基于算力饱和度与时延预测的路由策略；cache-indexer 实现 L3 级 KV-aware 感知，与 Mooncake 联动支撑全局 KVCache 索引；eagle-eye 新增权重分发及灵衢网络动态指标获取；InferNex 新增 Helm 部署前置校验工具，覆盖 NPU 驱动、硬件资源及网络通信等环境检查，提前发现部署风险。
+ - [26-05] 新增 InferNex-Bridge 组件，兼容 KServe 接入 InferNex 推理套件，支持 LLMInferenceService 与 InferNexService 双 CRD 声明式部署，适配层自动完成编排与路由打通。
  - [26-03] 新增PD-Orchestrator组件，支持动态PD组扩缩容；智能路由新增容灾能力，包含自动切流、故障感知以及请求重试；推理后端组件重构更新，支持配置不同版本vLLM推理引擎、非huggingface模型。
  - [25-12] 新增推理可观测子组件；智能路由基于GIE基础框架实现网关插件。
  - [25-09] 发布AI推理集成部署alpha版本！支持KVCache aware等策略的智能路由Hermes-router、xPyD分离模式推理引擎、全局KVCache元数据管理、Mooncake分布式KVCache管理体系集成等特性。
@@ -26,7 +27,7 @@
 
 **智能路由系统（Hermes-router）**：基于GIE基础框架实现的网关插件，具备动态请求分发与负载均衡能力；支持多样化算力负载感知、KV命中感知、请求压力感知、请求长度感知、语义感知等多维度感知能力，用户可利用内置的策略扩展（KVCache aware策略、PD长短请求分桶策略）实现推理请求的最佳节点路由。
 
-**xPyD分离推理引擎**：基于vLLM高性能推理引擎构建的AI推理后端，支持xPyD架构、推理节点自动发现（Proxy Server）、Mooncake KVCache存储及多实例灵活部署。
+**xPyD分离推理引擎**：基于 vLLM 高性能推理引擎构建的 AI 推理后端，支持 xPyD 架构、推理节点自动发现（Proxy Server）、Mooncake KVCache 存储及多实例灵活部署；推理引擎由 LeaderWorkerSet（LWS）承载部署，原生支持多 DP 协同，并可通过 `dataParallelSize` 与 `dataParallelSizeLocal` 配置 DP 负载均衡策略。
 
 **PD-Orchestrator**：面向PD分离场景的弹性编排组件，集成潮汐算法、扩缩容决策框架与动态PD组扩缩容能力，支持指标与事件驱动的资源伸缩、成组及组内按比例或自定义策略伸缩，并开放用户自定义决策与资源管理逻辑扩展。
 
@@ -47,12 +48,18 @@
 | Hermes-router | latest | 可选 | 智能路由系统 |
 | cache-indexer | latest | 可选 |分布式全局KVCache元数据管理组件 |
 | eagle-eye | latest | 可选 |可观测体系 |
-| vLLM-Ascend |0.13.0 | 可选 | 推理引擎框架。用户可配置其他版本vLLM-Ascend镜像。 |
-| Mooncake |0.3.7.post2 | 可选 | 分布式KVCache管理。随vLLM-Ascend镜像版本变动。 |
+| vLLM-Ascend |0.18.0 | 可选 | 推理引擎框架。用户可配置其他版本vLLM-Ascend镜像。 |
+| Mooncake |0.3.8 | 可选 | 分布式KVCache管理。随vLLM-Ascend镜像版本变动。 |
 
 > 注：部分组件为可选组件，需通过配置启用。详细配置请参考[详细配置](#详细配置)章节。
 
 ## Quick Start
+
+### 前置依赖
+- Kubernetes v1.29.0及以上版本（推荐 v1.33.0及以上）。
+- 已安装[npu-operator](https://gitcode.com/openFuyao/npu-operator)组件。
+- 已安装[LWS](https://lws.sigs.k8s.io/docs/installation/)组件，。
+- 集群中需要安装metrics server v0.8.0及以上版本。
 
 ### Helm部署
 
@@ -60,13 +67,13 @@
     ```bash
     helm pull oci://cr.openfuyao.cn/charts/infernex --version xxx
     ```
-    其中`xxx`需替换为具体项目安装包版本，如`0.22.1`。拉取得到的安装包为压缩包形式。
+    其中`xxx`需替换为具体项目安装包版本，如`0.0.0-latest`。拉取得到的安装包为压缩包形式。
 
 2. 解压安装包。
     ```bash
     tar -xzvf infernex-xxx.tgz
     ```
-    其中`xxx`需替换为具体项目安装包版本，如`0.22.1`。
+    其中`xxx`需替换为具体项目安装包版本，如`0.0.0-latest`。
 
 3. 安装部署。
 
