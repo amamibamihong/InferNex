@@ -17,7 +17,7 @@
 
 ## Overview
 
-InferNex-Bridge 是 InferNex 接入 KServe 的**适配层**（Controller + Webhook），按推理实例部署并调和 Mooncake、cache-indexer、PD-Orchestrator、Eagle-Eye 等增强组件。提供 **KServe + InferNex-Bridge** 与 **`InferNexService` 直连** 两种部署形式，与 [InferNex 主 chart](../../README.md) 的一键 Helm 全栈安装为不同入口。
+InferNex-Bridge 是 InferNex 接入 KServe 的**适配层**（Controller + Webhook），按推理实例部署并调和 Mooncake、cache-indexer、PD-Orchestrator、Eagle-Eye 等增强组件。提供两种部署形式：一是 **KServe + InferNex-Bridge**，通过 `LLMInferenceService` 声明推理实例；二是 **`InferNexService` 直连**，由 InferNex-Bridge 统一编排，不经过 KServe。与 [InferNex 主 chart](../../README.md) 的一键 Helm 全栈安装为不同入口。
 
 
 | 入口                    | 触发条件                          | 推理 Engine / Hermes 路由  | 增强组件（Mooncake、cache-indexer、PD-Orchestrator、Eagle-Eye 等） |
