@@ -41,7 +41,7 @@ spec:
           - name: mooncake-config
             mountPath: /app
       - name: huggingface-download
-        image: cr.openfuyao.cn/openfuyao/huggingface-download:latest
+        image: cr.openfuyao.cn/openfuyao/huggingface-download:26.6.0-rc.2
         imagePullPolicy: IfNotPresent
         command:
           - hf
@@ -261,7 +261,7 @@ spec:
             - name: mooncake-config
               mountPath: /app
         - name: huggingface-download
-          image: cr.openfuyao.cn/openfuyao/huggingface-download:latest
+          image: cr.openfuyao.cn/openfuyao/huggingface-download:26.6.0-rc.2
           imagePullPolicy: IfNotPresent
           command:
             - hf

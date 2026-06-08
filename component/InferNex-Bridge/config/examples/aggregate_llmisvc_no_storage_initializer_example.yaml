@@ -262,7 +262,7 @@ spec:
         serviceAccountName: qwen3-8b-ascend-single-epp-sa
         containers:
           - name: tokenizer
-            image: cr.openfuyao.cn/openfuyao/hermes-router-tokenizer:0.23.0
+            image: cr.openfuyao.cn/openfuyao/hermes-router-tokenizer:26.6.0-rc.2
             imagePullPolicy: IfNotPresent
             args:
               - --socket-path
@@ -286,7 +286,7 @@ spec:
               - name: tokenizer-cache
                 mountPath: /workspace/.cache/huggingface/hub
           - name: main
-            image: cr.openfuyao.cn/openfuyao/hermes-router:0.23.0
+            image: cr.openfuyao.cn/openfuyao/hermes-router:26.6.0-rc.2
             imagePullPolicy: IfNotPresent
             ports:
               - containerPort: 9002
