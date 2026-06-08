@@ -61,13 +61,14 @@ func TestLoadManagedComponent(t *testing.T) {
 		}
 	})
 
-	t.Run("cache-indexer and elastic-scaler use 0.22.0 with webhook args", func(t *testing.T) {
+	t.Run("cache-indexer and elastic-scaler use release image tag with webhook args", func(t *testing.T) {
 		t.Parallel()
+		const releaseTag = "26.6.0-rc.2"
 		ci, err := LoadManagedComponent("cache-indexer")
 		if err != nil {
 			t.Fatalf("LoadManagedComponent(cache-indexer) error: %v", err)
 		}
-		if !strings.Contains(ci.Template.Spec.Containers[0].Image, ":0.22.0") {
+		if !strings.Contains(ci.Template.Spec.Containers[0].Image, ":"+releaseTag) {
 			t.Fatalf("unexpected cache-indexer image: %s", ci.Template.Spec.Containers[0].Image)
 		}
 		es, err := LoadManagedComponent("pd-orchestrator-elastic-scaler")
@@ -75,7 +76,7 @@ func TestLoadManagedComponent(t *testing.T) {
 			t.Fatalf("LoadManagedComponent(elastic-scaler) error: %v", err)
 		}
 		c := es.Template.Spec.Containers[0]
-		if !strings.Contains(c.Image, ":0.22.0") {
+		if !strings.Contains(c.Image, ":"+releaseTag) {
 			t.Fatalf("unexpected elastic-scaler image: %s", c.Image)
 		}
 		foundWebhook := false
