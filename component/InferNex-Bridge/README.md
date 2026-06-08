@@ -1,135 +1,75 @@
-# infernex-bridge
-// TODO(user): Add simple overview of use/purpose
 
-## Description
-// TODO(user): An in-depth paragraph about your project and overview of use
+<div align="center">
+  <h1 align="center">
+      InferNex-Bridge
+  </h1>
 
-## Getting Started
+  <p><b>InferNex 接入 KServe 的适配层，支持双 CRD 声明式部署</b></p>
 
-### Prerequisites
-- go version v1.24.6+
-- docker version 17.03+.
-- kubectl version v1.11.3+.
-- Access to a Kubernetes v1.11.3+ cluster.
+[![Docs](https://img.shields.io/badge/docs-live-brightgreen)](https://gitcode.com/openFuyao/sig-ai-inference/blob/main/docs/zh/ai_inference_infernex/user_guide/ai_inference_infernex_bridge.md)
+[![License](https://img.shields.io/badge/License-Mulan_PSL_v2-blue.svg)](../../LICENSE)
+[![Helm](https://img.shields.io/badge/Helm-chart-00a1d6.svg)](https://gitcode.com/openFuyao/sig-ai-inference/blob/main/docs/zh/ai_inference_infernex/user_guide/ai_inference_infernex_bridge.md#%E5%BC%80%E5%A7%8B%E5%AE%89%E8%A3%85)
+[![KServe](https://img.shields.io/badge/KServe-LLMInferenceService-326ce5.svg)](https://kserve.github.io/website/docs/0.17/install/llmisvc-install)
 
-### To Deploy on the cluster
-**Build and push your image to the location specified by `IMG`:**
+</div>
 
-```sh
-make docker-build docker-push IMG=<some-registry>/infernex-bridge:tag
+<hr>
+
+## Overview
+
+InferNex-Bridge 是 InferNex 接入 KServe 的**控制面适配层**（Controller + Webhook），负责调和增强组件，本身不是 Mooncake、cache-indexer 等运行时组件。提供 **KServe + InferNex-Bridge** 与 **`InferNexService` 直连** 两种部署形式，与 [InferNex 主 chart](../../README.md) 的一键 Helm 全栈安装为不同入口。
+
+| 入口 | 触发条件 | 推理 Engine / Hermes 路由 | 增强组件（Mooncake、cache-indexer、PD-Orchestrator、Eagle-Eye 等） |
+|------|----------|---------------------------|------------------------------------------------------------------|
+| `LLMInferenceService` | `infernex.io/runtime: "true"` | **KServe** 部署 | **InferNex-Bridge** 部署 |
+| `InferNexService` | 无 `spec.sourceRef` | **InferNex-Bridge** 部署 | **InferNex-Bridge** 部署 |
+
+增强组件能力范围与 [InferNex 集成部署](https://gitcode.com/openFuyao/sig-ai-inference/blob/main/docs/zh/ai_inference_infernex/user_guide/ai_inference_infernex.md) 一致。架构与责任边界见 [OFEP-0040](https://gitcode.com/openFuyao/ofep/blob/main/ofeps/sig-ai-inference/0040-ofep-Infernex%E6%8E%A5%E5%85%A5kserve%E9%80%82%E9%85%8D%E5%B1%82.md)、[技术规格](docs/InferNex-Bridge-Technical-Specification.md)。
+
+## Quick Start
+
+### 前置依赖
+
+- Kubernetes 集群，`kubectl`、Helm v3+。
+- **KServe 路径**：KServe 0.17.0–0.19.0；网关访问时需 Envoy Gateway 及 Gateway API、GIE 相关 CRD。
+- **推理集群**：NPU Operator、LWS 等，详见 [InferNex 用户手册 — 前提条件](https://gitcode.com/openFuyao/sig-ai-inference/blob/main/docs/zh/ai_inference_infernex/user_guide/ai_inference_infernex.md#%E5%89%8D%E6%8F%90%E6%9D%A1%E4%BB%B6)。
+
+### Helm 部署
+
+```bash
+# 源码
+git clone https://gitcode.com/openFuyao/InferNex.git
+cd InferNex/component/InferNex-Bridge
+helm upgrade --install infernex-bridge ./chart/infernex-bridge \
+  -n infernex-bridge-system --create-namespace --wait --timeout 10m
+
+# OCI（推荐）
+helm upgrade --install infernex-bridge oci://cr.openfuyao.cn/charts/infernex-bridge \
+  --version <chart-version> \
+  -n infernex-bridge-system --create-namespace --wait --timeout 10m
 ```
 
-**NOTE:** This image ought to be published in the personal registry you specified.
-And it is required to have access to pull the image from the working environment.
-Make sure you have the proper permission to the registry if the above commands don’t work.
+### 验证部署
 
-**Install the CRDs into the cluster:**
-
-```sh
-make install
+```bash
+kubectl get pods,svc -n infernex-bridge-system
+kubectl get mutatingwebhookconfiguration,validatingwebhookconfiguration | grep infernex-bridge
 ```
 
-**Deploy the Manager to the cluster with the image specified by `IMG`:**
+Webhook 与证书就绪后再创建推理实例。安装参数、卸载及实例部署详见 [InferNex Bridge 用户手册](https://gitcode.com/openFuyao/sig-ai-inference/blob/main/docs/zh/ai_inference_infernex/user_guide/ai_inference_infernex_bridge.md)。
 
-```sh
-make deploy IMG=<some-registry>/infernex-bridge:tag
+### 部署示例
+
+KServe 路径在 `LLMInferenceService` 上设置 `infernex.io/runtime: "true"`；直连路径使用 `InferNexService` + `InferNexServiceConfig`。
+
+| 模式 | 示例 |
+|------|------|
+| LLMISVC 聚合 | [aggregate_llmisvc_no_storage_initializer_example.yaml](config/examples/aggregate_llmisvc_no_storage_initializer_example.yaml) |
+| LLMISVC P/D | [pd_llmisvc_no_storage_initializer_example.yaml](config/examples/pd_llmisvc_no_storage_initializer_example.yaml) |
+| InferNexService 聚合 | [aggregate_infernexservice_example.yaml](config/examples/aggregate_infernexservice_example.yaml) |
+| InferNexService P/D | [pd_infernexservice_example.yaml](config/examples/pd_infernexservice_example.yaml) |
+
+```bash
+cd InferNex/component/InferNex-Bridge/config/examples
+kubectl apply -f <example>.yaml
 ```
-
-> **NOTE**: If you encounter RBAC errors, you may need to grant yourself cluster-admin
-privileges or be logged in as admin.
-
-**Create instances of your solution**
-You can apply the samples (examples) from the config/sample:
-
-```sh
-kubectl apply -k config/samples/
-```
-
->**NOTE**: Ensure that the samples has default values to test it out.
-
-### To Uninstall
-**Delete the instances (CRs) from the cluster:**
-
-```sh
-kubectl delete -k config/samples/
-```
-
-**Delete the APIs(CRDs) from the cluster:**
-
-```sh
-make uninstall
-```
-
-**UnDeploy the controller from the cluster:**
-
-```sh
-make undeploy
-```
-
-## Project Distribution
-
-Following the options to release and provide this solution to the users.
-
-### By providing a bundle with all YAML files
-
-1. Build the installer for the image built and published in the registry:
-
-```sh
-make build-installer IMG=<some-registry>/infernex-bridge:tag
-```
-
-**NOTE:** The makefile target mentioned above generates an 'install.yaml'
-file in the dist directory. This file contains all the resources built
-with Kustomize, which are necessary to install this project without its
-dependencies.
-
-2. Using the installer
-
-Users can just run 'kubectl apply -f <URL for YAML BUNDLE>' to install
-the project, i.e.:
-
-```sh
-kubectl apply -f https://raw.githubusercontent.com/<org>/infernex-bridge/<tag or branch>/dist/install.yaml
-```
-
-### By providing a Helm Chart
-
-1. Build the chart using the optional helm plugin
-
-```sh
-kubebuilder edit --plugins=helm/v2-alpha
-```
-
-2. See that a chart was generated under 'dist/chart', and users
-can obtain this solution from there.
-
-**NOTE:** If you change the project, you need to update the Helm Chart
-using the same command above to sync the latest changes. Furthermore,
-if you create webhooks, you need to use the above command with
-the '--force' flag and manually ensure that any custom configuration
-previously added to 'dist/chart/values.yaml' or 'dist/chart/manager/manager.yaml'
-is manually re-applied afterwards.
-
-## Contributing
-// TODO(user): Add detailed information on how you would like others to contribute to this project
-
-**NOTE:** Run `make help` for more information on all potential `make` targets
-
-More information can be found via the [Kubebuilder Documentation](https://book.kubebuilder.io/introduction.html)
-
-## License
-
-Copyright 2026.
-
-Licensed under the Apache License, Version 2.0 (the "License");
-you may not use this file except in compliance with the License.
-You may obtain a copy of the License at
-
-    http://www.apache.org/licenses/LICENSE-2.0
-
-Unless required by applicable law or agreed to in writing, software
-distributed under the License is distributed on an "AS IS" BASIS,
-WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-See the License for the specific language governing permissions and
-limitations under the License.
-

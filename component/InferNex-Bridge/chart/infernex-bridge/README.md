@@ -1,5 +1,7 @@
 # infernex-bridge Helm Chart
 
+组件定位、双部署入口与完整安装说明见上级 [InferNex-Bridge README](../../README.md)。
+
 This chart installs:
 
 - InferNex Bridge controller Deployment
