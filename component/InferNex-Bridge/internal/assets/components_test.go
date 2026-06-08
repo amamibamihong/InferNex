@@ -61,22 +61,22 @@ func TestLoadManagedComponent(t *testing.T) {
 		}
 	})
 
-	t.Run("cache-indexer and elastic-scaler use 0.22.0 with webhook args", func(t *testing.T) {
+	t.Run("cache-indexer and elastic-scaler bundle openfuyao images with webhook args", func(t *testing.T) {
 		t.Parallel()
 		ci, err := LoadManagedComponent("cache-indexer")
 		if err != nil {
 			t.Fatalf("LoadManagedComponent(cache-indexer) error: %v", err)
 		}
-		if !strings.Contains(ci.Template.Spec.Containers[0].Image, ":0.22.0") {
-			t.Fatalf("unexpected cache-indexer image: %s", ci.Template.Spec.Containers[0].Image)
+		if tag, ok := openfuyaoImageTag(ci.Template.Spec.Containers[0].Image, "cache-indexer"); !ok {
+			t.Fatalf("unexpected cache-indexer image: %s (tag %q)", ci.Template.Spec.Containers[0].Image, tag)
 		}
 		es, err := LoadManagedComponent("pd-orchestrator-elastic-scaler")
 		if err != nil {
 			t.Fatalf("LoadManagedComponent(elastic-scaler) error: %v", err)
 		}
 		c := es.Template.Spec.Containers[0]
-		if !strings.Contains(c.Image, ":0.22.0") {
-			t.Fatalf("unexpected elastic-scaler image: %s", c.Image)
+		if tag, ok := openfuyaoImageTag(c.Image, "elastic-scaler"); !ok {
+			t.Fatalf("unexpected elastic-scaler image: %s (tag %q)", c.Image, tag)
 		}
 		foundWebhook := false
 		for _, arg := range c.Args {
@@ -100,5 +100,20 @@ func TestLoadManagedComponent(t *testing.T) {
 			}
 		}
 	})
+}
+
+// openfuyaoImageTag checks bundled asset images use the openfuyao registry/repo and a non-empty tag.
+// Tag value is intentionally not pinned so master (e.g. 0.22.0) and release branches can diverge.
+func openfuyaoImageTag(image, component string) (string, bool) {
+	const prefix = "cr.openfuyao.cn/openfuyao/"
+	if !strings.HasPrefix(image, prefix) {
+		return "", false
+	}
+	rest := strings.TrimPrefix(image, prefix)
+	name, tag, ok := strings.Cut(rest, ":")
+	if !ok || name != component || strings.TrimSpace(tag) == "" {
+		return "", false
+	}
+	return tag, true
 }
 

@@ -1,18 +1,5 @@
-# InferNex-Bridge config example — aggregate Mooncake (synced with insvc_yaml/rc3/insvc-aggregate-rc3.yaml).
-# Minimal Mooncake aggregate example (InferNexService + custom InferNexServiceConfig).
-# - This file keeps only spec.engine (vLLM + Mooncake init/volumes). Cache indexer, Mooncake master/redis,
-#   PD orchestrator, eagleEye, etc. are merged from chart defaults InferNexServiceConfig
-#   infernex-default-aggregate after baseRefs (controller mergePlatformDefaultTemplates).
-# - InferNexService: baseRefs, model, and intelligentGatewayRouting.router (Hermes). Keep router.enabled true:
-#   the controller deploys the router workload and reconciles Gateway/HTTPRoute/InferencePool so traffic
-#   reaches the inference engine; turning it off would break that path unless you bring your own ingress.
-# Prerequisites: Helm templates.installDefaultConfigs so infernex-default-* exists in template namespace;
-#   Gateway API + inference extension CRDs; GatewayClass 'envoy'. Engine: no infernex-engine-tls volume (same as
-#   InferNex vllm.baseMounts — use image CA for HTTPS; optional Secret only if you need custom CA / mTLS).
-# Namespace must match infernexBridge.operator.templateNamespace (INFERNEX_TEMPLATE_NAMESPACE).
-# Adjust nodeName, hostPath volumes, images, and Hermes pool/cache-indexer DNS for your cluster.
-# rc3 KServe path: llmisvc-aggregate-rc3.yaml (serving.kserve.io/v1alpha2, router on LLMInferenceService).
-# Standalone InferNex path (this file): infernex.infernex.io/v1alpha1.
+# InferNex-Bridge example — Mooncake aggregate InferNexService (infernex.infernex.io/v1alpha1).
+# Engine in InferNexServiceConfig; Hermes router/tokenizer in intelligentGatewayRouting.
 #
 apiVersion: infernex.infernex.io/v1alpha1
 kind: InferNexServiceConfig
