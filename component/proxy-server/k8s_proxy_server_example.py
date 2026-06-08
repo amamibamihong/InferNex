@@ -45,6 +45,15 @@ class ServiceRequest:
     retry_interval: float = 1
 
 
+@dataclass(frozen=True)
+class BackendEndpoint:
+    host: str
+    port: int
+    pod_name: str
+    group_id: str
+    role: str
+
+
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
@@ -80,8 +89,8 @@ class VllmServiceDiscovery:
         self.prefiller_port_name = args.prefiller_port_name
         self.decoder_port_name = args.decoder_port_name
 
-        self._prefiller_endpoints: List[Tuple[str, int]] = []
-        self._decoder_endpoints: List[Tuple[str, int]] = []
+        self._prefiller_endpoints: List[BackendEndpoint] = []
+        self._decoder_endpoints: List[BackendEndpoint] = []
         self._lock = threading.Lock()
         self._running = False
         self._thread: Optional[threading.Thread] = None
@@ -103,8 +112,23 @@ class VllmServiceDiscovery:
             )
             return
 
-        self._core_v1 = k8s_client.CoreV1Api()
+        configuration = k8s_client.Configuration.get_default_copy()
+        self._normalize_k8s_bearer_token_config(configuration)
+        k8s_client.Configuration.set_default(configuration)
+        self._core_v1 = k8s_client.CoreV1Api(k8s_client.ApiClient(configuration))
         self.start()
+
+    @staticmethod
+    def _normalize_k8s_bearer_token_config(configuration) -> None:
+        token = configuration.api_key.get("authorization")
+        if "BearerToken" in configuration.api_key or not token:
+            return
+
+        if token.lower().startswith("bearer "):
+            token = token.split(" ", 1)[1]
+
+        configuration.api_key["BearerToken"] = token
+        configuration.api_key_prefix["BearerToken"] = "Bearer"
 
 
     def start(self) -> None:
@@ -123,11 +147,11 @@ class VllmServiceDiscovery:
             self._thread.join(timeout=5)
             logger.info("K8s vLLM service discovery stopped.")
 
-    def get_prefiller_instances(self) -> List[Tuple[str, int]]:
+    def get_prefiller_instances(self) -> List[BackendEndpoint]:
         with self._lock:
             return list(self._prefiller_endpoints)
 
-    def get_decoder_instances(self) -> List[Tuple[str, int]]:
+    def get_decoder_instances(self) -> List[BackendEndpoint]:
         with self._lock:
             return list(self._decoder_endpoints)
 
@@ -185,11 +209,11 @@ class VllmServiceDiscovery:
                 # prefer named port
                 for port in target.ports:
                     if getattr(port, "name", None) and port.name.lower() == port_name:
-                        logger.debug("Found named port '%s' with value %s for container %s", 
+                        logger.debug("Found named port '%s' with value %s for container %s",
                             port.name, port.container_port, target.name)
                         return port.container_port
                 # otherwise first port
-                logger.debug("Using first port %s for container %s", 
+                logger.debug("Using first port %s for container %s",
                     target.ports[0].container_port, target.name)
                 return target.ports[0].container_port
             return default_port
@@ -212,35 +236,44 @@ class VllmServiceDiscovery:
                 return f"Ready={condition.status}"
         return "Ready=Unknown"
 
+    @staticmethod
+    def _endpoint_from_pod(pod, port: int, role: str) -> BackendEndpoint:
+        labels = getattr(pod.metadata, "labels", None) or {}
+        return BackendEndpoint(
+            host=pod.status.pod_ip,
+            port=port,
+            pod_name=getattr(pod.metadata, "name", pod.status.pod_ip),
+            group_id=labels.get("openfuyao.com/pdGroupID", ""),
+            role=role,
+        )
+
     def _discovery_once(self) -> None:
         if not K8S_AVAILABLE or not hasattr(self, "_core_v1"):
             return
 
         try:
-            prefiller_eps: List[Tuple[str, int]] = []
-            decoder_eps: List[Tuple[str, int]] = []
+            prefiller_eps: List[BackendEndpoint] = []
+            decoder_eps: List[BackendEndpoint] = []
 
             # Prefillers
             pods = self._list_pods(self.prefiller_labels)
             for pod in pods.items:
                 if pod.status.phase != "Running":
                     continue
-                ip = pod.status.pod_ip
                 port = self._resolve_container_port(
                     pod, self.prefiller_container, self.prefiller_port_name
                 )
-                prefiller_eps.append((ip, port))
+                prefiller_eps.append(self._endpoint_from_pod(pod, port, "prefill"))
 
             # Decoders
             pods = self._list_pods(self.decoder_labels)
             for pod in pods.items:
                 if pod.status.phase != "Running":
                     continue
-                ip = pod.status.pod_ip
                 port = self._resolve_container_port(
                     pod, self.decoder_container, self.decoder_port_name
                 )
-                decoder_eps.append((ip, port))
+                decoder_eps.append(self._endpoint_from_pod(pod, port, "decode"))
 
             with self._lock:
                 self._prefiller_endpoints = prefiller_eps
@@ -266,9 +299,13 @@ class VllmServiceDiscovery:
 class ServerState:
     """Single backend node (prefiller / decoder)."""
 
-    def __init__(self, host: str, port: int):
+    def __init__(self, host: str, port: int, pod_name: str = "",
+                 group_id: str = "", role: str = ""):
         self.host = host
         self.port = port
+        self.pod_name = pod_name or f"{host}:{port}"
+        self.group_id = group_id
+        self.role = role
         self.url = f"http://{host}:{port}"
         self.client = httpx.AsyncClient(
             timeout=None,
@@ -294,19 +331,30 @@ class BackendPool:
         self._heap: List[Tuple[float, str]] = []
         self._lock = threading.Lock()
 
-    def sync_from_endpoints(self, endpoints: List[Tuple[str, int]]) -> None:
+    def sync_from_endpoints(self, endpoints: List[BackendEndpoint]) -> None:
         """Reconcile current nodes with the given endpoint list."""
         with self._lock:
-            desired = {f"{h}:{p}" for h, p in endpoints}
+            desired = {f"{endpoint.host}:{endpoint.port}" for endpoint in endpoints}
 
             # Add new nodes
-            for host, port in endpoints:
-                key = f"{host}:{port}"
+            for endpoint in endpoints:
+                key = f"{endpoint.host}:{endpoint.port}"
                 if key not in self.servers:
-                    self.servers[key] = ServerState(host, port)
+                    self.servers[key] = ServerState(
+                        endpoint.host,
+                        endpoint.port,
+                        endpoint.pod_name,
+                        endpoint.group_id,
+                        endpoint.role,
+                    )
                     logger.info("Added %s node %s", self.role, key)
                     # Directly push into heap since membership changes are infrequent
                     heapq.heappush(self._heap, (0.0, key))
+                else:
+                    server = self.servers[key]
+                    server.pod_name = endpoint.pod_name or key
+                    server.group_id = endpoint.group_id
+                    server.role = endpoint.role
 
             existing = set(self.servers.keys())
 
@@ -899,50 +947,118 @@ async def _proxy_openai_request(api_path: str, request: Request):
         raise
 
 
-async def _forward_metrics(prefiller_key: str, request: Request,
-                           max_retries: int, retry_interval: float):
-    """Forward /metrics call to a specific prefiller node as a streaming response."""
-    node = router.prefillers[prefiller_key]
+def _escape_prometheus_label_value(value: str) -> str:
+    return str(value).replace("\\", "\\\\").replace("\n", "\\n").replace('"', '\\"')
+
+
+def _prometheus_sample_name_end(line: str) -> Optional[int]:
+    if not line or line.startswith("#"):
+        return None
+    label_start = line.find("{")
+    first_space = line.find(" ")
+    if label_start == -1 or (first_space != -1 and first_space < label_start):
+        return first_space if first_space != -1 else None
+
+    in_quotes = False
+    escaped = False
+    for idx in range(label_start + 1, len(line)):
+        char = line[idx]
+        if escaped:
+            escaped = False
+            continue
+        if char == "\\":
+            escaped = True
+            continue
+        if char == '"':
+            in_quotes = not in_quotes
+            continue
+        if char == "}" and not in_quotes:
+            return idx + 1
+    return None
+
+
+def _append_prometheus_labels(line: str, labels: Dict[str, str]) -> str:
+    name_end = _prometheus_sample_name_end(line)
+    if name_end is None:
+        return line
+
+    metric = line[:name_end]
+    suffix = line[name_end:]
+    extra_labels = ",".join(
+        f'{name}="{_escape_prometheus_label_value(value)}"'
+        for name, value in labels.items()
+    )
+    if metric.endswith("}"):
+        return f"{metric[:-1]},{extra_labels}}}{suffix}"
+    return f"{metric}{{{extra_labels}}}{suffix}"
+
+
+def _merge_prometheus_metrics(metrics_by_node: List[Tuple[str, str, object]]) -> str:
+    output_lines: List[str] = []
+    emitted_metadata = set()
+
+    for key, text, node in metrics_by_node:
+        labels = {
+            "pod": getattr(node, "pod_name", key),
+            "group_id": getattr(node, "group_id", ""),
+            "role": getattr(node, "role", ""),
+        }
+        for line in text.splitlines():
+            if line.startswith("# HELP ") or line.startswith("# TYPE "):
+                parts = line.split(maxsplit=3)
+                metadata_key = tuple(parts[:3])
+                if metadata_key in emitted_metadata:
+                    continue
+                emitted_metadata.add(metadata_key)
+                output_lines.append(line)
+                continue
+            output_lines.append(_append_prometheus_labels(line, labels))
+
+    return "\n".join(output_lines) + "\n"
+
+
+async def _fetch_metrics(key: str, node, headers: Dict[str, str],
+                         max_retries: int, retry_interval: float) -> Tuple[str, str, object]:
+    """Fetch /metrics from a backend node with the same retry policy as other calls."""
+    attempt = 0
+    while attempt < max_retries:
+        attempt += 1
+        try:
+            resp = await node.client.get("/metrics", headers=headers)
+            resp.raise_for_status()
+            return key, resp.text, node
+        except (httpx.RequestError, httpx.HTTPStatusError) as exc:
+            logger.warning("Metrics attempt %s failed for node %s: %s",
+                           attempt, key, exc)
+            if attempt >= max_retries:
+                logger.error("Metrics exhausted retries (%s) on node %s",
+                             max_retries, key)
+                raise
+            await asyncio.sleep(retry_interval)
+
+    raise RuntimeError(f"Metrics exhausted retries ({max_retries}) on node {key}")
+
+
+async def _aggregate_metrics(request: Request, max_retries: int,
+                             retry_interval: float) -> Response:
+    """Fetch and combine /metrics from all prefiller and decoder nodes."""
+    if router is None:
+        raise HTTPException(status_code=503, detail="Proxy is initializing")
+
     headers = dict(request.headers)
     headers.pop("host", None)
     headers.pop("content-length", None)
-
-    async def metrics_stream():
-        """Open a streaming connection to the prefiller and relay bytes to the client."""
-        attempt = 0
-
-        while attempt < max_retries:
-            attempt += 1
-            try:
-                async with node.client.stream("GET", "/metrics",
-                                              headers=headers) as resp:
-                    resp.raise_for_status()
-
-                    # Yield an empty chunk to allow StreamingResponse to see media_type early
-                    yield b""
-
-                    async for chunk in resp.aiter_bytes():
-                        if chunk:
-                            yield chunk
-                    return
-            except (httpx.RequestError, httpx.HTTPStatusError) as exc:
-                logger.warning(
-                    "Metrics attempt %s failed for prefiller %s: %s",
-                    attempt,
-                    prefiller_key,
-                    exc,
-                )
-                if attempt >= max_retries:
-                    logger.error(
-                        "Metrics exhausted retries (%s) on prefiller %s",
-                        max_retries,
-                        prefiller_key,
-                    )
-                    raise
-                await asyncio.sleep(retry_interval)
-
-    # We don't know the final content-type until inside the generator, so default here.
-    return StreamingResponse(metrics_stream(), media_type="application/json")
+    nodes = list(router.prefillers.items()) + list(router.decoders.items())
+    results = await asyncio.gather(
+        *[
+            _fetch_metrics(key, node, headers, max_retries, retry_interval)
+            for key, node in nodes
+        ]
+    )
+    return Response(
+        content=_merge_prometheus_metrics(results),
+        media_type="text/plain; version=0.0.4",
+    )
 
 
 # --- FastAPI routes -----------------------------------------------------------------------
@@ -1009,16 +1125,16 @@ async def health():
 
 @app.get("/metrics")
 async def metrics(request: Request):
-    """Proxy /metrics to the prefiller that would currently be chosen next."""
+    """Aggregate Prometheus /metrics from all prefiller and decoder nodes."""
     try:
-        key = router.next_metrics_prefiller_key()
-        logger.debug("Forwarding metrics to prefiller %s", key)
-        return await _forward_metrics(
-            key,
+        logger.debug("Aggregating metrics from prefiller and decoder nodes")
+        return await _aggregate_metrics(
             request,
             max_retries=global_args.max_retries,
             retry_interval=global_args.retry_interval,
         )
+    except HTTPException:
+        raise
     except Exception as exc:  # pragma: no cover - defensive
         logger.error("Error in metrics proxy: %s", exc)
         raise
