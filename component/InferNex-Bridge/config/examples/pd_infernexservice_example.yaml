@@ -1,18 +1,5 @@
-# InferNex-Bridge config example — PD Mooncake (synced with insvc_yaml/rc3/insvc-pd-rc3.yaml).
-# Minimal Mooncake PD example (InferNexService + custom InferNexServiceConfig).
-# Prefill/decode probes mirror InferNex/charts/infernex/charts/inference-backend/templates/decode-engine-deployment.yaml
-# (startup/readiness /v1/models, liveness /health). No engine TLS Secret — same as chart vllm.baseMounts.
-# - This file keeps only spec.engine.pd.prefill/decode (vLLM + Mooncake). Proxy-server, cache indexer,
-#   Mooncake master/redis, PD orchestrator, eagleEye merge from InferNexServiceConfig infernex-default-pd
-#   after baseRefs (mergePlatformDefaultTemplates).
-# - InferNexService: baseRefs, model, intelligentGatewayRouting.router (Hermes). Keep router.enabled true so
-#   Gateway/HTTPRoute/InferencePool and the router pod reconcile; otherwise traffic will not reach prefill/decode.
-# Prerequisites: Helm templates.installDefaultConfigs (infernex-default-pd in template namespace); Gateway API;
-#   GatewayClass 'envoy'. Namespace must match INFERNEX_TEMPLATE_NAMESPACE.
-# Adjust nodeName, hostPath volumes, images, Hermes pool/cache-indexer DNS for your cluster.
-# Hermes scorer kvCacheManagerIP must equal <InferNexService.metadata.name>-cache-indexer (same namespace as the infsvc).
-# rc3 KServe path: llmisvc-pd-rc3.yaml (serving.kserve.io/v1alpha2, router on LLMInferenceService).
-# Standalone InferNex path (this file): infernex.infernex.io/v1alpha1.
+# InferNex-Bridge example — Mooncake PD (1p1d) InferNexService (infernex.infernex.io/v1alpha1).
+# Prefill/decode in InferNexServiceConfig; Hermes router/tokenizer in intelligentGatewayRouting.
 #
 apiVersion: infernex.infernex.io/v1alpha1
 kind: InferNexServiceConfig
