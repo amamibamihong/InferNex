@@ -408,5 +408,3 @@ spec:
     - name: vllm-ascend-aggregate-template
   storageInitializer:
     enabled: false
-  storageInitializer:
-    enabled: false

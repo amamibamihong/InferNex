@@ -657,6 +657,3 @@ spec:
     - name: vllm-ascend-pd-template
   storageInitializer:
     enabled: false
-
-  storageInitializer:
-    enabled: false
