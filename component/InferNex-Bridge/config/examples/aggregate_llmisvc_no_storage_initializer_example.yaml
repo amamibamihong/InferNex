@@ -1,6 +1,5 @@
-# KServe v1alpha2 LLMInferenceService example — aggregate (Hermes 0.23, storageInitializer disabled).
-# Synced from insvc_yaml/rc3/llmisvc-aggregate-rc3-no-storage-initializer.yaml.
-# Prerequisites: KServe 0.17+, Gateway API, InferNex-Bridge with infernex.io/runtime=true label.
+# InferNex-Bridge example — Mooncake aggregate KServe LLMISVC (serving.kserve.io/v1alpha2).
+# Workload in LLMInferenceServiceConfig; router on LLMISVC; storageInitializer disabled; Hermes 26.6.0-rc.2.
 apiVersion: serving.kserve.io/v1alpha2
 kind: LLMInferenceServiceConfig
 metadata:
