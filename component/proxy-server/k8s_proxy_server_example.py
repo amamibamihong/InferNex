@@ -1049,12 +1049,30 @@ async def _aggregate_metrics(request: Request, max_retries: int,
     headers.pop("host", None)
     headers.pop("content-length", None)
     nodes = list(router.prefillers.items()) + list(router.decoders.items())
-    results = await asyncio.gather(
+    fetch_results = await asyncio.gather(
         *[
             _fetch_metrics(key, node, headers, max_retries, retry_interval)
             for key, node in nodes
-        ]
+        ],
+        return_exceptions=True,
     )
+    results = []
+    failed_endpoints = []
+    for (key, _), result in zip(nodes, fetch_results):
+        if isinstance(result, Exception):
+            failed_endpoints.append((key, result))
+            continue
+        results.append(result)
+
+    if failed_endpoints:
+        logger.warning(
+            "Failed to collect /metrics from %d/%d backend endpoints: %s",
+            len(failed_endpoints),
+            len(nodes),
+            ", ".join(f"{key} ({type(exc).__name__}: {exc})"
+                      for key, exc in failed_endpoints),
+        )
+
     return Response(
         content=_merge_prometheus_metrics(results),
         media_type="text/plain; version=0.0.4",
