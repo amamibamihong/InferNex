@@ -17,7 +17,7 @@
 
 ## Overview
 
-InferNex-Bridge 是 InferNex 接入 KServe 的**适配层**（Controller + Webhook），根据 `LLMInferenceService` / `InferNexService` 声明自动部署并调和 Mooncake、cache-indexer、PD-Orchestrator、Eagle-Eye 等增强组件。
+InferNex-Bridge 是 InferNex 接入 KServe 的**适配层**（Controller + Webhook），根据 `LLMInferenceService` / `InferNexService` 声明，自动部署并调和 InferNex 推理套件。
 
 提供两种部署形式：
 
