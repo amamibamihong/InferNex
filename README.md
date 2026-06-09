@@ -37,7 +37,7 @@
 
 **推理可观测体系（eagle-eye）**：基于Prometheus标准数据采集和上报格式，提供推理场景的关键观测指标，覆盖业务运行时指标、系统运行时指标和资源健康度指标；通过NATS异步消息队列发布订阅模式，提供关键业务运行态指标的实时（毫秒级）可观测能力，支撑关键加速模块的近实时决策能力。
 
-## 组件版本
+## Dependent Components
 
 本集成部署方案包含以下子组件及其版本信息：
 
@@ -51,17 +51,17 @@
 | vLLM-Ascend |0.18.0 | 可选 | 推理引擎框架。用户可配置其他版本vLLM-Ascend镜像。 |
 | Mooncake |0.3.8 | 可选 | 分布式KVCache管理。随vLLM-Ascend镜像版本变动。 |
 
-> 注：部分组件为可选组件，需通过配置启用。详细配置请参考[详细配置](#详细配置)章节。
+> 注：部分组件为可选组件，需通过配置启用。详细配置请参考[详细配置](#configuration)章节。
 
 ## Quick Start
 
-### 前置依赖
+### Prerequisites
 - Kubernetes v1.29.0及以上版本（推荐 v1.33.0及以上）。
 - 已安装[npu-operator](https://gitcode.com/openFuyao/npu-operator)组件。
 - 已安装[LWS](https://lws.sigs.k8s.io/docs/installation/)组件，。
 - 集群中需要安装metrics server v0.8.0及以上版本。
 
-### Helm部署
+### Binary Deployment
 
 1. 拉取项目安装包。
     ```bash
@@ -82,7 +82,7 @@
    helm install -n ai-inference infernex ./infernex
    ```
 
-### 源码部署：
+### Source Deployment
 
 1. 从仓库拉取项目。
 
@@ -99,7 +99,7 @@
    helm install -n ai-inference infernex .
    ```
 
-### 详细配置
+### Configuration
 详细配置说明请参考InferNex用户手册的[配置AI推理集成部署](https://gitcode.com/openFuyao/sig-ai-inference/blob/main/docs/zh/ai_inference_infernex/user_guide/ai_inference_infernex.md#%E9%85%8D%E7%BD%AEai%E6%8E%A8%E7%90%86%E9%9B%86%E6%88%90%E9%83%A8%E7%BD%B2)章节。
 
 
@@ -111,6 +111,11 @@
 - **推理可观测体系**：Pod资源占用CPU <20m，MEM 3000~3500M；秒级上报功能发布方平均**采集时长<10ms**，订阅方平均日志**接收时延<1ms**。详细可见[eagle-eye性能测试报告](https://gitcode.com/openFuyao/sig-ai-inference/blob/main/reports/performance/eagle-eye%E6%80%A7%E8%83%BD%E6%B5%8B%E8%AF%95%E6%8A%A5%E5%91%8A-v26.03.md).
 
 > 详细可见[InferNex性能测试报告](https://gitcode.com/openFuyao/sig-ai-inference/blob/main/reports/performance/InferNex%E6%95%B4%E4%BD%93%E6%80%A7%E8%83%BD%E6%B5%8B%E8%AF%95%E6%8A%A5%E5%91%8A-v26.03.md)。
+
+## Components
+
+- **InferNex-Checker**：InferNex 前置校验工具，在 install 前检查硬件、K8s 集群及配置环境，提前发现部署风险。
+- **InferNex-Bridge**：InferNex 接入 KServe 的适配层，支持 `LLMInferenceService` / `InferNexService` 双 CRD 声明式部署 InferNex，详见 [组件 README](component/InferNex-Bridge/README.md)。
 
 ## Roadmap
  - [26-06] Hermes-router 智能路由支持基于实例资源饱和状态的感知与调度、PD 分离架构下的实例间二级调度。
