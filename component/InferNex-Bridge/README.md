@@ -101,8 +101,8 @@ InferNex Bridge 安装并验证通过后，**在 `config/examples/` 下选取示
    | InferNex Bridge `InferNexService` · 聚合 | [aggregate_infernexservice_example.yaml](config/examples/aggregate_infernexservice_example.yaml) |
    | InferNex Bridge `InferNexService` · P/D | [pd_infernexservice_example.yaml](config/examples/pd_infernexservice_example.yaml) |
 
-   - **KServe `LLMInferenceService` + InferNex Bridge**：选 `*llmisvc*` 示例（示例中已设置 `infernex.io/runtime: "true"`）。
-   - **InferNex Bridge `InferNexService`**：选 `*infernexservice*` 示例（含 `InferNexService` 及 `InferNexServiceConfig`）。
+   - **KServe `LLMInferenceService` + InferNex Bridge**：选 `LLMInferenceService` 示例（示例中已设置 `infernex.io/runtime: "true"`）。
+   - **InferNex Bridge `InferNexService`**：选 `InferNexService` 示例（含 `InferNexService` 及 `InferNexServiceConfig`）。
 
 2. **提交 YAML**
 
