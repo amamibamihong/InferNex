@@ -194,7 +194,7 @@ targetPodSelector:
     xpuCacheUsageWeight: {{ include "gateway-api-inference-extension.routing.valueOrDefault" (dict "values" $kvCacheAware "key" "xpuCacheUsageWeight" "default" 1.0) }}
     waitingRequestWeight: {{ include "gateway-api-inference-extension.routing.valueOrDefault" (dict "values" $kvCacheAware "key" "waitingRequestWeight" "default" 1.0) }}
     inflightWeight: {{ include "gateway-api-inference-extension.routing.valueOrDefault" (dict "values" $kvCacheAware "key" "inflightWeight" "default" 1.0) }}
-- type: min-score-picker
+- type: max-score-picker
 {{- else if and $state.enabled (eq $state.profile "kv-cache-aware") (eq $state.deploymentMode "pd") }}
 - type: tokenizer
   parameters:
@@ -234,7 +234,7 @@ targetPodSelector:
     decodeInflightWeight: {{ include "gateway-api-inference-extension.routing.valueOrDefault" (dict "values" $kvCacheAware "key" "decodeInflightWeight" "default" 1.0) }}
     prefillScoreWeight: {{ include "gateway-api-inference-extension.routing.valueOrDefault" (dict "values" $kvCacheAware "key" "prefillScoreWeight" "default" 1.0) }}
     decodeScoreWeight: {{ include "gateway-api-inference-extension.routing.valueOrDefault" (dict "values" $kvCacheAware "key" "decodeScoreWeight" "default" 1.0) }}
-- type: min-score-picker
+- type: max-score-picker
 - type: pd-header-handler
 {{- else if and $state.enabled (eq $state.profile "bucket") (eq $state.deploymentMode "pd") }}
 - type: pd-group-producer
@@ -251,6 +251,7 @@ targetPodSelector:
     {{- with $bucket.tpSizeLabelKey }}
     tpSizeLabelKey: {{ . | quote }}
     {{- end }}
+- type: min-score-picker
 - type: pd-header-handler
 {{- else if and $state.enabled (eq $state.profile "prediction") (eq $state.deploymentMode "aggregate") }}
 - type: tokenizer
@@ -365,7 +366,7 @@ sources:
 {{ include "gateway-api-inference-extension.routing.requestTrackingPluginRefs" . | indent 2 }}
   - pluginRef: prefix-cache-producer
   - pluginRef: kvcache-aware-scorer
-  - pluginRef: min-score-picker
+  - pluginRef: max-score-picker
   {{- else if and $state.enabled (eq $state.profile "kv-cache-aware") (eq $state.deploymentMode "pd") }}
   - pluginRef: tokenizer
   - pluginRef: pd-group-producer
@@ -373,13 +374,14 @@ sources:
   - pluginRef: prefix-cache-producer
   - pluginRef: pd-group-filter
   - pluginRef: pd-kvcache-aware-scorer
-  - pluginRef: min-score-picker
+  - pluginRef: max-score-picker
   - pluginRef: pd-header-handler
   {{- else if and $state.enabled (eq $state.profile "bucket") (eq $state.deploymentMode "pd") }}
   - pluginRef: pd-group-producer
 {{ include "gateway-api-inference-extension.routing.requestTrackingPluginRefs" . | indent 2 }}
   - pluginRef: pd-group-filter
   - pluginRef: pd-bucket-scorer
+  - pluginRef: min-score-picker
   - pluginRef: pd-header-handler
   {{- else if and $state.enabled (eq $state.profile "prediction") (eq $state.deploymentMode "aggregate") }}
   - pluginRef: tokenizer
