@@ -53,15 +53,16 @@ func TestCacheIndexerConfigYAML(t *testing.T) {
 		}
 	})
 
-	t.Run("kserve pd uses llm-d.ai role prefill only", func(t *testing.T) {
+	t.Run("kserve pd uses component prefill and lws prefill leader only", func(t *testing.T) {
 		yaml := cacheIndexerConfigYAML(cacheIndexerDiscoveryKServePD, ns, name)
 		if !strings.Contains(yaml, "engineKey: kserve.io/component") ||
-			!strings.Contains(yaml, "pdRoleKey: llm-d.ai/role") ||
-			!strings.Contains(yaml, "- prefill") {
-			t.Fatalf("expected kserve engine + llm-d role prefill, got:\n%s", yaml)
+			!strings.Contains(yaml, "pdRoleKey: app.kubernetes.io/component") ||
+			!strings.Contains(yaml, "- "+kserveWorkloadComponentPrefill) ||
+			!strings.Contains(yaml, "- "+kserveWorkloadComponentLeaderPrefill) {
+			t.Fatalf("expected kserve engine + prefill component values, got:\n%s", yaml)
 		}
-		if strings.Contains(yaml, "app.kubernetes.io/component") || strings.Contains(yaml, "- decode") {
-			t.Fatal("kserve pd must not use app component or decode")
+		if strings.Contains(yaml, kserveWorkloadComponentWorkerPrefill) || strings.Contains(yaml, "- decode") {
+			t.Fatal("kserve pd cache-indexer must not discover worker-prefill or decode")
 		}
 	})
 

@@ -50,9 +50,15 @@ const (
 	// KServe / LLMInferenceService PD pods (sourceRef-linked mode): engines are not labeled by Bridge.
 	labelKServeComponent           = "kserve.io/component"
 	labelLLMDRole                  = "llm-d.ai/role"
+	// Non-LWS (single-node) KServe PD component labels.
 	kserveWorkloadComponentDecode  = "llminferenceservice-workload"
 	kserveWorkloadComponentPrefill = "llminferenceservice-workload-prefill"
-	valueKServeAppPartOf           = "llminferenceservice"
+	// LWS (multi-node) KServe PD component labels — see kserve/pkg/constants/constants.go.
+	kserveWorkloadComponentLeader        = "llminferenceservice-workload-leader"
+	kserveWorkloadComponentWorker        = "llminferenceservice-workload-worker"
+	kserveWorkloadComponentLeaderPrefill = "llminferenceservice-workload-leader-prefill"
+	kserveWorkloadComponentWorkerPrefill = "llminferenceservice-workload-worker-prefill"
+	valueKServeAppPartOf                 = "llminferenceservice"
 	valueKServeProxyComponent      = "pd-proxy"
 
 	envProxyPrefillLabel      = "INFERNEX_PROXY_PREFILLER_LABEL"
@@ -92,16 +98,32 @@ func mergePodTemplateLabelIfAbsent(tpl *corev1.PodTemplateSpec, k, v string) {
 	tpl.Labels[k] = v
 }
 
-// llmisvcPDPodSelectorString builds a label selector for KServe-linked PD engines.
-// Uses llm-d.ai/role (not app.kubernetes.io/component) so discovery matches LWS leader
-// pods; LWS workers omit llm-d.ai/role and are excluded. Non-LWS PD pods keep role labels.
-func llmisvcPDPodSelectorString(prefill bool, workloadName string) string {
-	role := openfuyaoPDRoleDecode
-	if prefill {
-		role = openfuyaoPDRolePrefill
-	}
-	return fmt.Sprintf("%s=%s,%s=%s",
-		labelLLMDRole, role,
+// kserveComponentInSelector builds "app.kubernetes.io/component in (a,b,c)" for K8s list pods.
+// Comma-separated keys in the full selector are AND; "in" is OR among values of one key.
+func kserveComponentInSelector(components ...string) string {
+	return fmt.Sprintf("%s in (%s)", labelAppKubernetesIOComponent, strings.Join(components, ","))
+}
+
+// llmisvcProxyPrefillSelector discovers all non-LWS prefill pods and LWS prefill leader+worker.
+func llmisvcProxyPrefillSelector(workloadName string) string {
+	return fmt.Sprintf("%s,%s=%s",
+		kserveComponentInSelector(
+			kserveWorkloadComponentPrefill,
+			kserveWorkloadComponentLeaderPrefill,
+			kserveWorkloadComponentWorkerPrefill,
+		),
+		labelAppKubernetesIOName, workloadName,
+	)
+}
+
+// llmisvcProxyDecodeSelector discovers all non-LWS decode pods and LWS decode leader+worker.
+func llmisvcProxyDecodeSelector(workloadName string) string {
+	return fmt.Sprintf("%s,%s=%s",
+		kserveComponentInSelector(
+			kserveWorkloadComponentDecode,
+			kserveWorkloadComponentLeader,
+			kserveWorkloadComponentWorker,
+		),
 		labelAppKubernetesIOName, workloadName,
 	)
 }
@@ -162,15 +184,15 @@ func mergeProxyPDLabelsAndEnv(
 	}
 	var pref, dec string
 	if kserveBackend {
-		// Align with KServe-managed PD pods; discovery uses llm-d.ai/role + app.kubernetes.io/name (see INFERNEX_PROXY_*).
+		// Align with KServe-managed PD pods; proxy discovery uses component "in" + name (see INFERNEX_PROXY_*).
 		// Do not add openfuyao.com/pdRole|pdGroupID here — that convention is for InferNexService direct PD only.
 		mergePodTemplateLabelIfAbsent(tpl, labelAppKubernetesIOPartOf, valueKServeAppPartOf)
 		mergePodTemplateLabelIfAbsent(tpl, labelAppKubernetesIOComponent, valueKServeProxyComponent)
 		mergePodTemplateLabelIfAbsent(tpl, labelKServeComponent, "workload")
 		mergePodTemplateLabelIfAbsent(tpl, labelProxyService, "true")
 		mergePodTemplateLabelIfAbsent(tpl, labelAppKubernetesIOName, workloadName)
-		pref = llmisvcPDPodSelectorString(true, workloadName)
-		dec = llmisvcPDPodSelectorString(false, workloadName)
+		pref = llmisvcProxyPrefillSelector(workloadName)
+		dec = llmisvcProxyDecodeSelector(workloadName)
 	} else {
 		// Hermes filter-by-pd-label: openfuyao.com/pdRole + pdGroupID (see
 		// config/examples/pd_infernexservice_example.yaml).
