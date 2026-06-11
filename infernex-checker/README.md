@@ -1,18 +1,32 @@
-# infernex-checker
 
-## 项目介绍
+<div align="center">
+  <h1 align="center">
+      InferNex-Checker
+  </h1>
 
-infernex-checker是InferNex部署前的环境校验工具，在`helm install`之前对硬件、Kubernetes集群和业务配置进行系统性检查，提前发现潜在问题，降低部署失败风险。
+  <p><b>InferNex部署前的环境校验工具，提前发现潜在问题，降低部署失败风险</b></p>
 
-## 核心功能
+[![Docs](https://img.shields.io/badge/docs-live-brightgreen)](https://gitcode.com/openFuyao/sig-ai-inference/blob/main/docs/zh/ai_inference_infernex/user_guide/ai_inference_infernex_checker.md)
+[![License](https://img.shields.io/badge/License-Mulan_PSL_v2-blue.svg)](../LICENSE)
 
-- **系统性环境校验**：覆盖硬件、Kubernetes集群及业务配置等关键环节。
-- **灵活的执行模式**：支持全量校验或按层级执行（硬件/K8s/业务配置可单独选择）。
-- **结构化校验报告**：提供终端输出和JSON文件，包含详细错误描述与修复建议。
+</div>
 
-## 前提条件
+<hr>
 
-**支持平台**:
+## Overview
+InferNex-Checker是针对InferNex部署前的系统化环境校验工具，在`helm install`之前对硬件、Kubernetes集群和业务配置进行全方位检查，有效识别潜在风险，保障部署成功率。
+
+**系统性环境校验**：覆盖硬件层（NPU驱动、固件、资源、网络连通性）、Kubernetes层（CoreDNS、节点状态、资源配额）及业务配置层（存储权限、版本兼容性）等关键环节。
+
+**灵活的执行模式**：支持全量校验或按层级执行（硬件/K8s/业务配置可单独选择），适配不同部署阶段的校验需求。
+
+**结构化校验报告**：提供终端彩色输出和JSON文件双重报告形式，包含详细错误描述、修复建议及资源使用建议，便于问题追踪和自动化处理。
+
+## Quick Start
+
+### Prerequisites
+
+**支持平台**：
 
 | 平台 | 下载链接 |
 |------|---------|
@@ -20,19 +34,24 @@ infernex-checker是InferNex部署前的环境校验工具，在`helm install`之
 | Linux ARM64 | [下载](https://static.openfuyao.cn/openFuyao/infernex/releases/download/latest/bin/linux/arm64/infernex-checker) |
 
 **软件版本**：
-- Kubernetes v1.33.0+
+
+Kubernetes v1.33.0+
 
 **网络要求**：
-- 运行主机可访问Kubernetes API Server
-- 运行主机可通过SSH连接所有目标节点
+
+运行主机可访问Kubernetes API Server
+
+运行主机可通过SSH连接所有目标节点
 
 **权限要求**：
-- Kubernetes集群访问权限（kubeconfig配置文件）
-- 目标节点SSH登录权限（用户名+密码或密钥）
 
-## 快速开始
+Kubernetes集群访问权限（kubeconfig配置文件）
 
-### 安装
+目标节点SSH登录权限（用户名+密码或密钥）
+
+### Installation
+
+1. 下载二进制文件。
 
 ```bash
 # 下载二进制文件（以 AMD64 为例）
@@ -45,22 +64,22 @@ chmod +x infernex-checker
 ./infernex-checker --help
 ```
 
-### 准备配置文件
+2. 准备配置文件。
 
 创建`nodes.yaml`，填写目标节点信息：
 
 ```yaml
 nodes:
-  - name: n2          # 节点名称（需与K8s集群中的节点名一致）
-    address: 192.168.1.10  # 节点IP
-    port: 22               # SSH端口
-    user: root             # SSH用户
+  - name: n2                   # 节点名称（需与K8s集群中的节点名一致）
+    ip: 192.168.1.10           # 节点IP
+    port: 22                   # SSH端口
+    user: root                 # SSH用户
     password: "your-password"  # 密码认证（与privateKeyPath二选一）
 ```
 
-## 使用方式
+## Usage
 
-### 全量校验
+**全量校验**：
 
 按硬件层 → K8s层 → 业务配置与环境层顺序执行：
 
@@ -75,7 +94,7 @@ infernex-checker all --nodes nodes.yaml --values values.yaml --output result.jso
 - `--output`：JSON结果文件输出路径（可选）
 - `--log`：日志文件路径（可选，默认`./infernex-checker.log`）
 
-### 分层校验
+**分层校验**：
 
 ```bash
 # 仅硬件层
@@ -88,7 +107,7 @@ infernex-checker k8s --nodes nodes.yaml
 infernex-checker config-env --nodes nodes.yaml --values values.yaml
 ```
 
-## 输出示例
+## Output
 
 **终端输出**：
 
@@ -129,6 +148,6 @@ Result: 12 passed, 0 failed, 2 info
 ✅ Environment check passed, ready to deploy InferNex
 ```
 
-**JSON 输出**（使用`--output`参数）：
+**JSON输出**：
 
-结构化JSON文件包含详细的校验结果、错误描述和修复建议，便于自动化处理和问题追踪。
+结构化JSON文件包含详细的校验结果、错误描述和修复建议，便于自动化处理和问题追踪。使用`--output`参数指定输出路径。
