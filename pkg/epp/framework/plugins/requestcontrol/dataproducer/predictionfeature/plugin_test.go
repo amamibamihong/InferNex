@@ -39,7 +39,7 @@ const (
 func TestExtractorPublishesInputForAggregateEndpoint(t *testing.T) {
 	extractor := newExtractor(t, Config{})
 	endpoint := newTestEndpoint("agg-a", "10.0.60.1", nil)
-	seedFullFeatures(endpoint, featureSeeds{waiting: 3, running: 1, kvUsagePercent: 40, prefixMatch: 2, prefixTotal: 4, inflightTokens: 64, aiCoreMax: 50, hbmMax: 60, bandwidthMax: 30})
+	seedFullFeatures(endpoint, featureSeeds{waiting: 3, running: 1, kvUsagePercent: 0.4, prefixMatch: 2, prefixTotal: 4, inflightTokens: 64, aiCoreMax: 50, hbmMax: 60, bandwidthMax: 30})
 
 	if err := extractor.PrepareRequestData(context.Background(), tokenizedRequest(5), []fwkscheduling.Endpoint{endpoint}); err != nil {
 		t.Fatalf("expected nil error, got %v", err)

@@ -28,16 +28,12 @@ import (
 // MaxMissingBadness is an exported constant used by Hermes Router.
 const MaxMissingBadness = 1.0
 
-const (
-	// baselineLatencyMillis anchors the saturating latency badness mapping. A
-	// latency equal to the baseline yields badness 0.5, while much larger
-	// values approach 1. The 1-second choice gives useful resolution across the
-	// LLM serving range, where TTFT and TPOT typically span milliseconds to
-	// seconds.
-	baselineLatencyMillis = 1000.0
-
-	percentScale = 100.0
-)
+// baselineLatencyMillis anchors the saturating latency badness mapping. A
+// latency equal to the baseline yields badness 0.5, while much larger
+// values approach 1. The 1-second choice gives useful resolution across the
+// LLM serving range, where TTFT and TPOT typically span milliseconds to
+// seconds.
+const baselineLatencyMillis = 1000.0
 
 // AggregateWeights describes AggregateWeights data used by Hermes Router.
 type AggregateWeights struct {
@@ -134,7 +130,7 @@ func AggregateBadness(
 		{
 			Name:    "xpu-cache-usage",
 			Weight:  weights.XPUCacheUsageWeight,
-			Badness: normalizePercent(metrics.KVCacheUsagePercent),
+			Badness: Clamp01(metrics.KVCacheUsagePercent),
 		},
 		{
 			Name:    "waiting-queue",
@@ -277,7 +273,7 @@ func PrefillBadness(
 		return MaxMissingBadness
 	}
 	badness, _ := WeightedBadness([]Signal{
-		{Name: "kv-cache-usage", Weight: weights.KVWeight, Badness: normalizePercent(metrics.KVCacheUsagePercent)},
+		{Name: "kv-cache-usage", Weight: weights.KVWeight, Badness: Clamp01(metrics.KVCacheUsagePercent)},
 		{Name: "prefix-cache-miss", Weight: weights.PrefixWeight, Badness: 1 - PrefixCacheScoreFromEndpoint(endpoint)},
 		{Name: "waiting-queue", Weight: weights.QueueWeight, Badness: RelativeValue(metrics.WaitingQueueSize, maxQueue)},
 		{Name: "inflight", Weight: weights.InflightWeight, Badness: RelativeFloat(InflightTokens(endpoint), maxInflight)},
@@ -302,7 +298,7 @@ func DecodeBadness(
 			Weight:  weights.RunningWeight,
 			Badness: RelativeValue(metrics.RunningRequestsSize, maxRunning),
 		},
-		{Name: "kv-cache-usage", Weight: weights.KVWeight, Badness: normalizePercent(metrics.KVCacheUsagePercent)},
+		{Name: "kv-cache-usage", Weight: weights.KVWeight, Badness: Clamp01(metrics.KVCacheUsagePercent)},
 		{Name: "waiting-queue", Weight: weights.QueueWeight, Badness: RelativeValue(metrics.WaitingQueueSize, maxQueue)},
 		{Name: "inflight", Weight: weights.InflightWeight, Badness: RelativeFloat(InflightTokens(endpoint), maxInflight)},
 	})
@@ -541,14 +537,4 @@ func ZeroMetrics(endpoint fwkscheduling.Endpoint) *fwkdl.Metrics {
 		return metrics
 	}
 	return fwkdl.NewMetrics()
-}
-
-func normalizePercent(value float64) float64 {
-	if value <= 0 {
-		return 0
-	}
-	if value >= percentScale {
-		return 1
-	}
-	return value / percentScale
 }

@@ -86,7 +86,7 @@ func (e *FeatureExtractor) buildInput(
 		PrefixCacheScore:     score.PrefixCacheScoreFromEndpoint(endpoint),
 		NumRequestWaiting:    metrics.WaitingQueueSize,
 		NumRequestRunning:    metrics.RunningRequestsSize,
-		KVCacheUsage:         metrics.KVCacheUsagePercent / percentScale,
+		KVCacheUsage:         score.Clamp01(metrics.KVCacheUsagePercent),
 		InflightTokens:       load.Tokens,
 		HBMUtilization:       npuState.HBMUtilizationMax / percentScale,
 		AICoreUtilization:    npuState.AICoreUtilizationMax / percentScale,

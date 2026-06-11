@@ -65,6 +65,14 @@ func TestFromBadnessLinearFlip(t *testing.T) {
 	}
 }
 
+func TestKVCacheUsageBadnessUsesGIEFraction(t *testing.T) {
+	endpoint := endpointWithKVCacheUsage(0.75)
+
+	testutil.AssertFloatClose(t, AggregateBadness(endpoint, 0, 0, AggregateWeights{XPUCacheUsageWeight: 1}), 0.75)
+	testutil.AssertFloatClose(t, PrefillBadness(endpoint, 0, 0, PrefillWeights{KVWeight: 1}), 0.75)
+	testutil.AssertFloatClose(t, DecodeBadness(endpoint, 0, 0, 0, DecodeWeights{KVWeight: 1}), 0.75)
+}
+
 func TestWeightedBadnessAveragesActiveSignals(t *testing.T) {
 	signals := []Signal{
 		{Name: "kv", Weight: 1, Badness: 0.4},
@@ -201,8 +209,8 @@ func TestResolvePDWeightDefaultsKeepsConfiguredGroups(t *testing.T) {
 func TestSelectBestPrefillRandomizesEqualBadness(t *testing.T) {
 	rng := rand.New(rand.NewSource(1))
 	weights := PrefillWeights{KVWeight: 1, PrefixWeight: 1, QueueWeight: 1, InflightWeight: 1}
-	first := testutil.NewScoredEndpoint("prefill-a", "10.0.31.1", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 2, KVUsage: 20, Running: 0}, nil)
-	second := testutil.NewScoredEndpoint("prefill-b", "10.0.31.2", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 2, KVUsage: 20, Running: 0}, nil)
+	first := testutil.NewScoredEndpoint("prefill-a", "10.0.31.1", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 2, KVUsage: 0.2, Running: 0}, nil)
+	second := testutil.NewScoredEndpoint("prefill-b", "10.0.31.2", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 2, KVUsage: 0.2, Running: 0}, nil)
 
 	selected, badness := SelectBestPrefill([]fwkscheduling.ScoredEndpoint{first, second}, 2, 0, weights, rng.Intn)
 
@@ -220,8 +228,8 @@ func TestSelectBestPrefillRandomizesEqualBadness(t *testing.T) {
 func TestSelectBestDecodeRandomizesEqualBadness(t *testing.T) {
 	rng := rand.New(rand.NewSource(1))
 	weights := DecodeWeights{RunningWeight: 1, KVWeight: 1, QueueWeight: 1, InflightWeight: 1}
-	first := testutil.NewScoredEndpoint("decode-a", "10.0.32.1", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 3, KVUsage: 30, Running: 4}, nil)
-	second := testutil.NewScoredEndpoint("decode-b", "10.0.32.2", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 3, KVUsage: 30, Running: 4}, nil)
+	first := testutil.NewScoredEndpoint("decode-a", "10.0.32.1", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 3, KVUsage: 0.3, Running: 4}, nil)
+	second := testutil.NewScoredEndpoint("decode-b", "10.0.32.2", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 3, KVUsage: 0.3, Running: 4}, nil)
 
 	selected, badness := SelectBestDecode(
 		[]fwkscheduling.ScoredEndpoint{first, second},
@@ -239,4 +247,10 @@ func TestSelectBestDecodeRandomizesEqualBadness(t *testing.T) {
 	if want := DecodeBadness(second.Endpoint, 4, 3, 0, weights); badness != want {
 		t.Fatalf("expected badness %v, got %v", want, badness)
 	}
+}
+
+func endpointWithKVCacheUsage(kvUsage float64) fwkscheduling.Endpoint {
+	endpoint := testutil.NewEndpoint("kv-cache-usage", "10.0.30.1", testutil.TestInferencePort, nil)
+	endpoint.GetMetrics().KVCacheUsagePercent = kvUsage
+	return endpoint
 }
