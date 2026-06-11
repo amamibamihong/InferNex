@@ -549,10 +549,10 @@ spec:
                     socketPath: /var/run/tokenizer/tokenizer.sock
                 - type: pd-group-producer
                   parameters:
-                    pdLabelName: llm-d.ai/role
+                    pdLabelName: app.kubernetes.io/component
                     pdGroupLabelName: app.kubernetes.io/name
-                    prefillValue: prefill
-                    decodeValue: decode
+                    prefillValue: llminferenceservice-workload-prefill
+                    decodeValue: llminferenceservice-workload
                     leaderValue: pd-proxy
                 - type: request-lifecycle-tracker
                   parameters:
