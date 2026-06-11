@@ -99,8 +99,8 @@ func discoveryProfileForCacheIndexer(mode cacheIndexerDiscoveryMode, engineValue
 		return cacheIndexerDiscoveryProfile{
 			engineKey:    labelKServeComponent,
 			engineValue:  "workload",
-			pdRoleKey:    labelAppKubernetesIOComponent,
-			pdRoleValues: []string{kserveWorkloadComponentPrefill},
+			pdRoleKey:    labelLLMDRole,
+			pdRoleValues: []string{openfuyaoPDRolePrefill},
 		}
 	case cacheIndexerDiscoveryKServeWorkload:
 		return cacheIndexerDiscoveryProfile{
