@@ -43,7 +43,6 @@ const (
 	defaultPrefixWeight   = 1.0
 	defaultInflightWeight = 1.0
 	maxMissingBadness     = 1.0
-	percentScale          = 100.0
 )
 
 type pluginParameters struct {
@@ -323,7 +322,7 @@ func (s *Scorer) nextRandIntn(count int) int {
 func (s *Scorer) prefillBadness(endpoint fwkscheduling.Endpoint, maxQueue int, maxInflight float64) float64 {
 	metrics := score.ZeroMetrics(endpoint)
 	badness, _ := score.WeightedBadness([]score.Signal{
-		{Name: "kv-cache-usage", Weight: s.kvWeight, Badness: metrics.KVCacheUsagePercent / percentScale},
+		{Name: "kv-cache-usage", Weight: s.kvWeight, Badness: score.Clamp01(metrics.KVCacheUsagePercent)},
 		{Name: "waiting-queue", Weight: s.queueWeight, Badness: relativeValue(metrics.WaitingQueueSize, maxQueue)},
 		{Name: "prefix-cache-miss", Weight: s.prefixWeight, Badness: 1 - score.PrefixCacheScoreFromEndpoint(endpoint)},
 		{
@@ -338,7 +337,7 @@ func (s *Scorer) prefillBadness(endpoint fwkscheduling.Endpoint, maxQueue int, m
 func (s *Scorer) decodeBadness(endpoint fwkscheduling.Endpoint, maxQueue int, maxInflight float64) float64 {
 	metrics := score.ZeroMetrics(endpoint)
 	badness, _ := score.WeightedBadness([]score.Signal{
-		{Name: "kv-cache-usage", Weight: s.kvWeight, Badness: metrics.KVCacheUsagePercent / percentScale},
+		{Name: "kv-cache-usage", Weight: s.kvWeight, Badness: score.Clamp01(metrics.KVCacheUsagePercent)},
 		{Name: "waiting-queue", Weight: s.queueWeight, Badness: relativeValue(metrics.WaitingQueueSize, maxQueue)},
 		{
 			Name:    "inflight",
@@ -365,7 +364,7 @@ func (s *Scorer) scoreAggregate(
 	}
 	metrics := score.ZeroMetrics(endpoint)
 	badness, _ := score.WeightedBadness([]score.Signal{
-		{Name: "kv-cache-usage", Weight: s.kvWeight, Badness: metrics.KVCacheUsagePercent / percentScale},
+		{Name: "kv-cache-usage", Weight: s.kvWeight, Badness: score.Clamp01(metrics.KVCacheUsagePercent)},
 		{Name: "waiting-queue", Weight: s.queueWeight, Badness: relativeValue(metrics.WaitingQueueSize, maxQueue)},
 		{Name: "prefix-cache-miss", Weight: s.prefixWeight, Badness: 1 - score.PrefixCacheScoreFromEndpoint(endpoint)},
 		{

@@ -48,8 +48,8 @@ func TestScoreUsesPrefixCacheAndNormalizedMetrics(t *testing.T) {
 		XPUCacheUsageWeight:     2.0,
 		WaitingRequestWeight:    3.0,
 	})
-	podA := testutil.NewScoredEndpoint("pod-a", "10.0.0.1", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 1, KVUsage: 20, Running: 0}, nil).Endpoint
-	podB := testutil.NewScoredEndpoint("pod-b", "10.0.0.2", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 4, KVUsage: 40, Running: 0}, nil).Endpoint
+	podA := testutil.NewScoredEndpoint("pod-a", "10.0.0.1", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 1, KVUsage: 0.2, Running: 0}, nil).Endpoint
+	podB := testutil.NewScoredEndpoint("pod-b", "10.0.0.2", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Score: 0, Waiting: 4, KVUsage: 0.4, Running: 0}, nil).Endpoint
 	setPrefixScore(podA, 8, 10)
 	setPrefixScore(podB, 5, 10)
 
