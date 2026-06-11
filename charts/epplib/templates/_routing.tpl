@@ -58,8 +58,8 @@
   {{- if and (eq $state.profile "kv-cache-aware") (empty $cacheIndexer.address) -}}
     {{- fail "inferenceExtension.routing.cacheIndexer.address must be set when routing.profile=kv-cache-aware" -}}
   {{- end -}}
-  {{- if and (eq $state.profile "prediction") (not .Values.inferenceExtension.prediction.enabled) -}}
-    {{- fail "inferenceExtension.prediction.enabled must be true when routing.profile=prediction" -}}
+  {{- if and (eq $state.profile "prediction") (not .Values.inferenceExtension.prediction.enabled) (ne (default "active" .Values.inferenceExtension.prediction.predictionMode) "shadow") -}}
+    {{- fail "inferenceExtension.prediction.enabled must be true when routing.profile=prediction (unless predictionMode=shadow, which only collects features and needs no prediction sidecar)" -}}
   {{- end -}}
   {{- if and $usesTokenizer (or (empty $tokenizer.model) (empty $tokenizerSocketPath)) -}}
     {{- fail (printf "inferenceExtension.routing.tokenizer.model and tokenizer.socketPath must be set when routing.profile=%s" $state.profile) -}}
@@ -88,6 +88,20 @@
 {{- else -}}
 {{ $default }}
 {{- end -}}
+{{- end -}}
+
+{{- define "gateway-api-inference-extension.routing.predictionScorerParameters" -}}
+{{- $prediction := default (dict) .Values.inferenceExtension.prediction -}}
+predictorAddress: {{ printf "unix://%s" $prediction.socketPath | quote }}
+predictionMode: {{ include "gateway-api-inference-extension.routing.valueOrDefault" (dict "values" $prediction "key" "predictionMode" "default" "active") | quote }}
+timeout: {{ $prediction.timeout }}
+maxBatchSize: {{ $prediction.maxBatchSize }}
+ttftWeight: {{ include "gateway-api-inference-extension.routing.valueOrDefault" (dict "values" $prediction "key" "ttftWeight" "default" 0.6) }}
+tpotWeight: {{ include "gateway-api-inference-extension.routing.valueOrDefault" (dict "values" $prediction "key" "tpotWeight" "default" 0.4) }}
+kvWeight: {{ include "gateway-api-inference-extension.routing.valueOrDefault" (dict "values" $prediction "key" "kvWeight" "default" 1.0) }}
+queueWeight: {{ include "gateway-api-inference-extension.routing.valueOrDefault" (dict "values" $prediction "key" "queueWeight" "default" 1.0) }}
+prefixWeight: {{ include "gateway-api-inference-extension.routing.valueOrDefault" (dict "values" $prediction "key" "prefixWeight" "default" 1.0) }}
+inflightWeight: {{ include "gateway-api-inference-extension.routing.valueOrDefault" (dict "values" $prediction "key" "inflightWeight" "default" 1.0) }}
 {{- end -}}
 
 {{- define "gateway-api-inference-extension.routing.pdLabelParameters" -}}
@@ -271,9 +285,7 @@ targetPodSelector:
     threshold: {{ include "gateway-api-inference-extension.routing.valueOrDefault" (dict "values" $prefixCacheFilter "key" "threshold" "default" 0.5) }}
 - type: prediction-scorer
   parameters:
-    predictorAddress: {{ printf "unix://%s" $prediction.socketPath | quote }}
-    timeout: {{ $prediction.timeout }}
-    maxBatchSize: {{ $prediction.maxBatchSize }}
+{{ include "gateway-api-inference-extension.routing.predictionScorerParameters" . | indent 4 }}
 - type: softmax-potc-picker
 - type: endpoint-notification-source
 - type: npu-exporter-data-source
@@ -314,9 +326,7 @@ targetPodSelector:
     threshold: {{ include "gateway-api-inference-extension.routing.valueOrDefault" (dict "values" $prefixCacheFilter "key" "threshold" "default" 0.5) }}
 - type: prediction-scorer
   parameters:
-    predictorAddress: {{ printf "unix://%s" $prediction.socketPath | quote }}
-    timeout: {{ $prediction.timeout }}
-    maxBatchSize: {{ $prediction.maxBatchSize }}
+{{ include "gateway-api-inference-extension.routing.predictionScorerParameters" . | indent 4 }}
 - type: softmax-potc-picker
 - type: pd-header-handler
 - type: endpoint-notification-source

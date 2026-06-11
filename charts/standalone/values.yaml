@@ -93,8 +93,20 @@ inferenceExtension:
       tag: latest
       pullPolicy: IfNotPresent
     socketPath: /var/run/hermes/prediction.sock
+    # predictionMode: "active" routes on predicted latency and requires the
+    # prediction sidecar (enabled: true). "shadow" only collects PredictionInput
+    # training data and routes via the snapshot fallback; pair it with
+    # enabled: false to bootstrap a dataset with no prediction sidecar at all.
+    predictionMode: active
     timeout: 1s
     maxBatchSize: 128
+    # Scorer weights passed to prediction-scorer (defaults match plugin.go).
+    ttftWeight: 0.8
+    tpotWeight: 0.2
+    kvWeight: 1.0
+    queueWeight: 1.0
+    prefixWeight: 1.0
+    inflightWeight: 1.0
     # artifactRoot must be the parent directory that contains:
     #   Qwen/Qwen3-8B/baseline-conversation-data/
     artifactRoot: /models/hermes

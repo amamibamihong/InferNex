@@ -639,6 +639,42 @@ func TestFactoryRegistersPredictorCloseOnHandleContextDone(t *testing.T) {
 	}
 }
 
+func TestShadowModeIgnoresPredictionsAndRoutesByFallback(t *testing.T) {
+	scorer := New("prediction", Config{Mode: ModeShadow, TTFTWeight: 0.6, TPOTWeight: 0.4, KVWeight: 1, QueueWeight: 1, PrefixWeight: 1})
+	good := newTestEndpoint("good", "10.0.91.2")
+	bad := newTestEndpoint("bad", "10.0.91.3")
+	setMetrics(good, 1, 0.2)
+	setMetrics(bad, 4, 0.8)
+	setPrefixScore(good, 3, 4)
+	// A great prediction on the worse-loaded endpoint must be ignored in shadow.
+	setPrediction(bad, 1, 1)
+
+	scores := scorer.Score(context.Background(), fwkscheduling.NewCycleState(), nil, []fwkscheduling.Endpoint{good, bad})
+
+	// Identical to the active fallback math — predictions are never consulted.
+	testutil.AssertFloatClose(t, scores[good], 1.0-(0.2+0.25+0.25)/3.0)
+	testutil.AssertFloatClose(t, scores[bad], 1.0-(0.8+1.0+1.0)/3.0)
+	if scores[good] <= scores[bad] {
+		t.Fatalf("shadow mode must ignore the prediction on bad endpoint; got good=%v bad=%v", scores[good], scores[bad])
+	}
+}
+
+func TestParsePredictionMode(t *testing.T) {
+	if _, err := parseAndValidateParameters([]byte(`{"predictionMode":"shadow"}`)); err != nil {
+		t.Fatalf("shadow mode should parse, got %v", err)
+	}
+	if _, err := parseAndValidateParameters([]byte(`{"predictionMode":"bogus"}`)); err == nil {
+		t.Fatalf("invalid mode should be rejected")
+	}
+	cfg, err := parseAndValidateParameters([]byte(`{}`))
+	if err != nil {
+		t.Fatalf("empty params should parse, got %v", err)
+	}
+	if cfg.Mode != ModeActive {
+		t.Fatalf("default mode should be %q, got %q", ModeActive, cfg.Mode)
+	}
+}
+
 func newTestEndpoint(name, address string) fwkscheduling.Endpoint {
 	return fwkscheduling.NewEndpoint(
 		&fwkdl.EndpointMetadata{

@@ -43,10 +43,21 @@ const (
 	defaultPrefixWeight   = 1.0
 	defaultInflightWeight = 1.0
 	maxMissingBadness     = 1.0
+
+	// ModeActive dispatches predictions and routes on predicted latency.
+	// ModeShadow skips prediction entirely and routes via the snapshot
+	// fallback, while the prediction-feature-extractor and lifecycle tracker
+	// still collect PredictionInput training data. Shadow is the bootstrap /
+	// off-policy collection mode: it needs no predictor sidecar and never lets
+	// an unproven model influence routing.
+	ModeActive  = "active"
+	ModeShadow  = "shadow"
+	defaultMode = ModeActive
 )
 
 type pluginParameters struct {
 	PredictorAddress string          `json:"predictorAddress,omitempty"`
+	PredictionMode   string          `json:"predictionMode,omitempty"`
 	Timeout          *utils.Duration `json:"timeout,omitempty"`
 	MaxBatchSize     int             `json:"maxBatchSize,omitempty"`
 	TTFTWeight       *float64        `json:"ttftWeight,omitempty"`
@@ -63,6 +74,9 @@ type pluginParameters struct {
 type Config struct {
 	// PredictorAddress stores the PredictorAddress value.
 	PredictorAddress string
+	// Mode is "active" (route on predictions) or "shadow" (collect only,
+	// route via fallback). Empty resolves to active.
+	Mode string
 	// Timeout stores the Timeout value.
 	Timeout time.Duration
 	// MaxBatchSize stores the MaxBatchSize value.
@@ -87,6 +101,7 @@ type Config struct {
 type Scorer struct {
 	typedName      fwkplugin.TypedName
 	client         PredictorClient
+	mode           string
 	timeout        time.Duration
 	maxBatchSize   int
 	ttftWeight     float64
@@ -126,7 +141,9 @@ func New(name string, config Config) *Scorer {
 
 func newScorer(name string, config Config) (*Scorer, error) {
 	resolved := resolveConfig(config)
-	if resolved.PredictorClient == nil && resolved.PredictorAddress != "" {
+	// Shadow mode never dispatches, so it needs no predictor connection — this
+	// lets data collection run before any sidecar/model exists.
+	if resolved.PredictorClient == nil && resolved.PredictorAddress != "" && resolved.Mode != ModeShadow {
 		client, err := NewGRPCPredictorClient(GRPCPredictorConfig{
 			Address:        resolved.PredictorAddress,
 			Timeout:        resolved.Timeout,
@@ -140,6 +157,7 @@ func newScorer(name string, config Config) (*Scorer, error) {
 	return &Scorer{
 		typedName:      fwkplugin.TypedName{Type: PluginType, Name: name},
 		client:         resolved.PredictorClient,
+		mode:           resolved.Mode,
 		timeout:        resolved.Timeout,
 		maxBatchSize:   resolved.MaxBatchSize,
 		ttftWeight:     resolved.TTFTWeight,
@@ -162,6 +180,12 @@ func (s *Scorer) Category() fwkscheduling.ScorerCategory {
 	return fwkscheduling.Balance
 }
 
+// predictionsActive reports whether the scorer should dispatch and route on
+// predictions. Shadow mode collects features but always routes via fallback.
+func (s *Scorer) predictionsActive() bool {
+	return s.mode != ModeShadow
+}
+
 // Score assigns scheduling scores to candidate endpoints.
 func (s *Scorer) Score(
 	ctx context.Context,
@@ -171,14 +195,20 @@ func (s *Scorer) Score(
 ) map[fwkscheduling.Endpoint]float64 {
 	_ = state
 	logger := log.FromContext(nonNilContext(ctx)).WithName("Scorer.Score")
-	s.dispatchPredictions(ctx, request, pods)
+	// Shadow mode collects PredictionInput (via the feature extractor +
+	// lifecycle tracker, which run regardless of this scorer) but never routes
+	// on predictions: skip dispatch so every endpoint falls back to snapshot
+	// scoring.
+	if s.predictionsActive() {
+		s.dispatchPredictions(ctx, request, pods)
+	}
 	scores := make(map[fwkscheduling.Endpoint]float64, len(pods))
 	aggregatePods := aggregateEndpoints(pods)
 	aggregateMaxQueue := maxWaitingQueue(aggregatePods)
 	aggregateMaxInflight := score.MaxInflightTokens(aggregatePods)
 	missingAggregatePredictions := countMissingAggregatePredictions(aggregatePods)
-	aggregateUsePredictions := missingAggregatePredictions == 0
-	if missingAggregatePredictions > 0 {
+	aggregateUsePredictions := s.predictionsActive() && missingAggregatePredictions == 0
+	if s.predictionsActive() && missingAggregatePredictions > 0 {
 		logger.V(logutil.DEFAULT).Info(
 			"Prediction scorer fell back to snapshot scoring because some aggregate endpoints are missing valid predictions",
 			"aggregateEndpoints", len(aggregatePods),
@@ -229,10 +259,10 @@ func (s *Scorer) scoreGroup(logger logr.Logger, info *pdgroup.Info) (float64, *p
 		},
 		hasMetrics,
 	)
-	if inspection.PredictionsAvailable() {
+	if s.predictionsActive() && inspection.PredictionsAvailable() {
 		return s.predictedGroupScore(updated)
 	}
-	if inspection.HasMissingPredictions() {
+	if s.predictionsActive() && inspection.HasMissingPredictions() {
 		logger.V(logutil.DEFAULT).Info(
 			"Prediction scorer fell back to snapshot scoring because PD group members are missing valid predictions",
 			"groupID", groupID,
@@ -540,6 +570,12 @@ func parseAndValidateParameters(raw json.RawMessage) (Config, error) {
 	}
 	config := resolveConfig(Config{})
 	config.PredictorAddress = strings.TrimSpace(params.PredictorAddress)
+	if mode := strings.TrimSpace(params.PredictionMode); mode != "" {
+		if mode != ModeActive && mode != ModeShadow {
+			return Config{}, fmt.Errorf("predictionMode must be %q or %q", ModeActive, ModeShadow)
+		}
+		config.Mode = mode
+	}
 	if params.Timeout != nil {
 		if params.Timeout.Std() <= 0 {
 			return Config{}, fmt.Errorf("timeout must be greater than 0")
@@ -587,6 +623,9 @@ func parseAndValidateParameters(raw json.RawMessage) (Config, error) {
 
 func resolveConfig(config Config) Config {
 	resolved := config
+	if resolved.Mode == "" {
+		resolved.Mode = defaultMode
+	}
 	if resolved.Timeout <= 0 {
 		resolved.Timeout = defaultTimeout
 	}
