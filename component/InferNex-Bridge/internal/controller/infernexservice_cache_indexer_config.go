@@ -96,11 +96,16 @@ func discoveryProfileForCacheIndexer(mode cacheIndexerDiscoveryMode, engineValue
 			pdRoleValues: []string{openfuyaoPDRoleAggregate},
 		}
 	case cacheIndexerDiscoveryKServePD:
+		// L1 kv-events: non-LWS prefill + LWS prefill leader only (not worker-prefill).
+		// pdRoleValues are OR-matched; engineKey=workload excludes LWS workers (no kserve.io/component).
 		return cacheIndexerDiscoveryProfile{
-			engineKey:    labelKServeComponent,
-			engineValue:  "workload",
-			pdRoleKey:    labelLLMDRole,
-			pdRoleValues: []string{openfuyaoPDRolePrefill},
+			engineKey:   labelKServeComponent,
+			engineValue: "workload",
+			pdRoleKey:   labelAppKubernetesIOComponent,
+			pdRoleValues: []string{
+				kserveWorkloadComponentPrefill,
+				kserveWorkloadComponentLeaderPrefill,
+			},
 		}
 	case cacheIndexerDiscoveryKServeWorkload:
 		return cacheIndexerDiscoveryProfile{
