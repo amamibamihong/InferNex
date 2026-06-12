@@ -77,15 +77,23 @@ func TestGatewayDefaultHelpers(t *testing.T) {
 		}
 	})
 
-	t.Run("managed httproute spec has three rules", func(t *testing.T) {
+	t.Run("managed httproute spec has single pool rule plus catch-all", func(t *testing.T) {
 		parentRefs := managedInfernexGatewayParentRefs(owner)
 		spec := infernexManagedHTTPRouteSpec(owner, infernexv1alpha1.InferNexServiceSpec{
 			Engine: &infernexv1alpha1.InferenceEngineSpec{
 				Aggregate: &infernexv1alpha1.InferenceEngineWorkloadSpec{},
 			},
 		}, parentRefs, "demo-inference-pool")
-		if len(spec.Rules) != 3 {
-			t.Fatalf("expected 3 httproute rules, got %d", len(spec.Rules))
+		if len(spec.Rules) != 2 {
+			t.Fatalf("expected 2 httproute rules, got %d", len(spec.Rules))
+		}
+		poolPath := spec.Rules[0].Matches[0].Path.Value
+		if poolPath == nil || *poolPath != "/ns-a/demo/v1" {
+			t.Fatalf("expected single /v1 pool prefix, got %v", poolPath)
+		}
+		rewriteTo := spec.Rules[0].Filters[0].URLRewrite.Path.ReplacePrefixMatch
+		if rewriteTo == nil || *rewriteTo != "/v1" {
+			t.Fatalf("expected pool rule rewrite /v1, got %v", rewriteTo)
 		}
 	})
 
