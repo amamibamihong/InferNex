@@ -43,7 +43,7 @@ spec:
       
     containers:
       - name: main
-        image: hub.oepkgs.net/openfuyao/ascend/vllm-ascend:v0.13.0
+        image: hub.oepkgs.net/openfuyao/ascend/vllm-ascend:v0.18.0
         imagePullPolicy: IfNotPresent
         command:
         - /bin/bash

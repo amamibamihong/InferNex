@@ -7,7 +7,7 @@ template:
           secretName: webhook-server-cert
     containers:
       - name: resource-scaling-group
-        image: cr.openfuyao.cn/openfuyao/resource-scaling-group:0.22.0
+        image: cr.openfuyao.cn/openfuyao/resource-scaling-group:latest
         imagePullPolicy: IfNotPresent
         args:
           - --metrics-bind-address=:8443
