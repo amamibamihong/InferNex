@@ -147,20 +147,50 @@ func TestCheckDriverCompatibility(t *testing.T) {
 		},
 		// v0.18.0 compatible drivers
 		{
+			name:          "v0.18.0 compatible with 26.0.RC1 uppercase",
+			driverVersion: "26.0.RC1",
+			imageTag:      "v0.18.0",
+			wantStatus:    types.StatusPassed,
+		},
+		{
+			name:          "v0.18.0 compatible with 26.0.rc1 lowercase",
+			driverVersion: "26.0.rc1",
+			imageTag:      "v0.18.0",
+			wantStatus:    types.StatusPassed,
+		},
+		{
+			name:          "v0.18.0 compatible with 26.0.Rc1 mixed case",
+			driverVersion: "26.0.Rc1",
+			imageTag:      "v0.18.0",
+			wantStatus:    types.StatusPassed,
+		},
+		{
+			name:          "v0.18.0 compatible with 25.7.RC1 uppercase",
+			driverVersion: "25.7.RC1",
+			imageTag:      "v0.18.0",
+			wantStatus:    types.StatusPassed,
+		},
+		{
+			name:          "v0.18.0 compatible with 25.7.rc1 lowercase",
+			driverVersion: "25.7.rc1",
+			imageTag:      "v0.18.0",
+			wantStatus:    types.StatusPassed,
+		},
+		{
+			name:          "v0.18.0 compatible with 25.5.x",
+			driverVersion: "25.5.0.1",
+			imageTag:      "v0.18.0",
+			wantStatus:    types.StatusPassed,
+		},
+		{
 			name:          "v0.18.0 compatible with 25.3.x",
 			driverVersion: "25.3.0.0",
 			imageTag:      "v0.18.0",
 			wantStatus:    types.StatusPassed,
 		},
 		{
-			name:          "v0.18.0 compatible with 24.1.x",
-			driverVersion: "24.1.0.0",
-			imageTag:      "v0.18.0",
-			wantStatus:    types.StatusPassed,
-		},
-		{
-			name:              "v0.18.0 incompatible with 25.5.x",
-			driverVersion:     "25.5.0.1",
+			name:              "v0.18.0 incompatible with 24.1.x",
+			driverVersion:     "24.1.0.0",
 			imageTag:          "v0.18.0",
 			wantStatus:        types.StatusFailed,
 			wantSuggestionSet: true,
