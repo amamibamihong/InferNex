@@ -127,8 +127,10 @@ func infernexManagedInferencePoolSpec(owner *infernexv1alpha1.InferNexService, s
 	}
 }
 
-// infernexManagedHTTPRouteSpec builds a three-rule HTTPRoute (pool + completions + catch-all workload service)
-// with URLRewrite layout commonly used for LLM ingress; paths use /<namespace>/<service>/...
+// infernexManagedHTTPRouteSpec builds a two-rule HTTPRoute for LLM ingress at /<namespace>/<service>/...
+// Rule 1: single InferencePool prefix /v1 (covers completions, chat/completions, responses) so ai-gateway
+// installs one ext_proc filter per listener; multiple per-path Pool rules stack ext_proc and duplicate EPP traffic.
+// Rule 2: catch-all to workload Service for health, /v1/models, etc. (bypasses EPP).
 // InferNexServiceConfig merge may replace parentRefs, rules, or backends via intelligentGatewayRouting.httpRoute.spec.
 func infernexManagedHTTPRouteSpec(
 	owner *infernexv1alpha1.InferNexService,
@@ -145,20 +147,18 @@ func infernexManagedHTTPRouteSpec(
 		Request:        ptr.To(zero),
 		BackendRequest: ptr.To(zero),
 	}
-	poolBackend := func() []gwapiv1.HTTPBackendRef {
-		return []gwapiv1.HTTPBackendRef{{
-			BackendRef: gwapiv1.BackendRef{
-				BackendObjectReference: gwapiv1.BackendObjectReference{
-					Group:     &infGroup,
-					Kind:      ptr.To[gwapiv1.Kind]("InferencePool"),
-					Name:      gwapiv1.ObjectName(poolName),
-					Namespace: &poolNS,
-					Port:      ptr.To[gwapiv1.PortNumber](8000),
-				},
-				Weight: ptr.To[int32](1),
+	poolBackend := []gwapiv1.HTTPBackendRef{{
+		BackendRef: gwapiv1.BackendRef{
+			BackendObjectReference: gwapiv1.BackendObjectReference{
+				Group:     &infGroup,
+				Kind:      ptr.To[gwapiv1.Kind]("InferencePool"),
+				Name:      gwapiv1.ObjectName(poolName),
+				Namespace: &poolNS,
+				Port:      ptr.To[gwapiv1.PortNumber](8000),
 			},
-		}}
-	}
+			Weight: ptr.To[int32](1),
+		},
+	}}
 	rewrite := func(prefix string) []gwapiv1.HTTPRouteFilter {
 		return []gwapiv1.HTTPRouteFilter{{
 			Type: gwapiv1.HTTPRouteFilterURLRewrite,
@@ -170,28 +170,23 @@ func infernexManagedHTTPRouteSpec(
 			},
 		}}
 	}
-	pathRule := func(suffix, rewriteTo string) gwapiv1.HTTPRouteRule {
-		p := base + suffix
-		return gwapiv1.HTTPRouteRule{
-			Matches: []gwapiv1.HTTPRouteMatch{{
-				Path: &gwapiv1.HTTPPathMatch{
-					Type:  ptr.To(gwapiv1.PathMatchPathPrefix),
-					Value: ptr.To(p),
-				},
-			}},
-			BackendRefs: poolBackend(),
-			Filters:     rewrite(rewriteTo),
-			Timeouts:    timeouts,
-		}
-	}
 	svcGroup := gwapiv1.Group("")
 	return gwapiv1.HTTPRouteSpec{
 		CommonRouteSpec: gwapiv1.CommonRouteSpec{
 			ParentRefs: parentRefs,
 		},
 		Rules: []gwapiv1.HTTPRouteRule{
-			pathRule("/v1/completions", "/v1/completions"),
-			pathRule("/v1/chat/completions", "/v1/chat/completions"),
+			{
+				Matches: []gwapiv1.HTTPRouteMatch{{
+					Path: &gwapiv1.HTTPPathMatch{
+						Type:  ptr.To(gwapiv1.PathMatchPathPrefix),
+						Value: ptr.To(base + "/v1"),
+					},
+				}},
+				BackendRefs: poolBackend,
+				Filters:     rewrite("/v1"),
+				Timeouts:    timeouts,
+			},
 			{
 				Matches: []gwapiv1.HTTPRouteMatch{{
 					Path: &gwapiv1.HTTPPathMatch{
