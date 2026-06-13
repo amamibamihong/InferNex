@@ -33,9 +33,10 @@ const (
 )
 
 // cacheIndexerDiscoveryMode selects which label contract cache-indexer uses in ConfigMap.
-// KServe-linked engines are not labeled by Bridge; discovery must use KServe/llm-d keys.
 // Direct InferNexService engines use infernex.io/pdEngineGroup or infernex.io/aggregateGroup
 // with engineValue namespace.name (see infernexEngineGroupValue).
+// KServe-linked (spec.sourceRef): engineKey=app.kubernetes.io/name (LLMISVC name) for PD;
+// aggregate workload still uses kserve.io/component=workload.
 type cacheIndexerDiscoveryMode int
 
 const (
@@ -78,7 +79,8 @@ func (r *InferNexServiceReconciler) resolveCacheIndexerDiscoveryMode(
 }
 
 // discoveryProfileForCacheIndexer maps discovery mode to cache-indexer ConfigMap label keys.
-// Insvc PD: prefill only. KServe PD: prefill component suffix (decode shares workload component).
+// Insvc PD: prefill only (L1 kv-events). KServe PD: app.kubernetes.io/name + prefill component
+// suffixes (non-LWS prefill + LWS prefill leader; excludes decode and worker-prefill).
 func discoveryProfileForCacheIndexer(mode cacheIndexerDiscoveryMode, engineValue string) cacheIndexerDiscoveryProfile {
 	switch mode {
 	case cacheIndexerDiscoveryInsvcPD:
@@ -96,11 +98,12 @@ func discoveryProfileForCacheIndexer(mode cacheIndexerDiscoveryMode, engineValue
 			pdRoleValues: []string{openfuyaoPDRoleAggregate},
 		}
 	case cacheIndexerDiscoveryKServePD:
-		// L1 kv-events: non-LWS prefill + LWS prefill leader only (not worker-prefill).
-		// pdRoleValues are OR-matched; engineKey=workload excludes LWS workers (no kserve.io/component).
+		// L1: subscribe prefill pods that publish kv-events (non-LWS + LWS leader).
+		// engineKey=name ties to one LLMISVC within the cache-indexer namespace.
+		// pdRoleValues OR-match component suffix; worker-prefill and decode are omitted.
 		return cacheIndexerDiscoveryProfile{
-			engineKey:   labelKServeComponent,
-			engineValue: "workload",
+			engineKey:   labelAppKubernetesIOName,
+			engineValue: engineValue,
 			pdRoleKey:   labelAppKubernetesIOComponent,
 			pdRoleValues: []string{
 				kserveWorkloadComponentPrefill,
@@ -184,7 +187,12 @@ func renderCacheIndexerConfigYAML(p cacheIndexerDiscoveryProfile) string {
 }
 
 func cacheIndexerConfigYAML(mode cacheIndexerDiscoveryMode, namespace, name string) string {
-	p := discoveryProfileForCacheIndexer(mode, infernexEngineGroupValue(namespace, name))
+	engineValue := infernexEngineGroupValue(namespace, name)
+	if mode == cacheIndexerDiscoveryKServePD || mode == cacheIndexerDiscoveryKServeWorkload {
+		// KServe engine pods use app.kubernetes.io/name=<LLMISVC name>, not namespace.name group.
+		engineValue = name
+	}
+	p := discoveryProfileForCacheIndexer(mode, engineValue)
 	return renderCacheIndexerConfigYAML(p)
 }
 
@@ -208,7 +216,8 @@ func (r *InferNexServiceReconciler) reconcileCacheIndexerConfigMap(
 		if cm.Data == nil {
 			cm.Data = map[string]string{}
 		}
-		cm.Data[cacheIndexerConfigFileKey] = cacheIndexerConfigYAML(mode, owner.Namespace, owner.Name)
+		workloadName, _ := pdWorkloadIdentity(owner)
+		cm.Data[cacheIndexerConfigFileKey] = cacheIndexerConfigYAML(mode, owner.Namespace, workloadName)
 		return controllerutil.SetControllerReference(owner, cm, r.Scheme)
 	})
 	if err != nil {
