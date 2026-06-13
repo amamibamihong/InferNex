@@ -6,7 +6,7 @@
 #
 # 【场景】单机 PD 分离：Prefill 与 Decode 各 1 Pod、各 2 张 NPU，单 Pod 内 tp2dp1，同节点部署。
 #
-# 【模型来源】离线：节点 hostPath /home/llm_cache 已预置模型；无 huggingface-download initContainer；HF_HUB_OFFLINE=1
+# 【模型来源】离线：节点 /home/llm_cache 已预置模型
 #   容器内路径：/root/.cache/huggingface/hub/models--Qwen--Qwen2.5-0.5B
 # 【并行参数】
 #   TP × DP                       : 2 × 1
