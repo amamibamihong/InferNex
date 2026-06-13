@@ -92,12 +92,17 @@ InferNex Bridge 安装并验证通过后，**在 `config/examples/` 下选取示
 
 1. **选择示例文件**
 
-   **LLMISVC（推荐，8 种规格矩阵）**
+   **LLMISVC（8 种规格矩阵）**
 
    | 模式 | 目录 | 说明 |
    | --- | --- | --- |
    | Aggregate | [llmisvc/aggregate/](config/examples/llmisvc/aggregate/) | `ag-01-*.yaml` .. `ag-03-*.yaml` |
    | Disaggregated (PD) | [llmisvc/disaggregated/](config/examples/llmisvc/disaggregated/) | `pd-01-*.yaml` .. `pd-05-*.yaml` |
+
+   每个场景提供两个版本：
+
+   - **在线版**（如 `ag-01-single-node-single-card.yaml`）：含 `huggingface-download` initContainer，部署时从 Hub 拉取模型。
+   - **离线版**（如 `ag-01-single-node-single-card-offline.yaml`）：假定节点 `/home/llm_cache` 已缓存模型，无下载 initContainer。
 
    **InferNexService**
 
@@ -106,9 +111,7 @@ InferNex Bridge 安装并验证通过后，**在 `config/examples/` 下选取示
    | Aggregate | [insvc/aggregate/infernexservice.yaml](config/examples/insvc/aggregate/infernexservice.yaml) |
    | Disaggregated (PD) | [insvc/disaggregated/infernexservice.yaml](config/examples/insvc/disaggregated/infernexservice.yaml) |
 
-   **Legacy（旧扁平示例，对照用）** — [config/examples/legacy/](config/examples/legacy/)
-
-   - **KServe `LLMInferenceService` + InferNex Bridge**：选 `llmisvc/` 下对应场景目录中的 `llmisvc.yaml`（含 `infernex.io/runtime: "true"`）。
+   - **KServe `LLMInferenceService` + InferNex Bridge**：选 `llmisvc/` 下对应场景 YAML（含 `infernex.io/runtime: "true"`）。
    - **InferNex Bridge `InferNexService`**：选 `insvc/` 下示例（含 `InferNexService` 及 `InferNexServiceConfig`）。
 
 2. **提交 YAML**
@@ -118,11 +121,4 @@ InferNex Bridge 安装并验证通过后，**在 `config/examples/` 下选取示
    kubectl apply -f ag-01-single-node-single-card.yaml -n kserve
    ```
 
-   将路径替换为目标场景目录。重新生成全部 LLMISVC 示例：
-
-   ```bash
-   python3 insvc_yaml/multinode-multicard-bridge/generate_bridge_llmisvc.py
-   ```
-
-   - **在线版**（`ag-*.yaml` / `pd-*.yaml`，不含 `-offline`）：含 `huggingface-download` initContainer，部署时从 Hub 拉模型。
-   - **离线版**（`*-offline.yaml`）：假定节点 `/home/llm_cache` 已缓存模型，无下载 initContainer；由生成脚本产出，已加入 `.gitignore` 不入库。
+   将路径与文件名替换为目标场景；若使用本地模型缓存，改用对应的 `*-offline.yaml`。
