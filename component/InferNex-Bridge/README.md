@@ -99,10 +99,10 @@ InferNex Bridge 安装并验证通过后，**在 `config/examples/` 下选取示
    | Aggregate | [llmisvc/aggregate/](config/examples/llmisvc/aggregate/) | `ag-01-*.yaml` .. `ag-03-*.yaml` |
    | Disaggregated (PD) | [llmisvc/disaggregated/](config/examples/llmisvc/disaggregated/) | `pd-01-*.yaml` .. `pd-05-*.yaml` |
 
-   每个场景提供两个版本：
+   每个场景提供两个版本，除模型获取方式外，其余配置（并行参数、KV 连接、环境变量等）保持一致：
 
-   - **在线版**（如 `ag-01-single-node-single-card.yaml`）：含 `huggingface-download` initContainer，部署时从 Hub 拉取模型。
-   - **离线版**（如 `ag-01-single-node-single-card-offline.yaml`）：假定节点 `/home/llm_cache` 已缓存模型，无下载 initContainer。
+   - **在线版**（如 `ag-01-single-node-single-card.yaml`）：含 `huggingface-download` initContainer，部署时从 Hugging Face Hub 拉取模型；引擎容器 `HF_HUB_OFFLINE=0`。
+   - **离线版**（如 `ag-01-single-node-single-card-offline.yaml`）：不含模型下载 initContainer，假定节点已通过 hostPath `/home/llm_cache` 预置模型缓存；引擎从 `/root/.cache/huggingface/hub/` 加载本地快照，并设置 `HF_HUB_OFFLINE=1` 禁止访问 Hub。适用于无外网或模型已提前下载到节点的环境。
 
    **InferNexService**
 
