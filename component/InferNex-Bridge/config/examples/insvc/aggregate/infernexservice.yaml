@@ -9,7 +9,6 @@ metadata:
 spec:
   engine:
     aggregate:
-      replicas: 1
       template:
         spec:
           initContainers:
@@ -285,7 +284,6 @@ spec:
   intelligentGatewayRouting:
     router:
       enabled: true
-      replicas: 1
       servicePort: 9002
       template:
         spec:
@@ -405,6 +403,7 @@ spec:
             hostPath:
               path: /home/llm_cache/huggingface/hub
               type: Directory
+          nodeName: m1
           dnsPolicy: ClusterFirst
           restartPolicy: Always
           terminationGracePeriodSeconds: 30
