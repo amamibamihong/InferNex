@@ -35,8 +35,8 @@ const (
 // cacheIndexerDiscoveryMode selects which label contract cache-indexer uses in ConfigMap.
 // Direct InferNexService engines use infernex.io/pdEngineGroup or infernex.io/aggregateGroup
 // with engineValue namespace.name (see infernexEngineGroupValue).
-// KServe-linked (spec.sourceRef): engineKey=app.kubernetes.io/name (LLMISVC name) for PD and
-// aggregate; aggregate LWS worker pods lack kserve.io/component=workload.
+// KServe-linked (spec.sourceRef): engineKey is app.kubernetes.io/name (LLMISVC name) for PD and
+// aggregate; aggregate LWS worker pods lack the kserve.io/component workload label.
 type cacheIndexerDiscoveryMode int
 
 const (
@@ -78,6 +78,21 @@ func (r *InferNexServiceReconciler) resolveCacheIndexerDiscoveryMode(
 	return cacheIndexerDiscoveryInsvcAggregate, nil
 }
 
+// kserveAggregateCacheIndexerProfile discovers KServe aggregate engines by
+// app.kubernetes.io/name plus Deployment or LWS leader/worker component labels.
+func kserveAggregateCacheIndexerProfile(engineValue string) cacheIndexerDiscoveryProfile {
+	return cacheIndexerDiscoveryProfile{
+		engineKey:   labelAppKubernetesIOName,
+		engineValue: engineValue,
+		pdRoleKey:   labelAppKubernetesIOComponent,
+		pdRoleValues: []string{
+			kserveWorkloadComponentDecode,
+			kserveWorkloadComponentLeader,
+			kserveWorkloadComponentWorker,
+		},
+	}
+}
+
 // discoveryProfileForCacheIndexer maps discovery mode to cache-indexer ConfigMap label keys.
 // Insvc PD: prefill only (L1 kv-events). KServe PD: app.kubernetes.io/name + all prefill
 // component suffixes (Deployment prefill, LWS leader/worker). KServe aggregate: app.kubernetes.io/name
@@ -110,27 +125,9 @@ func discoveryProfileForCacheIndexer(mode cacheIndexerDiscoveryMode, engineValue
 			},
 		}
 	case cacheIndexerDiscoveryKServeWorkload:
-		return cacheIndexerDiscoveryProfile{
-			engineKey:   labelAppKubernetesIOName,
-			engineValue: engineValue,
-			pdRoleKey:   labelAppKubernetesIOComponent,
-			pdRoleValues: []string{
-				kserveWorkloadComponentDecode,
-				kserveWorkloadComponentLeader,
-				kserveWorkloadComponentWorker,
-			},
-		}
+		fallthrough
 	default:
-		return cacheIndexerDiscoveryProfile{
-			engineKey:   labelAppKubernetesIOName,
-			engineValue: engineValue,
-			pdRoleKey:   labelAppKubernetesIOComponent,
-			pdRoleValues: []string{
-				kserveWorkloadComponentDecode,
-				kserveWorkloadComponentLeader,
-				kserveWorkloadComponentWorker,
-			},
-		}
+		return kserveAggregateCacheIndexerProfile(engineValue)
 	}
 }
 
