@@ -84,15 +84,20 @@ func TestCacheIndexerConfigYAML(t *testing.T) {
 		}
 	})
 
-	t.Run("kserve workload uses app component aggregate label", func(t *testing.T) {
+	t.Run("kserve workload uses app name and aggregate component labels", func(t *testing.T) {
 		yaml := cacheIndexerConfigYAML(cacheIndexerDiscoveryKServeWorkload, ns, name)
-		if !strings.Contains(yaml, "engineKey: kserve.io/component") ||
+		if !strings.Contains(yaml, "engineKey: app.kubernetes.io/name") ||
+			!strings.Contains(yaml, "engineValue: "+name) ||
 			!strings.Contains(yaml, "pdRoleKey: app.kubernetes.io/component") ||
-			!strings.Contains(yaml, "llminferenceservice-workload") {
-			t.Fatalf("expected kserve workload + llminferenceservice-workload, got:\n%s", yaml)
+			!strings.Contains(yaml, "- "+kserveWorkloadComponentDecode) ||
+			!strings.Contains(yaml, "- "+kserveWorkloadComponentLeader) ||
+			!strings.Contains(yaml, "- "+kserveWorkloadComponentWorker) {
+			t.Fatalf("expected kserve name + deployment/LWS aggregate component values, got:\n%s", yaml)
 		}
-		if strings.Contains(yaml, "workload-prefill") || strings.Contains(yaml, "openfuyao.com/pdRole") {
-			t.Fatal("kserve aggregate must not match prefill component suffix")
+		if strings.Contains(yaml, "kserve.io/component") ||
+			strings.Contains(yaml, "workload-prefill") ||
+			strings.Contains(yaml, "openfuyao.com/pdRole") {
+			t.Fatal("kserve aggregate must not use kserve.io/component or prefill/insvc labels")
 		}
 	})
 }

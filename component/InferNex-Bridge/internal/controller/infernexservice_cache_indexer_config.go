@@ -35,8 +35,8 @@ const (
 // cacheIndexerDiscoveryMode selects which label contract cache-indexer uses in ConfigMap.
 // Direct InferNexService engines use infernex.io/pdEngineGroup or infernex.io/aggregateGroup
 // with engineValue namespace.name (see infernexEngineGroupValue).
-// KServe-linked (spec.sourceRef): engineKey=app.kubernetes.io/name (LLMISVC name) for PD;
-// aggregate workload still uses kserve.io/component=workload.
+// KServe-linked (spec.sourceRef): engineKey=app.kubernetes.io/name (LLMISVC name) for PD and
+// aggregate; aggregate LWS worker pods lack kserve.io/component=workload.
 type cacheIndexerDiscoveryMode int
 
 const (
@@ -80,7 +80,8 @@ func (r *InferNexServiceReconciler) resolveCacheIndexerDiscoveryMode(
 
 // discoveryProfileForCacheIndexer maps discovery mode to cache-indexer ConfigMap label keys.
 // Insvc PD: prefill only (L1 kv-events). KServe PD: app.kubernetes.io/name + all prefill
-// component suffixes (Deployment prefill, LWS leader/worker). dp=1 has no worker pod.
+// component suffixes (Deployment prefill, LWS leader/worker). KServe aggregate: app.kubernetes.io/name
+// + Deployment workload or LWS leader/worker component suffixes.
 func discoveryProfileForCacheIndexer(mode cacheIndexerDiscoveryMode, engineValue string) cacheIndexerDiscoveryProfile {
 	switch mode {
 	case cacheIndexerDiscoveryInsvcPD:
@@ -110,17 +111,25 @@ func discoveryProfileForCacheIndexer(mode cacheIndexerDiscoveryMode, engineValue
 		}
 	case cacheIndexerDiscoveryKServeWorkload:
 		return cacheIndexerDiscoveryProfile{
-			engineKey:    labelKServeComponent,
-			engineValue:  "workload",
-			pdRoleKey:    labelAppKubernetesIOComponent,
-			pdRoleValues: []string{kserveWorkloadComponentDecode},
+			engineKey:   labelAppKubernetesIOName,
+			engineValue: engineValue,
+			pdRoleKey:   labelAppKubernetesIOComponent,
+			pdRoleValues: []string{
+				kserveWorkloadComponentDecode,
+				kserveWorkloadComponentLeader,
+				kserveWorkloadComponentWorker,
+			},
 		}
 	default:
 		return cacheIndexerDiscoveryProfile{
-			engineKey:    labelKServeComponent,
-			engineValue:  "workload",
-			pdRoleKey:    labelAppKubernetesIOComponent,
-			pdRoleValues: []string{kserveWorkloadComponentDecode},
+			engineKey:   labelAppKubernetesIOName,
+			engineValue: engineValue,
+			pdRoleKey:   labelAppKubernetesIOComponent,
+			pdRoleValues: []string{
+				kserveWorkloadComponentDecode,
+				kserveWorkloadComponentLeader,
+				kserveWorkloadComponentWorker,
+			},
 		}
 	}
 }
