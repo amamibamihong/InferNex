@@ -6,7 +6,7 @@
 #
 # 【场景】跨机 MoE 聚合推理：Prefill/Decode 不分离，单逻辑模型经 LWS 切到 2 个 Pod（tp2dp2，dataLocal=1）。
 #
-# 【模型来源】离线：节点 /home/llm_cache 已预置模型
+# 【模型来源】离线：节点 hostPath /home/llm_cache 已预置模型；无 huggingface-download initContainer；HF_HUB_OFFLINE=1
 #   容器内路径：/root/.cache/huggingface/hub/models--Qwen--Qwen3-Coder-30B-A3B-Instruct
 # 【并行参数】
 #   TP × DP                       : 2 × 2
