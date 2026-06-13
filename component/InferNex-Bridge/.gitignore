@@ -29,3 +29,6 @@ go.work
 
 # Kubeconfig might contain secrets
 *.kubeconfig
+
+# LLMISVC offline examples (local model cache; generate via generate_bridge_llmisvc.py)
+config/examples/llmisvc/**/*-offline.yaml
