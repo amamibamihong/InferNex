@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
@@ -81,6 +82,15 @@ func TestCacheIndexerConfigYAML(t *testing.T) {
 			if err := yaml.Unmarshal([]byte(cfg), &doc); err != nil {
 				t.Fatalf("mode %d: invalid config yaml: %v\n%s", mode, err, cfg)
 			}
+		}
+	})
+
+	t.Run("kserve workload default profile matches explicit mode", func(t *testing.T) {
+		const engineValue = "ex-ag-03-cn-lws"
+		got := discoveryProfileForCacheIndexer(cacheIndexerDiscoveryKServeWorkload, engineValue)
+		fallback := discoveryProfileForCacheIndexer(cacheIndexerDiscoveryMode(99), engineValue)
+		if !reflect.DeepEqual(got, fallback) {
+			t.Fatalf("unexpected profile drift:\nexplicit=%#v\nfallback=%#v", got, fallback)
 		}
 	})
 
