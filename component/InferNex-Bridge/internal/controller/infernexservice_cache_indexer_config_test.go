@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
@@ -53,15 +54,18 @@ func TestCacheIndexerConfigYAML(t *testing.T) {
 		}
 	})
 
-	t.Run("kserve pd uses app.kubernetes.io component prefill only", func(t *testing.T) {
+	t.Run("kserve pd uses app name and all prefill component labels", func(t *testing.T) {
 		yaml := cacheIndexerConfigYAML(cacheIndexerDiscoveryKServePD, ns, name)
-		if !strings.Contains(yaml, "engineKey: kserve.io/component") ||
+		if !strings.Contains(yaml, "engineKey: app.kubernetes.io/name") ||
+			!strings.Contains(yaml, "engineValue: "+name) ||
 			!strings.Contains(yaml, "pdRoleKey: app.kubernetes.io/component") ||
-			!strings.Contains(yaml, "llminferenceservice-workload-prefill") {
-			t.Fatalf("expected kserve engine + app component prefill, got:\n%s", yaml)
+			!strings.Contains(yaml, "- "+kserveWorkloadComponentPrefill) ||
+			!strings.Contains(yaml, "- "+kserveWorkloadComponentLeaderPrefill) ||
+			!strings.Contains(yaml, "- "+kserveWorkloadComponentWorkerPrefill) {
+			t.Fatalf("expected kserve name + all prefill component values, got:\n%s", yaml)
 		}
-		if strings.Contains(yaml, "llm-d.ai/role") || strings.Contains(yaml, "- decode") {
-			t.Fatal("kserve pd must not use llm-d role or decode")
+		if strings.Contains(yaml, "- decode") {
+			t.Fatal("kserve pd cache-indexer must not discover decode")
 		}
 	})
 
@@ -81,15 +85,29 @@ func TestCacheIndexerConfigYAML(t *testing.T) {
 		}
 	})
 
-	t.Run("kserve workload uses app component aggregate label", func(t *testing.T) {
-		yaml := cacheIndexerConfigYAML(cacheIndexerDiscoveryKServeWorkload, ns, name)
-		if !strings.Contains(yaml, "engineKey: kserve.io/component") ||
-			!strings.Contains(yaml, "pdRoleKey: app.kubernetes.io/component") ||
-			!strings.Contains(yaml, "llminferenceservice-workload") {
-			t.Fatalf("expected kserve workload + llminferenceservice-workload, got:\n%s", yaml)
+	t.Run("kserve workload default profile matches explicit mode", func(t *testing.T) {
+		const engineValue = "ex-ag-03-cn-lws"
+		got := discoveryProfileForCacheIndexer(cacheIndexerDiscoveryKServeWorkload, engineValue)
+		fallback := discoveryProfileForCacheIndexer(cacheIndexerDiscoveryMode(99), engineValue)
+		if !reflect.DeepEqual(got, fallback) {
+			t.Fatalf("unexpected profile drift:\nexplicit=%#v\nfallback=%#v", got, fallback)
 		}
-		if strings.Contains(yaml, "workload-prefill") || strings.Contains(yaml, "openfuyao.com/pdRole") {
-			t.Fatal("kserve aggregate must not match prefill component suffix")
+	})
+
+	t.Run("kserve workload uses app name and aggregate component labels", func(t *testing.T) {
+		yaml := cacheIndexerConfigYAML(cacheIndexerDiscoveryKServeWorkload, ns, name)
+		if !strings.Contains(yaml, "engineKey: app.kubernetes.io/name") ||
+			!strings.Contains(yaml, "engineValue: "+name) ||
+			!strings.Contains(yaml, "pdRoleKey: app.kubernetes.io/component") ||
+			!strings.Contains(yaml, "- "+kserveWorkloadComponentDecode) ||
+			!strings.Contains(yaml, "- "+kserveWorkloadComponentLeader) ||
+			!strings.Contains(yaml, "- "+kserveWorkloadComponentWorker) {
+			t.Fatalf("expected kserve name + deployment/LWS aggregate component values, got:\n%s", yaml)
+		}
+		if strings.Contains(yaml, "kserve.io/component") ||
+			strings.Contains(yaml, "workload-prefill") ||
+			strings.Contains(yaml, "openfuyao.com/pdRole") {
+			t.Fatal("kserve aggregate must not use kserve.io/component or prefill/insvc labels")
 		}
 	})
 }

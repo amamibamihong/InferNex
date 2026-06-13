@@ -9,7 +9,6 @@ metadata:
 spec:
   engine:
     aggregate:
-      replicas: 1
       template:
         spec:
           initContainers:
@@ -89,7 +88,7 @@ spec:
               mountPath: /root/.cache
           containers:
           - name: main
-            image: hub.oepkgs.net/openfuyao/ascend/vllm-ascend:v0.13.0
+            image: hub.oepkgs.net/openfuyao/ascend/vllm-ascend:v0.18.0
             imagePullPolicy: IfNotPresent
             command:
             - /bin/bash
@@ -285,7 +284,6 @@ spec:
   intelligentGatewayRouting:
     router:
       enabled: true
-      replicas: 1
       servicePort: 9002
       template:
         spec:

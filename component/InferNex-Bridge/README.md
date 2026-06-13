@@ -92,23 +92,30 @@ InferNex Bridge 安装并验证通过后，**在 `config/examples/` 下选取示
 
 1. **选择示例文件**
 
-   按所选部署方式，以及目标部署架构（聚合 / P/D），从下表选取对应示例：
+   **LLMISVC（8 种规格矩阵）**
 
-   | 场景 | 示例文件 |
+   | 模式 | 目录 | 说明 |
+   | --- | --- | --- |
+   | Aggregate | [llmisvc/aggregate/](config/examples/llmisvc/aggregate/) | `ag-01-*.yaml` .. `ag-03-*.yaml` |
+   | Disaggregated (PD) | [llmisvc/disaggregated/](config/examples/llmisvc/disaggregated/) | `pd-01-*.yaml` .. `pd-05-*.yaml` |
+
+   示例含 `huggingface-download` initContainer，部署时从 Hugging Face Hub 拉取模型（如 `ag-01-single-node-single-card.yaml`）。
+
+   **InferNexService**
+
+   | 模式 | 示例 |
    | --- | --- |
-   | KServe `LLMInferenceService` + InferNex Bridge · 聚合 | [aggregate_llmisvc_no_storage_initializer_example.yaml](config/examples/aggregate_llmisvc_no_storage_initializer_example.yaml) |
-   | KServe `LLMInferenceService` + InferNex Bridge · P/D | [pd_llmisvc_no_storage_initializer_example.yaml](config/examples/pd_llmisvc_no_storage_initializer_example.yaml) |
-   | InferNex Bridge `InferNexService` · 聚合 | [aggregate_infernexservice_example.yaml](config/examples/aggregate_infernexservice_example.yaml) |
-   | InferNex Bridge `InferNexService` · P/D | [pd_infernexservice_example.yaml](config/examples/pd_infernexservice_example.yaml) |
+   | Aggregate | [insvc/aggregate/infernexservice.yaml](config/examples/insvc/aggregate/infernexservice.yaml) |
+   | Disaggregated (PD) | [insvc/disaggregated/infernexservice.yaml](config/examples/insvc/disaggregated/infernexservice.yaml) |
 
-   - **KServe `LLMInferenceService` + InferNex Bridge**：选 `LLMInferenceService` 示例（示例中已设置 `infernex.io/runtime: "true"`）。
-   - **InferNex Bridge `InferNexService`**：选 `InferNexService` 示例（含 `InferNexService` 及 `InferNexServiceConfig`）。
+   - **KServe `LLMInferenceService` + InferNex Bridge**：选 `llmisvc/` 下对应场景 YAML（含 `infernex.io/runtime: "true"`）。
+   - **InferNex Bridge `InferNexService`**：选 `insvc/` 下示例（含 `InferNexService` 及 `InferNexServiceConfig`）。
 
 2. **提交 YAML**
 
    ```bash
-   cd InferNex/component/InferNex-Bridge/config/examples
-   kubectl apply -f <example>.yaml
+   cd InferNex/component/InferNex-Bridge/config/examples/llmisvc/aggregate
+   kubectl apply -f ag-01-single-node-single-card.yaml -n kserve
    ```
 
-   将 `<example>.yaml` 替换为上表中的文件名。如需自定义参数，可基于示例修改后再 apply。
+   将路径与文件名替换为目标场景。
