@@ -633,7 +633,6 @@ spec:
             hostPath:
               path: /home/llm_cache/huggingface/hub
               type: Directory
-          nodeName: m1
           dnsPolicy: ClusterFirst
           restartPolicy: Always
           terminationGracePeriodSeconds: 30

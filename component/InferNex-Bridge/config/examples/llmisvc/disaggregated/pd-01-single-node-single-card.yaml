@@ -45,7 +45,6 @@ metadata:
   namespace: kserve
 spec:
   template:
-    nodeName: m1
     initContainers:
       - name: mooncake-config-init
         image: hub.oepkgs.net/openfuyao/mikefarah/yq:4.50.1
@@ -270,7 +269,6 @@ spec:
 
   prefill:
     template:
-      nodeName: m1
       initContainers:
         - name: mooncake-config-init
           image: hub.oepkgs.net/openfuyao/mikefarah/yq:4.50.1
@@ -527,7 +525,6 @@ spec:
             port:
               number: 9002
       template:
-        nodeName: m1
         serviceAccountName: ex-pd-01-sn-sc-epp-sa
         containers:
           - name: tokenizer
