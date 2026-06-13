@@ -16,9 +16,17 @@ func TestComponentPatchHelpers(t *testing.T) {
 		if !strings.Contains(got, "openfuyao.com/pdRole=prefill") || !strings.Contains(got, "openfuyao.com/pdGroupID=demo") {
 			t.Fatalf("unexpected openfuyao selector: %q", got)
 		}
-		llm := llmisvcPDPodSelectorString(true, "demo")
-		if !strings.Contains(llm, "llm-d.ai/role=prefill") {
-			t.Fatalf("unexpected llmisvc selector: %q", llm)
+		pref := llmisvcProxyPrefillSelector("demo")
+		if !strings.Contains(pref, " in (") ||
+			!strings.Contains(pref, kserveWorkloadComponentPrefill) ||
+			!strings.Contains(pref, kserveWorkloadComponentLeaderPrefill) ||
+			!strings.Contains(pref, kserveWorkloadComponentWorkerPrefill) {
+			t.Fatalf("unexpected proxy prefill selector: %q", pref)
+		}
+		dec := llmisvcProxyDecodeSelector("demo")
+		if !strings.Contains(dec, kserveWorkloadComponentLeader) ||
+			!strings.Contains(dec, kserveWorkloadComponentWorker) {
+			t.Fatalf("unexpected proxy decode selector: %q", dec)
 		}
 	})
 
@@ -67,10 +75,11 @@ func TestComponentPatchHelpers(t *testing.T) {
 		}
 		foundPref, foundDec := false, false
 		for _, e := range tpl.Spec.Containers[0].Env {
-			if e.Name == envProxyLegacyPrefillArg && strings.Contains(e.Value, "llm-d.ai/role=prefill") {
+			if e.Name == envProxyLegacyPrefillArg && strings.Contains(e.Value, " in (") &&
+				strings.Contains(e.Value, kserveWorkloadComponentLeaderPrefill) {
 				foundPref = true
 			}
-			if e.Name == envProxyLegacyDecoderArg && strings.Contains(e.Value, "llm-d.ai/role=decode") {
+			if e.Name == envProxyLegacyDecoderArg && strings.Contains(e.Value, kserveWorkloadComponentLeader) {
 				foundDec = true
 			}
 		}

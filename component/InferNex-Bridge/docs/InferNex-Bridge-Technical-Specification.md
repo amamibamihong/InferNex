@@ -182,7 +182,14 @@ cache-indexer **0.22+** 仅从 ConfigMap `<InferNexService名>-cache-indexer-con
 | CM `pdRoleValue`                    | `[aggregate]`                     |
 
 
-**`spec.sourceRef`（KServe）**：仍用 `kserve.io/component=workload` 与 `app.kubernetes.io/component` 后缀（prefill / workload），见 `component-runtime-matrix.md`。
+**`spec.sourceRef`（KServe）**：
+
+| 模式 | CM `engineKey` / `engineValue` | CM `pdRoleKey` / `pdRoleValue` |
+| --- | --- | --- |
+| PD | `app.kubernetes.io/name` / `<LLMISVC名>`（`pdWorkloadIdentity`） | `app.kubernetes.io/component` / `[llminferenceservice-workload-prefill, llminferenceservice-workload-leader-prefill, llminferenceservice-workload-worker-prefill]`（全部 prefill；不含 decode） |
+| 聚合 | `app.kubernetes.io/name` / `<LLMISVC名>`（`pdWorkloadIdentity`） | `app.kubernetes.io/component` / `[llminferenceservice-workload, llminferenceservice-workload-leader, llminferenceservice-workload-worker]`（Deployment 聚合 + LWS leader/worker） |
+
+发现范围限定在 cache-indexer Pod 所在 namespace（`POD_NAMESPACE`）；不同 namespace 下同名 LLMISVC 互不干扰。
 
 ---
 

@@ -1,10 +1,47 @@
-# InferNex-Bridge example — Mooncake PD (1p1d) KServe LLMISVC (serving.kserve.io/v1alpha2).
-# Workload in LLMInferenceServiceConfig; router on LLMISVC; storageInitializer disabled.
-
+# =============================================================================
+# PD-4 跨机 MoE tp2dp2 Deployment (local=2, 无 LWS)
+# =============================================================================
+# Spec ID   : pd-04-cross-node-moe-deployment
+# Mode      : Disaggregated / PD（Prefill / Decode 分离）
+#
+# 【场景】跨机 PD 分离：MoE tp2dp2，每角色 1 Pod × 4 NPU（data-parallel-size-local=2），Prefill/Decode 各为独立完整副本，无 LWS。
+#
+# 【模型来源】在线：huggingface-download initContainer 从 Hub 下载模型
+#
+# 【并行参数】
+#   TP × DP                       : 2 × 2
+#   PP                            : 1
+#   EP (expert-parallel)          : 是（--enable-expert-parallel）
+#   每 Pod NPU 数                  : 4
+#   每角色合计 NPU（tp×dp）        : 4
+#   集群总 NPU（Prefill+Decode）   : 8
+#
+# 【Prefill】1 套 Prefill（1 Pod 扛满 4 卡）
+#   Pod 形态                      : 1 Pod × 4 NPU
+#
+# 【Decode】1 套 Decode（1 Pod 扛满 4 卡）
+#   Pod 形态                      : 1 Pod × 4 NPU
+#
+# 【节点分布】
+#   Prefill  1 Pod × 4 NPU  →  m1
+#   Decode   1 Pod × 4 NPU  →  n1
+#
+# 【编排】
+#   方式                          : Deployment（无 LWS）
+#   LWS                           : 否
+#   spec.parallelism              : 否
+#   推理引擎 Pod 总数              : 2（Prefill 1 + Decode 1）
+#
+# 【模型】
+#   model                         : Qwen/Qwen3-Coder-30B-A3B-Instruct
+#   LLMISVC                       : ex-pd-04-cn-moe
+#   namespace                     : kserve
+# =============================================================================
+---
 apiVersion: serving.kserve.io/v1alpha2
 kind: LLMInferenceServiceConfig
 metadata:
-  name: vllm-ascend-pd-template
+  name: ex-pd-04-cn-moe-config
   namespace: kserve
 spec:
   template:
@@ -46,7 +83,7 @@ spec:
         command:
           - hf
           - download
-          - "Qwen/Qwen3-8B"
+          - "Qwen/Qwen3-Coder-30B-A3B-Instruct"
         env:
           - name: HF_HUB_OFFLINE
             value: "0"
@@ -68,53 +105,62 @@ spec:
           - name: rootcache
             mountPath: /root/.cache
     containers:
-      - name: main
-        image: hub.oepkgs.net/openfuyao/ascend/vllm-ascend:v0.13.0
-        imagePullPolicy: IfNotPresent
-        ports:
-        - name: decode-port
-          containerPort: 8000
-        command:
-        - /bin/bash
-        - -c
-        args:
-        - |
-          set -euo pipefail
-          export PHYSICAL_DEVICES=$(ls /dev/davinci* 2>/dev/null | grep -o '[0-9]\+' | sort -n | paste -sd',' - || true)
-          export LD_LIBRARY_PATH="/usr/local/lib:${LD_LIBRARY_PATH:-}"
-          exec vllm serve Qwen/Qwen3-8B \
-            --served-model-name Qwen/Qwen3-8B \
-            --trust-remote-code \
-            --no-enable-prefix-caching \
-            --prefix-caching-hash-algo sha256_cbor \
-            --enable-prompt-tokens-details \
-            --port 8000 \
-            --tensor-parallel-size 1 \
-            --pipeline-parallel-size 1 \
-            --max-model-len 10000 \
-            --max-num-batched-tokens 40960 \
-            --gpu-memory-utilization 0.8 \
-            --block-size 128 \
-            --kv-transfer-config '{"engine_id":"$(POD_NAME)","kv_connector":"MultiConnector","kv_connector_extra_config":{"connectors":[{"kv_buffer_device":"npu","kv_connector":"MooncakeConnectorV1","kv_connector_extra_config":{"decode":{"dp_size":1,"tp_size":1},"prefill":{"dp_size":1,"tp_size":1},"use_ascend_direct":true},"kv_parallel_size":1,"kv_port":"20001","kv_role":"kv_consumer"},{"kv_buffer_device":"npu","kv_connector":"AscendStoreConnector","kv_connector_extra_config":{"backend":"mooncake","decode":{"dp_size":1,"tp_size":1},"lookup_rpc_port":"0","prefill":{"dp_size":1,"tp_size":1}},"kv_parallel_size":1,"kv_port":"20001","kv_role":"kv_consumer"}],"decode":{"dp_size":1,"tp_size":1},"prefill":{"dp_size":1,"tp_size":1}},"kv_port":"20001","kv_rank":1,"kv_role":"kv_consumer"}'
-        env:
+    - name: main
+      image: hub.oepkgs.net/openfuyao/ascend/vllm-ascend:v0.18.0
+      imagePullPolicy: IfNotPresent
+      ports:
+      - name: decode-port
+        containerPort: 8000
+      command:
+      - /bin/bash
+      - -c
+      args:
+      - |
+        set -euo pipefail
+        export PHYSICAL_DEVICES=$(ls /dev/davinci* 2>/dev/null | grep -o '[0-9]\+' | sort -n | paste -sd',' - || true)
+        export LD_LIBRARY_PATH="/usr/local/lib:${LD_LIBRARY_PATH:-}"
+        exec vllm serve Qwen/Qwen3-Coder-30B-A3B-Instruct \
+          --served-model-name Qwen/Qwen3-Coder-30B-A3B-Instruct \
+          --trust-remote-code \
+          --no-enable-prefix-caching \
+          --prefix-caching-hash-algo sha256_cbor \
+          --enable-prompt-tokens-details \
+          --port 8000 \
+          --tensor-parallel-size 2 \
+          --pipeline-parallel-size 1 \
+          --data-parallel-size 2 \
+          --data-parallel-size-local 2 \
+          --enable-expert-parallel \
+          --enforce-eager \
+          --seed 1024 \
+          --max-model-len 65536 \
+          --max-num-batched-tokens 2048 \
+          --gpu-memory-utilization 0.95 \
+          --block-size 128 \
+          --kv-transfer-config '{"engine_id":"$(POD_NAME)","kv_connector":"MultiConnector","kv_connector_extra_config":{"connectors":[{"kv_buffer_device":"npu","kv_connector":"MooncakeConnectorV1","kv_connector_extra_config":{"decode":{"dp_size":2,"tp_size":2},"prefill":{"dp_size":2,"tp_size":2},"use_ascend_direct":true},"kv_parallel_size":1,"kv_port":"20001","kv_role":"kv_consumer"},{"kv_buffer_device":"npu","kv_connector":"AscendStoreConnector","kv_connector_extra_config":{"backend":"mooncake","decode":{"dp_size":2,"tp_size":2},"lookup_rpc_port":"0","prefill":{"dp_size":2,"tp_size":2}},"kv_parallel_size":1,"kv_port":"20001","kv_role":"kv_consumer"}],"decode":{"dp_size":2,"tp_size":2},"prefill":{"dp_size":2,"tp_size":2}},"kv_port":"20001","kv_rank":1,"kv_role":"kv_consumer"}'
+      env:
         - name: HOME
           value: /home
         - name: VLLM_LOGGING_LEVEL
           value: INFO
         - name: HF_HUB_OFFLINE
-          value: '0'
+          value: "0"
         - name: PYTHONHASHSEED
-          value: '0'
+          value: "0"
         - name: VLLM_KV_EVENTS_USE_INT_BLOCK_HASHES
-          value: '1'
+          value: "1"
         - name: VLLM_USE_V1
-          value: '1'
+          value: "1"
         - name: GLOO_SOCKET_IFNAME
           value: eth0
         - name: TP_SOCKET_IFNAME
           value: eth0
         - name: HCCL_SOCKET_IFNAME
           value: eth0
+        - name: HCCL_WHITELIST_DISABLE
+          value: "1"
+        - name: HCCL_COMM_ID
+          value: "127.0.0.1:5555"
         - name: MOONCAKE_CONFIG_PATH
           value: /app/mooncake.json
         - name: POD_NAME
@@ -125,45 +171,65 @@ spec:
           valueFrom:
             fieldRef:
               fieldPath: status.podIP
-        resources:
-          limits:
-            cpu: '8'
-            memory: 64Gi
-            huawei.com/Ascend910: '1'
-          requests:
-            cpu: '4'
-            memory: 32Gi
-            huawei.com/Ascend910: '1'
-        securityContext:
-          privileged: false
-          runAsUser: 0
-          runAsGroup: 0
-          allowPrivilegeEscalation: false
-          readOnlyRootFilesystem: false
-          runAsNonRoot: false
-        startupProbe:
-          httpGet:
-            path: /v1/models
-            port: decode-port
-          initialDelaySeconds: 30
-          periodSeconds: 30
-          timeoutSeconds: 5
-          failureThreshold: 60
-        livenessProbe:
-          httpGet:
-            path: /health
-            port: decode-port
-          periodSeconds: 10
-          timeoutSeconds: 10
-          failureThreshold: 3
-        readinessProbe:
-          httpGet:
-            path: /v1/models
-            port: decode-port
-          periodSeconds: 10
-          timeoutSeconds: 5
-          failureThreshold: 3
-        volumeMounts:
+        - name: VLLM_CACHE_ROOT
+          value: /vllm-workspace
+        - name: HCCL_OP_EXPANSION_MODE
+          value: AIV
+        - name: OMP_PROC_BIND
+          value: "false"
+        - name: OMP_NUM_THREADS
+          value: "10"
+        - name: ASCEND_TRANSPORT_PRINT
+          value: "1"
+        - name: ACL_OP_INIT_MODE
+          value: "1"
+        - name: VLLM_NIXL_ABORT_REQUEST_TIMEOUT
+          value: "300000"
+        - name: HCCL_INTRA_ROCE_ENABLE
+          value: "1"
+        - name: HCCL_IF_IP
+          valueFrom:
+            fieldRef:
+              fieldPath: status.podIP
+      resources:
+        limits:
+          cpu: "8"
+          memory: 256Gi
+          huawei.com/Ascend910: "4"
+        requests:
+          cpu: "4"
+          memory: 128Gi
+          huawei.com/Ascend910: "4"
+      securityContext:
+        privileged: false
+        runAsUser: 0
+        runAsGroup: 0
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: false
+        runAsNonRoot: false
+      startupProbe:
+        httpGet:
+          path: /v1/models
+          port: decode-port
+        initialDelaySeconds: 30
+        periodSeconds: 30
+        timeoutSeconds: 5
+        failureThreshold: 60
+      livenessProbe:
+        httpGet:
+          path: /health
+          port: decode-port
+        periodSeconds: 10
+        timeoutSeconds: 10
+        failureThreshold: 3
+      readinessProbe:
+        httpGet:
+          path: /v1/models
+          port: decode-port
+        periodSeconds: 10
+        timeoutSeconds: 5
+        failureThreshold: 3
+      volumeMounts:
         - name: mooncake-config
           mountPath: /app
           readOnly: true
@@ -186,47 +252,46 @@ spec:
         - mountPath: /root/.cache
           name: rootcache
     volumes:
-      - name: mooncake-config
-        emptyDir: {}
-      - name: shm
-        emptyDir:
-          medium: Memory
-          sizeLimit: 24Gi
-      - name: dcmi
-        hostPath:
-          path: /usr/local/dcmi
-          type: Directory
-      - name: npusmi
-        hostPath:
-          path: /usr/local/bin/npu-smi
-          type: File
-      - name: lib64
-        hostPath:
-          path: /usr/local/Ascend/driver/lib64
-          type: Directory
-      - name: version
-        hostPath:
-          path: /usr/local/Ascend/driver/version.info
-          type: File
-      - name: installinfo
-        hostPath:
-          path: /etc/ascend_install.info
-          type: File
-      - name: hccntool
-        hostPath:
-          path: /usr/bin/hccn_tool
-          type: File
-      - name: hccnconf
-        hostPath:
-          path: /etc/hccn.conf
-          type: File
-      - name: rootcache
-        hostPath:
-          path: /home/llm_cache
-          type: Directory
+        - name: mooncake-config
+          emptyDir: {}
+        - name: shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 24Gi
+        - name: dcmi
+          hostPath:
+            path: /usr/local/dcmi
+            type: Directory
+        - name: npusmi
+          hostPath:
+            path: /usr/local/bin/npu-smi
+            type: File
+        - name: lib64
+          hostPath:
+            path: /usr/local/Ascend/driver/lib64
+            type: Directory
+        - name: version
+          hostPath:
+            path: /usr/local/Ascend/driver/version.info
+            type: File
+        - name: installinfo
+          hostPath:
+            path: /etc/ascend_install.info
+            type: File
+        - name: hccntool
+          hostPath:
+            path: /usr/bin/hccn_tool
+            type: File
+        - name: hccnconf
+          hostPath:
+            path: /etc/hccn.conf
+            type: File
+        - name: rootcache
+          hostPath:
+            path: /home/llm_cache
+            type: Directory
 
   prefill:
-    replicas: 1
     template:
       initContainers:
         - name: mooncake-config-init
@@ -266,7 +331,7 @@ spec:
           command:
             - hf
             - download
-            - "Qwen/Qwen3-8B"
+            - "Qwen/Qwen3-Coder-30B-A3B-Instruct"
           env:
             - name: HF_HUB_OFFLINE
               value: "0"
@@ -288,56 +353,64 @@ spec:
             - name: rootcache
               mountPath: /root/.cache
       containers:
-        - name: main
-          image: hub.oepkgs.net/openfuyao/ascend/vllm-ascend:v0.13.0
-          imagePullPolicy: IfNotPresent
-          ports:
-          - name: prefill-port
-            containerPort: 8000
-          - name: zmq-pub
-            containerPort: 5557
-          command:
-          - /bin/bash
-          - -c
-          args:
-          - |
-            set -euo pipefail
-            export PHYSICAL_DEVICES=$(ls /dev/davinci* 2>/dev/null | grep -o '[0-9]\+' | sort -n | paste -sd',' - || true)
-            export LD_LIBRARY_PATH="/usr/local/lib:${LD_LIBRARY_PATH:-}"
-            exec vllm serve Qwen/Qwen3-8B \
-              --served-model-name Qwen/Qwen3-8B \
-              --trust-remote-code \
-              --enable-prefix-caching \
-              --prefix-caching-hash-algo sha256_cbor \
-              --enable-prompt-tokens-details \
-              --port 8000 \
-              --tensor-parallel-size 1 \
-              --pipeline-parallel-size 1 \
-              --max-model-len 10000 \
-              --max-num-batched-tokens 40960 \
-              --gpu-memory-utilization 0.8 \
-              --block-size 128 \
-              --kv-events-config '{"enable_kv_cache_events": true, "publisher":"zmq", "topic":"kv-events"}' \
-              --kv-transfer-config '{"engine_id":"$(POD_NAME)","kv_connector":"MultiConnector","kv_connector_extra_config":{"connectors":[{"kv_buffer_device":"npu","kv_connector":"MooncakeConnectorV1","kv_connector_extra_config":{"decode":{"dp_size":1,"tp_size":1},"prefill":{"dp_size":1,"tp_size":1},"use_ascend_direct":true},"kv_parallel_size":1,"kv_port":"20000","kv_role":"kv_producer"},{"kv_buffer_device":"npu","kv_connector":"AscendStoreConnector","kv_connector_extra_config":{"backend":"mooncake","decode":{"dp_size":1,"tp_size":1},"lookup_rpc_port":"0","prefill":{"dp_size":1,"tp_size":1}},"kv_parallel_size":1,"kv_port":"20000","kv_role":"kv_producer"}],"decode":{"dp_size":1,"tp_size":1},"prefill":{"dp_size":1,"tp_size":1}},"kv_port":"20000","kv_rank":0,"kv_role":"kv_producer"}'
-          env:
+      - name: main
+        image: hub.oepkgs.net/openfuyao/ascend/vllm-ascend:v0.18.0
+        imagePullPolicy: IfNotPresent
+        ports:
+        - name: prefill-port
+          containerPort: 8000
+        - name: zmq-pub
+          containerPort: 5557
+        command:
+        - /bin/bash
+        - -c
+        args:
+        - |
+          set -euo pipefail
+          export PHYSICAL_DEVICES=$(ls /dev/davinci* 2>/dev/null | grep -o '[0-9]\+' | sort -n | paste -sd',' - || true)
+          export LD_LIBRARY_PATH="/usr/local/lib:${LD_LIBRARY_PATH:-}"
+          exec vllm serve Qwen/Qwen3-Coder-30B-A3B-Instruct \
+            --served-model-name Qwen/Qwen3-Coder-30B-A3B-Instruct \
+            --trust-remote-code \
+            --enable-prefix-caching \
+            --prefix-caching-hash-algo sha256_cbor \
+            --enable-prompt-tokens-details \
+            --port 8000 \
+            --tensor-parallel-size 2 \
+            --pipeline-parallel-size 1 \
+            --data-parallel-size 2 \
+            --data-parallel-size-local 2 \
+            --enable-expert-parallel \
+            --enforce-eager \
+            --max-model-len 65536 \
+            --max-num-batched-tokens 16384 \
+            --gpu-memory-utilization 0.95 \
+            --block-size 128 \
+            --kv-events-config '{"enable_kv_cache_events": true, "publisher":"zmq", "topic":"kv-events"}' \
+            --kv-transfer-config '{"engine_id":"$(POD_NAME)","kv_connector":"MultiConnector","kv_connector_extra_config":{"connectors":[{"kv_buffer_device":"npu","kv_connector":"MooncakeConnectorV1","kv_connector_extra_config":{"decode":{"dp_size":2,"tp_size":2},"prefill":{"dp_size":2,"tp_size":2},"use_ascend_direct":true},"kv_parallel_size":1,"kv_port":"20000","kv_role":"kv_producer"},{"kv_buffer_device":"npu","kv_connector":"AscendStoreConnector","kv_connector_extra_config":{"backend":"mooncake","decode":{"dp_size":2,"tp_size":2},"lookup_rpc_port":"0","prefill":{"dp_size":2,"tp_size":2}},"kv_parallel_size":1,"kv_port":"20000","kv_role":"kv_producer"}],"decode":{"dp_size":2,"tp_size":2},"prefill":{"dp_size":2,"tp_size":2}},"kv_port":"20000","kv_rank":0,"kv_role":"kv_producer"}'
+        env:
           - name: HOME
             value: /home
           - name: VLLM_LOGGING_LEVEL
             value: INFO
           - name: HF_HUB_OFFLINE
-            value: '0'
+            value: "0"
           - name: PYTHONHASHSEED
-            value: '0'
+            value: "0"
           - name: VLLM_KV_EVENTS_USE_INT_BLOCK_HASHES
-            value: '1'
+            value: "1"
           - name: VLLM_USE_V1
-            value: '1'
+            value: "1"
           - name: GLOO_SOCKET_IFNAME
             value: eth0
           - name: TP_SOCKET_IFNAME
             value: eth0
           - name: HCCL_SOCKET_IFNAME
             value: eth0
+          - name: HCCL_WHITELIST_DISABLE
+            value: "1"
+          - name: HCCL_COMM_ID
+            value: "127.0.0.1:5555"
           - name: MOONCAKE_CONFIG_PATH
             value: /app/mooncake.json
           - name: POD_NAME
@@ -348,45 +421,67 @@ spec:
             valueFrom:
               fieldRef:
                 fieldPath: status.podIP
-          resources:
-            limits:
-              cpu: '8'
-              memory: 64Gi
-              huawei.com/Ascend910: '1'
-            requests:
-              cpu: '4'
-              memory: 32Gi
-              huawei.com/Ascend910: '1'
-          securityContext:
-            privileged: false
-            runAsUser: 0
-            runAsGroup: 0
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: false
-            runAsNonRoot: false
-          startupProbe:
-            httpGet:
-              path: /v1/models
-              port: prefill-port
-            initialDelaySeconds: 30
-            periodSeconds: 30
-            timeoutSeconds: 5
-            failureThreshold: 60
-          livenessProbe:
-            httpGet:
-              path: /health
-              port: prefill-port
-            periodSeconds: 10
-            timeoutSeconds: 10
-            failureThreshold: 3
-          readinessProbe:
-            httpGet:
-              path: /v1/models
-              port: prefill-port
-            periodSeconds: 10
-            timeoutSeconds: 5
-            failureThreshold: 3
-          volumeMounts:
+          - name: VLLM_CACHE_ROOT
+            value: /vllm-workspace
+          - name: HCCL_OP_EXPANSION_MODE
+            value: AIV
+          - name: OMP_PROC_BIND
+            value: "false"
+          - name: OMP_NUM_THREADS
+            value: "10"
+          - name: ASCEND_TRANSPORT_PRINT
+            value: "1"
+          - name: ACL_OP_INIT_MODE
+            value: "1"
+          - name: VLLM_NIXL_ABORT_REQUEST_TIMEOUT
+            value: "300000"
+          - name: HCCL_INTRA_ROCE_ENABLE
+            value: "1"
+          - name: HCCL_IF_IP
+            valueFrom:
+              fieldRef:
+                fieldPath: status.podIP
+          - name: VLLM_ASCEND_ENABLE_FLASHCOMM1
+            value: "1"
+        resources:
+          limits:
+            cpu: "8"
+            memory: 256Gi
+            huawei.com/Ascend910: "4"
+          requests:
+            cpu: "4"
+            memory: 128Gi
+            huawei.com/Ascend910: "4"
+        securityContext:
+          privileged: false
+          runAsUser: 0
+          runAsGroup: 0
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: false
+          runAsNonRoot: false
+        startupProbe:
+          httpGet:
+            path: /v1/models
+            port: prefill-port
+          initialDelaySeconds: 30
+          periodSeconds: 30
+          timeoutSeconds: 5
+          failureThreshold: 60
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: prefill-port
+          periodSeconds: 10
+          timeoutSeconds: 10
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /v1/models
+            port: prefill-port
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        volumeMounts:
           - name: mooncake-config
             mountPath: /app
             readOnly: true
@@ -409,62 +504,57 @@ spec:
           - mountPath: /root/.cache
             name: rootcache
       volumes:
-        - name: mooncake-config
-          emptyDir: {}
-        - name: shm
-          emptyDir:
-            medium: Memory
-            sizeLimit: 24Gi
-        - name: dcmi
-          hostPath:
-            path: /usr/local/dcmi
-            type: Directory
-        - name: npusmi
-          hostPath:
-            path: /usr/local/bin/npu-smi
-            type: File
-        - name: lib64
-          hostPath:
-            path: /usr/local/Ascend/driver/lib64
-            type: Directory
-        - name: version
-          hostPath:
-            path: /usr/local/Ascend/driver/version.info
-            type: File
-        - name: installinfo
-          hostPath:
-            path: /etc/ascend_install.info
-            type: File
-        - name: hccntool
-          hostPath:
-            path: /usr/bin/hccn_tool
-            type: File
-        - name: hccnconf
-          hostPath:
-            path: /etc/hccn.conf
-            type: File
-        - name: rootcache
-          hostPath:
-            path: /home/llm_cache
-            type: Directory
+          - name: mooncake-config
+            emptyDir: {}
+          - name: shm
+            emptyDir:
+              medium: Memory
+              sizeLimit: 24Gi
+          - name: dcmi
+            hostPath:
+              path: /usr/local/dcmi
+              type: Directory
+          - name: npusmi
+            hostPath:
+              path: /usr/local/bin/npu-smi
+              type: File
+          - name: lib64
+            hostPath:
+              path: /usr/local/Ascend/driver/lib64
+              type: Directory
+          - name: version
+            hostPath:
+              path: /usr/local/Ascend/driver/version.info
+              type: File
+          - name: installinfo
+            hostPath:
+              path: /etc/ascend_install.info
+              type: File
+          - name: hccntool
+            hostPath:
+              path: /usr/bin/hccn_tool
+              type: File
+          - name: hccnconf
+            hostPath:
+              path: /etc/hccn.conf
+              type: File
+          - name: rootcache
+            hostPath:
+              path: /home/llm_cache
+              type: Directory
+
 ---
 apiVersion: serving.kserve.io/v1alpha2
 kind: LLMInferenceService
 metadata:
-  name: qwen3-8b-ascend-1p1d
+  name: ex-pd-04-cn-moe
   namespace: kserve
   labels:
     infernex.io/runtime: "true"
 spec:
   model:
-    uri: hf://Qwen/Qwen3-8B
-    name: Qwen/Qwen3-8B
-
-  replicas: 1
-
-  prefill:
-    replicas: 1
-
+    uri: hf://Qwen/Qwen3-Coder-30B-A3B-Instruct
+    name: Qwen/Qwen3-Coder-30B-A3B-Instruct
   router:
     gateway: {}
     route: {}
@@ -473,18 +563,18 @@ spec:
         spec:
           selector:
             matchLabels:
-              app.kubernetes.io/name: qwen3-8b-ascend-1p1d
+              app.kubernetes.io/name: ex-pd-04-cn-moe
               app.kubernetes.io/part-of: llminferenceservice
           targetPorts:
             - number: 8000
           endpointPickerRef:
             failureMode: FailOpen
             kind: Service
-            name: qwen3-8b-ascend-1p1d-epp-service
+            name: ex-pd-04-cn-moe-epp-service
             port:
               number: 9002
       template:
-        serviceAccountName: qwen3-8b-ascend-1p1d-epp-sa
+        serviceAccountName: ex-pd-04-cn-moe-epp-sa
         containers:
           - name: tokenizer
             image: cr.openfuyao.cn/openfuyao/hermes-router-tokenizer:latest
@@ -525,7 +615,7 @@ spec:
                 protocol: TCP
             args:
               - "--pool-name"
-              - "qwen3-8b-ascend-1p1d-inference-pool"
+              - "ex-pd-04-cn-moe-inference-pool"
               - "--pool-namespace"
               - "kserve"
               - "--pool-group"
@@ -545,7 +635,7 @@ spec:
                 - type: core-metrics-extractor
                 - type: tokenizer
                   parameters:
-                    model: Qwen/Qwen3-8B
+                    model: Qwen/Qwen3-Coder-30B-A3B-Instruct
                     socketPath: /var/run/tokenizer/tokenizer.sock
                 - type: pd-group-producer
                   parameters:
@@ -564,7 +654,7 @@ spec:
                     storeName: hermes-inflight
                 - type: prefix-cache-producer
                   parameters:
-                    cacheIndexerAddress: http://qwen3-8b-ascend-1p1d-cache-indexer:8080
+                    cacheIndexerAddress: http://ex-pd-04-cn-moe-cache-indexer:8080
                 - type: pd-group-filter
                 - type: pd-kvcache-aware-scorer
                   parameters:
@@ -652,8 +742,7 @@ spec:
         dnsPolicy: ClusterFirst
         restartPolicy: Always
         terminationGracePeriodSeconds: 30
-
   baseRefs:
-    - name: vllm-ascend-pd-template
+    - name: ex-pd-04-cn-moe-config
   storageInitializer:
     enabled: false

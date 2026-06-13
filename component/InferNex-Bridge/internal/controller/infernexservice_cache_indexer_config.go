@@ -33,9 +33,10 @@ const (
 )
 
 // cacheIndexerDiscoveryMode selects which label contract cache-indexer uses in ConfigMap.
-// KServe-linked engines are not labeled by Bridge; discovery must use KServe/llm-d keys.
 // Direct InferNexService engines use infernex.io/pdEngineGroup or infernex.io/aggregateGroup
 // with engineValue namespace.name (see infernexEngineGroupValue).
+// KServe-linked (spec.sourceRef): engineKey is app.kubernetes.io/name (LLMISVC name) for PD and
+// aggregate; aggregate LWS worker pods lack the kserve.io/component workload label.
 type cacheIndexerDiscoveryMode int
 
 const (
@@ -77,8 +78,25 @@ func (r *InferNexServiceReconciler) resolveCacheIndexerDiscoveryMode(
 	return cacheIndexerDiscoveryInsvcAggregate, nil
 }
 
+// kserveAggregateCacheIndexerProfile discovers KServe aggregate engines by
+// app.kubernetes.io/name plus Deployment or LWS leader/worker component labels.
+func kserveAggregateCacheIndexerProfile(engineValue string) cacheIndexerDiscoveryProfile {
+	return cacheIndexerDiscoveryProfile{
+		engineKey:   labelAppKubernetesIOName,
+		engineValue: engineValue,
+		pdRoleKey:   labelAppKubernetesIOComponent,
+		pdRoleValues: []string{
+			kserveWorkloadComponentDecode,
+			kserveWorkloadComponentLeader,
+			kserveWorkloadComponentWorker,
+		},
+	}
+}
+
 // discoveryProfileForCacheIndexer maps discovery mode to cache-indexer ConfigMap label keys.
-// Insvc PD: prefill only. KServe PD: prefill component suffix (decode shares workload component).
+// Insvc PD: prefill only (L1 kv-events). KServe PD: app.kubernetes.io/name + all prefill
+// component suffixes (Deployment prefill, LWS leader/worker). KServe aggregate: app.kubernetes.io/name
+// + Deployment workload or LWS leader/worker component suffixes.
 func discoveryProfileForCacheIndexer(mode cacheIndexerDiscoveryMode, engineValue string) cacheIndexerDiscoveryProfile {
 	switch mode {
 	case cacheIndexerDiscoveryInsvcPD:
@@ -97,25 +115,19 @@ func discoveryProfileForCacheIndexer(mode cacheIndexerDiscoveryMode, engineValue
 		}
 	case cacheIndexerDiscoveryKServePD:
 		return cacheIndexerDiscoveryProfile{
-			engineKey:    labelKServeComponent,
-			engineValue:  "workload",
-			pdRoleKey:    labelAppKubernetesIOComponent,
-			pdRoleValues: []string{kserveWorkloadComponentPrefill},
+			engineKey:   labelAppKubernetesIOName,
+			engineValue: engineValue,
+			pdRoleKey:   labelAppKubernetesIOComponent,
+			pdRoleValues: []string{
+				kserveWorkloadComponentPrefill,
+				kserveWorkloadComponentLeaderPrefill,
+				kserveWorkloadComponentWorkerPrefill,
+			},
 		}
 	case cacheIndexerDiscoveryKServeWorkload:
-		return cacheIndexerDiscoveryProfile{
-			engineKey:    labelKServeComponent,
-			engineValue:  "workload",
-			pdRoleKey:    labelAppKubernetesIOComponent,
-			pdRoleValues: []string{kserveWorkloadComponentDecode},
-		}
+		fallthrough
 	default:
-		return cacheIndexerDiscoveryProfile{
-			engineKey:    labelKServeComponent,
-			engineValue:  "workload",
-			pdRoleKey:    labelAppKubernetesIOComponent,
-			pdRoleValues: []string{kserveWorkloadComponentDecode},
-		}
+		return kserveAggregateCacheIndexerProfile(engineValue)
 	}
 }
 
@@ -179,7 +191,12 @@ func renderCacheIndexerConfigYAML(p cacheIndexerDiscoveryProfile) string {
 }
 
 func cacheIndexerConfigYAML(mode cacheIndexerDiscoveryMode, namespace, name string) string {
-	p := discoveryProfileForCacheIndexer(mode, infernexEngineGroupValue(namespace, name))
+	engineValue := infernexEngineGroupValue(namespace, name)
+	if mode == cacheIndexerDiscoveryKServePD || mode == cacheIndexerDiscoveryKServeWorkload {
+		// KServe engine pods use app.kubernetes.io/name=<LLMISVC name>, not namespace.name group.
+		engineValue = name
+	}
+	p := discoveryProfileForCacheIndexer(mode, engineValue)
 	return renderCacheIndexerConfigYAML(p)
 }
 
@@ -203,7 +220,8 @@ func (r *InferNexServiceReconciler) reconcileCacheIndexerConfigMap(
 		if cm.Data == nil {
 			cm.Data = map[string]string{}
 		}
-		cm.Data[cacheIndexerConfigFileKey] = cacheIndexerConfigYAML(mode, owner.Namespace, owner.Name)
+		workloadName, _ := pdWorkloadIdentity(owner)
+		cm.Data[cacheIndexerConfigFileKey] = cacheIndexerConfigYAML(mode, owner.Namespace, workloadName)
 		return controllerutil.SetControllerReference(owner, cm, r.Scheme)
 	})
 	if err != nil {

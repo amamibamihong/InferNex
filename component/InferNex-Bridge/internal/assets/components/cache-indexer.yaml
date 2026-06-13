@@ -3,7 +3,7 @@ template:
   spec:
     containers:
       - name: cache-indexer
-        image: cr.openfuyao.cn/openfuyao/cache-indexer:0.22.0
+        image: cr.openfuyao.cn/openfuyao/cache-indexer:latest
         imagePullPolicy: IfNotPresent
         ports:
           - name: http
