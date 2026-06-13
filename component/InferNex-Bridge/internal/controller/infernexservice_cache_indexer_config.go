@@ -79,8 +79,8 @@ func (r *InferNexServiceReconciler) resolveCacheIndexerDiscoveryMode(
 }
 
 // discoveryProfileForCacheIndexer maps discovery mode to cache-indexer ConfigMap label keys.
-// Insvc PD: prefill only (L1 kv-events). KServe PD: app.kubernetes.io/name + prefill component
-// suffixes (non-LWS prefill + LWS prefill leader; excludes decode and worker-prefill).
+// Insvc PD: prefill only (L1 kv-events). KServe PD: app.kubernetes.io/name + all prefill
+// component suffixes (non-LWS, LWS leader, LWS worker); excludes decode.
 func discoveryProfileForCacheIndexer(mode cacheIndexerDiscoveryMode, engineValue string) cacheIndexerDiscoveryProfile {
 	switch mode {
 	case cacheIndexerDiscoveryInsvcPD:
@@ -98,9 +98,8 @@ func discoveryProfileForCacheIndexer(mode cacheIndexerDiscoveryMode, engineValue
 			pdRoleValues: []string{openfuyaoPDRoleAggregate},
 		}
 	case cacheIndexerDiscoveryKServePD:
-		// L1: subscribe prefill pods that publish kv-events (non-LWS + LWS leader).
-		// engineKey=name ties to one LLMISVC within the cache-indexer namespace.
-		// pdRoleValues OR-match component suffix; worker-prefill and decode are omitted.
+		// Scheme A: engineKey=name scopes to one LLMISVC; pdRoleValues cover all prefill pods.
+		// Worker may be discovered even if vLLM DP worker does not publish kv-events on 5557.
 		return cacheIndexerDiscoveryProfile{
 			engineKey:   labelAppKubernetesIOName,
 			engineValue: engineValue,
@@ -108,6 +107,7 @@ func discoveryProfileForCacheIndexer(mode cacheIndexerDiscoveryMode, engineValue
 			pdRoleValues: []string{
 				kserveWorkloadComponentPrefill,
 				kserveWorkloadComponentLeaderPrefill,
+				kserveWorkloadComponentWorkerPrefill,
 			},
 		}
 	case cacheIndexerDiscoveryKServeWorkload:
