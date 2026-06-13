@@ -6,7 +6,7 @@
 #
 # 【场景】跨机 PD 分离：MoE tp2dp2，每角色 1 Pod × 4 NPU（data-parallel-size-local=2），Prefill/Decode 各为独立完整副本，无 LWS。
 #
-# 【模型来源】离线：节点 /home/llm_cache 已预置模型
+# 【模型来源】离线：节点 hostPath /home/llm_cache 已预置模型；无 huggingface-download initContainer；HF_HUB_OFFLINE=1
 #   容器内路径：/root/.cache/huggingface/hub/models--Qwen--Qwen3-Coder-30B-A3B-Instruct
 # 【并行参数】
 #   TP × DP                       : 2 × 2
