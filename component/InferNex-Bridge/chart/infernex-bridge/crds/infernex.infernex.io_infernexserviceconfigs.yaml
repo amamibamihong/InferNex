@@ -3872,6 +3872,14 @@ spec:
                 properties:
                   aggregate:
                     properties:
+                      dataParallelSize:
+                        format: int32
+                        minimum: 1
+                        type: integer
+                      dataParallelSizeLocal:
+                        format: int32
+                        minimum: 1
+                        type: integer
                       replicas:
                         format: int32
                         type: integer
@@ -7655,6 +7663,14 @@ spec:
                     properties:
                       decode:
                         properties:
+                          dataParallelSize:
+                            format: int32
+                            minimum: 1
+                            type: integer
+                          dataParallelSizeLocal:
+                            format: int32
+                            minimum: 1
+                            type: integer
                           replicas:
                             format: int32
                             type: integer
@@ -11436,6 +11452,14 @@ spec:
                         type: object
                       prefill:
                         properties:
+                          dataParallelSize:
+                            format: int32
+                            minimum: 1
+                            type: integer
+                          dataParallelSizeLocal:
+                            format: int32
+                            minimum: 1
+                            type: integer
                           replicas:
                             format: int32
                             type: integer

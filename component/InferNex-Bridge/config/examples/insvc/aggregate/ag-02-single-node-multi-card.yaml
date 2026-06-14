@@ -1,0 +1,35 @@
+# =============================================================================
+# AG-2 单机多卡 Deployment tp2dp1 (insvc)
+# =============================================================================
+# Spec ID   : ag-02-single-node-multi-card
+# Mode      : Aggregate
+#
+# TP×DP 2×1，Pod 内 tp2 → groupSize = 1/1 = 1 → Deployment
+# =============================================================================
+---
+apiVersion: infernex.infernex.io/v1alpha1
+kind: InferNexServiceConfig
+metadata:
+  name: ex-ag-02-sn-mc-engine
+  namespace: infernex-bridge-system
+spec:
+  engine:
+    aggregate:
+      dataParallelSize: 1
+      dataParallelSizeLocal: 1
+      template:
+        spec:
+          containers:
+          - name: aggregated-engine
+            image: cr.openfuyao.cn/openfuyao/vllm-ascend:latest
+            ports:
+            - containerPort: 8000
+---
+apiVersion: infernex.infernex.io/v1alpha1
+kind: InferNexService
+metadata:
+  name: ex-ag-02-sn-mc
+  namespace: kserve
+spec:
+  baseRefs:
+  - name: ex-ag-02-sn-mc-engine
