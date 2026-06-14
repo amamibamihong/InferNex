@@ -27,7 +27,7 @@ webhooks:
         namespace: {{ .Release.Namespace }}
         path: /mutate-serving-kserve-io-v1alpha1-llminferenceservice
     failurePolicy: Fail
-    name: mllminferenceservice-v1alpha1.kb.io
+    name: mllminferenceservice.kb.io
     rules:
       - apiGroups:
           - serving.kserve.io
