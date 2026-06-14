@@ -35,7 +35,7 @@
 # 【模型】
 #   model                         : Qwen/Qwen3-Coder-30B-A3B-Instruct
 #   InferNexService                       : ex-pd-04-cn-moe
-#   namespace                     : kserve
+#   namespace                     : infernex-bridge-system
 # =============================================================================
 #
 # insvc: engine 模板来自同 Spec ID 的 llmisvc；拓扑字段见 dataParallelSize / worker
@@ -556,7 +556,7 @@ apiVersion: infernex.infernex.io/v1alpha1
 kind: InferNexService
 metadata:
   name: ex-pd-04-cn-moe
-  namespace: kserve
+  namespace: infernex-bridge-system
 spec:
   baseRefs:
   - name: ex-pd-04-cn-moe-engine

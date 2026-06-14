@@ -35,7 +35,7 @@
 # 【模型】
 #   model                         : Qwen/Qwen2.5-0.5B
 #   InferNexService                       : ex-pd-01-sn-sc
-#   namespace                     : kserve
+#   namespace                     : infernex-bridge-system
 # =============================================================================
 #
 # insvc: engine 模板来自同 Spec ID 的 llmisvc；拓扑字段见 dataParallelSize / worker
@@ -507,7 +507,7 @@ apiVersion: infernex.infernex.io/v1alpha1
 kind: InferNexService
 metadata:
   name: ex-pd-01-sn-sc
-  namespace: kserve
+  namespace: infernex-bridge-system
 spec:
   baseRefs:
   - name: ex-pd-01-sn-sc-engine
