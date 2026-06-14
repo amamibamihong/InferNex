@@ -406,8 +406,8 @@ func TestReconcileComponentService_LWSEngineUsesPodMatchLabels(t *testing.T) {
 		t.Fatalf("reconcileComponentService: %v", err)
 	}
 	svc := &corev1.Service{}
-	if err := cl.Get(ctx, types.NamespacedName{Namespace: "ns-a", Name: "demo-engine-aggregate"}, svc); err != nil {
-		t.Fatalf("get service: %v", err)
+	if err := cl.Get(ctx, types.NamespacedName{Namespace: "ns-a", Name: "demo-workload-svc"}, svc); err != nil {
+		t.Fatalf("get shared workload service: %v", err)
 	}
 	wantSel := deploymentPodMatchLabels(owner, "engine-aggregate", plan)
 	for k, v := range wantSel {

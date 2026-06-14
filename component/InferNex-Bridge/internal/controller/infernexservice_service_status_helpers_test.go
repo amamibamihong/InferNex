@@ -48,11 +48,15 @@ func TestServiceHelpers(t *testing.T) {
 	})
 
 	t.Run("managedServiceComponentLabel", func(t *testing.T) {
-		if got := managedServiceComponentLabel(owner, "engine-pd-decode"); got != pdWorkloadServiceComponent {
+		if got := managedServiceComponentLabel(owner, "engine-pd-decode", componentPlan{}); got != pdWorkloadServiceComponent {
 			t.Fatalf("expected pd-workload label, got %q", got)
 		}
-		if got := managedServiceComponentLabel(linkedOwner, "engine-pd-decode"); got == pdWorkloadServiceComponent {
+		if got := managedServiceComponentLabel(linkedOwner, "engine-pd-decode", componentPlan{}); got == pdWorkloadServiceComponent {
 			t.Fatalf("linked source should not map to shared pd-workload label")
+		}
+		lwsPlan := componentPlan{WorkloadKind: workloadKindLeaderWorkerSet, GroupSize: 2}
+		if got := managedServiceComponentLabel(owner, "engine-aggregate", lwsPlan); got != pdWorkloadServiceComponent {
+			t.Fatalf("expected aggregate LWS to use shared workload label, got %q", got)
 		}
 	})
 
@@ -63,6 +67,12 @@ func TestServiceHelpers(t *testing.T) {
 		}
 		if !shouldKeepManagedService(owner, desired, pdWorkloadServiceComponent, pdWorkloadServiceName(owner.Name)) {
 			t.Fatal("expected shared pd workload service kept")
+		}
+		desiredAggLWS := map[string]componentPlan{
+			"engine-aggregate": {ServicePort: 8000, WorkloadKind: workloadKindLeaderWorkerSet, GroupSize: 2},
+		}
+		if !shouldKeepManagedService(owner, desiredAggLWS, pdWorkloadServiceComponent, pdWorkloadServiceName(owner.Name)) {
+			t.Fatal("expected shared aggregate LWS workload service kept")
 		}
 		if shouldKeepManagedService(owner, desired, "cache-indexer", "unknown-service") {
 			t.Fatal("unexpected keep for unmatched service name")
