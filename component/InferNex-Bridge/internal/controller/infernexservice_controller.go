@@ -378,7 +378,7 @@ func (r *InferNexServiceReconciler) buildEffectiveSpec(
 	}
 	// Direct mode: mode was derived from infsvc.Spec before template merge; align with merged engine.
 	if infsvc.Spec.SourceRef == nil {
-		if effective.Engine != nil && effective.Engine.PD != nil {
+		if effective.Engine != nil && EngineIsPDMode(effective.Engine) {
 			mode = "pd"
 		} else {
 			mode = "aggregate"
@@ -412,7 +412,7 @@ func (r *InferNexServiceReconciler) computeServingMode(
 	}
 
 	// Direct InferNexService mode derives from its own engine block.
-	if infsvc.Spec.Engine != nil && infsvc.Spec.Engine.PD != nil {
+	if infsvc.Spec.Engine != nil && EngineIsPDMode(infsvc.Spec.Engine) {
 		return "pd", nil
 	}
 	return "aggregate", nil

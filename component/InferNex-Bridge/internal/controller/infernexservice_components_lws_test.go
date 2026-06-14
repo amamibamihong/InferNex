@@ -248,17 +248,15 @@ func TestReconcileMixedPD_PrefillDeploymentDecodeLWS(t *testing.T) {
 		ObjectMeta: metav1.ObjectMeta{Name: "demo", Namespace: "ns-a"},
 		Spec: infernexv1alpha1.InferNexServiceSpec{
 			Engine: &infernexv1alpha1.InferenceEngineSpec{
-				PD: &infernexv1alpha1.PDModeServingSpec{
-					Prefill: &infernexv1alpha1.InferenceEngineWorkloadSpec{
-						Template:              testTemplate("prefill:v1", 8000),
-						DataParallelSize:      ptr.To(int32(1)),
-						DataParallelSizeLocal: ptr.To(int32(1)),
-					},
-					Decode: &infernexv1alpha1.InferenceEngineWorkloadSpec{
-						Template:              testTemplate("decode:v1", 8000),
-						DataParallelSize:      ptr.To(int32(2)),
-						DataParallelSizeLocal: ptr.To(int32(1)),
-					},
+				InferenceEngineWorkloadSpec: infernexv1alpha1.InferenceEngineWorkloadSpec{
+					Template:              testTemplate("decode:v1", 8000),
+					DataParallelSize:      ptr.To(int32(2)),
+					DataParallelSizeLocal: ptr.To(int32(1)),
+				},
+				Prefill: &infernexv1alpha1.InferenceEngineWorkloadSpec{
+					Template:              testTemplate("prefill:v1", 8000),
+					DataParallelSize:      ptr.To(int32(1)),
+					DataParallelSizeLocal: ptr.To(int32(1)),
 				},
 			},
 		},

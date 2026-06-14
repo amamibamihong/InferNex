@@ -269,9 +269,7 @@ func TestReconcileGatewayRouting_ExternalRefs(t *testing.T) {
 	r := &InferNexServiceReconciler{Client: cl, Scheme: s, Recorder: record.NewFakeRecorder(8)}
 
 	spec := infernexv1alpha1.InferNexServiceSpec{
-		Engine: &infernexv1alpha1.InferenceEngineSpec{
-			Aggregate: &infernexv1alpha1.InferenceEngineWorkloadSpec{},
-		},
+		Engine: &infernexv1alpha1.InferenceEngineSpec{},
 		IntelligentGatewayRouting: &infernexv1alpha1.IntelligentGatewayRoutingSpec{
 			Router: &infernexv1alpha1.ComponentSpec{Enabled: ptr.To(true)},
 			Gateway: &infernexv1alpha1.GatewayRefSpec{

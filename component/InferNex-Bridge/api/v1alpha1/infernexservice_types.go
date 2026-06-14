@@ -45,7 +45,7 @@ type InferenceEngineWorkloadSpec struct {
 	// the controller defaults to 1 on first create only (1 Pod for Deployment, 1 group for LWS).
 	// +optional
 	Replicas *int32 `json:"replicas,omitempty"`
-	// Template is the Pod template for this inference workload (aggregate decode, or PD prefill/decode).
+	// Template is the Pod template for aggregate or PD decode workloads.
 	// Deployment pods and LWS leader pods use template.
 	// +optional
 	Template *corev1.PodTemplateSpec `json:"template,omitempty"`
@@ -88,17 +88,14 @@ type EnabledComponentSpec struct {
 	Enabled *bool `json:"enabled,omitempty"`
 }
 
-// PDModeServingSpec defines prefill/decode split serving mode.
-// Proxy-server is reconciled automatically when PD workloads are present (not configurable on spec).
-type PDModeServingSpec struct {
-	Prefill *InferenceEngineWorkloadSpec `json:"prefill,omitempty"`
-	Decode  *InferenceEngineWorkloadSpec `json:"decode,omitempty"`
-}
-
-// InferenceEngineSpec supports either aggregate or pd mode.
+// InferenceEngineSpec defines inference engine workload(s).
+// Aggregate: set template (and optional worker/dp fields) only.
+// PD: set template for decode at the root and prefill under prefill (KServe-style).
 type InferenceEngineSpec struct {
-	Aggregate *InferenceEngineWorkloadSpec `json:"aggregate,omitempty"`
-	PD        *PDModeServingSpec           `json:"pd,omitempty"`
+	InferenceEngineWorkloadSpec `json:",inline"`
+	// Prefill is the prefill role workload. When prefill has a non-empty template, mode is PD.
+	// +optional
+	Prefill *InferenceEngineWorkloadSpec `json:"prefill,omitempty"`
 }
 
 // NamedRef points to external route/gateway resources by name.

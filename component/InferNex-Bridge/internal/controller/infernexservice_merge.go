@@ -207,17 +207,15 @@ func mergeTemplateComponentSpecFields(dst, src *infernexv1alpha1.TemplateCompone
 }
 
 func mergeEngine(dst, src *infernexv1alpha1.InferenceEngineSpec) {
-	if dst.Aggregate == nil && src.Aggregate != nil {
-		dst.Aggregate = src.Aggregate.DeepCopy()
+	if dst == nil || src == nil {
+		return
 	}
-	if dst.Aggregate != nil && src.Aggregate != nil {
-		mergeInferenceEngineWorkloadSpec(dst.Aggregate, src.Aggregate)
+	mergeInferenceEngineWorkloadSpec(&dst.InferenceEngineWorkloadSpec, &src.InferenceEngineWorkloadSpec)
+	if dst.Prefill == nil && src.Prefill != nil {
+		dst.Prefill = src.Prefill.DeepCopy()
 	}
-	if dst.PD == nil && src.PD != nil {
-		dst.PD = src.PD.DeepCopy()
-	}
-	if dst.PD != nil && src.PD != nil {
-		mergePD(dst.PD, src.PD)
+	if dst.Prefill != nil && src.Prefill != nil {
+		mergeInferenceEngineWorkloadSpec(dst.Prefill, src.Prefill)
 	}
 }
 
@@ -255,21 +253,6 @@ func WorkloadWorkerTemplateEffective(w *infernexv1alpha1.InferenceEngineWorkload
 		return nil
 	}
 	return w.Worker
-}
-
-func mergePD(dst, src *infernexv1alpha1.PDModeServingSpec) {
-	if dst.Prefill == nil && src.Prefill != nil {
-		dst.Prefill = src.Prefill.DeepCopy()
-	}
-	if dst.Prefill != nil && src.Prefill != nil {
-		mergeInferenceEngineWorkloadSpec(dst.Prefill, src.Prefill)
-	}
-	if dst.Decode == nil && src.Decode != nil {
-		dst.Decode = src.Decode.DeepCopy()
-	}
-	if dst.Decode != nil && src.Decode != nil {
-		mergeInferenceEngineWorkloadSpec(dst.Decode, src.Decode)
-	}
 }
 
 func mergeComponentSpecFields(dst, src *infernexv1alpha1.ComponentSpec) {
