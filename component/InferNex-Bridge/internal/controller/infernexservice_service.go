@@ -84,8 +84,9 @@ func isSingletonComponentService(component string) bool {
 	switch component {
 	case "mooncake-master", "mooncake-metadata":
 		return true
+	default:
+		return false
 	}
-	return false
 }
 
 func (r *InferNexServiceReconciler) pruneComponentServices(
@@ -93,6 +94,9 @@ func (r *InferNexServiceReconciler) pruneComponentServices(
 	owner *infernexv1alpha1.InferNexService,
 	desired map[string]componentPlan,
 ) error {
+	if err := r.syncSingletonComponentServiceOwnerRefsCleanup(ctx, owner, desired); err != nil {
+		return err
+	}
 	var list corev1.ServiceList
 	if err := r.List(
 		ctx,
@@ -116,6 +120,35 @@ func (r *InferNexServiceReconciler) pruneComponentServices(
 		}
 		if err := r.Delete(ctx, s); err != nil && !apierrors.IsNotFound(err) {
 			return err
+		}
+	}
+	return nil
+}
+
+func singletonComponentServiceComponents() []string {
+	return []string{"mooncake-master", "mooncake-metadata"}
+}
+
+func (r *InferNexServiceReconciler) syncSingletonComponentServiceOwnerRefsCleanup(
+	ctx context.Context,
+	owner *infernexv1alpha1.InferNexService,
+	desired map[string]componentPlan,
+) error {
+	for _, component := range singletonComponentServiceComponents() {
+		if plan, ok := desired[component]; ok && plan.ServicePort > 0 && !plan.DisableService {
+			continue
+		}
+		for _, name := range componentServiceNames(owner, component) {
+			svc := &corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: owner.Namespace}}
+			if err := r.Get(ctx, client.ObjectKeyFromObject(svc), svc); err != nil {
+				if apierrors.IsNotFound(err) {
+					continue
+				}
+				return err
+			}
+			if err := r.pruneOwnerRefByUIDOrDelete(ctx, owner, svc); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
