@@ -49,9 +49,9 @@ func (r *InferNexServiceReconciler) reconcileComponentService(
 	}
 	sel := componentServiceSelector(owner, component, plan)
 	target := firstContainerTargetPort(component, plan.Template)
-	serviceComponent := managedServiceComponentLabel(owner, component)
+	serviceComponent := managedServiceComponentLabel(owner, component, plan)
 	singleton := isSingletonComponentService(component)
-	for _, name := range componentServiceNames(owner, component) {
+	for _, name := range componentServiceNamesForPlan(owner, component, plan) {
 		svc := &corev1.Service{ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: owner.Namespace}}
 		if _, err := controllerutil.CreateOrUpdate(ctx, r.Client, svc, func() error {
 			svc.Labels = serviceManagerLabels(owner.Name, serviceComponent)
@@ -163,11 +163,18 @@ func serviceManagerLabels(ownerName, component string) map[string]string {
 	}
 }
 
-func managedServiceComponentLabel(owner *infernexv1alpha1.InferNexService, component string) string {
-	if usesSharedPDWorkloadService(owner, component) {
+func managedServiceComponentLabel(owner *infernexv1alpha1.InferNexService, component string, plan componentPlan) string {
+	if usesSharedWorkloadService(owner, component, plan) {
 		return pdWorkloadServiceComponent
 	}
 	return component
+}
+
+func componentServiceNamesForPlan(owner *infernexv1alpha1.InferNexService, component string, plan componentPlan) []string {
+	if usesSharedWorkloadService(owner, component, plan) {
+		return []string{pdWorkloadServiceName(owner.Name)}
+	}
+	return componentServiceNames(owner, component)
 }
 
 func componentServiceNames(owner *infernexv1alpha1.InferNexService, component string) []string {
@@ -188,8 +195,12 @@ func componentServiceNames(owner *infernexv1alpha1.InferNexService, component st
 	}
 }
 
-func shouldKeepComponentService(owner *infernexv1alpha1.InferNexService, component, serviceName string) bool {
-	for _, n := range componentServiceNames(owner, component) {
+func shouldKeepComponentServiceForPlan(
+	owner *infernexv1alpha1.InferNexService,
+	component, serviceName string,
+	plan componentPlan,
+) bool {
+	for _, n := range componentServiceNamesForPlan(owner, component, plan) {
 		if serviceName == n {
 			return true
 		}
@@ -208,19 +219,20 @@ func shouldKeepManagedService(owner *infernexv1alpha1.InferNexService, desired m
 		return true
 	}
 	if component == pdWorkloadServiceComponent {
-		for _, key := range []string{"engine-pd-prefill", "engine-pd-decode"} {
+		for _, key := range []string{"engine-pd-prefill", "engine-pd-decode", "engine-aggregate"} {
 			plan, ok := desired[key]
 			if !ok || plan.ServicePort <= 0 || plan.DisableService {
 				continue
 			}
-			if shouldKeepComponentService(owner, key, serviceName) {
+			if shouldKeepComponentServiceForPlan(owner, key, serviceName, plan) {
 				return true
 			}
 		}
 		return false
 	}
 	plan, ok := desired[component]
-	return ok && plan.ServicePort > 0 && !plan.DisableService && shouldKeepComponentService(owner, component, serviceName)
+	return ok && plan.ServicePort > 0 && !plan.DisableService &&
+		shouldKeepComponentServiceForPlan(owner, component, serviceName, plan)
 }
 
 func componentServiceSelector(owner *infernexv1alpha1.InferNexService, component string, plan componentPlan) map[string]string {
@@ -243,6 +255,18 @@ func usesSharedPDWorkloadService(owner *infernexv1alpha1.InferNexService, compon
 		return false
 	}
 	return component == "engine-pd-prefill" || component == "engine-pd-decode"
+}
+
+// usesSharedWorkloadService routes ClusterIP traffic through <infsvc>-workload-svc so LWS
+// leader StatefulSet serviceName (ex-<infsvc>-engine-aggregate) stays headless for LWS_LEADER_ADDRESS DNS.
+func usesSharedWorkloadService(owner *infernexv1alpha1.InferNexService, component string, plan componentPlan) bool {
+	if usesSharedPDWorkloadService(owner, component) {
+		return true
+	}
+	if owner == nil || owner.Spec.SourceRef != nil {
+		return false
+	}
+	return component == "engine-aggregate" && plan.WorkloadKind == workloadKindLeaderWorkerSet
 }
 
 func pdWorkloadServiceName(ownerName string) string {

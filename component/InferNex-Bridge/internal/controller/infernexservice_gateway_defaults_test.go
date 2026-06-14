@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/utils/ptr"
 	gwapiv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	infernexv1alpha1 "gitcode.com/openFuyao/InferNex/api/v1alpha1"
@@ -39,7 +40,19 @@ func TestGatewayDefaultHelpers(t *testing.T) {
 			Engine: &infernexv1alpha1.InferenceEngineSpec{},
 		})
 		if aggName != "demo-engine-aggregate" {
-			t.Fatalf("expected aggregate service name, got %q", aggName)
+			t.Fatalf("expected aggregate deployment service name, got %q", aggName)
+		}
+		aggLWS := inferBackendServiceName(owner, infernexv1alpha1.InferNexServiceSpec{
+			Engine: &infernexv1alpha1.InferenceEngineSpec{
+				InferenceEngineWorkloadSpec: infernexv1alpha1.InferenceEngineWorkloadSpec{
+					DataParallelSize:      ptr.To(int32(2)),
+					DataParallelSizeLocal: ptr.To(int32(1)),
+					Template:              testTemplate("engine:v1", 8000),
+				},
+			},
+		})
+		if aggLWS != "demo-workload-svc" {
+			t.Fatalf("expected aggregate LWS shared service name, got %q", aggLWS)
 		}
 	})
 
