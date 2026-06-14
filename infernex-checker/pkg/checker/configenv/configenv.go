@@ -31,7 +31,7 @@ import (
 // Driver version prefixes are derived from the official Ascend HDK compatibility matrix.
 var compatMatrix = map[string][]string{
 	"v0.13.0": {"25.5.", "25.3.", "25.2.", "25.0."},
-	"v0.18.0": {"25.3.", "25.2.", "25.0.", "24.1."},
+	"v0.18.0": {"26.0.RC1", "25.7.RC1", "25.5.", "25.3.", "25.2.", "25.0."},
 }
 
 // newSSHRunner is the default factory for creating a CommandRunner from a NodeInfo.
@@ -213,9 +213,10 @@ func checkDriverCompatibility(nodeName, driverVersion, imageTag string) types.Ch
 		}
 	}
 
-	// check if driver version matches any compatible prefix
+	// check if driver version matches any compatible prefix (case-insensitive)
+	driverVersionLower := strings.ToLower(driverVersion)
 	for _, prefix := range compatDriverPrefixes {
-		if strings.HasPrefix(driverVersion, prefix) {
+		if strings.HasPrefix(driverVersionLower, strings.ToLower(prefix)) {
 			return types.CheckResult{
 				ID:      "B-02",
 				Node:    nodeName,
