@@ -137,6 +137,9 @@ func validateMergedEngineTemplates(engine *infernexv1alpha1.InferenceEngineSpec)
 		if err := controller.ValidateEngineWorkloadDataParallel("spec.engine.aggregate", engine.Aggregate); err != nil {
 			return err
 		}
+		if err := validateEngineWorkloadWorker("spec.engine.aggregate", engine.Aggregate); err != nil {
+			return err
+		}
 	}
 	return validateMergedPDEngine(engine.PD)
 }
@@ -155,12 +158,18 @@ func validateMergedPDEngine(pd *infernexv1alpha1.PDModeServingSpec) error {
 		if err := controller.ValidateEngineWorkloadDataParallel("spec.engine.pd.prefill", pd.Prefill); err != nil {
 			return err
 		}
+		if err := validateEngineWorkloadWorker("spec.engine.pd.prefill", pd.Prefill); err != nil {
+			return err
+		}
 	}
 	if pd.Decode != nil {
 		if err := validateWorkloadTemplate("spec.engine.pd.decode", pd.Decode.Template); err != nil {
 			return err
 		}
 		if err := controller.ValidateEngineWorkloadDataParallel("spec.engine.pd.decode", pd.Decode); err != nil {
+			return err
+		}
+		if err := validateEngineWorkloadWorker("spec.engine.pd.decode", pd.Decode); err != nil {
 			return err
 		}
 	}
@@ -361,6 +370,24 @@ func validateInferencePoolRefsAndSpecExclusivity(path string, cfg *infernexv1alp
 
 func isComponentEnabled(enabled *bool) bool {
 	return enabled == nil || *enabled
+}
+
+func validateEngineWorkloadWorker(path string, w *infernexv1alpha1.InferenceEngineWorkloadSpec) error {
+	if w == nil {
+		return nil
+	}
+	groupSize, err := controller.EngineWorkloadGroupSize(w)
+	if err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	worker := controller.WorkloadWorkerTemplateEffective(w)
+	if groupSize == 1 && worker != nil {
+		return fmt.Errorf("%s: worker must not be set when groupSize is 1 (Deployment path)", path)
+	}
+	if groupSize > 1 && worker != nil {
+		return validatePodTemplate(path+".worker", worker)
+	}
+	return nil
 }
 
 func validateWorkloadTemplate(path string, tpl *corev1.PodTemplateSpec) error {

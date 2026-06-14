@@ -124,6 +124,8 @@ Chart 默认模板（`infernex-default-aggregate-template`、`infernex-default-p
 
 **多 Pod DP 与 LWS**：`engine.*.dataParallelSize` / `dataParallelSizeLocal` 计算 `groupSize`；`groupSize>1` 时 Bridge 创建 **LeaderWorkerSet**（否则 **Deployment**）。LWS 上省略 `replicas` 表示默认 **1 组**（组内 Pod 数 = `groupSize`）；外部 **ResourceScalingGroup** 由用户自建，Bridge 不生成 RSG CR。
 
+**LWS leader / worker 模板**：`engine.*.template` 用于 Deployment Pod 与 LWS **leader**（index 0）；可选 `engine.*.worker` 用于 LWS **非 leader** Pod。省略 `worker`、或 `worker` 无 containers 时，Bridge 将 worker Pod 模板回退为 `template`（与 Phase 1 相同）。`groupSize==1` 时若设置了有效 `worker`（containers 非空），Admission 拒绝。
+
 ---
 
 ## §5 Admission 行为摘要
