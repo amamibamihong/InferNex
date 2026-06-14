@@ -165,7 +165,7 @@ Chart 默认模板（`infernex-default-aggregate-template`、`infernex-default-p
 
 cache-indexer **0.22+** 仅从 ConfigMap `<InferNexService名>-cache-indexer-config` 的 `config.yaml` 读取 `discovery.labels`（不再使用 `SERVICE_DISCOVERY_LABEL_SELECTOR` env）。
 
-**直管 PD**（无 `spec.sourceRef` 且 `spec.engine.pd`）：
+**直管 PD**（无 `spec.sourceRef` 且 `spec.engine.prefill` 含有效 template）：
 
 
 | 项                                  | 值                                                       |
@@ -176,7 +176,7 @@ cache-indexer **0.22+** 仅从 ConfigMap `<InferNexService名>-cache-indexer-con
 | `openfuyao.com/pdGroupID`          | 短 workload 名（Hermes 路由；与 cache-indexer 解耦）              |
 
 
-**直管 aggregate**（无 `spec.sourceRef` 且 `spec.engine.aggregate`）：
+**直管 aggregate**（无 `spec.sourceRef` 且无有效 `spec.engine.prefill`）：
 
 
 | 项                                   | 值                                 |

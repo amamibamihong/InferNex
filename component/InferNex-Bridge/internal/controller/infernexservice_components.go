@@ -66,25 +66,25 @@ func (r *InferNexServiceReconciler) buildDesiredComponents(
 	out := map[string]componentPlan{}
 	manageInferenceRuntime := infsvc.Spec.SourceRef == nil
 	if manageInferenceRuntime && spec.Engine != nil {
-		if spec.Engine.Aggregate != nil {
-			plan, err := buildEngineWorkloadPlan("engine-aggregate", spec.Engine.Aggregate)
+		if wl := EngineAggregateWorkload(spec.Engine); wl != nil {
+			plan, err := buildEngineWorkloadPlan("engine-aggregate", wl)
 			if err != nil {
 				return nil, err
 			}
 			out["engine-aggregate"] = plan
 		}
-		if spec.Engine.PD != nil {
+		if EngineIsPDMode(spec.Engine) {
 			wlName, _ := pdWorkloadIdentity(infsvc)
-			if spec.Engine.PD.Prefill != nil {
-				plan, err := buildEngineWorkloadPlan("engine-pd-prefill", spec.Engine.PD.Prefill)
+			if prefill := EnginePrefillWorkload(spec.Engine); prefill != nil {
+				plan, err := buildEngineWorkloadPlan("engine-pd-prefill", prefill)
 				if err != nil {
 					return nil, err
 				}
 				plan.AppKubernetesIOName = wlName
 				out["engine-pd-prefill"] = plan
 			}
-			if spec.Engine.PD.Decode != nil {
-				plan, err := buildEngineWorkloadPlan("engine-pd-decode", spec.Engine.PD.Decode)
+			if decode := EngineDecodeWorkload(spec.Engine); decode != nil {
+				plan, err := buildEngineWorkloadPlan("engine-pd-decode", decode)
 				if err != nil {
 					return nil, err
 				}
@@ -379,10 +379,7 @@ func buildComponentPodTemplate(component string, c *infernexv1alpha1.ComponentSp
 }
 
 func pdEngineWorkloadsPresent(engine *infernexv1alpha1.InferenceEngineSpec) bool {
-	if engine == nil || engine.PD == nil {
-		return false
-	}
-	return engine.PD.Prefill != nil || engine.PD.Decode != nil
+	return EngineIsPDMode(engine)
 }
 
 func (r *InferNexServiceReconciler) shouldLaunchProxyServer(

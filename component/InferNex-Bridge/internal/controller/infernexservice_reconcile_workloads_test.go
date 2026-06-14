@@ -83,12 +83,7 @@ func TestReconcileWorkloadsAndRBAC_DirectPDLaunchesProxy(t *testing.T) {
 	insvc := &infernexv1alpha1.InferNexService{
 		ObjectMeta: metav1.ObjectMeta{Name: "demo", Namespace: "ns-a"},
 		Spec: infernexv1alpha1.InferNexServiceSpec{
-			Engine: &infernexv1alpha1.InferenceEngineSpec{
-				PD: &infernexv1alpha1.PDModeServingSpec{
-					Prefill: &infernexv1alpha1.InferenceEngineWorkloadSpec{Template: testTemplate("prefill:v1", 8000)},
-					Decode:  &infernexv1alpha1.InferenceEngineWorkloadSpec{Template: testTemplate("decode:v1", 8000)},
-				},
-			},
+			Engine: testPDEngineSpec(),
 		},
 	}
 	cl := fake.NewClientBuilder().WithScheme(s).WithObjects(insvc, platformPDConfig()).Build()
@@ -250,12 +245,12 @@ func TestReconcile_DirectAggregateFullPass(t *testing.T) {
 			Finalizers: []string{infernexServiceFinalizer},
 		},
 		Spec: infernexv1alpha1.InferNexServiceSpec{
-			Engine: &infernexv1alpha1.InferenceEngineSpec{
-				Aggregate: &infernexv1alpha1.InferenceEngineWorkloadSpec{
-					Replicas: ptr.To(int32(1)),
-					Template: testTemplate("engine:v1", 8000),
+				Engine: &infernexv1alpha1.InferenceEngineSpec{
+					InferenceEngineWorkloadSpec: infernexv1alpha1.InferenceEngineWorkloadSpec{
+						Replicas: ptr.To(int32(1)),
+						Template: testTemplate("engine:v1", 8000),
+					},
 				},
-			},
 			Components: &infernexv1alpha1.InfernexComponentsSpec{
 				CacheIndexer: &infernexv1alpha1.CacheIndexerComponentSpec{Enabled: ptr.To(true), Replicas: 1},
 			},
@@ -303,12 +298,12 @@ func TestReconcile_DirectAggregateWithGatewayRouting(t *testing.T) {
 			Finalizers: []string{infernexServiceFinalizer},
 		},
 		Spec: infernexv1alpha1.InferNexServiceSpec{
-			Engine: &infernexv1alpha1.InferenceEngineSpec{
-				Aggregate: &infernexv1alpha1.InferenceEngineWorkloadSpec{
-					Replicas: ptr.To(int32(1)),
-					Template: testTemplate("engine:v1", 8000),
+				Engine: &infernexv1alpha1.InferenceEngineSpec{
+					InferenceEngineWorkloadSpec: infernexv1alpha1.InferenceEngineWorkloadSpec{
+						Replicas: ptr.To(int32(1)),
+						Template: testTemplate("engine:v1", 8000),
+					},
 				},
-			},
 			IntelligentGatewayRouting: &infernexv1alpha1.IntelligentGatewayRoutingSpec{
 				Router: &infernexv1alpha1.ComponentSpec{
 					Enabled:  ptr.To(true),

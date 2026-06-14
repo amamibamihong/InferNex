@@ -32,6 +32,25 @@ func testTemplate(image string, ports ...int32) *corev1.PodTemplateSpec {
 	}
 }
 
+func testPDEngineSpec() *infernexv1alpha1.InferenceEngineSpec {
+	return &infernexv1alpha1.InferenceEngineSpec{
+		InferenceEngineWorkloadSpec: infernexv1alpha1.InferenceEngineWorkloadSpec{
+			Template: testTemplate("decode:v1", 8000),
+		},
+		Prefill: &infernexv1alpha1.InferenceEngineWorkloadSpec{
+			Template: testTemplate("prefill:v1", 8000),
+		},
+	}
+}
+
+func testPDEnginePrefillOnly() *infernexv1alpha1.InferenceEngineSpec {
+	return &infernexv1alpha1.InferenceEngineSpec{
+		Prefill: &infernexv1alpha1.InferenceEngineWorkloadSpec{
+			Template: testTemplate("prefill:v1", 8000),
+		},
+	}
+}
+
 func TestBuildEngineAndComponentTemplates(t *testing.T) {
 	t.Parallel()
 
@@ -280,7 +299,7 @@ func TestMergePlatformDefaultTemplates_BasicPaths(t *testing.T) {
 		cl := fake.NewClientBuilder().WithScheme(s).Build()
 		r := &InferNexServiceReconciler{Client: cl, Scheme: s, TemplateNamespace: "tpl-ns"}
 		effective := &infernexv1alpha1.InferNexServiceSpec{
-			Engine: &infernexv1alpha1.InferenceEngineSpec{Aggregate: &infernexv1alpha1.InferenceEngineWorkloadSpec{}},
+			Engine: &infernexv1alpha1.InferenceEngineSpec{},
 		}
 		err := r.mergePlatformDefaultTemplates(ctx, infsvc, effective, "missing")
 		if err == nil || !strings.Contains(err.Error(), "not found") {

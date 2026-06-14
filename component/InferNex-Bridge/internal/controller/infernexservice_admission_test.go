@@ -28,7 +28,7 @@ func TestBuildEffectiveSpecForWebhook_UsesTemplateNamespaceFallback(t *testing.T
 					},
 				},
 				Engine: &infernexv1alpha1.InferenceEngineSpec{
-					Aggregate: &infernexv1alpha1.InferenceEngineWorkloadSpec{
+					InferenceEngineWorkloadSpec: infernexv1alpha1.InferenceEngineWorkloadSpec{
 						Template: &corev1.PodTemplateSpec{
 							Spec: corev1.PodSpec{
 								Containers: []corev1.Container{{Name: "main", Image: "engine:v1"}},
@@ -90,13 +90,11 @@ func TestBuildEffectiveSpec_CustomBaseRefAndPDMode(t *testing.T) {
 		Spec: infernexv1alpha1.InferNexServiceConfigSpec{
 			InferNexServiceSpec: infernexv1alpha1.InferNexServiceSpec{
 				Engine: &infernexv1alpha1.InferenceEngineSpec{
-					PD: &infernexv1alpha1.PDModeServingSpec{
-						Prefill: &infernexv1alpha1.InferenceEngineWorkloadSpec{
-							Template: testTemplate("prefill:v1", 8000),
-						},
-						Decode: &infernexv1alpha1.InferenceEngineWorkloadSpec{
-							Template: testTemplate("decode:v1", 8001),
-						},
+					InferenceEngineWorkloadSpec: infernexv1alpha1.InferenceEngineWorkloadSpec{
+						Template: testTemplate("decode:v1", 8001),
+					},
+					Prefill: &infernexv1alpha1.InferenceEngineWorkloadSpec{
+						Template: testTemplate("prefill:v1", 8000),
 					},
 				},
 			},
@@ -117,7 +115,7 @@ func TestBuildEffectiveSpec_CustomBaseRefAndPDMode(t *testing.T) {
 	if mode != "pd" {
 		t.Fatalf("expected pd mode, got %q", mode)
 	}
-	if effective.Engine == nil || effective.Engine.PD == nil || effective.Engine.PD.Prefill == nil {
+	if effective.Engine == nil || effective.Engine.Prefill == nil {
 		t.Fatalf("expected pd engine merged from baseRef, got %#v", effective.Engine)
 	}
 }
@@ -148,9 +146,7 @@ func TestComputeServingMode(t *testing.T) {
 	t.Run("direct aggregate mode", func(t *testing.T) {
 		insvc := &infernexv1alpha1.InferNexService{
 			Spec: infernexv1alpha1.InferNexServiceSpec{
-				Engine: &infernexv1alpha1.InferenceEngineSpec{
-					Aggregate: &infernexv1alpha1.InferenceEngineWorkloadSpec{},
-				},
+				Engine: &infernexv1alpha1.InferenceEngineSpec{},
 			},
 		}
 		mode, err := r.computeServingMode(ctx, insvc)
@@ -162,9 +158,7 @@ func TestComputeServingMode(t *testing.T) {
 	t.Run("direct pd mode", func(t *testing.T) {
 		insvc := &infernexv1alpha1.InferNexService{
 			Spec: infernexv1alpha1.InferNexServiceSpec{
-				Engine: &infernexv1alpha1.InferenceEngineSpec{
-					PD: &infernexv1alpha1.PDModeServingSpec{},
-				},
+				Engine: testPDEnginePrefillOnly(),
 			},
 		}
 		mode, err := r.computeServingMode(ctx, insvc)
