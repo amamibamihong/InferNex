@@ -240,6 +240,21 @@ func mergeInferenceEngineWorkloadSpec(dst, src *infernexv1alpha1.InferenceEngine
 	if dst.Template != nil && src.Template != nil {
 		mergePodTemplateSpecs(dst.Template, src.Template)
 	}
+	if dst.Worker == nil && src.Worker != nil {
+		dst.Worker = src.Worker.DeepCopy()
+	}
+	if dst.Worker != nil && src.Worker != nil {
+		mergePodTemplateSpecs(dst.Worker, src.Worker)
+	}
+}
+
+// WorkloadWorkerTemplateEffective returns the worker PodTemplateSpec when merge-complete
+// and at least one container is defined; otherwise nil (worker not set).
+func WorkloadWorkerTemplateEffective(w *infernexv1alpha1.InferenceEngineWorkloadSpec) *corev1.PodTemplateSpec {
+	if w == nil || w.Worker == nil || len(w.Worker.Spec.Containers) == 0 {
+		return nil
+	}
+	return w.Worker
 }
 
 func mergePD(dst, src *infernexv1alpha1.PDModeServingSpec) {

@@ -467,6 +467,16 @@ func (in *InferenceEngineWorkloadSpec) DeepCopyInto(out *InferenceEngineWorkload
 		*out = new(int32)
 		**out = **in
 	}
+	if in.Template != nil {
+		in, out := &in.Template, &out.Template
+		*out = new(v1.PodTemplateSpec)
+		(*in).DeepCopyInto(*out)
+	}
+	if in.Worker != nil {
+		in, out := &in.Worker, &out.Worker
+		*out = new(v1.PodTemplateSpec)
+		(*in).DeepCopyInto(*out)
+	}
 	if in.DataParallelSize != nil {
 		in, out := &in.DataParallelSize, &out.DataParallelSize
 		*out = new(int32)
@@ -476,11 +486,6 @@ func (in *InferenceEngineWorkloadSpec) DeepCopyInto(out *InferenceEngineWorkload
 		in, out := &in.DataParallelSizeLocal, &out.DataParallelSizeLocal
 		*out = new(int32)
 		**out = **in
-	}
-	if in.Template != nil {
-		in, out := &in.Template, &out.Template
-		*out = new(v1.PodTemplateSpec)
-		(*in).DeepCopyInto(*out)
 	}
 }
 

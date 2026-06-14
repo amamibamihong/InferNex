@@ -46,8 +46,13 @@ type InferenceEngineWorkloadSpec struct {
 	// +optional
 	Replicas *int32 `json:"replicas,omitempty"`
 	// Template is the Pod template for this inference workload (aggregate decode, or PD prefill/decode).
+	// Deployment pods and LWS leader pods use template.
 	// +optional
 	Template *corev1.PodTemplateSpec `json:"template,omitempty"`
+	// Worker is the Pod template for LWS non-leader pods only (ignored when groupSize==1 / Deployment).
+	// When omitted or empty (no containers) and groupSize>1, worker pods use template.
+	// +optional
+	Worker *corev1.PodTemplateSpec `json:"worker,omitempty"`
 	// DataParallelSize is the global data-parallel size (vLLM --data-parallel-size). Defaults to 1.
 	// groupSize = dataParallelSize / dataParallelSizeLocal selects Deployment (1) vs LeaderWorkerSet (>1).
 	// +kubebuilder:validation:Minimum=1

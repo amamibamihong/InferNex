@@ -26,6 +26,13 @@ spec:
             image: cr.openfuyao.cn/openfuyao/vllm-ascend:latest
             ports:
             - containerPort: 8000
+      worker:
+        spec:
+          containers:
+          - name: aggregated-engine
+            image: cr.openfuyao.cn/openfuyao/vllm-ascend:latest
+            ports:
+            - containerPort: 8000
 ---
 apiVersion: infernex.infernex.io/v1alpha1
 kind: InferNexService

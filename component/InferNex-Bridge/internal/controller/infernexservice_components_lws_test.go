@@ -128,6 +128,9 @@ func TestReconcileComponentLeaderWorkerSet(t *testing.T) {
 	if lws.Spec.LeaderWorkerTemplate.Size == nil || *lws.Spec.LeaderWorkerTemplate.Size != 2 {
 		t.Fatalf("unexpected group size: %#v", lws.Spec.LeaderWorkerTemplate.Size)
 	}
+	if lws.Spec.LeaderWorkerTemplate.LeaderTemplate == nil {
+		t.Fatal("expected LeaderTemplate set")
+	}
 	if lws.Spec.StartupPolicy != lwsv1.LeaderCreatedStartupPolicy {
 		t.Fatalf("unexpected startup policy: %q", lws.Spec.StartupPolicy)
 	}
@@ -469,6 +472,162 @@ func TestStatusForWorkloadKeys_LWS(t *testing.T) {
 	}
 	if st == nil || !st.Ready {
 		t.Fatalf("expected ready LWS status, got %#v", st)
+	}
+}
+
+func TestBuildEngineWorkloadPlanWorkerTemplate(t *testing.T) {
+	t.Parallel()
+
+	base := &infernexv1alpha1.InferenceEngineWorkloadSpec{
+		Template:              testTemplate("engine:v1"),
+		DataParallelSize:      ptr.To(int32(2)),
+		DataParallelSizeLocal: ptr.To(int32(1)),
+	}
+
+	t.Run("empty worker treated as unset", func(t *testing.T) {
+		w := base.DeepCopy()
+		w.Worker = &corev1.PodTemplateSpec{}
+		plan, err := buildEngineWorkloadPlan("engine-aggregate", w)
+		if err != nil {
+			t.Fatalf("buildEngineWorkloadPlan: %v", err)
+		}
+		if plan.WorkerTemplate != nil {
+			t.Fatalf("expected nil WorkerTemplate for empty worker, got %#v", plan.WorkerTemplate)
+		}
+	})
+
+	t.Run("effective worker copied to plan", func(t *testing.T) {
+		w := base.DeepCopy()
+		w.Worker = &corev1.PodTemplateSpec{
+			Spec: corev1.PodSpec{
+				NodeName:   "node-b",
+				Containers: []corev1.Container{{Name: "w", Image: "worker:v1"}},
+			},
+		}
+		plan, err := buildEngineWorkloadPlan("engine-aggregate", w)
+		if err != nil {
+			t.Fatalf("buildEngineWorkloadPlan: %v", err)
+		}
+		if plan.WorkerTemplate == nil || plan.WorkerTemplate.Spec.NodeName != "node-b" {
+			t.Fatalf("expected worker template with node-b, got %#v", plan.WorkerTemplate)
+		}
+	})
+}
+
+func TestReconcileLWS_LeaderWorkerSplitByNodeName(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := lwsTestScheme(t)
+	owner := &infernexv1alpha1.InferNexService{
+		ObjectMeta: metav1.ObjectMeta{Name: "demo", Namespace: "ns-a"},
+	}
+	cl := fake.NewClientBuilder().WithScheme(s).WithObjects(owner).Build()
+	r := &InferNexServiceReconciler{Client: cl, Scheme: s}
+
+	leaderTpl := testTemplate("engine:v1", 8000)
+	leaderTpl.Spec.NodeName = "node-a"
+	workerTpl := testTemplate("engine:v1", 8000)
+	workerTpl.Spec.NodeName = "node-b"
+	plan := componentPlan{
+		Replicas:       ptr.To(int32(1)),
+		Template:       leaderTpl,
+		WorkerTemplate: workerTpl,
+		ServicePort:    8000,
+		WorkloadKind:   workloadKindLeaderWorkerSet,
+		GroupSize:      2,
+	}
+	if err := r.reconcileComponentLeaderWorkerSet(ctx, owner, "engine-aggregate", plan, nil); err != nil {
+		t.Fatalf("reconcileComponentLeaderWorkerSet: %v", err)
+	}
+	lws := &lwsv1.LeaderWorkerSet{}
+	if err := cl.Get(ctx, types.NamespacedName{Namespace: "ns-a", Name: "demo-engine-aggregate"}, lws); err != nil {
+		t.Fatalf("get LWS: %v", err)
+	}
+	if lws.Spec.LeaderWorkerTemplate.LeaderTemplate == nil {
+		t.Fatal("expected LeaderTemplate")
+	}
+	if lws.Spec.LeaderWorkerTemplate.LeaderTemplate.Spec.NodeName != "node-a" {
+		t.Fatalf("leader nodeName = %q, want node-a", lws.Spec.LeaderWorkerTemplate.LeaderTemplate.Spec.NodeName)
+	}
+	if lws.Spec.LeaderWorkerTemplate.WorkerTemplate.Spec.NodeName != "node-b" {
+		t.Fatalf("worker nodeName = %q, want node-b", lws.Spec.LeaderWorkerTemplate.WorkerTemplate.Spec.NodeName)
+	}
+}
+
+func TestReconcileLWS_FallbackWorkerUsesTemplateWhenUnset(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := lwsTestScheme(t)
+	owner := &infernexv1alpha1.InferNexService{
+		ObjectMeta: metav1.ObjectMeta{Name: "demo", Namespace: "ns-a"},
+	}
+	cl := fake.NewClientBuilder().WithScheme(s).WithObjects(owner).Build()
+	r := &InferNexServiceReconciler{Client: cl, Scheme: s}
+
+	tpl := testTemplate("engine:v1", 8000)
+	tpl.Spec.NodeName = "node-a"
+	plan := componentPlan{
+		Replicas:       ptr.To(int32(1)),
+		Template:       tpl,
+		WorkerTemplate: nil,
+		ServicePort:    8000,
+		WorkloadKind:   workloadKindLeaderWorkerSet,
+		GroupSize:      2,
+	}
+	if err := r.reconcileComponentLeaderWorkerSet(ctx, owner, "engine-aggregate", plan, nil); err != nil {
+		t.Fatalf("reconcileComponentLeaderWorkerSet: %v", err)
+	}
+	lws := &lwsv1.LeaderWorkerSet{}
+	if err := cl.Get(ctx, types.NamespacedName{Namespace: "ns-a", Name: "demo-engine-aggregate"}, lws); err != nil {
+		t.Fatalf("get LWS: %v", err)
+	}
+	if lws.Spec.LeaderWorkerTemplate.LeaderTemplate.Spec.NodeName != "node-a" {
+		t.Fatalf("leader nodeName = %q, want node-a", lws.Spec.LeaderWorkerTemplate.LeaderTemplate.Spec.NodeName)
+	}
+	if lws.Spec.LeaderWorkerTemplate.WorkerTemplate.Spec.NodeName != "node-a" {
+		t.Fatalf("worker fallback nodeName = %q, want node-a", lws.Spec.LeaderWorkerTemplate.WorkerTemplate.Spec.NodeName)
+	}
+}
+
+func TestWorkloadWorkerTemplateEffective(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		w    *infernexv1alpha1.InferenceEngineWorkloadSpec
+		want bool
+	}{
+		{name: "nil workload", w: nil, want: false},
+		{name: "no worker field", w: &infernexv1alpha1.InferenceEngineWorkloadSpec{}, want: false},
+		{name: "empty worker", w: &infernexv1alpha1.InferenceEngineWorkloadSpec{Worker: &corev1.PodTemplateSpec{}}, want: false},
+		{name: "worker with container", w: &infernexv1alpha1.InferenceEngineWorkloadSpec{
+			Worker: &corev1.PodTemplateSpec{
+				Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: "w", Image: "i:v1"}}},
+			},
+		}, want: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := WorkloadWorkerTemplateEffective(tc.w) != nil
+			if got != tc.want {
+				t.Fatalf("effective = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestMergeInferenceEngineWorkloadSpecWorker(t *testing.T) {
+	t.Parallel()
+	dst := &infernexv1alpha1.InferenceEngineWorkloadSpec{
+		Template: testTemplate("dst:v1"),
+	}
+	src := &infernexv1alpha1.InferenceEngineWorkloadSpec{
+		Worker: &corev1.PodTemplateSpec{
+			Spec: corev1.PodSpec{Containers: []corev1.Container{{Name: "w", Image: "src:v1"}}},
+		},
+	}
+	mergeInferenceEngineWorkloadSpec(dst, src)
+	if dst.Worker == nil || len(dst.Worker.Spec.Containers) != 1 || dst.Worker.Spec.Containers[0].Image != "src:v1" {
+		t.Fatalf("expected worker merged from src, got %#v", dst.Worker)
 	}
 }
 
