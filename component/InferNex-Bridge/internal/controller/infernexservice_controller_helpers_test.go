@@ -5,12 +5,13 @@ import (
 	"testing"
 	"time"
 
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/tools/record"
-	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	ctrl "sigs.k8s.io/controller-runtime"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	infernexv1alpha1 "gitcode.com/openFuyao/InferNex/api/v1alpha1"
 )
@@ -43,6 +44,64 @@ func TestReconcileInferNexServiceDeletion_RemovesFinalizer(t *testing.T) {
 	if len(fresh.Finalizers) != 0 {
 		t.Fatalf("expected finalizers removed, got %v", fresh.Finalizers)
 	}
+}
+
+func TestReconcileInferNexServiceDeletion_ReleasesSingletonOwnerRefs(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := gatewayTestScheme(t)
+	ownerA := &infernexv1alpha1.InferNexService{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:       "isvc-a",
+			Namespace:  "ns-a",
+			UID:        types.UID("uid-a"),
+			Finalizers: []string{infernexServiceFinalizer},
+		},
+	}
+	ownerB := &infernexv1alpha1.InferNexService{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:       "isvc-b",
+			Namespace:  "ns-a",
+			UID:        types.UID("uid-b"),
+			Finalizers: []string{infernexServiceFinalizer},
+		},
+	}
+	refs := []metav1.OwnerReference{
+		{APIVersion: "infernex.io/v1alpha1", Kind: "InferNexService", Name: ownerA.Name, UID: ownerA.UID},
+		{APIVersion: "infernex.io/v1alpha1", Kind: "InferNexService", Name: ownerB.Name, UID: ownerB.UID},
+	}
+	svc := &corev1.Service{ObjectMeta: metav1.ObjectMeta{
+		Name:            "redis-service",
+		Namespace:       "ns-a",
+		OwnerReferences: refs,
+	}}
+	sa := &corev1.ServiceAccount{ObjectMeta: metav1.ObjectMeta{
+		Name:            componentControllerSAName(cacheIndexerComponent),
+		Namespace:       "ns-a",
+		OwnerReferences: refs,
+	}}
+	cl := fake.NewClientBuilder().WithScheme(s).WithObjects(ownerA, ownerB, svc, sa).Build()
+	r := &InferNexServiceReconciler{Client: cl, Scheme: s}
+
+	if _, err := r.reconcileInferNexServiceDeletion(ctx, ownerA); err != nil {
+		t.Fatalf("reconcileInferNexServiceDeletion(%s) error: %v", ownerA.Name, err)
+	}
+	if err := cl.Get(ctx, types.NamespacedName{Namespace: "ns-a", Name: "redis-service"}, svc); err != nil {
+		t.Fatalf("expected singleton service after first owner deletion: %v", err)
+	}
+	assertMissingOwnerRef(t, svc.OwnerReferences, ownerA.Name, ownerA.UID)
+	assertNonControllerOwnerRef(t, svc.OwnerReferences, ownerB.Name, ownerB.UID)
+	if err := cl.Get(ctx, types.NamespacedName{Namespace: "ns-a", Name: componentControllerSAName(cacheIndexerComponent)}, sa); err != nil {
+		t.Fatalf("expected singleton serviceaccount after first owner deletion: %v", err)
+	}
+	assertMissingOwnerRef(t, sa.OwnerReferences, ownerA.Name, ownerA.UID)
+	assertNonControllerOwnerRef(t, sa.OwnerReferences, ownerB.Name, ownerB.UID)
+
+	if _, err := r.reconcileInferNexServiceDeletion(ctx, ownerB); err != nil {
+		t.Fatalf("reconcileInferNexServiceDeletion(%s) error: %v", ownerB.Name, err)
+	}
+	mustNotFound(t, cl, types.NamespacedName{Namespace: "ns-a", Name: "redis-service"}, &corev1.Service{})
+	mustNotFound(t, cl, types.NamespacedName{Namespace: "ns-a", Name: componentControllerSAName(cacheIndexerComponent)}, &corev1.ServiceAccount{})
 }
 
 func TestReconcileFetchInferNexService(t *testing.T) {
@@ -217,4 +276,3 @@ func containsString(list []string, target string) bool {
 	}
 	return false
 }
-
