@@ -59,7 +59,7 @@ func defaultPDConfigNoEngine(ns string) *infernexv1alpha1.InferNexServiceConfig 
 					Router: &infernexv1alpha1.ComponentSpec{Enabled: ptr.To(false)},
 				},
 				Engine: &infernexv1alpha1.InferenceEngineSpec{
-					PD: &infernexv1alpha1.PDModeServingSpec{},
+					Prefill: &infernexv1alpha1.InferenceEngineWorkloadSpec{},
 				},
 			},
 		},
@@ -84,7 +84,7 @@ func buildEffective(t *testing.T, insvc *infernexv1alpha1.InferNexService, extra
 
 func minimalAggregateEngine() *infernexv1alpha1.InferenceEngineSpec {
 	return &infernexv1alpha1.InferenceEngineSpec{
-		Aggregate: &infernexv1alpha1.InferenceEngineWorkloadSpec{
+		InferenceEngineWorkloadSpec: infernexv1alpha1.InferenceEngineWorkloadSpec{
 			Replicas: ptr.To(int32(1)),
 			Template: &corev1.PodTemplateSpec{
 				Spec: corev1.PodSpec{
@@ -312,21 +312,18 @@ func TestValidateDirectInferNexService_ExplicitEnabled(t *testing.T) {
 		t.Parallel()
 		ins := base()
 		ins.Spec.Engine = &infernexv1alpha1.InferenceEngineSpec{
-			PD: &infernexv1alpha1.PDModeServingSpec{
-				Prefill: &infernexv1alpha1.InferenceEngineWorkloadSpec{
-					Replicas: ptr.To(int32(1)),
-					Template: &corev1.PodTemplateSpec{
-						Spec: corev1.PodSpec{
-							Containers: []corev1.Container{{Name: "main", Image: "p:v1"}},
-						},
+			InferenceEngineWorkloadSpec: infernexv1alpha1.InferenceEngineWorkloadSpec{
+				Template: &corev1.PodTemplateSpec{
+					Spec: corev1.PodSpec{
+						Containers: []corev1.Container{{Name: "main", Image: "d:v1"}},
 					},
 				},
-				Decode: &infernexv1alpha1.InferenceEngineWorkloadSpec{
-					Replicas: ptr.To(int32(1)),
-					Template: &corev1.PodTemplateSpec{
-						Spec: corev1.PodSpec{
-							Containers: []corev1.Container{{Name: "main", Image: "d:v1"}},
-						},
+			},
+			Prefill: &infernexv1alpha1.InferenceEngineWorkloadSpec{
+				Replicas: ptr.To(int32(1)),
+				Template: &corev1.PodTemplateSpec{
+					Spec: corev1.PodSpec{
+						Containers: []corev1.Container{{Name: "main", Image: "p:v1"}},
 					},
 				},
 			},
@@ -341,7 +338,7 @@ func TestValidateDirectInferNexService_ExplicitEnabled(t *testing.T) {
 		t.Parallel()
 		ins := base()
 		ins.Spec.Engine = &infernexv1alpha1.InferenceEngineSpec{
-			Aggregate: &infernexv1alpha1.InferenceEngineWorkloadSpec{
+			InferenceEngineWorkloadSpec: infernexv1alpha1.InferenceEngineWorkloadSpec{
 				Template: &corev1.PodTemplateSpec{
 					Spec: corev1.PodSpec{
 						Containers: []corev1.Container{{Name: "main", Image: "e:v1"}},
@@ -361,7 +358,7 @@ func TestValidateDirectInferNexService_ExplicitEnabled(t *testing.T) {
 		t.Parallel()
 		ins := base()
 		ins.Spec.Engine = &infernexv1alpha1.InferenceEngineSpec{
-			Aggregate: &infernexv1alpha1.InferenceEngineWorkloadSpec{
+			InferenceEngineWorkloadSpec: infernexv1alpha1.InferenceEngineWorkloadSpec{
 				Template: &corev1.PodTemplateSpec{
 					Spec: corev1.PodSpec{
 						Containers: []corev1.Container{{Name: "main", Image: "e:v1"}},
@@ -384,7 +381,7 @@ func TestValidateDirectInferNexService_ExplicitEnabled(t *testing.T) {
 		t.Parallel()
 		ins := base()
 		ins.Spec.Engine = &infernexv1alpha1.InferenceEngineSpec{
-			Aggregate: &infernexv1alpha1.InferenceEngineWorkloadSpec{
+			InferenceEngineWorkloadSpec: infernexv1alpha1.InferenceEngineWorkloadSpec{
 				Template: &corev1.PodTemplateSpec{
 					Spec: corev1.PodSpec{
 						Containers: []corev1.Container{{Name: "main", Image: "e:v1"}},
@@ -403,7 +400,7 @@ func TestValidateDirectInferNexService_ExplicitEnabled(t *testing.T) {
 		t.Parallel()
 		ins := base()
 		ins.Spec.Engine = &infernexv1alpha1.InferenceEngineSpec{
-			Aggregate: &infernexv1alpha1.InferenceEngineWorkloadSpec{
+			InferenceEngineWorkloadSpec: infernexv1alpha1.InferenceEngineWorkloadSpec{
 				Template: &corev1.PodTemplateSpec{
 					Spec: corev1.PodSpec{
 						Containers: []corev1.Container{{Name: "main", Image: "e:v1"}},
@@ -423,7 +420,7 @@ func TestValidateDirectInferNexService_ExplicitEnabled(t *testing.T) {
 		t.Parallel()
 		ins := base()
 		ins.Spec.Engine = &infernexv1alpha1.InferenceEngineSpec{
-			Aggregate: &infernexv1alpha1.InferenceEngineWorkloadSpec{
+			InferenceEngineWorkloadSpec: infernexv1alpha1.InferenceEngineWorkloadSpec{
 				Template: &corev1.PodTemplateSpec{
 					Spec: corev1.PodSpec{
 						Containers: []corev1.Container{{Name: "main", Image: "e:v1"}},
@@ -469,7 +466,7 @@ func TestValidateMergedDirectInferNexService_EngineFromBaseRefsOnly(t *testing.T
 
 func TestValidatePodTemplate_ProxyTemplateRequiresContainers(t *testing.T) {
 	t.Parallel()
-	err := validatePodTemplate("spec.engine.pd.proxyServer.template", &corev1.PodTemplateSpec{
+	err := validatePodTemplate("spec.engine.prefill.template", &corev1.PodTemplateSpec{
 		Spec: corev1.PodSpec{Containers: []corev1.Container{}},
 	})
 	if err == nil {

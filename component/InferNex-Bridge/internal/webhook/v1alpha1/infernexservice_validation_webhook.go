@@ -117,8 +117,8 @@ func validateMergedDirectInferNexService(effective infernexv1alpha1.InferNexServ
 	if effective.Engine == nil {
 		return fmt.Errorf("merged spec must define spec.engine (set on InferNexService or supply it via baseRefs / InferNexServiceConfig)")
 	}
-	if effective.Engine.Aggregate == nil && effective.Engine.PD == nil {
-		return fmt.Errorf("merged spec.engine must set aggregate or pd")
+	if effective.Engine.Template == nil && !controller.EnginePrefillEffective(effective.Engine) {
+		return fmt.Errorf("merged spec.engine must set template (aggregate/decode) or prefill.template (PD)")
 	}
 	if err := validateMergedEngineTemplates(effective.Engine); err != nil {
 		return err
@@ -130,50 +130,37 @@ func validateMergedEngineTemplates(engine *infernexv1alpha1.InferenceEngineSpec)
 	if engine == nil {
 		return nil
 	}
-	if engine.Aggregate != nil {
-		if err := validateWorkloadTemplate("spec.engine.aggregate", engine.Aggregate.Template); err != nil {
+	if !controller.EngineIsPDMode(engine) {
+		if err := validateWorkloadTemplate("spec.engine", engine.Template); err != nil {
 			return err
 		}
-		if err := controller.ValidateEngineWorkloadDataParallel("spec.engine.aggregate", engine.Aggregate); err != nil {
+		root := controller.EngineRootWorkload(engine)
+		if err := controller.ValidateEngineWorkloadDataParallel("spec.engine", root); err != nil {
 			return err
 		}
-		if err := validateEngineWorkloadWorker("spec.engine.aggregate", engine.Aggregate); err != nil {
-			return err
-		}
+		return validateEngineWorkloadWorker("spec.engine", root)
 	}
-	return validateMergedPDEngine(engine.PD)
-}
-
-func validateMergedPDEngine(pd *infernexv1alpha1.PDModeServingSpec) error {
-	if pd == nil {
-		return nil
+	if err := validateWorkloadTemplate("spec.engine", engine.Template); err != nil {
+		return err
 	}
-	if pd.Prefill == nil && pd.Decode == nil {
-		return fmt.Errorf("merged spec.engine.pd.prefill or spec.engine.pd.decode must be provided")
+	decode := controller.EngineDecodeWorkload(engine)
+	if err := controller.ValidateEngineWorkloadDataParallel("spec.engine", decode); err != nil {
+		return err
 	}
-	if pd.Prefill != nil {
-		if err := validateWorkloadTemplate("spec.engine.pd.prefill", pd.Prefill.Template); err != nil {
-			return err
-		}
-		if err := controller.ValidateEngineWorkloadDataParallel("spec.engine.pd.prefill", pd.Prefill); err != nil {
-			return err
-		}
-		if err := validateEngineWorkloadWorker("spec.engine.pd.prefill", pd.Prefill); err != nil {
-			return err
-		}
+	if err := validateEngineWorkloadWorker("spec.engine", decode); err != nil {
+		return err
 	}
-	if pd.Decode != nil {
-		if err := validateWorkloadTemplate("spec.engine.pd.decode", pd.Decode.Template); err != nil {
-			return err
-		}
-		if err := controller.ValidateEngineWorkloadDataParallel("spec.engine.pd.decode", pd.Decode); err != nil {
-			return err
-		}
-		if err := validateEngineWorkloadWorker("spec.engine.pd.decode", pd.Decode); err != nil {
-			return err
-		}
+	prefill := controller.EnginePrefillWorkload(engine)
+	if prefill == nil {
+		return fmt.Errorf("merged spec.engine.prefill must be provided in PD mode")
 	}
-	return nil
+	if err := validateWorkloadTemplate("spec.engine.prefill", prefill.Template); err != nil {
+		return err
+	}
+	if err := controller.ValidateEngineWorkloadDataParallel("spec.engine.prefill", prefill); err != nil {
+		return err
+	}
+	return validateEngineWorkloadWorker("spec.engine.prefill", prefill)
 }
 
 func validateMergedRouterTemplate(igr *infernexv1alpha1.IntelligentGatewayRoutingSpec) error {

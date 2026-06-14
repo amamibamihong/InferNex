@@ -21,12 +21,7 @@ func TestInfernexManagedInferencePoolMatchLabels_DirectPDUsesOpenFuyaoGroupID(t 
 		Spec:       infernexv1alpha1.InferNexServiceSpec{},
 	}
 	spec := infernexv1alpha1.InferNexServiceSpec{
-		Engine: &infernexv1alpha1.InferenceEngineSpec{
-			PD: &infernexv1alpha1.PDModeServingSpec{
-				Prefill: &infernexv1alpha1.InferenceEngineWorkloadSpec{},
-				Decode:  &infernexv1alpha1.InferenceEngineWorkloadSpec{},
-			},
-		},
+		Engine: testPDEngineSpec(),
 	}
 	got := infernexManagedInferencePoolMatchLabels(owner, spec)
 	if len(got) != 2 {
@@ -52,9 +47,7 @@ func TestInfernexManagedInferencePoolMatchLabels_LinkedPDUsesAppKubernetesIOName
 		},
 	}
 	spec := infernexv1alpha1.InferNexServiceSpec{
-		Engine: &infernexv1alpha1.InferenceEngineSpec{
-			PD: &infernexv1alpha1.PDModeServingSpec{},
-		},
+		Engine: testPDEnginePrefillOnly(),
 	}
 	got := infernexManagedInferencePoolMatchLabels(owner, spec)
 	if len(got) != 2 {
@@ -75,9 +68,7 @@ func TestInfernexManagedInferencePoolMatchLabels_AggregateUsesInfernexOwnerCompo
 		Spec:       infernexv1alpha1.InferNexServiceSpec{},
 	}
 	spec := infernexv1alpha1.InferNexServiceSpec{
-		Engine: &infernexv1alpha1.InferenceEngineSpec{
-			Aggregate: &infernexv1alpha1.InferenceEngineWorkloadSpec{},
-		},
+		Engine: &infernexv1alpha1.InferenceEngineSpec{},
 	}
 	got := infernexManagedInferencePoolMatchLabels(owner, spec)
 	if got[igwapiv1.LabelKey(labelInfernexOwner)] != "agg" {

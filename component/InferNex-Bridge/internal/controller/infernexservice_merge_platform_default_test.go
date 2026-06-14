@@ -178,7 +178,7 @@ func TestMergePlatformDefaultTemplates_LinkedAndDirect(t *testing.T) {
 			ObjectMeta: metav1.ObjectMeta{Name: "demo", Namespace: "ns-a"},
 			Spec: infernexv1alpha1.InferNexServiceSpec{
 				Engine: &infernexv1alpha1.InferenceEngineSpec{
-					Aggregate: &infernexv1alpha1.InferenceEngineWorkloadSpec{
+					InferenceEngineWorkloadSpec: infernexv1alpha1.InferenceEngineWorkloadSpec{
 						Replicas: ptr.To(int32(1)),
 						Template: testTemplate("engine:v1", 8000),
 					},

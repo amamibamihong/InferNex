@@ -20,7 +20,7 @@ import (
 //  2. For each baseRefs entry in order, mergeSpecFromTemplate(effective, config):
 //     config fills gaps in effective; where both sides set values, field-level rules apply
 //     (e.g. mergePodTemplateSpecs keeps user labels/annotations and fills empty container images from config).
-//  3. Direct mode: serving mode is re-derived from merged engine.pd (aggregate vs pd).
+//  3. Direct mode: serving mode is re-derived from merged engine.prefill (aggregate vs pd).
 //  4. mergePlatformDefaultTemplates: load infernex-default-aggregate-template or
 //     infernex-default-pd-template (from mode).
 //     - Linked LLMInferenceService (spec.sourceRef): merges platform spec.components into effective so sidecars
@@ -116,14 +116,11 @@ func engineNeedsTemplate(spec *infernexv1alpha1.InferNexServiceSpec) bool {
 		return false
 	}
 	engine := spec.Engine
-	if engine.Aggregate != nil && engine.Aggregate.Template == nil {
-		return true
+	if !EngineIsPDMode(engine) {
+		return engine.Template == nil
 	}
-	if engine.PD == nil {
-		return false
-	}
-	return inferenceWorkloadTemplateMissing(engine.PD.Prefill) ||
-		inferenceWorkloadTemplateMissing(engine.PD.Decode)
+	return inferenceWorkloadTemplateMissing(EnginePrefillWorkload(engine)) ||
+		inferenceWorkloadTemplateMissing(EngineDecodeWorkload(engine))
 }
 
 func inferenceWorkloadTemplateMissing(spec *infernexv1alpha1.InferenceEngineWorkloadSpec) bool {
@@ -185,16 +182,9 @@ func fillEngineTemplates(dst, src *infernexv1alpha1.InferenceEngineSpec) {
 	if dst == nil || src == nil {
 		return
 	}
-	if dst.Aggregate != nil && src.Aggregate != nil {
-		fillWorkloadTemplate(dst.Aggregate, src.Aggregate)
-	}
-	if dst.PD != nil && src.PD != nil {
-		if dst.PD.Prefill != nil && src.PD.Prefill != nil {
-			fillWorkloadTemplate(dst.PD.Prefill, src.PD.Prefill)
-		}
-		if dst.PD.Decode != nil && src.PD.Decode != nil {
-			fillWorkloadTemplate(dst.PD.Decode, src.PD.Decode)
-		}
+	fillWorkloadTemplate(&dst.InferenceEngineWorkloadSpec, &src.InferenceEngineWorkloadSpec)
+	if dst.Prefill != nil && src.Prefill != nil {
+		fillWorkloadTemplate(dst.Prefill, src.Prefill)
 	}
 }
 

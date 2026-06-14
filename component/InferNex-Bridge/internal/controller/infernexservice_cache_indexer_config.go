@@ -72,7 +72,7 @@ func (r *InferNexServiceReconciler) resolveCacheIndexerDiscoveryMode(
 		}
 		return cacheIndexerDiscoveryKServeWorkload, nil
 	}
-	if effectiveEngine != nil && effectiveEngine.PD != nil {
+	if effectiveEngine != nil && EngineIsPDMode(effectiveEngine) {
 		return cacheIndexerDiscoveryInsvcPD, nil
 	}
 	return cacheIndexerDiscoveryInsvcAggregate, nil
