@@ -35,6 +35,7 @@ type componentPlan struct {
 	// Replicas is nil for inference engine workloads when spec omits replicas (external scaling).
 	Replicas       *int32
 	Template       *corev1.PodTemplateSpec
+	WorkerTemplate *corev1.PodTemplateSpec
 	ServicePort    int32
 	WorkloadKind   string
 	GroupSize      int32
@@ -276,13 +277,46 @@ func buildEngineWorkloadPlan(component string, w *infernexv1alpha1.InferenceEngi
 	if w.Template == nil {
 		return componentPlan{}, fmt.Errorf("component %q: spec.template is required", component)
 	}
-	tpl := w.Template.DeepCopy()
+	tpl, err := normalizeEnginePodTemplate(component, "template", w.Template)
+	if err != nil {
+		return componentPlan{}, err
+	}
+	var workerTpl *corev1.PodTemplateSpec
+	if eff := WorkloadWorkerTemplateEffective(w); eff != nil {
+		workerTpl, err = normalizeEnginePodTemplate(component, "worker", eff)
+		if err != nil {
+			return componentPlan{}, err
+		}
+	}
+	groupSize, err := EngineWorkloadGroupSize(w)
+	if err != nil {
+		return componentPlan{}, fmt.Errorf("component %q: %w", component, err)
+	}
+	plan := componentPlan{
+		Replicas:       w.Replicas,
+		Template:       tpl,
+		WorkerTemplate: workerTpl,
+		ServicePort:    firstContainerServicePort(tpl, defaultWorkloadServicePort),
+		WorkloadKind:   workloadKindDeployment,
+		GroupSize:      groupSize,
+	}
+	if groupSize > 1 {
+		plan.WorkloadKind = workloadKindLeaderWorkerSet
+	}
+	return plan, nil
+}
+
+func normalizeEnginePodTemplate(component, field string, src *corev1.PodTemplateSpec) (*corev1.PodTemplateSpec, error) {
+	if src == nil {
+		return nil, fmt.Errorf("component %q: spec.%s is required", component, field)
+	}
+	tpl := src.DeepCopy()
 	if len(tpl.Spec.Containers) == 0 {
-		return componentPlan{}, fmt.Errorf("component %q: spec.template.spec.containers must not be empty", component)
+		return nil, fmt.Errorf("component %q: spec.%s.spec.containers must not be empty", component, field)
 	}
 	for i := range tpl.Spec.Containers {
 		if strings.TrimSpace(tpl.Spec.Containers[i].Image) == "" {
-			return componentPlan{}, fmt.Errorf("component %q: container %d must set image", component, i)
+			return nil, fmt.Errorf("component %q: spec.%s container %d must set image", component, field, i)
 		}
 		if strings.TrimSpace(tpl.Spec.Containers[i].Name) == "" {
 			if len(tpl.Spec.Containers) == 1 {
@@ -292,21 +326,7 @@ func buildEngineWorkloadPlan(component string, w *infernexv1alpha1.InferenceEngi
 			}
 		}
 	}
-	groupSize, err := EngineWorkloadGroupSize(w)
-	if err != nil {
-		return componentPlan{}, fmt.Errorf("component %q: %w", component, err)
-	}
-	plan := componentPlan{
-		Replicas:     w.Replicas,
-		Template:     tpl,
-		ServicePort:  firstContainerServicePort(tpl, defaultWorkloadServicePort),
-		WorkloadKind: workloadKindDeployment,
-		GroupSize:    groupSize,
-	}
-	if groupSize > 1 {
-		plan.WorkloadKind = workloadKindLeaderWorkerSet
-	}
-	return plan, nil
+	return tpl, nil
 }
 
 func buildTemplateComponentPodTemplate(component string, c *infernexv1alpha1.TemplateComponentSpec) (*corev1.PodTemplateSpec, error) {

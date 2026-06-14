@@ -356,6 +356,93 @@ func TestValidateDirectInferNexService_ExplicitEnabled(t *testing.T) {
 			t.Fatal("expected validation error for indivisible dataParallelSize")
 		}
 	})
+
+	t.Run("rejects worker when groupSize is 1", func(t *testing.T) {
+		t.Parallel()
+		ins := base()
+		ins.Spec.Engine = &infernexv1alpha1.InferenceEngineSpec{
+			Aggregate: &infernexv1alpha1.InferenceEngineWorkloadSpec{
+				Template: &corev1.PodTemplateSpec{
+					Spec: corev1.PodSpec{
+						Containers: []corev1.Container{{Name: "main", Image: "e:v1"}},
+					},
+				},
+				Worker: &corev1.PodTemplateSpec{
+					Spec: corev1.PodSpec{
+						Containers: []corev1.Container{{Name: "w", Image: "e:v1"}},
+					},
+				},
+			},
+		}
+		eff := buildEffective(t, ins)
+		if err := validateMergedDirectInferNexService(eff); err == nil {
+			t.Fatal("expected validation error for worker with groupSize 1")
+		}
+	})
+
+	t.Run("allows empty worker placeholder when groupSize is 1", func(t *testing.T) {
+		t.Parallel()
+		ins := base()
+		ins.Spec.Engine = &infernexv1alpha1.InferenceEngineSpec{
+			Aggregate: &infernexv1alpha1.InferenceEngineWorkloadSpec{
+				Template: &corev1.PodTemplateSpec{
+					Spec: corev1.PodSpec{
+						Containers: []corev1.Container{{Name: "main", Image: "e:v1"}},
+					},
+				},
+				Worker: &corev1.PodTemplateSpec{},
+			},
+		}
+		eff := buildEffective(t, ins)
+		if err := validateMergedDirectInferNexService(eff); err != nil {
+			t.Fatalf("expected empty worker allowed for Deployment path, got %v", err)
+		}
+	})
+
+	t.Run("allows omitted worker when groupSize greater than 1", func(t *testing.T) {
+		t.Parallel()
+		ins := base()
+		ins.Spec.Engine = &infernexv1alpha1.InferenceEngineSpec{
+			Aggregate: &infernexv1alpha1.InferenceEngineWorkloadSpec{
+				Template: &corev1.PodTemplateSpec{
+					Spec: corev1.PodSpec{
+						Containers: []corev1.Container{{Name: "main", Image: "e:v1"}},
+					},
+				},
+				DataParallelSize:      ptr.To(int32(2)),
+				DataParallelSizeLocal: ptr.To(int32(1)),
+			},
+		}
+		eff := buildEffective(t, ins)
+		if err := validateMergedDirectInferNexService(eff); err != nil {
+			t.Fatalf("expected LWS without worker allowed, got %v", err)
+		}
+	})
+
+	t.Run("validates worker template when groupSize greater than 1", func(t *testing.T) {
+		t.Parallel()
+		ins := base()
+		ins.Spec.Engine = &infernexv1alpha1.InferenceEngineSpec{
+			Aggregate: &infernexv1alpha1.InferenceEngineWorkloadSpec{
+				Template: &corev1.PodTemplateSpec{
+					Spec: corev1.PodSpec{
+						Containers: []corev1.Container{{Name: "main", Image: "e:v1"}},
+					},
+				},
+				Worker: &corev1.PodTemplateSpec{
+					Spec: corev1.PodSpec{
+						Containers: []corev1.Container{{Name: "w", Image: ""}},
+					},
+				},
+				DataParallelSize:      ptr.To(int32(2)),
+				DataParallelSizeLocal: ptr.To(int32(1)),
+			},
+		}
+		eff := buildEffective(t, ins)
+		if err := validateMergedDirectInferNexService(eff); err == nil {
+			t.Fatal("expected validation error for worker missing image")
+		}
+	})
 }
 
 func TestValidateMergedDirectInferNexService_EngineFromBaseRefsOnly(t *testing.T) {
