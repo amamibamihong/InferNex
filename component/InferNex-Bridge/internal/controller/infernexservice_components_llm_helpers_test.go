@@ -142,9 +142,7 @@ func TestShouldLaunchProxyServer_DirectAndLinked(t *testing.T) {
 	t.Run("direct aggregate does not launch proxy", func(t *testing.T) {
 		insvc := &infernexv1alpha1.InferNexService{
 			Spec: infernexv1alpha1.InferNexServiceSpec{
-				Engine: &infernexv1alpha1.InferenceEngineSpec{
-					Aggregate: &infernexv1alpha1.InferenceEngineWorkloadSpec{},
-				},
+				Engine: &infernexv1alpha1.InferenceEngineSpec{},
 			},
 		}
 		launch, err := r.shouldLaunchProxyServer(ctx, insvc, insvc.Spec)
@@ -155,11 +153,7 @@ func TestShouldLaunchProxyServer_DirectAndLinked(t *testing.T) {
 
 	t.Run("direct pd launches proxy", func(t *testing.T) {
 		spec := infernexv1alpha1.InferNexServiceSpec{
-			Engine: &infernexv1alpha1.InferenceEngineSpec{
-				PD: &infernexv1alpha1.PDModeServingSpec{
-					Prefill: &infernexv1alpha1.InferenceEngineWorkloadSpec{},
-				},
-			},
+			Engine: testPDEnginePrefillOnly(),
 		}
 		launch, err := r.shouldLaunchProxyServer(ctx, &infernexv1alpha1.InferNexService{}, spec)
 		if err != nil || !launch {

@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	appsv1 "k8s.io/api/apps/v1"
-	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -142,18 +141,7 @@ func TestBuildDesiredComponents_DirectPD_IncludesProxyServer(t *testing.T) {
 		ObjectMeta: metav1.ObjectMeta{Name: "pd-svc", Namespace: "ns-a"},
 	}
 	effective := infernexv1alpha1.InferNexServiceSpec{
-		Engine: &infernexv1alpha1.InferenceEngineSpec{
-			PD: &infernexv1alpha1.PDModeServingSpec{
-				Prefill: &infernexv1alpha1.InferenceEngineWorkloadSpec{
-					Replicas: ptr.To(int32(1)),
-					Template: &corev1.PodTemplateSpec{
-						Spec: corev1.PodSpec{
-							Containers: []corev1.Container{{Name: "main", Image: "p:v1"}},
-						},
-					},
-				},
-			},
-		},
+		Engine: testPDEnginePrefillOnly(),
 	}
 	r := &InferNexServiceReconciler{}
 	desired, err := r.buildDesiredComponents(context.Background(), infsvc, effective)
