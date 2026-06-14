@@ -226,6 +226,14 @@ func mergeInferenceEngineWorkloadSpec(dst, src *infernexv1alpha1.InferenceEngine
 		v := *src.Replicas
 		dst.Replicas = &v
 	}
+	if dst.DataParallelSize == nil && src.DataParallelSize != nil {
+		v := *src.DataParallelSize
+		dst.DataParallelSize = &v
+	}
+	if dst.DataParallelSizeLocal == nil && src.DataParallelSizeLocal != nil {
+		v := *src.DataParallelSizeLocal
+		dst.DataParallelSizeLocal = &v
+	}
 	if dst.Template == nil && src.Template != nil {
 		dst.Template = src.Template.DeepCopy()
 	}

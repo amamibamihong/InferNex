@@ -1,0 +1,36 @@
+# =============================================================================
+# AG-1 单机单卡 Deployment dp1 (insvc)
+# =============================================================================
+# Spec ID   : ag-01-single-node-single-card
+# Mode      : Aggregate
+#
+# groupSize = 1/1 = 1 → Deployment（与 llmisvc ag-01 同拓扑）
+# insvc 字段: dataParallelSize / dataParallelSizeLocal（默认 1 可省略）
+# =============================================================================
+---
+apiVersion: infernex.infernex.io/v1alpha1
+kind: InferNexServiceConfig
+metadata:
+  name: ex-ag-01-sn-sc-engine
+  namespace: infernex-bridge-system
+spec:
+  engine:
+    aggregate:
+      dataParallelSize: 1
+      dataParallelSizeLocal: 1
+      template:
+        spec:
+          containers:
+          - name: aggregated-engine
+            image: cr.openfuyao.cn/openfuyao/vllm-ascend:latest
+            ports:
+            - containerPort: 8000
+---
+apiVersion: infernex.infernex.io/v1alpha1
+kind: InferNexService
+metadata:
+  name: ex-ag-01-sn-sc
+  namespace: kserve
+spec:
+  baseRefs:
+  - name: ex-ag-01-sn-sc-engine

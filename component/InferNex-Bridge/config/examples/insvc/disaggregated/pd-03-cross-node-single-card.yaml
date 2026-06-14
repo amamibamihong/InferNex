@@ -1,0 +1,46 @@
+# =============================================================================
+# PD-3 跨机每角色单卡 (insvc)
+# =============================================================================
+# Spec ID   : pd-03-cross-node-single-card
+# Mode      : Disaggregated / PD
+#
+# Prefill/Decode 各 1 Pod 跨节点可能，groupSize=1 → Deployment
+# =============================================================================
+---
+apiVersion: infernex.infernex.io/v1alpha1
+kind: InferNexServiceConfig
+metadata:
+  name: ex-pd-03-cn-sc-engine
+  namespace: infernex-bridge-system
+spec:
+  engine:
+    pd:
+      prefill:
+        dataParallelSize: 1
+        dataParallelSizeLocal: 1
+        template:
+          spec:
+            containers:
+            - name: prefill-engine
+              image: cr.openfuyao.cn/openfuyao/vllm-ascend:latest
+              ports:
+              - containerPort: 8000
+      decode:
+        dataParallelSize: 1
+        dataParallelSizeLocal: 1
+        template:
+          spec:
+            containers:
+            - name: decode-engine
+              image: cr.openfuyao.cn/openfuyao/vllm-ascend:latest
+              ports:
+              - containerPort: 8000
+---
+apiVersion: infernex.infernex.io/v1alpha1
+kind: InferNexService
+metadata:
+  name: ex-pd-03-cn-sc
+  namespace: kserve
+spec:
+  baseRefs:
+  - name: ex-pd-03-cn-sc-engine

@@ -37,6 +37,7 @@ type componentPlan struct {
 	Template       *corev1.PodTemplateSpec
 	ServicePort    int32
 	WorkloadKind   string
+	GroupSize      int32
 	DisableService bool
 	// Empty means default infernex-component; PD workloads set app.kubernetes.io/name to pd group identity (InferNexService name or sourceRef).
 	AppKubernetesIOName string
@@ -291,12 +292,21 @@ func buildEngineWorkloadPlan(component string, w *infernexv1alpha1.InferenceEngi
 			}
 		}
 	}
-	return componentPlan{
+	groupSize, err := EngineWorkloadGroupSize(w)
+	if err != nil {
+		return componentPlan{}, fmt.Errorf("component %q: %w", component, err)
+	}
+	plan := componentPlan{
 		Replicas:     w.Replicas,
 		Template:     tpl,
 		ServicePort:  firstContainerServicePort(tpl, defaultWorkloadServicePort),
 		WorkloadKind: workloadKindDeployment,
-	}, nil
+		GroupSize:    groupSize,
+	}
+	if groupSize > 1 {
+		plan.WorkloadKind = workloadKindLeaderWorkerSet
+	}
+	return plan, nil
 }
 
 func buildTemplateComponentPodTemplate(component string, c *infernexv1alpha1.TemplateComponentSpec) (*corev1.PodTemplateSpec, error) {
@@ -602,6 +612,8 @@ func (r *InferNexServiceReconciler) reconcileComponentWorkload(
 	switch componentWorkloadKind(plan) {
 	case workloadKindDaemonSet:
 		return r.reconcileComponentDaemonSet(ctx, owner, component, plan, effectiveEngine)
+	case workloadKindLeaderWorkerSet:
+		return r.reconcileComponentLeaderWorkerSet(ctx, owner, component, plan, effectiveEngine)
 	default:
 		return r.reconcileComponentDeployment(ctx, owner, component, plan, effectiveEngine)
 	}
