@@ -80,18 +80,26 @@ func (r *InferNexServiceReconciler) reconcileComponentLeaderWorkerSet(
 	_, err := controllerutil.CreateOrUpdate(ctx, r.Client, lws, func() error {
 		lws.Labels = resourceLabels
 		applyLWSReplicas(lws, component, plan)
-		groupSize := plan.GroupSize
-		if groupSize < 2 {
-			groupSize = 2
+		if plan.GroupSize < 2 {
+			return fmt.Errorf("component %q: internal error: LWS reconcile with groupSize %d (expected >=2)", component, plan.GroupSize)
 		}
-		tpl, tplErr := r.buildManagedComponentPodTemplate(ctx, owner, component, plan, resourceLabels, matchLabels, effectiveEngine)
+		leaderTpl, tplErr := r.buildManagedComponentPodTemplate(ctx, owner, component, plan, resourceLabels, matchLabels, effectiveEngine)
+		if tplErr != nil {
+			return tplErr
+		}
+		workerPlan := plan
+		if plan.WorkerTemplate != nil {
+			workerPlan.Template = plan.WorkerTemplate
+		}
+		workerTpl, tplErr := r.buildManagedComponentPodTemplate(ctx, owner, component, workerPlan, resourceLabels, matchLabels, effectiveEngine)
 		if tplErr != nil {
 			return tplErr
 		}
 		lws.Spec.StartupPolicy = lwsv1.LeaderCreatedStartupPolicy
 		lws.Spec.LeaderWorkerTemplate = lwsv1.LeaderWorkerTemplate{
-			Size:           ptr.To(groupSize),
-			WorkerTemplate: *tpl,
+			Size:           ptr.To(plan.GroupSize),
+			LeaderTemplate: leaderTpl,
+			WorkerTemplate: *workerTpl,
 			RestartPolicy:  lwsv1.RecreateGroupOnPodRestart,
 		}
 		return controllerutil.SetControllerReference(owner, lws, r.Scheme)
