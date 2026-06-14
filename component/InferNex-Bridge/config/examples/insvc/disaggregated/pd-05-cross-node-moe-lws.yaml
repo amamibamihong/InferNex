@@ -1,0 +1,47 @@
+# =============================================================================
+# PD-5 跨机 MoE tp2dp2 LWS local=1 (insvc)
+# =============================================================================
+# Spec ID   : pd-05-cross-node-moe-lws
+# Mode      : Disaggregated / PD
+#
+# Prefill/Decode 各 dataParallelSize=2, local=1 → groupSize=2 → 各 1 条 LWS
+# replicas 省略 → 每角色 RSG 指向对应 LeaderWorkerSet 扩组数
+# =============================================================================
+---
+apiVersion: infernex.infernex.io/v1alpha1
+kind: InferNexServiceConfig
+metadata:
+  name: ex-pd-05-cn-lws-engine
+  namespace: infernex-bridge-system
+spec:
+  engine:
+    pd:
+      prefill:
+        dataParallelSize: 2
+        dataParallelSizeLocal: 1
+        template:
+          spec:
+            containers:
+            - name: prefill-engine
+              image: cr.openfuyao.cn/openfuyao/vllm-ascend:latest
+              ports:
+              - containerPort: 8000
+      decode:
+        dataParallelSize: 2
+        dataParallelSizeLocal: 1
+        template:
+          spec:
+            containers:
+            - name: decode-engine
+              image: cr.openfuyao.cn/openfuyao/vllm-ascend:latest
+              ports:
+              - containerPort: 8000
+---
+apiVersion: infernex.infernex.io/v1alpha1
+kind: InferNexService
+metadata:
+  name: ex-pd-05-cn-lws
+  namespace: kserve
+spec:
+  baseRefs:
+  - name: ex-pd-05-cn-lws-engine

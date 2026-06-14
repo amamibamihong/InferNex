@@ -122,6 +122,8 @@ Chart 默认模板（`infernex-default-aggregate-template`、`infernex-default-p
 
 「省略」= YAML 不写该字段（非 `0`）。`no-replicas` 类示例指 **engine** 省略 replicas；Router 仍可写 `replicas: 1`。任一层 Config 写了 `engine.*.replicas` 即视为已声明。
 
+**多 Pod DP 与 LWS**：`engine.*.dataParallelSize` / `dataParallelSizeLocal` 计算 `groupSize`；`groupSize>1` 时 Bridge 创建 **LeaderWorkerSet**（否则 **Deployment**）。LWS 上省略 `replicas` 表示默认 **1 组**（组内 Pod 数 = `groupSize`）；外部 **ResourceScalingGroup** 由用户自建，Bridge 不生成 RSG CR。
+
 ---
 
 ## §5 Admission 行为摘要

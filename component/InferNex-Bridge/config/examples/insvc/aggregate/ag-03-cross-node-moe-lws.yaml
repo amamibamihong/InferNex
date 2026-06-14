@@ -1,0 +1,37 @@
+# =============================================================================
+# AG-3 跨机 MoE LWS tp2dp2 local=1 (insvc)
+# =============================================================================
+# Spec ID   : ag-03-cross-node-moe-lws
+# Mode      : Aggregate
+#
+# TP×DP 2×2，dataParallelSizeLocal=1 → groupSize = 2 → LeaderWorkerSet
+# replicas 省略 → RSG 可扩 LWS.spec.replicas（组数）；组内 2 Pod 由 dp 决定
+# =============================================================================
+---
+apiVersion: infernex.infernex.io/v1alpha1
+kind: InferNexServiceConfig
+metadata:
+  name: ex-ag-03-cn-lws-engine
+  namespace: infernex-bridge-system
+spec:
+  engine:
+    aggregate:
+      dataParallelSize: 2
+      dataParallelSizeLocal: 1
+      # replicas 省略 → elastic-scaler/RSG 可管理 LWS.spec.replicas
+      template:
+        spec:
+          containers:
+          - name: aggregated-engine
+            image: cr.openfuyao.cn/openfuyao/vllm-ascend:latest
+            ports:
+            - containerPort: 8000
+---
+apiVersion: infernex.infernex.io/v1alpha1
+kind: InferNexService
+metadata:
+  name: ex-ag-03-cn-lws
+  namespace: kserve
+spec:
+  baseRefs:
+  - name: ex-ag-03-cn-lws-engine

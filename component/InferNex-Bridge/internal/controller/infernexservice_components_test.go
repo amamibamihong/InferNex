@@ -284,6 +284,28 @@ func TestDeploymentPodMatchLabels_HermesRouterUsesInfernex(t *testing.T) {
 	}
 }
 
+func TestMergeInferenceEngineWorkloadSpec_DataParallelFields(t *testing.T) {
+	t.Parallel()
+	dst := &infernexv1alpha1.InferenceEngineWorkloadSpec{}
+	src := &infernexv1alpha1.InferenceEngineWorkloadSpec{
+		DataParallelSize:      ptr.To(int32(2)),
+		DataParallelSizeLocal: ptr.To(int32(1)),
+	}
+	mergeInferenceEngineWorkloadSpec(dst, src)
+	if dst.DataParallelSize == nil || *dst.DataParallelSize != 2 {
+		t.Fatalf("expected dataParallelSize 2, got %v", dst.DataParallelSize)
+	}
+	if dst.DataParallelSizeLocal == nil || *dst.DataParallelSizeLocal != 1 {
+		t.Fatalf("expected dataParallelSizeLocal 1, got %v", dst.DataParallelSizeLocal)
+	}
+	dst2 := &infernexv1alpha1.InferenceEngineWorkloadSpec{DataParallelSize: ptr.To(int32(4))}
+	src2 := &infernexv1alpha1.InferenceEngineWorkloadSpec{DataParallelSize: ptr.To(int32(2))}
+	mergeInferenceEngineWorkloadSpec(dst2, src2)
+	if dst2.DataParallelSize == nil || *dst2.DataParallelSize != 4 {
+		t.Fatalf("user dataParallelSize must win over template, got %v", dst2.DataParallelSize)
+	}
+}
+
 func TestMergeInferenceEngineWorkloadSpec_ReplicasNilNotOverriddenByZero(t *testing.T) {
 	t.Parallel()
 	dst := &infernexv1alpha1.InferenceEngineWorkloadSpec{}
