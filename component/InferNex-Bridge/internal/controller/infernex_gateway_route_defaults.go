@@ -77,6 +77,13 @@ func inferBackendServiceName(owner *infernexv1alpha1.InferNexService, spec infer
 	if owner != nil && spec.Engine != nil && EngineIsPDMode(spec.Engine) {
 		return pdWorkloadServiceName(owner.Name)
 	}
+	if owner != nil && spec.Engine != nil {
+		if wl := EngineAggregateWorkload(spec.Engine); wl != nil {
+			if groupSize, err := EngineWorkloadGroupSize(wl); err == nil && groupSize > 1 {
+				return pdWorkloadServiceName(owner.Name)
+			}
+		}
+	}
 	if owner == nil {
 		return inferBackendComponent(spec)
 	}
