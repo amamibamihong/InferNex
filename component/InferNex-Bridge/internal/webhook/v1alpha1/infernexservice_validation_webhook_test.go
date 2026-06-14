@@ -336,6 +336,26 @@ func TestValidateDirectInferNexService_ExplicitEnabled(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
+
+	t.Run("rejects indivisible dataParallelSize", func(t *testing.T) {
+		t.Parallel()
+		ins := base()
+		ins.Spec.Engine = &infernexv1alpha1.InferenceEngineSpec{
+			Aggregate: &infernexv1alpha1.InferenceEngineWorkloadSpec{
+				Template: &corev1.PodTemplateSpec{
+					Spec: corev1.PodSpec{
+						Containers: []corev1.Container{{Name: "main", Image: "e:v1"}},
+					},
+				},
+				DataParallelSize:      ptr.To(int32(3)),
+				DataParallelSizeLocal: ptr.To(int32(2)),
+			},
+		}
+		eff := buildEffective(t, ins)
+		if err := validateMergedDirectInferNexService(eff); err == nil {
+			t.Fatal("expected validation error for indivisible dataParallelSize")
+		}
+	})
 }
 
 func TestValidateMergedDirectInferNexService_EngineFromBaseRefsOnly(t *testing.T) {

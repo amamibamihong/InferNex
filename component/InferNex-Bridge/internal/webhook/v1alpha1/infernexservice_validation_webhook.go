@@ -134,6 +134,9 @@ func validateMergedEngineTemplates(engine *infernexv1alpha1.InferenceEngineSpec)
 		if err := validateWorkloadTemplate("spec.engine.aggregate", engine.Aggregate.Template); err != nil {
 			return err
 		}
+		if err := controller.ValidateEngineWorkloadDataParallel("spec.engine.aggregate", engine.Aggregate); err != nil {
+			return err
+		}
 	}
 	return validateMergedPDEngine(engine.PD)
 }
@@ -149,9 +152,15 @@ func validateMergedPDEngine(pd *infernexv1alpha1.PDModeServingSpec) error {
 		if err := validateWorkloadTemplate("spec.engine.pd.prefill", pd.Prefill.Template); err != nil {
 			return err
 		}
+		if err := controller.ValidateEngineWorkloadDataParallel("spec.engine.pd.prefill", pd.Prefill); err != nil {
+			return err
+		}
 	}
 	if pd.Decode != nil {
 		if err := validateWorkloadTemplate("spec.engine.pd.decode", pd.Decode.Template); err != nil {
+			return err
+		}
+		if err := controller.ValidateEngineWorkloadDataParallel("spec.engine.pd.decode", pd.Decode); err != nil {
 			return err
 		}
 	}

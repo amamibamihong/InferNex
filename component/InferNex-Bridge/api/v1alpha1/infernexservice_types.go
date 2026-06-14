@@ -38,13 +38,25 @@ type LLMModelSpec struct {
 
 // InferenceEngineWorkloadSpec describes a single backend workload template.
 type InferenceEngineWorkloadSpec struct {
-	// Replicas sets a fixed Deployment size. Omit to allow external autoscalers (e.g. ElasticScaler)
-	// to manage spec.replicas; the controller defaults to 1 on first create only.
+	// Replicas sets how many independent workload instances to run horizontally:
+	//   Deployment: spec.replicas = Pod count.
+	//   LeaderWorkerSet: spec.replicas = group count (each group has groupSize Pods; see dataParallelSize/Local).
+	// Omit to allow external autoscalers (ElasticScaler / RSG) to manage spec.replicas;
+	// the controller defaults to 1 on first create only (1 Pod for Deployment, 1 group for LWS).
 	// +optional
 	Replicas *int32 `json:"replicas,omitempty"`
 	// Template is the Pod template for this inference workload (aggregate decode, or PD prefill/decode).
 	// +optional
 	Template *corev1.PodTemplateSpec `json:"template,omitempty"`
+	// DataParallelSize is the global data-parallel size (vLLM --data-parallel-size). Defaults to 1.
+	// groupSize = dataParallelSize / dataParallelSizeLocal selects Deployment (1) vs LeaderWorkerSet (>1).
+	// +kubebuilder:validation:Minimum=1
+	// +optional
+	DataParallelSize *int32 `json:"dataParallelSize,omitempty"`
+	// DataParallelSizeLocal is the number of DP ranks per Pod. Defaults to 1.
+	// +kubebuilder:validation:Minimum=1
+	// +optional
+	DataParallelSizeLocal *int32 `json:"dataParallelSizeLocal,omitempty"`
 }
 
 // ComponentSpec describes a generic optional component.

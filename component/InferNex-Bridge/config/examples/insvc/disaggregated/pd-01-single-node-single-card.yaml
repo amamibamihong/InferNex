@@ -1,0 +1,46 @@
+# =============================================================================
+# PD-1 单机每角色单卡 tp1dp1 (insvc)
+# =============================================================================
+# Spec ID   : pd-01-single-node-single-card
+# Mode      : Disaggregated / PD
+#
+# Prefill/Decode 各 groupSize=1 → 各 1 Deployment
+# =============================================================================
+---
+apiVersion: infernex.infernex.io/v1alpha1
+kind: InferNexServiceConfig
+metadata:
+  name: ex-pd-01-sn-sc-engine
+  namespace: infernex-bridge-system
+spec:
+  engine:
+    pd:
+      prefill:
+        dataParallelSize: 1
+        dataParallelSizeLocal: 1
+        template:
+          spec:
+            containers:
+            - name: prefill-engine
+              image: cr.openfuyao.cn/openfuyao/vllm-ascend:latest
+              ports:
+              - containerPort: 8000
+      decode:
+        dataParallelSize: 1
+        dataParallelSizeLocal: 1
+        template:
+          spec:
+            containers:
+            - name: decode-engine
+              image: cr.openfuyao.cn/openfuyao/vllm-ascend:latest
+              ports:
+              - containerPort: 8000
+---
+apiVersion: infernex.infernex.io/v1alpha1
+kind: InferNexService
+metadata:
+  name: ex-pd-01-sn-sc
+  namespace: kserve
+spec:
+  baseRefs:
+  - name: ex-pd-01-sn-sc-engine

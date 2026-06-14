@@ -1,0 +1,47 @@
+# =============================================================================
+# PD-4 跨机 MoE tp2dp2 Deployment local=2 (insvc)
+# =============================================================================
+# Spec ID   : pd-04-cross-node-moe-deployment
+# Mode      : Disaggregated / PD
+#
+# dataParallelSize=2, dataParallelSizeLocal=2 → groupSize=1 → Deployment
+# 与 llmisvc pd-04 同拓扑：DP rank 在 Pod 内，非 LWS
+# =============================================================================
+---
+apiVersion: infernex.infernex.io/v1alpha1
+kind: InferNexServiceConfig
+metadata:
+  name: ex-pd-04-cn-moe-engine
+  namespace: infernex-bridge-system
+spec:
+  engine:
+    pd:
+      prefill:
+        dataParallelSize: 2
+        dataParallelSizeLocal: 2
+        template:
+          spec:
+            containers:
+            - name: prefill-engine
+              image: cr.openfuyao.cn/openfuyao/vllm-ascend:latest
+              ports:
+              - containerPort: 8000
+      decode:
+        dataParallelSize: 2
+        dataParallelSizeLocal: 2
+        template:
+          spec:
+            containers:
+            - name: decode-engine
+              image: cr.openfuyao.cn/openfuyao/vllm-ascend:latest
+              ports:
+              - containerPort: 8000
+---
+apiVersion: infernex.infernex.io/v1alpha1
+kind: InferNexService
+metadata:
+  name: ex-pd-04-cn-moe
+  namespace: kserve
+spec:
+  baseRefs:
+  - name: ex-pd-04-cn-moe-engine

@@ -1,0 +1,46 @@
+# =============================================================================
+# PD-2 单机多卡 tp2dp1 (insvc)
+# =============================================================================
+# Spec ID   : pd-02-single-node-multi-card
+# Mode      : Disaggregated / PD
+#
+# 每角色 Pod 内 tp2，groupSize=1 → Deployment
+# =============================================================================
+---
+apiVersion: infernex.infernex.io/v1alpha1
+kind: InferNexServiceConfig
+metadata:
+  name: ex-pd-02-sn-mc-engine
+  namespace: infernex-bridge-system
+spec:
+  engine:
+    pd:
+      prefill:
+        dataParallelSize: 1
+        dataParallelSizeLocal: 1
+        template:
+          spec:
+            containers:
+            - name: prefill-engine
+              image: cr.openfuyao.cn/openfuyao/vllm-ascend:latest
+              ports:
+              - containerPort: 8000
+      decode:
+        dataParallelSize: 1
+        dataParallelSizeLocal: 1
+        template:
+          spec:
+            containers:
+            - name: decode-engine
+              image: cr.openfuyao.cn/openfuyao/vllm-ascend:latest
+              ports:
+              - containerPort: 8000
+---
+apiVersion: infernex.infernex.io/v1alpha1
+kind: InferNexService
+metadata:
+  name: ex-pd-02-sn-mc
+  namespace: kserve
+spec:
+  baseRefs:
+  - name: ex-pd-02-sn-mc-engine
