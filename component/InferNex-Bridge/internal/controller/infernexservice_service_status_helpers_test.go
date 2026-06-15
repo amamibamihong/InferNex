@@ -64,6 +64,9 @@ func TestServiceHelpers(t *testing.T) {
 		if !shouldKeepManagedService(owner, desired, pdWorkloadServiceComponent, pdWorkloadServiceName(owner.Name)) {
 			t.Fatal("expected shared pd workload service kept")
 		}
+		if !shouldKeepManagedService(owner, map[string]componentPlan{}, "mooncake-metadata", "redis-service") {
+			t.Fatal("expected singleton mooncake metadata service kept")
+		}
 		if shouldKeepManagedService(owner, desired, "cache-indexer", "unknown-service") {
 			t.Fatal("unexpected keep for unmatched service name")
 		}
@@ -508,6 +511,57 @@ func TestReconcileAndPruneComponentServices(t *testing.T) {
 	err = cl.Get(ctx, types.NamespacedName{Namespace: owner.Namespace, Name: owner.Name + "-" + hermesRouterComponent}, &corev1.Service{})
 	if !apierrors.IsNotFound(err) {
 		t.Fatalf("expected service deleted, got err=%v", err)
+	}
+}
+
+func TestReconcileSingletonComponentServiceSharedOwnerRefs(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := gatewayTestScheme(t)
+	ownerA := &infernexv1alpha1.InferNexService{
+		ObjectMeta: metav1.ObjectMeta{Name: "isvc-a", Namespace: "ns-a", UID: types.UID("uid-a")},
+	}
+	ownerB := &infernexv1alpha1.InferNexService{
+		ObjectMeta: metav1.ObjectMeta{Name: "isvc-b", Namespace: "ns-a", UID: types.UID("uid-b")},
+	}
+	tpl := &corev1.PodTemplateSpec{
+		Spec: corev1.PodSpec{
+			Containers: []corev1.Container{{Ports: []corev1.ContainerPort{{ContainerPort: 6379}}}},
+		},
+	}
+	cl := fake.NewClientBuilder().WithScheme(s).WithObjects(ownerA, ownerB).Build()
+	r := &InferNexServiceReconciler{Client: cl, Scheme: s}
+
+	for _, owner := range []*infernexv1alpha1.InferNexService{ownerA, ownerB} {
+		if err := r.reconcileComponentService(ctx, owner, "mooncake-metadata", componentPlan{
+			ServicePort: 6379,
+			Template:    tpl,
+		}); err != nil {
+			t.Fatalf("reconcile singleton service for %s: %v", owner.Name, err)
+		}
+	}
+
+	svc := &corev1.Service{}
+	if err := cl.Get(ctx, types.NamespacedName{Namespace: "ns-a", Name: "redis-service"}, svc); err != nil {
+		t.Fatalf("expected redis-service created: %v", err)
+	}
+	assertNonControllerOwnerRef(t, svc.OwnerReferences, ownerA.Name, ownerA.UID)
+	assertNonControllerOwnerRef(t, svc.OwnerReferences, ownerB.Name, ownerB.UID)
+
+	if err := r.pruneComponentServices(ctx, ownerA, map[string]componentPlan{}); err != nil {
+		t.Fatalf("prune singleton service: %v", err)
+	}
+	if err := cl.Get(ctx, types.NamespacedName{Namespace: "ns-a", Name: "redis-service"}, svc); err != nil {
+		t.Fatalf("singleton service should be preserved after first ownerRef prune: %v", err)
+	}
+	assertMissingOwnerRef(t, svc.OwnerReferences, ownerA.Name, ownerA.UID)
+	assertNonControllerOwnerRef(t, svc.OwnerReferences, ownerB.Name, ownerB.UID)
+
+	if err := r.pruneComponentServices(ctx, ownerB, map[string]componentPlan{}); err != nil {
+		t.Fatalf("prune last singleton service ownerRef: %v", err)
+	}
+	if err := cl.Get(ctx, types.NamespacedName{Namespace: "ns-a", Name: "redis-service"}, svc); !apierrors.IsNotFound(err) {
+		t.Fatalf("singleton service should be deleted after last ownerRef was pruned, got err=%v", err)
 	}
 }
 
@@ -1732,7 +1786,7 @@ func TestComputeInferNexServiceStatus_ReadySemantics(t *testing.T) {
 		r := &InferNexServiceReconciler{Client: cl, Scheme: s}
 		desired := map[string]componentPlan{
 			"engine-aggregate": {Replicas: &replicas, WorkloadKind: workloadKindDeployment},
-			"proxy-server":   {Replicas: &replicas, WorkloadKind: workloadKindDeployment},
+			"proxy-server":     {Replicas: &replicas, WorkloadKind: workloadKindDeployment},
 		}
 		st, err := r.computeInferNexServiceStatus(ctx, insvc, desired, infernexv1alpha1.InferNexServiceSpec{}, "aggregate")
 		if err != nil {
@@ -1950,4 +2004,3 @@ func assertReadySemantics(t *testing.T, st infernexv1alpha1.InferNexServiceStatu
 		t.Fatalf("ComponentsReady %#v want reason %q", compReady, wantReason)
 	}
 }
-

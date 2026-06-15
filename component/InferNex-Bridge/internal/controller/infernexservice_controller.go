@@ -146,6 +146,9 @@ func (r *InferNexServiceReconciler) reconcileInferNexServiceDeletion(
 	if err := r.deleteManagedGatewayRouting(ctx, infsvc); err != nil {
 		return ctrl.Result{}, err
 	}
+	if err := r.releaseSingletonOwnerReferences(ctx, infsvc); err != nil {
+		return ctrl.Result{}, err
+	}
 	if !controllerutil.ContainsFinalizer(infsvc, infernexServiceFinalizer) {
 		return ctrl.Result{}, nil
 	}
@@ -157,6 +160,16 @@ func (r *InferNexServiceReconciler) reconcileInferNexServiceDeletion(
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
 	return ctrl.Result{}, nil
+}
+
+func (r *InferNexServiceReconciler) releaseSingletonOwnerReferences(
+	ctx context.Context,
+	owner *infernexv1alpha1.InferNexService,
+) error {
+	if err := r.syncSingletonComponentServiceOwnerRefsCleanup(ctx, owner, nil); err != nil {
+		return err
+	}
+	return r.syncSingletonComponentSAOwnerRefsCleanup(ctx, owner, nil)
 }
 
 // reconcileFetchInferNexService loads the InferNexService or ensures one from a linked LLMInferenceService when missing.
