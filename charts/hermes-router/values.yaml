@@ -143,23 +143,37 @@ inferenceExtension:
     queueWeight: 1.0
     prefixWeight: 1.0
     inflightWeight: 1.0
-    # artifactRoot must be the parent directory that contains:
-    #   Qwen/Qwen3-8B/baseline-conversation-data/
-    artifactRoot: /models/hermes
-    targetModel: "Qwen/Qwen3-8B"
-    modelVersion: "baseline-conversation-data"
-    # Provide artifact mounts via an environment-specific override when
-    # enabling non-mock prediction, for example with a PVC or a node-local
-    # hostPath. No machine-local default is shipped here.
-    volumeMounts:
-      - name: prediction-model
-        mountPath: /models/hermes
-    volumes:
-      - name: prediction-model
-        # This default hostPath volume is effectively a no-op, since the directory is
-        # expected to be empty on each machine. Override this with an actual model
-        # volume in your environment-specific values when enabling prediction.
-        emptyDir: {}
+    # Set targetModel+modelVersion+modelVolume to load a bundle from
+    # <artifactRoot>/<targetModel>/<modelVersion>/ (must match manifest.json).
+    # Example bundle: examples/prediction-model/ (Qwen/Qwen3-32B / aggregate-Qwen-Qwen3-32B).
+    targetModel: ""
+    modelVersion: ""
+    # Bound the latency-critical predictor. Leaving resources empty makes it
+    # BestEffort: first to be CPU-throttled and OOM-killed under node pressure,
+    # which pushes Predict past its timeout and forces routing fallback. The
+    # OpenMP cap matters as much as the limit: an uncapped booster spawns one
+    # thread per node core and oversubscribes the cgroup. K=2 predict workers x
+    # OMP_NUM_THREADS=2 = ~4 busy threads, matched to the 4-core limit so the
+    # model's internal threads do not fight the worker pool.
+    resources:
+      requests:
+        cpu: "2"
+        memory: 1Gi
+      limits:
+        cpu: "4"
+        memory: 2Gi
+    env:
+      - name: OMP_NUM_THREADS
+        value: "2"
+    # The bundle is mounted at a fixed in-pod path by the shared chart helper, so
+    # supply only the volume SOURCE here (PVC / hostPath / CSI) — not a mountPath.
+    # The bundle must be laid out as <targetModel>/<modelVersion>/ under the volume
+    # root. Left empty it falls back to an empty no-op volume; pair that with
+    # predictionMode: shadow. Example:
+    #   modelVolume:
+    #     persistentVolumeClaim:
+    #       claimName: hermes-models
+    modelVolume: {}
   monitoring:
     interval: "10s"
     prometheus:

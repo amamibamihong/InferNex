@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "src" / "proto"))
 
-from app import serve
+from app import build_predictor, serve
 from proto import prediction_pb2 as pb
 from proto import prediction_pb2_grpc as pb_grpc
 from training.artifacts import TrainOptions, write_artifacts
@@ -33,41 +33,13 @@ from training.jsonl_loader import load_completed_jsonl
 from training.samples import generate_samples
 
 
-@pytest.mark.asyncio
-async def test_app_serves_mock_prediction_over_uds() -> None:
-    temp_dir = tempfile.mkdtemp(prefix="hp-", dir="/tmp")
-    socket_path = os.path.join(temp_dir, "p.sock")
-    args = argparse.Namespace(
-        socket_path=socket_path,
-        max_message_size=1024 * 1024,
-        artifact_root="",
-        target_model="",
-        model_version="",
-        mock=True,
-        mock_ttft_ms=9.0,
-        mock_tpot_ms=0.4,
-    )
-    task = asyncio.create_task(serve(args))
-    try:
-        await wait_for_socket(socket_path)
-        async with grpc.aio.insecure_channel(f"unix:{socket_path}") as channel:
-            stub = pb_grpc.PredictionServiceStub(channel)
-            response = await stub.Predict(
-                pb.PredictRequest(
-                    target_model="test-model",
-                    inputs=[pb.PredictInput(input_id=4, pod_type="aggregate", server_ip="10.0.0.4")],
-                )
-            )
-    finally:
-        task.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await task
-        shutil.rmtree(temp_dir, ignore_errors=True)
-
-    assert len(response.outputs) == 1
-    assert response.outputs[0].input_id == 4
-    assert response.outputs[0].predicted_ttft_millis == 9.0
-    assert response.outputs[0].predicted_tpot_millis == 0.4
+def test_build_predictor_without_bundle_is_not_serving() -> None:
+    # No --artifact-root/--target-model/--model-version means the sidecar has no
+    # bundle to load: it must report NOT_SERVING so the EPP falls back instead of
+    # routing on fabricated predictions.
+    args = argparse.Namespace(artifact_root="", target_model="", model_version="")
+    _predictor, serving = build_predictor(args)
+    assert serving is False
 
 
 @pytest.mark.asyncio
@@ -83,9 +55,6 @@ async def test_app_serves_artifact_prediction_over_uds(tmp_path: Path, backend: 
         artifact_root=str(tmp_path),
         target_model="test-model",
         model_version=version,
-        mock=False,
-        mock_ttft_ms=9.0,
-        mock_tpot_ms=0.4,
     )
     task = asyncio.create_task(serve(args))
     try:

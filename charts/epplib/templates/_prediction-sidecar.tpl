@@ -20,29 +20,35 @@ _deployment.yaml can include unconditionally and let the templates self-gate.
 
 {{- define "inference-extension.prediction.socketVolumeName" -}}prediction-socket-volume{{- end -}}
 
+{{/*
+artifactRoot is the in-pod directory the bundle is mounted at and passed to the
+sidecar as --artifact-root. It is an internal convention, not a user-facing knob:
+the same value drives both the mountPath and the CLI flag so they cannot drift.
+Power users may still override it via inferenceExtension.prediction.artifactRoot.
+*/}}
+{{- define "inference-extension.prediction.artifactRoot" -}}
+{{- $cfg := .Values.inferenceExtension.prediction | default dict -}}
+{{- $cfg.artifactRoot | default "/models/hermes" -}}
+{{- end -}}
+
+{{- define "inference-extension.prediction.modelVolumeName" -}}prediction-model{{- end -}}
+
 {{- define "inference-extension.prediction.container" -}}
 {{- $cfg := .Values.inferenceExtension.prediction | default dict -}}
 {{- if $cfg.enabled }}
 {{- $socketPath := include "inference-extension.prediction.socketPath" . -}}
 {{- $socketDir := dir $socketPath -}}
-{{- $volName := include "inference-extension.prediction.socketVolumeName" . }}
+{{- $volName := include "inference-extension.prediction.socketVolumeName" . -}}
+{{- $artifactRoot := include "inference-extension.prediction.artifactRoot" . -}}
+{{- $modelVolName := include "inference-extension.prediction.modelVolumeName" . }}
 - name: prediction
   image: {{ required "inferenceExtension.prediction.image.repository is required when prediction is enabled" $cfg.image.repository }}:{{ $cfg.image.tag | default "latest" }}
   imagePullPolicy: {{ include "gateway-api-inference-extension.imagePullPolicy" (dict "root" . "localPolicy" $cfg.image.pullPolicy) }}
   args:
     - --socket-path
     - {{ $socketPath | quote }}
-  {{- if $cfg.mock }}
-    - --mock
-    - --mock-ttft-ms
-    - {{ $cfg.mockTTFTMillis | quote }}
-    - --mock-tpot-ms
-    - {{ $cfg.mockTPOTMillis | quote }}
-  {{- end }}
-  {{- with $cfg.artifactRoot }}
     - --artifact-root
-    - {{ . | quote }}
-  {{- end }}
+    - {{ $artifactRoot | quote }}
   {{- with $cfg.targetModel }}
     - --target-model
     - {{ . | quote }}
@@ -65,6 +71,8 @@ _deployment.yaml can include unconditionally and let the templates self-gate.
   volumeMounts:
     - name: {{ $volName }}
       mountPath: {{ $socketDir | quote }}
+    - name: {{ $modelVolName }}
+      mountPath: {{ $artifactRoot | quote }}
   {{- with $cfg.volumeMounts }}
   {{- toYaml . | nindent 4 }}
   {{- end }}
@@ -84,6 +92,12 @@ _deployment.yaml can include unconditionally and let the templates self-gate.
 {{- if $cfg.enabled }}
 - name: {{ include "inference-extension.prediction.socketVolumeName" . }}
   emptyDir: {}
+- name: {{ include "inference-extension.prediction.modelVolumeName" . }}
+  {{- with $cfg.modelVolume }}
+  {{- toYaml . | nindent 2 }}
+  {{- else }}
+  emptyDir: {}
+  {{- end }}
 {{- with $cfg.volumes }}
 {{ tpl (toYaml .) $ }}
 {{- end }}

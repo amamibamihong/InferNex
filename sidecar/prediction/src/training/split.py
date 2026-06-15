@@ -39,5 +39,7 @@ def capped_bucket_sample(samples: list[TrainingSample], bucket_cap: int) -> list
         buckets[(sample.slot, waiting)].append(sample)
     capped: list[TrainingSample] = []
     for key in sorted(buckets):
-        capped.extend(buckets[key][:bucket_cap])
+        # Keep the most recent samples per bucket rather than the oldest, so a
+        # long-spanning trace does not bias each bucket toward stale data.
+        capped.extend(buckets[key][-bucket_cap:])
     return sorted(capped, key=lambda item: (item.completed_at, item.append_order))

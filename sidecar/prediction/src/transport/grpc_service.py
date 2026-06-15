@@ -12,7 +12,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
+from concurrent.futures import Executor
 
 import grpc
 
@@ -26,8 +28,14 @@ logger = logging.getLogger(__name__)
 
 
 class PredictionServiceServicer(pb_grpc.PredictionServiceServicer):
-    def __init__(self, predictor: Predictor) -> None:
+    def __init__(self, predictor: Predictor, executor: Executor | None = None) -> None:
         self._predictor = predictor
+        # predict() is a synchronous, CPU-bound call. Running it inline on the
+        # grpc.aio event loop would block every other RPC for its full duration,
+        # starving the health servicer (which shares this loop) and delaying
+        # deadline/cancellation handling. Offloading to a thread keeps the loop
+        # responsive; None falls back to the loop's default executor.
+        self._executor = executor
 
     async def Predict(
         self,
@@ -43,9 +51,11 @@ class PredictionServiceServicer(pb_grpc.PredictionServiceServicer):
             return pb.PredictResponse()
 
         valid_inputs = [from_proto_input(item) for item in request.inputs if item.pod_type in POD_TYPES]
-        omitted_inputs = len(request.inputs) - len(valid_inputs)
         try:
-            outputs = self._predictor.predict(request.target_model, valid_inputs)
+            loop = asyncio.get_running_loop()
+            outputs = await loop.run_in_executor(
+                self._executor, self._predictor.predict, request.target_model, valid_inputs
+            )
         except FailedPreconditionError as exc:
             logger.error("prediction predictor failed precondition: %s", exc)
             await context.abort(grpc.StatusCode.FAILED_PRECONDITION, str(exc))
@@ -58,8 +68,15 @@ class PredictionServiceServicer(pb_grpc.PredictionServiceServicer):
             await context.abort(grpc.StatusCode.INTERNAL, f"predict failed: {exc}")
             return pb.PredictResponse()
 
+        proto_outputs = [to_proto_output(output) for output in outputs]
+        # omitted_inputs counts every input that yielded no prediction: rows with
+        # an unrecognized pod type (filtered out above) plus rows the predictor
+        # dropped because their slot model is not promoted in the loaded bundle.
+        # Deriving it from the produced output count folds both drop paths into
+        # one number the caller can reconcile against len(inputs).
+        omitted_inputs = len(request.inputs) - len(proto_outputs)
         return pb.PredictResponse(
-            outputs=[to_proto_output(output) for output in outputs],
+            outputs=proto_outputs,
             metadata=pb.ResponseMetadata(
                 target_model=request.target_model,
                 model_version=getattr(self._predictor, "model_version", ""),

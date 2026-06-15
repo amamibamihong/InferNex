@@ -63,7 +63,7 @@ def emit_ttft(
     samples.append(
         TrainingSample(
             target_model=record.model,
-            slot=slot_name(mode, TARGET_TTFT, int(prediction_input.get("numRequestWaiting") or 0)),
+            slot=slot_name(mode, TARGET_TTFT),
             target=TARGET_TTFT,
             label=record.ttft_millis,
             completed_at=record.completed_at,
@@ -96,7 +96,7 @@ def emit_tpot(
     samples.append(
         TrainingSample(
             target_model=record.model,
-            slot=slot_name(mode, TARGET_TPOT, int(prediction_input.get("numRequestWaiting") or 0)),
+            slot=slot_name(mode, TARGET_TPOT),
             target=TARGET_TPOT,
             label=label,
             completed_at=record.completed_at,

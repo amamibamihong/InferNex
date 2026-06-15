@@ -12,10 +12,13 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import Any
 
 import numpy as np
+
+logger = logging.getLogger(__name__)
 
 # Default hyperparameters mirror the spec baseline (Training Backend And Hyperparameter Baseline).
 # Override individual entries through TrainOptions.hyperparams or the trainer CLI --hyperparams flag.
@@ -39,6 +42,7 @@ def fit_quantile_model(
     labels: np.ndarray,
     quantile: float,
     overrides: dict[str, Any] | None = None,
+    monotone_constraints: tuple[int, ...] | None = None,
 ):
     import lightgbm as lgb
 
@@ -47,6 +51,11 @@ def fit_quantile_model(
         "alpha": quantile,
         **DEFAULT_HYPERPARAMS,
     }
+    if monotone_constraints is not None:
+        # LightGBM's quantile objective rejects monotone_constraints outright, so
+        # ignore them here rather than fail the run; the XGBoost backend is the one
+        # that enforces monotonicity. The parameter is kept for a symmetric API.
+        logger.warning("LightGBM quantile objective does not support monotone_constraints; ignoring")
     if overrides:
         params.update(overrides)
     model = lgb.LGBMRegressor(**params)

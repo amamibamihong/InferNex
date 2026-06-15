@@ -27,15 +27,13 @@ def test_completed_jsonl_generates_expected_samples() -> None:
     assert len(records) == 12
     assert load_drops == {}
     assert len(samples) == 24
+    # Queue state is an in-model feature now, so slots collapse to one per
+    # (mode, target); queued and idle samples share a slot.
     assert {sample.slot for sample in samples} == {
-        "aggregate_ttft_queued",
-        "aggregate_ttft_no_queue",
-        "aggregate_tpot_queued",
-        "aggregate_tpot_no_queue",
-        "disagg_ttft_queued",
-        "disagg_ttft_no_queue",
-        "disagg_tpot_queued",
-        "disagg_tpot_no_queue",
+        "aggregate_ttft",
+        "aggregate_tpot",
+        "disagg_ttft",
+        "disagg_tpot",
     }
     assert sample_drops == {}
 

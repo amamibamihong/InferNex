@@ -30,6 +30,8 @@ inferenceExtension:
       staleAfter: 5s
   prediction:
     enabled: true
+    # Set targetModel/modelVersion/modelVolume to load a real bundle.
+    # examples ships only an aggregate bundle — train your own for pd.
     socketPath: /var/run/hermes/prediction.sock
     timeout: 1s
     maxBatchSize: 128
