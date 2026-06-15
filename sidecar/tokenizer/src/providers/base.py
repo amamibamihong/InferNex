@@ -12,7 +12,7 @@
 
 from __future__ import annotations
 
-from typing import Protocol
+from typing import Any, Protocol
 
 from providers.resolution import ResolvedTokenizer
 
@@ -34,3 +34,42 @@ class TokenizerProvider(Protocol):
 
     def encode(self, text: str, add_special_tokens: bool = True) -> list[int]:
         """Encode plain text into token IDs."""
+
+    def apply_chat_template(
+        self,
+        conversation: list[dict[str, Any]],
+        *,
+        chat_template: str | None = None,
+        add_generation_prompt: bool = False,
+        continue_final_message: bool = False,
+        chat_template_kwargs: dict[str, Any] | None = None,
+    ) -> list[int]:
+        """Render chat messages through the tokenizer chat template into token IDs."""
+
+
+def render_chat_template_token_ids(
+    tokenizer: Any,
+    conversation: list[dict[str, Any]],
+    *,
+    chat_template: str | None,
+    add_generation_prompt: bool,
+    continue_final_message: bool,
+    chat_template_kwargs: dict[str, Any] | None,
+) -> list[int]:
+    """Render a conversation into token IDs via a transformers-style chat template.
+
+    Shared by the HuggingFace and ModelScope providers; both wrap an
+    ``AutoTokenizer`` whose ``apply_chat_template`` returns token IDs directly
+    when ``tokenize=True`` and ``return_dict=False``.
+    """
+    return list(
+        tokenizer.apply_chat_template(
+            conversation,
+            chat_template=chat_template,
+            add_generation_prompt=add_generation_prompt,
+            continue_final_message=continue_final_message,
+            tokenize=True,
+            return_dict=False,
+            **(chat_template_kwargs or {}),
+        )
+    )

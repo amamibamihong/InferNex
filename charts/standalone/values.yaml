@@ -84,7 +84,22 @@ inferenceExtension:
         hostPath:
           path: /home/llm_cache/huggingface/hub
           type: Directory
-    resources: {}
+    # Tokenizer sidecar resources. The CPU *limit* is what matters: the sidecar
+    # reads the cgroup CPU quota (set by limits.cpu, NOT requests.cpu) to
+    # auto-size its tokenizer thread pool to one worker thread per core. Always
+    # set a CPU limit so the pool matches the cores actually granted. This is a
+    # co-located sidecar, so size the node for the EPP container + this together.
+    resources:
+      requests:
+        cpu: "4"
+        memory: 2Gi
+      limits:
+        cpu: "4"
+        memory: 4Gi
+    # Tokenizer thread-pool size (parallel-tokenize worker threads, excluding the
+    # event-loop thread). When unset it is auto-derived from resources.limits.cpu
+    # (one worker per core), the measured sweet spot. Set an integer to override.
+    # threadPoolSize: 4
 
   prediction:
     enabled: false

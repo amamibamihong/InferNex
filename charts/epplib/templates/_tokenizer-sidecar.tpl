@@ -27,6 +27,30 @@ callers can include unconditionally.
 
 {{- define "inference-extension.tokenizer.socketVolumeName" -}}tokenizer-socket-volume{{- end -}}
 
+{{/*
+Resolve the tokenizer thread-pool size (parallel-tokenize worker threads).
+Precedence: explicit .threadPoolSize > derived from resources.limits.cpu
+(one worker per whole core, floored, minimum 1) > empty (sidecar default).
+Handles both core ("4") and millicpu ("3500m") CPU-limit forms.
+*/}}
+{{- define "inference-extension.tokenizer.threadPoolSize" -}}
+{{- $cfg := .Values.inferenceExtension.tokenizer | default dict -}}
+{{- if $cfg.threadPoolSize -}}
+{{- $cfg.threadPoolSize -}}
+{{- else -}}
+{{- $limits := ($cfg.resources | default dict).limits | default dict -}}
+{{- $cpu := $limits.cpu -}}
+{{- if $cpu -}}
+{{- $cpuStr := printf "%v" $cpu -}}
+{{- if hasSuffix "m" $cpuStr -}}
+{{- max 1 (div (trimSuffix "m" $cpuStr | int) 1000) -}}
+{{- else -}}
+{{- max 1 (int (floor (float64 $cpuStr))) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
 {{- define "inference-extension.tokenizer.container" -}}
 {{- $cfg := .Values.inferenceExtension.tokenizer | default dict -}}
 {{- if $cfg.enabled }}
@@ -55,6 +79,15 @@ callers can include unconditionally.
   env:
     - name: TOKENIZER_PROVIDER
       value: {{ include "inference-extension.tokenizer.provider" . | quote }}
+    {{- $threadPoolSize := include "inference-extension.tokenizer.threadPoolSize" . | trim }}
+    {{- $extraDefinesThreadPool := false }}
+    {{- range ($cfg.extraEnv | default list) }}
+    {{- if eq (.name | default "") "TOKENIZER_THREAD_POOL_SIZE" }}{{ $extraDefinesThreadPool = true }}{{ end }}
+    {{- end }}
+    {{- if and $threadPoolSize (not $extraDefinesThreadPool) }}
+    - name: TOKENIZER_THREAD_POOL_SIZE
+      value: {{ $threadPoolSize | quote }}
+    {{- end }}
   {{- with $cfg.extraEnv }}
   {{- toYaml . | nindent 4 }}
   {{- end }}

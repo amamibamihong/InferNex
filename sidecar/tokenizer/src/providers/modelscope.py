@@ -13,7 +13,9 @@
 from __future__ import annotations
 
 import logging
+from typing import Any
 
+from providers.base import render_chat_template_token_ids
 from providers.resolution import ResolvedTokenizer
 
 logger = logging.getLogger(__name__)
@@ -55,3 +57,21 @@ class ModelScopeProvider:
 
     def encode(self, text: str, add_special_tokens: bool = True) -> list[int]:
         return list(self._tokenizer.encode(text, add_special_tokens=add_special_tokens))
+
+    def apply_chat_template(
+        self,
+        conversation: list[dict[str, Any]],
+        *,
+        chat_template: str | None = None,
+        add_generation_prompt: bool = False,
+        continue_final_message: bool = False,
+        chat_template_kwargs: dict[str, Any] | None = None,
+    ) -> list[int]:
+        return render_chat_template_token_ids(
+            self._tokenizer,
+            conversation,
+            chat_template=chat_template,
+            add_generation_prompt=add_generation_prompt,
+            continue_final_message=continue_final_message,
+            chat_template_kwargs=chat_template_kwargs,
+        )

@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Callable
 from pathlib import Path
@@ -20,6 +21,7 @@ from typing import Protocol
 from core.errors import NotInitializedError, RenderUnavailableError
 from core.models import (
     ChatCompletionRequest,
+    ChatMessage,
     CompletionRequest,
     InitializeResult,
     TokenizationResult,
@@ -151,9 +153,16 @@ class TokenizerService:
         )
 
     async def render_completion(self, request: CompletionRequest) -> TokenizationResult:
-        """Render a completion request through vLLM render."""
+        """Tokenize a completion request, off the event loop when possible.
+
+        Plain-text prompts are tokenized directly in a worker thread so that
+        concurrent requests run in parallel. Token-id prompts and truncation
+        still go through the vLLM render path, which runs on the event loop.
+        """
 
         self._validate_model_consistency(request.model)
+        if self._can_tokenize_completion_directly(request):
+            return await asyncio.to_thread(self._tokenize_completion_directly, request)
         render_client = self._require_render_client()
         return await render_client.render_completion(request)
 
@@ -161,11 +170,57 @@ class TokenizerService:
         self,
         request: ChatCompletionRequest,
     ) -> TokenizationResult:
-        """Render a chat request through vLLM render."""
+        """Tokenize a chat request, off the event loop when possible.
+
+        Plain-text chats (no tools, no multimodal, no structured content) are
+        rendered through the tokenizer chat template directly in a worker
+        thread so that concurrent requests run in parallel; this yields token
+        IDs identical to the vLLM render path. Tool/multimodal requests still
+        go through the vLLM render path, which runs on the event loop.
+        """
 
         self._validate_model_consistency(request.model)
+        if self._can_tokenize_chat_directly(request):
+            return await asyncio.to_thread(self._tokenize_chat_directly, request)
         render_client = self._require_render_client()
         return await render_client.render_chat_completion(request)
+
+    def _can_tokenize_completion_directly(self, request: CompletionRequest) -> bool:
+        return (
+            self._provider is not None
+            and request.prompt_text is not None
+            and request.prompt_token_ids is None
+            and request.truncate_prompt_tokens is None
+        )
+
+    def _tokenize_completion_directly(self, request: CompletionRequest) -> TokenizationResult:
+        provider = self._require_provider()
+        token_ids = provider.encode(
+            request.prompt_text,
+            add_special_tokens=request.add_special_tokens,
+        )
+        return TokenizationResult(token_ids=token_ids)
+
+    def _can_tokenize_chat_directly(self, request: ChatCompletionRequest) -> bool:
+        if self._provider is None:
+            return False
+        if request.tools is not None or request.tool_choice is not None:
+            return False
+        if request.mm_processor_kwargs is not None or request.media_io_kwargs is not None:
+            return False
+        return all(_is_plain_text_message(message) for message in request.messages)
+
+    def _tokenize_chat_directly(self, request: ChatCompletionRequest) -> TokenizationResult:
+        provider = self._require_provider()
+        conversation = [_to_template_message(message) for message in request.messages]
+        token_ids = provider.apply_chat_template(
+            conversation,
+            chat_template=request.chat_template or None,
+            add_generation_prompt=request.add_generation_prompt,
+            continue_final_message=request.continue_final_message,
+            chat_template_kwargs=request.chat_template_kwargs,
+        )
+        return TokenizationResult(token_ids=token_ids)
 
     def _validate_model_consistency(self, requested_model: str) -> None:
         if self._resolved_tokenizer is None:
@@ -296,3 +351,19 @@ class TokenizerService:
                 raise NotInitializedError("tokenizer has not been initialized")
             raise RenderUnavailableError("vLLM render is not configured")
         return self._render_client
+
+
+def _is_plain_text_message(message: ChatMessage) -> bool:
+    """Report whether a chat message carries only plain text the chat template can render."""
+    return (
+        not message.content_parts
+        and not message.tool_calls_json
+        and not message.tool_call_id
+    )
+
+
+def _to_template_message(message: ChatMessage) -> dict[str, str]:
+    payload = {"role": message.role, "content": message.content}
+    if message.name:
+        payload["name"] = message.name
+    return payload

@@ -46,3 +46,14 @@ def test_resolve_thread_pool_size_rejects_invalid_override(monkeypatch: pytest.M
 
     with pytest.raises(ValueError, match=thread_pool.THREAD_POOL_SIZE_ENV):
         thread_pool.resolve_thread_pool_size()
+
+
+def test_resolve_thread_pool_size_explicit_override_beats_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(thread_pool.THREAD_POOL_SIZE_ENV, "7")
+
+    assert thread_pool.resolve_thread_pool_size(override=3) == 3
+
+
+def test_resolve_thread_pool_size_rejects_invalid_explicit_override() -> None:
+    with pytest.raises(ValueError, match="at least 1"):
+        thread_pool.resolve_thread_pool_size(override=0)
