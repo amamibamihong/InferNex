@@ -12,45 +12,43 @@
 # See the Mulan PSL v2 for more details.
 #######################################################################
 
-FROM --platform=$BUILDPLATFORM quay.io/projectquay/golang:1.25 AS builder
-ARG TARGETOS=linux
-ARG TARGETARCH=arm64
+# Builder image selection. Declared as global ARGs so the base image and its
+# version can be overridden at build time, e.g. --build-arg BUILDER_VERSION=1.25.1.
+ARG BUILDER=golang
+ARG BUILDER_VERSION=1.25.0
+ARG BUILDER_IMAGE=cr.openfuyao.cn/openfuyao/builder/$BUILDER:$BUILDER_VERSION
+
+# buildx multi-arch target platform (auto-provided by buildx).
+ARG TARGETPLATFORM
+
+# Version stamping. Stamped into the GIE version package via GOLDFLAGS below.
 ARG COMMIT_SHA
-ARG COMMIT=unknown
 ARG BUILD_REF=unknown
 
-WORKDIR /workspace
+# Build inputs consumed by the builder's ONBUILD directives. Declared as global
+# ARGs so the same-named stage ARGs (declared without defaults by the builder
+# image) pick these values up.
+#   SRC: copied into the builder's GOPATH src tree via ONBUILD "COPY ${SRC} .".
+#        Must be "." (whole context): the onbuild always copies into ".", so any
+#        narrower value would flatten the directory layout.
+#   PKG: Go package built into /go/bin/app by ONBUILD "go build ${PKG}".
+ARG SRC=.
+ARG PKG=./cmd/epp
 
-COPY go.mod go.sum ./
-RUN --mount=type=cache,target=/go/pkg/mod \
-    go mod download
+# ldflags appended to the builder's hardened static-pie link flags. CommitSHA and
+# BuildRef are injected into the GIE version package read by the epp runner.
+ARG GOLDFLAGS="-X sigs.k8s.io/gateway-api-inference-extension/version.CommitSHA=${COMMIT_SHA} -X sigs.k8s.io/gateway-api-inference-extension/version.BuildRef=${BUILD_REF}"
 
-# Copy the build inputs needed by ./cmd/epp.
-COPY api/ ./api/
-COPY cmd/ ./cmd/
-COPY pkg/ ./pkg/
-
-ENV CGO_ENABLED=0
-
-RUN --mount=type=cache,target=/go/pkg/mod \
-    --mount=type=cache,target=/root/.cache/go-build \
-    mkdir -p /out && \
-    GOOS=${TARGETOS} \
-    GOARCH=${TARGETARCH} \
-    go build \
-        -trimpath \
-        -buildvcs=false \
-        -o /out/epp \
-        -ldflags="-s -w \
-        -X sigs.k8s.io/gateway-api-inference-extension/version.CommitSHA=${COMMIT_SHA} \
-        -X sigs.k8s.io/gateway-api-inference-extension/version.BuildRef=${BUILD_REF}" \
-        ./cmd/epp
-
+# The openfuyao builder image carries ONBUILD triggers that wire up the toolchain
+# (CGO enabled, static-pie, osusergo/netgo, trimpath), COPY the source, and run
+# "go build" producing /go/bin/app. CGO is left at the builder default so its
+# "-linkmode=external -static-pie" link flags apply; the result is a static binary.
+FROM $BUILDER_IMAGE AS build
 
 FROM registry.access.redhat.com/ubi9/ubi-minimal:latest
 WORKDIR /app
 
-COPY --from=builder /out/epp /app/epp
+COPY --from=build /go/bin/app /app/epp
 
 USER 65532:65532
 
