@@ -57,7 +57,7 @@ type InferNexServiceReconciler struct {
 // +kubebuilder:rbac:groups=infernex.infernex.io,resources=infernexservices,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=infernex.infernex.io,resources=infernexservices/status,verbs=get;update;patch
 // +kubebuilder:rbac:groups=infernex.infernex.io,resources=infernexservices/finalizers,verbs=update
-// +kubebuilder:rbac:groups=infernex.infernex.io,resources=infernexserviceconfigs,verbs=get;list;watch
+// +kubebuilder:rbac:groups=infernex.infernex.io,resources=infernexserviceconfigs,verbs=create;get;list;watch
 // +kubebuilder:rbac:groups=apps,resources=deployments;daemonsets,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups="",resources=services,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups="",resources=serviceaccounts,verbs=get;list;watch;create;update;patch;delete
@@ -86,7 +86,6 @@ type InferNexServiceReconciler struct {
 // +kubebuilder:rbac:groups=apps,resources=replicasets,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=apps,resources=controllerrevisions,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups="",resources=configmaps,verbs=get;list;watch;create;update;patch;delete
-// +kubebuilder:rbac:groups=scheduling.k8s.io,resources=leaderworkersets,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=leaderworkerset.x-k8s.io,resources=leaderworkersets,verbs=get;list;watch;create;update;patch;delete
 // +kubebuilder:rbac:groups=workloads.x-k8s.io,resources=rolebasedgroups,verbs=get;list;watch
 // Namespaced leader-election Role template created in InferNexService namespaces.
