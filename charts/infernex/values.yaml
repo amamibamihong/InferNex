@@ -190,6 +190,9 @@ inference-backend:
           rpcPort: 50051
           servicePort: 30089
           httpPort: 9003 # cache-indexer L3 依赖该 admin HTTP 端口（/get_all_keys、/query_key、/get_all_segments）
+          extraArgs: # mooncake_master 启动参数
+            - "--eviction_high_watermark_ratio 0.9"
+            - "--eviction_ratio 0.1"
         # mooncake 配置文件内容（YAML 格式，initContainer 会自动替换 $POD_IP 并转换为 JSON）
         config: |
           local_hostname: "$POD_IP"

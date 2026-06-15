@@ -45,9 +45,8 @@ spec:
           fi
           mooncake_master \
             --port {{ index $masterConfig "rpcPort" | default 50051 }} \
-            --metrics_port {{ index $masterConfig "httpPort" | default 9003 }} \
-            --eviction_high_watermark_ratio 0.9 \
-            --eviction_ratio 0.1
+            --metrics_port {{ index $masterConfig "httpPort" | default 9003 }}{{- with index $masterConfig "extraArgs" }}{{- range . }} \
+            {{ . }}{{- end }}{{- end }}
         {{- with (include "vllm.mooncake.master.resources" .) }}
         resources:
           {{- . | nindent 10 }}
