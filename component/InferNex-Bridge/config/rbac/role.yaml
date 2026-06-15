@@ -188,6 +188,7 @@ rules:
   resources:
   - infernexserviceconfigs
   verbs:
+  - create
   - get
   - list
   - watch
@@ -219,7 +220,6 @@ rules:
   - update
 - apiGroups:
   - leaderworkerset.x-k8s.io
-  - scheduling.k8s.io
   resources:
   - leaderworkersets
   verbs:
