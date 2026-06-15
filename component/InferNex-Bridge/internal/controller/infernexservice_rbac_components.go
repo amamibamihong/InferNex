@@ -88,9 +88,54 @@ func (r *InferNexServiceReconciler) ensureOwnedServiceAccount(
 	sa := &corev1.ServiceAccount{ObjectMeta: metav1.ObjectMeta{Name: saName, Namespace: owner.Namespace}}
 	_, err := controllerutil.CreateOrUpdate(ctx, r.Client, sa, func() error {
 		sa.Labels = setComponentOwnerLabels(sa.Labels, owner.Name, component)
+		if isSingletonComponentSA(component) {
+			// Component-controller SA name is namespace-scoped singleton (cache-indexer-sa,
+			// tidal-sa, etc.); multiple InferNexService owners must share it. Use additive
+			// non-controller ownerRef so K8s GC removes the SA only when all owners go.
+			return controllerutil.SetOwnerReference(owner, sa, r.Scheme)
+		}
 		return controllerutil.SetControllerReference(owner, sa, r.Scheme)
 	})
 	return err
+}
+
+// isSingletonComponentSA mirrors componentControllerSAName: if that function maps the
+// component to a fixed (non-owner-prefixed) name, the SA is a namespace-shared singleton.
+// Per-owner SAs (e.g., hermes-router) return "" from componentControllerSAName and are
+// not singletons.
+func isSingletonComponentSA(component string) bool {
+	return componentControllerSAName(component) != ""
+}
+
+func singletonComponentSAComponents() []string {
+	return []string{cacheIndexerComponent, elasticScalerComponent, tidalComponent, rsgComponent, hardwareMonitorComponent}
+}
+
+func (r *InferNexServiceReconciler) syncSingletonComponentSAOwnerRefsCleanup(
+	ctx context.Context,
+	owner *infernexv1alpha1.InferNexService,
+	desired map[string]componentPlan,
+) error {
+	for _, component := range singletonComponentSAComponents() {
+		if _, ok := desired[component]; ok {
+			continue
+		}
+		saName := componentControllerSAName(component)
+		if saName == "" {
+			continue
+		}
+		sa := &corev1.ServiceAccount{ObjectMeta: metav1.ObjectMeta{Name: saName, Namespace: owner.Namespace}}
+		if err := r.Get(ctx, client.ObjectKeyFromObject(sa), sa); err != nil {
+			if apierrors.IsNotFound(err) {
+				continue
+			}
+			return err
+		}
+		if err := r.pruneOwnerRefByUIDOrDelete(ctx, owner, sa); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (r *InferNexServiceReconciler) ensureOwnedRoleBinding(
@@ -149,6 +194,9 @@ func (r *InferNexServiceReconciler) syncComponentControllerRBACCleanup(
 	owner *infernexv1alpha1.InferNexService,
 	desired map[string]componentPlan,
 ) error {
+	if err := r.syncSingletonComponentSAOwnerRefsCleanup(ctx, owner, desired); err != nil {
+		return err
+	}
 	for _, component := range []string{cacheIndexerComponent, hermesRouterComponent, elasticScalerComponent, tidalComponent, rsgComponent, hardwareMonitorComponent} {
 		if _, ok := desired[component]; ok {
 			continue
@@ -498,14 +546,31 @@ func (r *InferNexServiceReconciler) deleteComponentControllerRBAC(
 	clusterRoleName, clusterRoleBindingName, leaderRoleName, leaderRoleBindingName :=
 		componentControllerRBACNames(owner.Name, component)
 
+	// Per-owner RBAC objects (names include owner.Name) can be deleted directly; the
+	// singleton SA is shared and must NOT be directly deleted — let K8s OwnerReference
+	// GC remove it only when all InferNexService owners are gone.
 	for _, obj := range []client.Object{
 		&rbacv1.RoleBinding{ObjectMeta: metav1.ObjectMeta{Name: leaderRoleBindingName, Namespace: ns}},
 		&rbacv1.Role{ObjectMeta: metav1.ObjectMeta{Name: leaderRoleName, Namespace: ns}},
 		&rbacv1.ClusterRoleBinding{ObjectMeta: metav1.ObjectMeta{Name: clusterRoleBindingName}},
 		&rbacv1.ClusterRole{ObjectMeta: metav1.ObjectMeta{Name: clusterRoleName}},
-		&corev1.ServiceAccount{ObjectMeta: metav1.ObjectMeta{Name: saName, Namespace: ns}},
 	} {
 		if err := r.Delete(ctx, obj); err != nil && !apierrors.IsNotFound(err) {
+			return err
+		}
+	}
+	if !isSingletonComponentSA(component) {
+		sa := &corev1.ServiceAccount{ObjectMeta: metav1.ObjectMeta{Name: saName, Namespace: ns}}
+		if err := r.Delete(ctx, sa); err != nil && !apierrors.IsNotFound(err) {
+			return err
+		}
+	} else {
+		sa := &corev1.ServiceAccount{ObjectMeta: metav1.ObjectMeta{Name: saName, Namespace: ns}}
+		if err := r.Get(ctx, client.ObjectKeyFromObject(sa), sa); err != nil {
+			if !apierrors.IsNotFound(err) {
+				return err
+			}
+		} else if err := r.pruneOwnerRefByUIDOrDelete(ctx, owner, sa); err != nil {
 			return err
 		}
 	}

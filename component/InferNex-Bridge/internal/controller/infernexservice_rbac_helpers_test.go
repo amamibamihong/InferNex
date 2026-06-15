@@ -56,7 +56,7 @@ func TestEnsureAndDeleteComponentControllerRBAC(t *testing.T) {
 	ctx := context.Background()
 	s := rbacTestScheme(t)
 	owner := &infernexv1alpha1.InferNexService{
-		ObjectMeta: metav1.ObjectMeta{Name: "demo", Namespace: "ns-a"},
+		ObjectMeta: metav1.ObjectMeta{Name: "demo", Namespace: "ns-a", UID: types.UID("uid-demo")},
 	}
 	cl := fake.NewClientBuilder().WithScheme(s).WithObjects(owner).Build()
 	r := &InferNexServiceReconciler{Client: cl, Scheme: s}
@@ -74,6 +74,7 @@ func TestEnsureAndDeleteComponentControllerRBAC(t *testing.T) {
 	if err := cl.Get(ctx, types.NamespacedName{Namespace: "ns-a", Name: "cache-indexer-sa"}, sa); err != nil {
 		t.Fatalf("expected serviceaccount created: %v", err)
 	}
+	assertNonControllerOwnerRef(t, sa.OwnerReferences, owner.Name, owner.UID)
 	clusterRoleName, clusterRoleBindingName, leaderRoleName, leaderRoleBindingName := componentControllerRBACNames(owner.Name, cacheIndexerComponent)
 
 	clusterRole := &rbacv1.ClusterRole{}
@@ -91,7 +92,6 @@ func TestEnsureAndDeleteComponentControllerRBAC(t *testing.T) {
 		key types.NamespacedName
 		obj clientObject
 	}{
-		{types.NamespacedName{Namespace: "ns-a", Name: "cache-indexer-sa"}, &corev1.ServiceAccount{}},
 		{types.NamespacedName{Name: clusterRoleName}, &rbacv1.ClusterRole{}},
 		{types.NamespacedName{Name: clusterRoleBindingName}, &rbacv1.ClusterRoleBinding{}},
 		{types.NamespacedName{Namespace: "ns-a", Name: leaderRoleName}, &rbacv1.Role{}},
@@ -102,6 +102,9 @@ func TestEnsureAndDeleteComponentControllerRBAC(t *testing.T) {
 			t.Fatalf("expected object deleted for %v, got err=%v", obj.key, err)
 		}
 	}
+	if err := cl.Get(ctx, types.NamespacedName{Namespace: "ns-a", Name: "cache-indexer-sa"}, &corev1.ServiceAccount{}); !apierrors.IsNotFound(err) {
+		t.Fatalf("expected last-owner singleton serviceaccount deleted, got err=%v", err)
+	}
 }
 
 func TestSyncProxyRBACCleanup_DeletesWhenProxyMissing(t *testing.T) {
@@ -109,7 +112,7 @@ func TestSyncProxyRBACCleanup_DeletesWhenProxyMissing(t *testing.T) {
 	ctx := context.Background()
 	s := rbacTestScheme(t)
 	owner := &infernexv1alpha1.InferNexService{
-		ObjectMeta: metav1.ObjectMeta{Name: "demo", Namespace: "ns-a"},
+		ObjectMeta: metav1.ObjectMeta{Name: "demo", Namespace: "ns-a", UID: types.UID("uid-demo")},
 	}
 	saName := proxySANamespacedName(owner.Name)
 	roleName := owner.Name + "-" + proxyRoleSuffix
@@ -145,7 +148,7 @@ func TestEnsureComponentControllerRBAC_Dispatch(t *testing.T) {
 	ctx := context.Background()
 	s := rbacTestScheme(t)
 	owner := &infernexv1alpha1.InferNexService{
-		ObjectMeta: metav1.ObjectMeta{Name: "demo", Namespace: "ns-a"},
+		ObjectMeta: metav1.ObjectMeta{Name: "demo", Namespace: "ns-a", UID: types.UID("uid-demo")},
 	}
 	cl := fake.NewClientBuilder().WithScheme(s).WithObjects(owner).Build()
 	r := &InferNexServiceReconciler{Client: cl, Scheme: s}
@@ -166,7 +169,7 @@ func TestSyncComponentControllerRBACCleanup_PrunesUndesired(t *testing.T) {
 	ctx := context.Background()
 	s := rbacTestScheme(t)
 	owner := &infernexv1alpha1.InferNexService{
-		ObjectMeta: metav1.ObjectMeta{Name: "demo", Namespace: "ns-a"},
+		ObjectMeta: metav1.ObjectMeta{Name: "demo", Namespace: "ns-a", UID: types.UID("uid-demo")},
 	}
 	cl := fake.NewClientBuilder().WithScheme(s).WithObjects(owner).Build()
 	r := &InferNexServiceReconciler{Client: cl, Scheme: s}
@@ -182,15 +185,81 @@ func TestSyncComponentControllerRBACCleanup_PrunesUndesired(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("syncComponentControllerRBACCleanup failed: %v", err)
 	}
-	// cache-indexer SA should be cleaned up
+	// cache-indexer SA has only this owner, so dropping the ownerRef deletes it.
 	err := cl.Get(ctx, types.NamespacedName{Namespace: owner.Namespace, Name: componentControllerSAName(cacheIndexerComponent)}, &corev1.ServiceAccount{})
 	if !apierrors.IsNotFound(err) {
-		t.Fatalf("expected cache-indexer SA deleted, got err=%v", err)
+		t.Fatalf("expected cache-indexer SA deleted after last ownerRef was pruned, got err=%v", err)
 	}
 	// hermes SA should remain because desired includes router.
 	err = cl.Get(ctx, types.NamespacedName{Namespace: owner.Namespace, Name: hermesRouterServiceAccountName(owner.Name)}, &corev1.ServiceAccount{})
 	if err != nil {
 		t.Fatalf("expected hermes SA still present, got err=%v", err)
+	}
+}
+
+func TestEnsureComponentControllerRBAC_SharedSingletonServiceAccountOwnerRefs(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := rbacTestScheme(t)
+	ownerA := &infernexv1alpha1.InferNexService{
+		ObjectMeta: metav1.ObjectMeta{Name: "isvc-a", Namespace: "ns-a", UID: types.UID("uid-a")},
+	}
+	ownerB := &infernexv1alpha1.InferNexService{
+		ObjectMeta: metav1.ObjectMeta{Name: "isvc-b", Namespace: "ns-a", UID: types.UID("uid-b")},
+	}
+	cl := fake.NewClientBuilder().WithScheme(s).WithObjects(ownerA, ownerB).Build()
+	r := &InferNexServiceReconciler{Client: cl, Scheme: s}
+
+	for _, owner := range []*infernexv1alpha1.InferNexService{ownerA, ownerB} {
+		if err := r.ensureComponentControllerRBAC(ctx, owner, cacheIndexerComponent); err != nil {
+			t.Fatalf("ensureComponentControllerRBAC(%s) error: %v", owner.Name, err)
+		}
+	}
+
+	sa := &corev1.ServiceAccount{}
+	if err := cl.Get(ctx, types.NamespacedName{Namespace: "ns-a", Name: componentControllerSAName(cacheIndexerComponent)}, sa); err != nil {
+		t.Fatalf("expected shared serviceaccount: %v", err)
+	}
+	assertNonControllerOwnerRef(t, sa.OwnerReferences, ownerA.Name, ownerA.UID)
+	assertNonControllerOwnerRef(t, sa.OwnerReferences, ownerB.Name, ownerB.UID)
+
+	if err := r.deleteComponentControllerRBAC(ctx, ownerA, cacheIndexerComponent); err != nil {
+		t.Fatalf("deleteComponentControllerRBAC(%s) error: %v", ownerA.Name, err)
+	}
+	if err := cl.Get(ctx, types.NamespacedName{Namespace: "ns-a", Name: componentControllerSAName(cacheIndexerComponent)}, sa); err != nil {
+		t.Fatalf("expected shared serviceaccount after pruning first owner: %v", err)
+	}
+	assertMissingOwnerRef(t, sa.OwnerReferences, ownerA.Name, ownerA.UID)
+	assertNonControllerOwnerRef(t, sa.OwnerReferences, ownerB.Name, ownerB.UID)
+
+	if err := r.deleteComponentControllerRBAC(ctx, ownerB, cacheIndexerComponent); err != nil {
+		t.Fatalf("deleteComponentControllerRBAC(%s) error: %v", ownerB.Name, err)
+	}
+	if err := cl.Get(ctx, types.NamespacedName{Namespace: "ns-a", Name: componentControllerSAName(cacheIndexerComponent)}, sa); !apierrors.IsNotFound(err) {
+		t.Fatalf("expected shared serviceaccount deleted after last ownerRef was pruned, got err=%v", err)
+	}
+}
+
+func assertNonControllerOwnerRef(t *testing.T, refs []metav1.OwnerReference, name string, uid types.UID) {
+	t.Helper()
+	for _, ref := range refs {
+		if ref.Name != name || ref.UID != uid {
+			continue
+		}
+		if ref.Controller != nil && *ref.Controller {
+			t.Fatalf("ownerRef for %s should not be controller: %#v", name, ref)
+		}
+		return
+	}
+	t.Fatalf("missing ownerRef for %s/%s in %#v", name, uid, refs)
+}
+
+func assertMissingOwnerRef(t *testing.T, refs []metav1.OwnerReference, name string, uid types.UID) {
+	t.Helper()
+	for _, ref := range refs {
+		if ref.Name == name && ref.UID == uid {
+			t.Fatalf("unexpected ownerRef for %s/%s in %#v", name, uid, refs)
+		}
 	}
 }
 
@@ -342,4 +411,3 @@ type clientObject interface {
 	metav1.Object
 	runtime.Object
 }
-
