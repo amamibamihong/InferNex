@@ -58,10 +58,15 @@ func defaultTokenizerInitializer(ctx context.Context, cfg GRPCTokenizerConfig) (
 }
 
 type pluginParameters struct {
-	Model          string         `json:"model"`
-	SocketPath     string         `json:"socketPath"`
-	Backend        string         `json:"backend"`
-	TokenizerName  string         `json:"tokenizerName"`
+	Model      string `json:"model"`
+	SocketPath string `json:"socketPath"`
+	Backend    string `json:"backend"`
+	// tokenizerSource overrides where the tokenizer is loaded from when it
+	// differs from the served model name (e.g. a quantized model served as
+	// "glm-51" whose tokenizer lives at a custom path or repo id). Empty falls
+	// back to model. Only the operator-facing json key is renamed; the struct
+	// field name stays TokenizerName to minimize churn (see design spec, Scope A).
+	TokenizerName  string         `json:"tokenizerSource"`
 	Timeout        utils.Duration `json:"timeout"`
 	MaxMessageSize int            `json:"maxMessageSize"`
 	InitRetries    int            `json:"initRetries"`
