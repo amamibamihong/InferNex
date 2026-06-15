@@ -356,8 +356,8 @@ func TestPruneTransition_RemovesStaleDeploymentWhenSwitchingToLWS(t *testing.T) 
 	desired := map[string]componentPlan{
 		"engine-aggregate": {WorkloadKind: workloadKindLeaderWorkerSet, GroupSize: 2},
 	}
-	if err := r.pruneComponentDeployments(ctx, owner, desired); err != nil {
-		t.Fatalf("pruneComponentDeployments: %v", err)
+	if err := r.pruneOrphanedComponents(ctx, owner, desired); err != nil {
+		t.Fatalf("pruneOrphanedComponents: %v", err)
 	}
 	if err := cl.Get(ctx, types.NamespacedName{Namespace: "ns-a", Name: "demo-engine-aggregate"}, &appsv1.Deployment{}); !apierrors.IsNotFound(err) {
 		t.Fatalf("expected stale Deployment deleted, get err=%v", err)
@@ -381,8 +381,8 @@ func TestPruneTransition_RemovesStaleLWSWhenSwitchingToDeployment(t *testing.T) 
 	desired := map[string]componentPlan{
 		"engine-aggregate": {WorkloadKind: workloadKindDeployment, GroupSize: 1},
 	}
-	if err := r.pruneComponentLeaderWorkerSets(ctx, owner, desired); err != nil {
-		t.Fatalf("pruneComponentLeaderWorkerSets: %v", err)
+	if err := r.pruneOrphanedComponents(ctx, owner, desired); err != nil {
+		t.Fatalf("pruneOrphanedComponents: %v", err)
 	}
 	if err := cl.Get(ctx, types.NamespacedName{Namespace: "ns-a", Name: "demo-engine-aggregate"}, &lwsv1.LeaderWorkerSet{}); !apierrors.IsNotFound(err) {
 		t.Fatalf("expected stale LWS deleted, get err=%v", err)
@@ -631,5 +631,5 @@ func TestMergeInferenceEngineWorkloadSpecWorker(t *testing.T) {
 
 func lwsTestScheme(t *testing.T) *runtime.Scheme {
 	t.Helper()
-	return gatewayTestScheme(t)
+	return rbacTestScheme(t)
 }

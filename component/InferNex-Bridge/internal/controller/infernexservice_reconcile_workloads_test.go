@@ -6,6 +6,7 @@ import (
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -16,6 +17,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	ctrl "sigs.k8s.io/controller-runtime"
 	gwapiv1 "sigs.k8s.io/gateway-api/apis/v1"
+	lwsv1 "sigs.k8s.io/lws/api/leaderworkerset/v1"
 
 	infernexv1alpha1 "gitcode.com/openFuyao/InferNex/api/v1alpha1"
 )
@@ -103,6 +105,106 @@ func TestReconcileWorkloadsAndRBAC_DirectPDLaunchesProxy(t *testing.T) {
 	}
 	if err := cl.Get(ctx, types.NamespacedName{Namespace: "ns-a", Name: "demo-workload-svc"}, &corev1.Service{}); err != nil {
 		t.Fatalf("expected shared pd workload service: %v", err)
+	}
+}
+
+func TestReconcileWorkloadsAndRBAC_LinkedStopReleasesSidecars(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := reconcileTestScheme(t)
+	llm := newLinkedLLM("ns-a", "demo", infernexRuntimeValue)
+	insvc := newLinkedInferNexService("ns-a", "demo")
+	insvc.Spec.Components = &infernexv1alpha1.InfernexComponentsSpec{
+		CacheIndexer: &infernexv1alpha1.CacheIndexerComponentSpec{Enabled: ptr.To(true), Replicas: 1},
+	}
+	base := fake.NewClientBuilder().WithScheme(s).WithObjects(insvc, platformAggregateConfig()).Build()
+	cl := &llmAwareClient{
+		Client: base,
+		llms: map[types.NamespacedName]*unstructured.Unstructured{
+			{Namespace: "ns-a", Name: "demo"}: llm,
+		},
+	}
+	r := &InferNexServiceReconciler{Client: cl, Scheme: s, TemplateNamespace: "tpl-ns"}
+
+	if _, _, _, err := r.reconcileWorkloadsAndRBAC(ctx, insvc); err != nil {
+		t.Fatalf("initial reconcile: %v", err)
+	}
+	if err := cl.Get(ctx, types.NamespacedName{Namespace: "ns-a", Name: "demo-cache-indexer"}, &appsv1.Deployment{}); err != nil {
+		t.Fatalf("expected cache-indexer deployment: %v", err)
+	}
+
+	llm.SetAnnotations(map[string]string{kserveStopAnnotationKey: "true"})
+	if _, _, _, err := r.reconcileWorkloadsAndRBAC(ctx, insvc); err != nil {
+		t.Fatalf("stop reconcile: %v", err)
+	}
+	if err := cl.Get(ctx, types.NamespacedName{Namespace: "ns-a", Name: "demo-cache-indexer"}, &appsv1.Deployment{}); !apierrors.IsNotFound(err) {
+		t.Fatalf("expected cache-indexer deployment deleted on stop, got err=%v", err)
+	}
+}
+
+func TestReconcileWorkloadsAndRBAC_LinkedDisabledComponentsReleasesSidecar(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := reconcileTestScheme(t)
+	llm := newLinkedLLM("ns-a", "demo", infernexRuntimeValue)
+	insvc := newLinkedInferNexService("ns-a", "demo")
+	insvc.Spec.Components = &infernexv1alpha1.InfernexComponentsSpec{
+		CacheIndexer: &infernexv1alpha1.CacheIndexerComponentSpec{Enabled: ptr.To(true), Replicas: 1},
+	}
+	base := fake.NewClientBuilder().WithScheme(s).WithObjects(insvc, platformAggregateConfig()).Build()
+	cl := &llmAwareClient{
+		Client: base,
+		llms: map[types.NamespacedName]*unstructured.Unstructured{
+			{Namespace: "ns-a", Name: "demo"}: llm,
+		},
+	}
+	r := &InferNexServiceReconciler{Client: cl, Scheme: s, TemplateNamespace: "tpl-ns"}
+
+	if _, _, _, err := r.reconcileWorkloadsAndRBAC(ctx, insvc); err != nil {
+		t.Fatalf("initial reconcile: %v", err)
+	}
+	if err := cl.Get(ctx, types.NamespacedName{Namespace: "ns-a", Name: "demo-cache-indexer"}, &appsv1.Deployment{}); err != nil {
+		t.Fatalf("expected cache-indexer deployment: %v", err)
+	}
+
+	llm.SetAnnotations(map[string]string{infernexDisabledComponentsAnnotationKey: cacheIndexerComponent})
+	if _, _, _, err := r.reconcileWorkloadsAndRBAC(ctx, insvc); err != nil {
+		t.Fatalf("disabled reconcile: %v", err)
+	}
+	if err := cl.Get(ctx, types.NamespacedName{Namespace: "ns-a", Name: "demo-cache-indexer"}, &appsv1.Deployment{}); !apierrors.IsNotFound(err) {
+		t.Fatalf("expected cache-indexer deployment deleted when disabled via annotation, got err=%v", err)
+	}
+	// Singleton SA is shared: disable should prune this owner's ref, not break reconcile.
+	if err := cl.Get(ctx, types.NamespacedName{Namespace: "ns-a", Name: componentControllerSAName(cacheIndexerComponent)}, &corev1.ServiceAccount{}); err != nil {
+		t.Fatalf("expected singleton cache-indexer SA removed after last owner disabled: %v", err)
+	}
+}
+
+func TestReconcileWorkloadsAndRBAC_DirectLWSStopNotViaAnnotation(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := rbacTestScheme(t)
+	insvc := &infernexv1alpha1.InferNexService{
+		ObjectMeta: metav1.ObjectMeta{Name: "demo", Namespace: "ns-a"},
+		Spec: infernexv1alpha1.InferNexServiceSpec{
+			Engine: &infernexv1alpha1.InferenceEngineSpec{
+				InferenceEngineWorkloadSpec: infernexv1alpha1.InferenceEngineWorkloadSpec{
+					Template:              testTemplate("engine:v1", 8000),
+					DataParallelSize:      ptr.To(int32(2)),
+					DataParallelSizeLocal: ptr.To(int32(1)),
+				},
+			},
+		},
+	}
+	insvc.Annotations = map[string]string{kserveStopAnnotationKey: "true"}
+	cl := fake.NewClientBuilder().WithScheme(s).WithObjects(insvc, platformAggregateConfig()).Build()
+	r := &InferNexServiceReconciler{Client: cl, Scheme: s, TemplateNamespace: "tpl-ns"}
+
+	if _, _, _, err := r.reconcileWorkloadsAndRBAC(ctx, insvc); err != nil {
+		t.Fatalf("reconcileWorkloadsAndRBAC: %v", err)
+	}
+	if err := cl.Get(ctx, types.NamespacedName{Namespace: "ns-a", Name: "demo-engine-aggregate"}, &lwsv1.LeaderWorkerSet{}); err != nil {
+		t.Fatalf("direct insvc must not honor stop annotation; expected LWS created, got err=%v", err)
 	}
 }
 
