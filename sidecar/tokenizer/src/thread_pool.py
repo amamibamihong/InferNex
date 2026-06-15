@@ -41,7 +41,20 @@ def available_cpu_count() -> int:
     return os.cpu_count() or 1
 
 
-def resolve_thread_pool_size(env: Mapping[str, str] | None = None) -> int:
+def resolve_thread_pool_size(
+    env: Mapping[str, str] | None = None,
+    override: int | None = None,
+) -> int:
+    """Resolve the worker count with precedence: explicit override > env > default.
+
+    The override is the CLI ``--thread-pool-size`` value; the env var is
+    ``TOKENIZER_THREAD_POOL_SIZE``; the default scales with detected CPUs.
+    """
+    if override is not None:
+        if override < 1:
+            raise ValueError("thread pool size must be at least 1")
+        return override
+
     env = env or os.environ
     configured = env.get(THREAD_POOL_SIZE_ENV)
     if configured:
@@ -59,9 +72,9 @@ def resolve_thread_pool_size(env: Mapping[str, str] | None = None) -> int:
     )
 
 
-def create_thread_pool() -> ThreadPoolExecutor:
+def create_thread_pool(max_workers: int | None = None) -> ThreadPoolExecutor:
     return ThreadPoolExecutor(
-        max_workers=resolve_thread_pool_size(),
+        max_workers=resolve_thread_pool_size(override=max_workers),
         thread_name_prefix="tokenizer",
     )
 

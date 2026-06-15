@@ -27,7 +27,7 @@ from core import TokenizerService
 from providers import ResolvedTokenizer
 from proto import tokenizer_pb2_grpc as pb_grpc
 from render import RenderSettings, create_vllm_render_client
-from thread_pool import create_thread_pool
+from thread_pool import THREAD_POOL_SIZE_ENV, create_thread_pool
 from transport.grpc_service import TokenizationServiceServicer
 
 DEFAULT_SOCKET_PATH = "/var/run/hermes/tokenizer.sock"
@@ -44,6 +44,16 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--socket-path", default=DEFAULT_SOCKET_PATH)
     parser.add_argument("--max-message-size", type=int, default=DEFAULT_MAX_MESSAGE_SIZE)
     parser.add_argument("--log-level", default="INFO")
+    parser.add_argument(
+        "--thread-pool-size",
+        type=int,
+        default=None,
+        help=(
+            "Worker threads for tokenization offloaded via asyncio.to_thread "
+            "(direct tokenize/encode/chat-template paths). Overrides the "
+            f"{THREAD_POOL_SIZE_ENV} env var; defaults to min(cpu*2, 32)."
+        ),
+    )
     parser.add_argument("--render-tokenizer", default="")
     parser.add_argument("--render-chat-template", default="")
     parser.add_argument(
@@ -71,8 +81,11 @@ def build_render_factory(args: argparse.Namespace) -> Callable[[ResolvedTokenize
     return lambda resolved_tokenizer: create_vllm_render_client(resolved_tokenizer, settings)
 
 
-def configure_default_executor(loop: asyncio.AbstractEventLoop) -> ThreadPoolExecutor:
-    executor = create_thread_pool()
+def configure_default_executor(
+    loop: asyncio.AbstractEventLoop,
+    thread_pool_size: int | None = None,
+) -> ThreadPoolExecutor:
+    executor = create_thread_pool(thread_pool_size)
     loop.set_default_executor(executor)
     return executor
 
@@ -85,7 +98,7 @@ async def serve(args: argparse.Namespace) -> None:
     with contextlib.suppress(FileNotFoundError):
         socket_path.unlink()
 
-    configure_default_executor(asyncio.get_running_loop())
+    configure_default_executor(asyncio.get_running_loop(), args.thread_pool_size)
 
     server = grpc.aio.server(
         options=[

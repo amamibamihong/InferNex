@@ -99,7 +99,9 @@ class GrpcServiceTests(IsolatedAsyncioTestCase):
         self.assertEqual(raised.exception.code, grpc.StatusCode.INVALID_ARGUMENT)
         self.assertIn("unsupported URI scheme", raised.exception.details)
 
-    async def test_initialize_performs_chat_warmup_before_returning(self) -> None:
+    async def test_initialize_warmup_uses_direct_tokenization(self) -> None:
+        # The plain-text chat warmup is tokenized directly off the render path,
+        # so the vLLM render client is never invoked during initialize.
         render_client = _CapturingRenderClient()
         with tempfile.TemporaryDirectory() as cache_dir:
             tokenizer = _build_service(
@@ -114,12 +116,7 @@ class GrpcServiceTests(IsolatedAsyncioTestCase):
             )
 
         self.assertEqual(response.model, REAL_MODEL_ID)
-        self.assertEqual(len(render_client.chat_requests), 1)
-        self.assertEqual(render_client.chat_requests[0].model, REAL_MODEL_ID)
-        self.assertEqual(len(render_client.chat_requests[0].messages), 1)
-        self.assertEqual(render_client.chat_requests[0].messages[0].role, "user")
-        self.assertEqual(render_client.chat_requests[0].messages[0].content, "warmup")
-        self.assertTrue(render_client.chat_requests[0].add_generation_prompt)
+        self.assertEqual(len(render_client.chat_requests), 0)
 
     async def test_initialize_offloads_blocking_work_from_event_loop(self) -> None:
         class SlowInitializeTokenizer:
@@ -213,7 +210,9 @@ class GrpcServiceTests(IsolatedAsyncioTestCase):
         self.assertEqual(list(first.result.token_ids), [1, 2, 3])
         self.assertEqual(list(second.result.token_ids), [1, 2, 3])
 
-    async def test_render_completion_returns_proto_result(self) -> None:
+    async def test_render_completion_plain_text_tokenizes_directly(self) -> None:
+        # Plain-text completions bypass the vLLM render client and tokenize
+        # directly off the event loop; token IDs match a direct encode.
         with tempfile.TemporaryDirectory() as cache_dir:
             tokenizer = _build_service(cache_dir=cache_dir)
             servicer = TokenizationServiceServicer(tokenizer)
@@ -222,12 +221,16 @@ class GrpcServiceTests(IsolatedAsyncioTestCase):
                 pb.InitializeRequest(model=REAL_MODEL_ID),
                 FakeContext(),
             )
+            expected = tokenizer.tokenize(
+                model=REAL_MODEL_ID, prompt=REAL_PROMPT, add_special_tokens=False
+            ).token_ids
             response = await servicer.RenderCompletion(
                 pb.RenderCompletionRequest(model=REAL_MODEL_ID, prompt_text=REAL_PROMPT),
                 FakeContext(),
             )
 
-            self.assertEqual(list(response.result.token_ids), [101, 102, 103])
+            self.assertEqual(list(response.result.token_ids), list(expected))
+            self.assertTrue(response.result.token_ids)
 
     async def test_render_completion_accepts_prompt_token_ids(self) -> None:
         render_client = _CapturingRenderClient()
@@ -377,7 +380,9 @@ class GrpcServiceTests(IsolatedAsyncioTestCase):
         self.assertEqual(raised.exception.code, grpc.StatusCode.INVALID_ARGUMENT)
         self.assertIn("model cannot be empty", raised.exception.details)
 
-    async def test_render_chat_completion_returns_proto_result_real_flow(self) -> None:
+    async def test_render_chat_completion_plain_text_tokenizes_directly(self) -> None:
+        # Plain-text chat bypasses the vLLM render client and tokenizes through
+        # the tokenizer chat template directly; token IDs match that template.
         with tempfile.TemporaryDirectory() as cache_dir:
             tokenizer = _build_service(cache_dir=cache_dir)
             servicer = TokenizationServiceServicer(tokenizer)
@@ -394,7 +399,39 @@ class GrpcServiceTests(IsolatedAsyncioTestCase):
                 FakeContext(),
             )
 
-            self.assertEqual(list(response.result.token_ids), [201, 202, 203])
+            expected = tokenizer._provider.apply_chat_template(
+                [{"role": "user", "content": REAL_PROMPT}],
+                add_generation_prompt=False,
+            )
+            self.assertEqual(list(response.result.token_ids), list(expected))
+            self.assertTrue(response.result.token_ids)
+
+    async def test_render_chat_with_tools_uses_render_client(self) -> None:
+        # Tool-calling chat is not a plain-text request, so it still flows
+        # through the vLLM render client for tokenization fidelity.
+        render_client = _CapturingRenderClient()
+        with tempfile.TemporaryDirectory() as cache_dir:
+            tokenizer = _build_service(
+                cache_dir=cache_dir,
+                render_factory=lambda resolved: render_client,
+            )
+            servicer = TokenizationServiceServicer(tokenizer)
+
+            await servicer.Initialize(
+                pb.InitializeRequest(model=REAL_MODEL_ID),
+                FakeContext(),
+            )
+            response = await servicer.RenderChatCompletion(
+                pb.RenderChatCompletionRequest(
+                    model=REAL_MODEL_ID,
+                    messages=[pb.ChatMessage(role="user", content=REAL_PROMPT)],
+                    tools_json='[{"type":"function","function":{"name":"f"}}]',
+                ),
+                FakeContext(),
+            )
+
+            self.assertEqual(list(response.result.token_ids), [401, 402, 403])
+            self.assertEqual(len(render_client.chat_requests), 1)
 
     async def test_render_chat_completion_invalid_json_maps_to_invalid_argument(self) -> None:
         invalid_requests = (

@@ -31,11 +31,18 @@ class _FakeLoop:
 
 def test_configure_default_executor_installs_tokenizer_thread_pool(monkeypatch) -> None:
     executor = ThreadPoolExecutor(max_workers=1)
-    monkeypatch.setattr(app, "create_thread_pool", lambda: executor)
+    captured: dict[str, int | None] = {}
+
+    def fake_create_thread_pool(max_workers: int | None = None) -> ThreadPoolExecutor:
+        captured["max_workers"] = max_workers
+        return executor
+
+    monkeypatch.setattr(app, "create_thread_pool", fake_create_thread_pool)
     loop = _FakeLoop()
 
-    configured = app.configure_default_executor(loop)
+    configured = app.configure_default_executor(loop, 5)
 
     assert configured is executor
     assert loop.default_executor is executor
+    assert captured["max_workers"] == 5
     executor.shutdown(wait=True)
