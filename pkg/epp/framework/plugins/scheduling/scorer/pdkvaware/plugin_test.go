@@ -198,6 +198,53 @@ func TestScoreCalculatesExpectedGroupScore(t *testing.T) {
 	}
 }
 
+// TestScoreNormalizesQueueAcrossGroups guards against per-group queue
+// normalization. With one prefill pod per group (1P1D), a group-local max makes
+// every busy pod its own max, so queue badness collapses to 1.0 and two groups
+// with different queue depths become indistinguishable. Pool-wide normalization
+// keeps them comparable: the shallower queue must score strictly better.
+func TestScoreNormalizesQueueAcrossGroups(t *testing.T) {
+	leaderShallow := newTestEndpoint("leader-shallow", 0, 0, 0)
+	leaderDeep := newTestEndpoint("leader-deep", 0, 0, 0)
+	prefillShallow := newTestEndpoint("prefill-shallow", 2, 0, 0)
+	prefillDeep := newTestEndpoint("prefill-deep", 10, 0, 0)
+	decodeShallow := newTestEndpoint("decode-shallow", 0, 0, 0)
+	decodeDeep := newTestEndpoint("decode-deep", 0, 0, 0)
+	pdgroup.Set(leaderShallow, &pdgroup.Info{
+		GroupID:     "group-shallow",
+		PrefillPods: []fwkscheduling.ScoredEndpoint{{Endpoint: prefillShallow, Score: 0}},
+		DecodePods:  []fwkscheduling.ScoredEndpoint{{Endpoint: decodeShallow, Score: 0}},
+	})
+	pdgroup.Set(leaderDeep, &pdgroup.Info{
+		GroupID:     "group-deep",
+		PrefillPods: []fwkscheduling.ScoredEndpoint{{Endpoint: prefillDeep, Score: 0}},
+		DecodePods:  []fwkscheduling.ScoredEndpoint{{Endpoint: decodeDeep, Score: 0}},
+	})
+
+	// Only the prefill queue signal drives the group score (decode score weight 0).
+	scorer := New("pd-kv", Config{
+		PrefillQueueWeight: 1,
+		DecodeQueueWeight:  1,
+		PrefillScoreWeight: 1,
+		DecodeScoreWeight:  0,
+	})
+	scores := scorer.Score(
+		context.Background(),
+		fwkscheduling.NewCycleState(),
+		nil,
+		[]fwkscheduling.Endpoint{leaderShallow, leaderDeep},
+	)
+	// Pool-wide max queue = 10. Shallow badness = 2/10 = 0.2 → score 0.8.
+	// Deep badness = 10/10 = 1.0 → score 0.0. Per-group normalization would tie
+	// both at 1.0 → score 0.0.
+	testutil.AssertFloatClose(t, scores[leaderShallow], 0.8)
+	testutil.AssertFloatClose(t, scores[leaderDeep], 0.0)
+	if scores[leaderShallow] <= scores[leaderDeep] {
+		t.Fatalf("expected shallow-queue group to outscore deep-queue group, got %v vs %v",
+			scores[leaderShallow], scores[leaderDeep])
+	}
+}
+
 func TestScoreRandomizesEqualPDMembers(t *testing.T) {
 	leader := newTestEndpoint("leader-equal", 0, 0, 0)
 	prefillFirst := newTestEndpoint("prefill-first", 2, 20, 1)

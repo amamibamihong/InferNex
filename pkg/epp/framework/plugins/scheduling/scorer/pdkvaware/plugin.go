@@ -122,6 +122,7 @@ func (s *PDKVCacheAwareScorer) Score(
 	_ = state
 	_ = request
 	scores := make(map[fwkscheduling.Endpoint]float64, len(pods))
+	limits := score.CollectPDLimits(pods)
 
 	for _, endpoint := range pods {
 		info, ok := pdgroup.GetDirect(endpoint)
@@ -133,6 +134,7 @@ func (s *PDKVCacheAwareScorer) Score(
 			s.prefillWeights(),
 			s.decodeWeights(),
 			s.groupWeights(),
+			limits,
 			s.nextRandIntn,
 		)
 		if !ok {

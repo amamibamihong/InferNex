@@ -81,6 +81,27 @@ type DecodeLimits struct {
 	MaxInflight float64
 }
 
+// PrefillLimits carries the per-cycle maxima used to normalize prefill scoring.
+type PrefillLimits struct {
+	// MaxQueue is the maximum observed waiting queue size among prefill pods.
+	MaxQueue int
+	// MaxInflight is the maximum observed tracked inflight token count among prefill pods.
+	MaxInflight float64
+}
+
+// PDLimits carries the pool-wide maxima used to normalize PD group scoring.
+// Prefill and decode pools are normalized independently. The maxima are gathered
+// across every group's members (see CollectPDLimits), not per group, so
+// queue/inflight badness stays comparable across groups. A per-group denominator
+// collapses to a binary busy/idle flag in 1P1D topologies, where each pool's lone
+// member is always its own max.
+type PDLimits struct {
+	// Prefill carries the pool-wide prefill normalization maxima.
+	Prefill PrefillLimits
+	// Decode carries the pool-wide decode normalization maxima.
+	Decode DecodeLimits
+}
+
 // GroupWeights describes GroupWeights data used by Hermes Router.
 type GroupWeights struct {
 	// PrefillScoreWeight stores the PrefillScoreWeight value.
@@ -142,12 +163,18 @@ func AggregateBadness(
 	return badness
 }
 
-// PDGroup provides the exported PDGroup operation.
+// PDGroup scores a single PD group and records its best prefill/decode members.
+//
+// limits carries pool-wide queue/inflight maxima gathered across every group via
+// CollectPDLimits. Normalizing against the pool — rather than the group's own
+// members — keeps each group's queue/inflight badness comparable to other groups
+// so cross-group ranking stays meaningful in 1P1D topologies.
 func PDGroup(
 	info *pdgroup.Info,
 	prefillWeights PrefillWeights,
 	decodeWeights DecodeWeights,
 	groupWeights GroupWeights,
+	limits PDLimits,
 	nextRandIntn func(int) int,
 ) (float64, *pdgroup.Info, bool) {
 	updated := pdgroup.Clone(info)
@@ -155,27 +182,18 @@ func PDGroup(
 		return 0, updated, false
 	}
 
-	maxPrefillQueue := MaxWaitingQueueFromScored(updated.PrefillPods)
-	maxPrefillInflight := MaxInflightTokensFromScored(updated.PrefillPods)
 	bestPrefill, bestPrefillBadness := SelectBestPrefill(
 		updated.PrefillPods,
-		maxPrefillQueue,
-		maxPrefillInflight,
+		limits.Prefill.MaxQueue,
+		limits.Prefill.MaxInflight,
 		prefillWeights,
 		nextRandIntn,
 	)
 	updated.SelectedPrefillPod = bestPrefill
 
-	maxDecodeRunning := MaxRunningRequests(updated.DecodePods)
-	maxDecodeQueue := MaxWaitingQueueFromScored(updated.DecodePods)
-	maxDecodeInflight := MaxInflightTokensFromScored(updated.DecodePods)
 	bestDecode, bestDecodeBadness := SelectBestDecode(
 		updated.DecodePods,
-		DecodeLimits{
-			MaxRunning:  maxDecodeRunning,
-			MaxQueue:    maxDecodeQueue,
-			MaxInflight: maxDecodeInflight,
-		},
+		limits.Decode,
 		decodeWeights,
 		nextRandIntn,
 	)
@@ -186,6 +204,44 @@ func PDGroup(
 		{Name: "decode", Weight: groupWeights.DecodeScoreWeight, Badness: bestDecodeBadness},
 	})
 	return FromBadness(groupBadness), updated, true
+}
+
+// CollectPDLimits gathers pool-wide prefill/decode normalization maxima across
+// every PD group represented in pods. Endpoints without group metadata are
+// skipped. Feeding the result to PDGroup keeps queue/inflight badness comparable
+// across groups; see PDLimits.
+func CollectPDLimits(pods []fwkscheduling.Endpoint) PDLimits {
+	limits := PDLimits{}
+	for _, endpoint := range pods {
+		info, ok := pdgroup.GetDirect(endpoint)
+		if !ok {
+			continue
+		}
+		accumulatePrefillLimits(&limits.Prefill, info.PrefillPods)
+		accumulateDecodeLimits(&limits.Decode, info.DecodePods)
+	}
+	return limits
+}
+
+func accumulatePrefillLimits(limits *PrefillLimits, pods []fwkscheduling.ScoredEndpoint) {
+	if queue := MaxWaitingQueueFromScored(pods); queue > limits.MaxQueue {
+		limits.MaxQueue = queue
+	}
+	if inflight := MaxInflightTokensFromScored(pods); inflight > limits.MaxInflight {
+		limits.MaxInflight = inflight
+	}
+}
+
+func accumulateDecodeLimits(limits *DecodeLimits, pods []fwkscheduling.ScoredEndpoint) {
+	if running := MaxRunningRequests(pods); running > limits.MaxRunning {
+		limits.MaxRunning = running
+	}
+	if queue := MaxWaitingQueueFromScored(pods); queue > limits.MaxQueue {
+		limits.MaxQueue = queue
+	}
+	if inflight := MaxInflightTokensFromScored(pods); inflight > limits.MaxInflight {
+		limits.MaxInflight = inflight
+	}
 }
 
 // SelectBestPrefill provides the exported SelectBestPrefill operation.

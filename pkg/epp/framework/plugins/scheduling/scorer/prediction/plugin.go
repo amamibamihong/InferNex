@@ -204,8 +204,9 @@ func (s *Scorer) Score(
 	}
 	scores := make(map[fwkscheduling.Endpoint]float64, len(pods))
 	aggregatePods := aggregateEndpoints(pods)
-	aggregateMaxQueue := maxWaitingQueue(aggregatePods)
+	aggregateMaxQueue := score.MaxWaitingQueue(aggregatePods)
 	aggregateMaxInflight := score.MaxInflightTokens(aggregatePods)
+	pdLimits := score.CollectPDLimits(pods)
 	missingAggregatePredictions := countMissingAggregatePredictions(aggregatePods)
 	aggregateUsePredictions := s.predictionsActive() && missingAggregatePredictions == 0
 	if s.predictionsActive() && missingAggregatePredictions > 0 {
@@ -218,7 +219,7 @@ func (s *Scorer) Score(
 
 	for _, endpoint := range pods {
 		if info, ok := pdgroup.GetDirect(endpoint); ok {
-			groupScore, updated := s.scoreGroup(logger, info)
+			groupScore, updated := s.scoreGroup(logger, info, pdLimits)
 			pdgroup.SetOwned(endpoint, updated)
 			if endpoint != nil {
 				scores[endpoint] = groupScore
@@ -236,7 +237,7 @@ func (s *Scorer) Score(
 	return scores
 }
 
-func (s *Scorer) scoreGroup(logger logr.Logger, info *pdgroup.Info) (float64, *pdgroup.Info) {
+func (s *Scorer) scoreGroup(logger logr.Logger, info *pdgroup.Info, limits score.PDLimits) (float64, *pdgroup.Info) {
 	updated := pdgroup.Clone(info)
 	if err := pdgroup.Validate(updated); err != nil {
 		logger.V(logutil.DEFAULT).Info(
@@ -260,7 +261,7 @@ func (s *Scorer) scoreGroup(logger logr.Logger, info *pdgroup.Info) (float64, *p
 		hasMetrics,
 	)
 	if s.predictionsActive() && inspection.PredictionsAvailable() {
-		return s.predictedGroupScore(updated)
+		return s.predictedGroupScore(updated, limits)
 	}
 	if s.predictionsActive() && inspection.HasMissingPredictions() {
 		logger.V(logutil.DEFAULT).Info(
@@ -278,14 +279,14 @@ func (s *Scorer) scoreGroup(logger logr.Logger, info *pdgroup.Info) (float64, *p
 			"missingDecodeMetrics", inspection.MissingDecodeMetrics,
 		)
 	}
-	return s.scoreFallbackGroup(updated)
+	return s.scoreFallbackGroup(updated, limits)
 }
 
-func (s *Scorer) predictedGroupScore(info *pdgroup.Info) (float64, *pdgroup.Info) {
+func (s *Scorer) predictedGroupScore(info *pdgroup.Info, limits score.PDLimits) (float64, *pdgroup.Info) {
 	bestPrefill, bestPrefillBadness := s.bestByPredictedTTFT(info.PrefillPods)
 	bestDecode, bestDecodeBadness := s.bestByPredictedTPOT(info.DecodePods)
 	if bestPrefill == nil || bestDecode == nil {
-		return s.scoreFallbackGroup(info)
+		return s.scoreFallbackGroup(info, limits)
 	}
 	info.SelectedPrefillPod = bestPrefill
 	info.SelectedDecodePod = bestDecode
@@ -297,15 +298,13 @@ func (s *Scorer) predictedGroupScore(info *pdgroup.Info) (float64, *pdgroup.Info
 	return score.FromBadness(groupBadness), info
 }
 
-func (s *Scorer) scoreFallbackGroup(info *pdgroup.Info) (float64, *pdgroup.Info) {
-	maxPrefillQueue := maxWaitingQueueFromScored(info.PrefillPods)
-	maxPrefillInflight := score.MaxInflightTokensFromScored(info.PrefillPods)
-	bestPrefill, bestPrefillBadness := s.bestPrefillFallback(info.PrefillPods, maxPrefillQueue, maxPrefillInflight)
+func (s *Scorer) scoreFallbackGroup(info *pdgroup.Info, limits score.PDLimits) (float64, *pdgroup.Info) {
+	bestPrefill, bestPrefillBadness := s.bestPrefillFallback(
+		info.PrefillPods, limits.Prefill.MaxQueue, limits.Prefill.MaxInflight)
 	info.SelectedPrefillPod = bestPrefill
 
-	maxDecodeQueue := maxWaitingQueueFromScored(info.DecodePods)
-	maxDecodeInflight := score.MaxInflightTokensFromScored(info.DecodePods)
-	bestDecode, bestDecodeBadness := s.bestDecodeFallback(info.DecodePods, maxDecodeQueue, maxDecodeInflight)
+	bestDecode, bestDecodeBadness := s.bestDecodeFallback(
+		info.DecodePods, limits.Decode.MaxQueue, limits.Decode.MaxInflight)
 	info.SelectedDecodePod = bestDecode
 
 	groupBadness, _ := score.WeightedBadness([]score.Signal{
@@ -505,28 +504,6 @@ func endpointPrediction(endpoint fwkscheduling.Endpoint) (*latencyattr.LatencyPr
 func hasMetrics(endpoint fwkscheduling.Endpoint) bool {
 	_, ok := score.EndpointMetrics(endpoint)
 	return ok
-}
-
-func maxWaitingQueue(pods []fwkscheduling.Endpoint) int {
-	maxQueue := 0
-	for _, endpoint := range pods {
-		metrics := endpoint.GetMetrics()
-		if metrics != nil && metrics.WaitingQueueSize > maxQueue {
-			maxQueue = metrics.WaitingQueueSize
-		}
-	}
-	return maxQueue
-}
-
-func maxWaitingQueueFromScored(pods []fwkscheduling.ScoredEndpoint) int {
-	maxQueue := 0
-	for _, pod := range pods {
-		metrics := score.ZeroMetrics(pod.Endpoint)
-		if metrics.WaitingQueueSize > maxQueue {
-			maxQueue = metrics.WaitingQueueSize
-		}
-	}
-	return maxQueue
 }
 
 func groupIDLogValue(info *pdgroup.Info) string {

@@ -17,6 +17,7 @@ import (
 	"math/rand"
 	"testing"
 
+	"hermes-router/pkg/epp/internal/pdgroup"
 	"hermes-router/pkg/epp/internal/testutil"
 
 	fwkscheduling "sigs.k8s.io/gateway-api-inference-extension/pkg/epp/framework/interface/scheduling"
@@ -246,6 +247,41 @@ func TestSelectBestDecodeRandomizesEqualBadness(t *testing.T) {
 	}
 	if want := DecodeBadness(second.Endpoint, 4, 3, 0, weights); badness != want {
 		t.Fatalf("expected badness %v, got %v", want, badness)
+	}
+}
+
+func TestCollectPDLimitsUsesPoolWideMaxima(t *testing.T) {
+	leaderA := testutil.NewEndpoint("leader-a", "10.0.40.1", testutil.TestInferencePort, nil)
+	leaderB := testutil.NewEndpoint("leader-b", "10.0.40.2", testutil.TestInferencePort, nil)
+	bare := testutil.NewEndpoint("bare", "10.0.40.3", testutil.TestInferencePort, nil)
+
+	prefillA := testutil.NewScoredEndpoint("prefill-a", "10.0.41.1", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Waiting: 2}, nil)
+	decodeA := testutil.NewScoredEndpoint("decode-a", "10.0.42.1", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Waiting: 4, Running: 3}, nil)
+	prefillB := testutil.NewScoredEndpoint("prefill-b", "10.0.41.2", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Waiting: 10}, nil)
+	decodeB := testutil.NewScoredEndpoint("decode-b", "10.0.42.2", testutil.TestInferencePort, testutil.ScoredEndpointMetrics{Waiting: 1, Running: 7}, nil)
+
+	pdgroup.Set(leaderA, &pdgroup.Info{
+		GroupID:     "group-a",
+		PrefillPods: []fwkscheduling.ScoredEndpoint{prefillA},
+		DecodePods:  []fwkscheduling.ScoredEndpoint{decodeA},
+	})
+	pdgroup.Set(leaderB, &pdgroup.Info{
+		GroupID:     "group-b",
+		PrefillPods: []fwkscheduling.ScoredEndpoint{prefillB},
+		DecodePods:  []fwkscheduling.ScoredEndpoint{decodeB},
+	})
+
+	// The bare endpoint carries no group metadata and must be skipped.
+	limits := CollectPDLimits([]fwkscheduling.Endpoint{leaderA, bare, leaderB})
+
+	if limits.Prefill.MaxQueue != 10 {
+		t.Fatalf("expected pool-wide prefill max queue 10, got %d", limits.Prefill.MaxQueue)
+	}
+	if limits.Decode.MaxQueue != 4 {
+		t.Fatalf("expected pool-wide decode max queue 4, got %d", limits.Decode.MaxQueue)
+	}
+	if limits.Decode.MaxRunning != 7 {
+		t.Fatalf("expected pool-wide decode max running 7, got %d", limits.Decode.MaxRunning)
 	}
 }
 
