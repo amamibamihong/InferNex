@@ -28,9 +28,6 @@ TARGET_TPOT = "tpot"
 MODE_AGGREGATE = "aggregate"
 MODE_DISAGG = "disagg"
 
-QUEUE_QUEUED = "queued"
-QUEUE_NO_QUEUE = "no_queue"
-
 DIRECT_FEATURE_COLUMNS = [
     "inputTokenLength",
     "prefixCacheScore",
@@ -48,25 +45,59 @@ DERIVED_FEATURE_COLUMNS = [
     "prefixCacheBucket",
     "queueBucket",
     "kvCacheUsageBucket",
+    # isQueued gives tree models a clean 0/1 split between idle and queued
+    # regimes so they need not rediscover that boundary from numRequestWaiting.
+    "isQueued",
 ]
 
-FEATURE_COLUMNS = DIRECT_FEATURE_COLUMNS + DERIVED_FEATURE_COLUMNS
+ALL_FEATURE_COLUMNS = DIRECT_FEATURE_COLUMNS + DERIVED_FEATURE_COLUMNS
 
+# TTFT keeps the full feature set. TPOT drops prefill/prefix-cache-only signals:
+# per-token decode latency does not depend on the prefix-cache hit, so feeding
+# those columns to a TPOT model only adds spurious split dimensions. This mirrors
+# the GIE latencypredictor, which gives TTFT and TPOT distinct feature sets.
+TPOT_EXCLUDED_COLUMNS = {"prefixCacheScore", "effectiveInputTokens", "prefixCacheBucket"}
+TTFT_FEATURE_COLUMNS = list(ALL_FEATURE_COLUMNS)
+TPOT_FEATURE_COLUMNS = [column for column in ALL_FEATURE_COLUMNS if column not in TPOT_EXCLUDED_COLUMNS]
+
+# Queue state is now an in-model feature (numRequestWaiting / isQueued) rather
+# than a slot dimension, so one model per (mode, target) spans both regimes.
 SLOTS = [
-    "aggregate_ttft_queued",
-    "aggregate_ttft_no_queue",
-    "aggregate_tpot_queued",
-    "aggregate_tpot_no_queue",
-    "disagg_ttft_queued",
-    "disagg_ttft_no_queue",
-    "disagg_tpot_queued",
-    "disagg_tpot_no_queue",
+    "aggregate_ttft",
+    "aggregate_tpot",
+    "disagg_ttft",
+    "disagg_tpot",
 ]
 
+# Monotone direction for strong-semantic features only (+1 increasing, -1
+# decreasing). Load/utilization features (numRequestRunning, inflightTokens,
+# *Utilization, kvCacheUsage*) are intentionally left unconstrained: batching and
+# cache-locality effects can make their local relationship with latency
+# non-monotonic, so a hard constraint there would hurt rather than denoise.
+MONOTONE_DIRECTION = {
+    "numRequestWaiting": 1,
+    "isQueued": 1,
+    "queueBucket": 1,
+    "inputTokenLength": 1,
+    "effectiveInputTokens": 1,
+    "prefixCacheScore": -1,
+    "prefixCacheBucket": -1,
+}
 
-def queue_family(num_request_waiting: int) -> str:
-    return QUEUE_QUEUED if num_request_waiting > 0 else QUEUE_NO_QUEUE
+
+def slot_name(mode: str, target: str) -> str:
+    return f"{mode}_{target}"
 
 
-def slot_name(mode: str, target: str, num_request_waiting: int) -> str:
-    return f"{mode}_{target}_{queue_family(num_request_waiting)}"
+def columns_for_slot(slot: str) -> list[str]:
+    """Return the feature columns a slot's model is trained and served on."""
+    if slot.endswith(f"_{TARGET_TPOT}"):
+        return TPOT_FEATURE_COLUMNS
+    if slot.endswith(f"_{TARGET_TTFT}"):
+        return TTFT_FEATURE_COLUMNS
+    raise ValueError(f"unknown slot {slot!r}")
+
+
+def monotone_constraints_for(columns: list[str]) -> tuple[int, ...]:
+    """Per-column monotone constraints aligned to `columns` order (0 = free)."""
+    return tuple(MONOTONE_DIRECTION.get(column, 0) for column in columns)

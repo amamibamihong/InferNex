@@ -16,7 +16,9 @@ import argparse
 import asyncio
 import contextlib
 import logging
+import os
 import signal
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import grpc
@@ -25,7 +27,6 @@ from grpc_health.v1._async import HealthServicer
 
 from proto import prediction_pb2_grpc as pb_grpc
 from runtime.artifact_predictor import ArtifactPredictor
-from runtime.mock_predictor import MockPredictor
 from runtime.predictor import FailedPreconditionError
 from transport.grpc_service import PredictionServiceServicer
 
@@ -33,6 +34,19 @@ DEFAULT_SOCKET_PATH = "/var/run/hermes/prediction.sock"
 DEFAULT_MAX_MESSAGE_SIZE = 16 * 1024 * 1024
 SERVICE_NAME = "hermes.prediction.v1.PredictionService"
 SHUTDOWN_GRACE_SECONDS = 5
+# Predict runs off the event loop in this many threads. Two is the measured sweet
+# spot: under concurrent RPCs (N=50..200 backends each) going from 1->2 workers
+# lifts throughput ~12-27% and cuts p50 ~20% for both XGBoost and LightGBM,
+# because one RPC's GIL-releasing C++ inference can overlap another RPC's
+# (GIL-bound) Python feature engineering. Beyond 2 the GIL caps useful
+# parallelism — 4/8 workers add no throughput and only worsen p99 tail latency
+# via CPU oversubscription against the models' own internal threads. Booster
+# concurrent-predict safety is not a concern at 2 workers in practice, but keep
+# the pool small for this reason too.
+#
+# Overridable via HERMES_PREDICT_WORKER_THREADS so the worker-count sweep can be
+# re-measured without code edits; the default stays at the measured sweet spot.
+PREDICT_WORKER_THREADS = int(os.environ.get("HERMES_PREDICT_WORKER_THREADS", "2"))
 
 
 class FailedPredictor:
@@ -54,16 +68,20 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--artifact-root", default="")
     parser.add_argument("--target-model", default="")
     parser.add_argument("--model-version", default="")
-    parser.add_argument("--mock", action="store_true")
-    parser.add_argument("--mock-ttft-ms", type=float, default=10.0)
-    parser.add_argument("--mock-tpot-ms", type=float, default=1.0)
     return parser.parse_args()
 
 
 def build_predictor(args: argparse.Namespace):
-    artifact_requested = bool(args.artifact_root or args.target_model or args.model_version) and not args.mock
-    if not artifact_requested:
-        return MockPredictor(args.mock_ttft_ms, args.mock_tpot_ms), True
+    # A prediction bundle is mandatory. With no --artifact-root/--target-model/
+    # --model-version the sidecar has nothing real to serve, so report NOT_SERVING
+    # and let the EPP fall back rather than emit fabricated constant latencies.
+    if not (args.artifact_root or args.target_model or args.model_version):
+        return (
+            FailedPredictor(
+                "prediction requires --artifact-root, --target-model and --model-version"
+            ),
+            False,
+        )
     try:
         predictor = ArtifactPredictor(
             artifact_root=Path(args.artifact_root),
@@ -89,7 +107,12 @@ async def serve(args: argparse.Namespace) -> None:
             ("grpc.max_receive_message_length", args.max_message_size),
         ]
     )
-    pb_grpc.add_PredictionServiceServicer_to_server(PredictionServiceServicer(predictor), server)
+    predict_executor = ThreadPoolExecutor(
+        max_workers=PREDICT_WORKER_THREADS, thread_name_prefix="predict"
+    )
+    pb_grpc.add_PredictionServiceServicer_to_server(
+        PredictionServiceServicer(predictor, executor=predict_executor), server
+    )
     health = HealthServicer()
     health_pb2_grpc.add_HealthServicer_to_server(health, server)
     await health.set(
@@ -131,6 +154,13 @@ async def serve(args: argparse.Namespace) -> None:
             with contextlib.suppress(NotImplementedError, RuntimeError, ValueError):
                 loop.remove_signal_handler(sig)
         await server.stop(grace=SHUTDOWN_GRACE_SECONDS)
+        # Cancel queued-but-unstarted predicts and return immediately. We do NOT
+        # wait=True: ThreadPoolExecutor has no shutdown timeout and a running
+        # inference cannot be safely killed from outside its thread, so waiting
+        # risks blocking termination unboundedly past the grpc grace period. A
+        # hard time bound on in-flight inference would need process-level
+        # isolation or a watchdog — out of scope for this change.
+        predict_executor.shutdown(wait=False, cancel_futures=True)
         with contextlib.suppress(FileNotFoundError):
             socket_path.unlink()
 

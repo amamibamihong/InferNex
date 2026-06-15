@@ -47,6 +47,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--holdout-ratio", type=float, default=DEFAULT_HOLDOUT_RATIO)
     parser.add_argument("--bucket-cap", type=int, default=DEFAULT_BUCKET_CAP)
     parser.add_argument(
+        "--enable-monotone-constraints",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Apply schema-defined monotone constraints to strong-semantic features (default on).",
+    )
+    parser.add_argument(
         "--hyperparams",
         default="{}",
         help=(
@@ -86,6 +92,7 @@ def main() -> None:
             holdout_ratio=args.holdout_ratio,
             bucket_cap=args.bucket_cap,
             hyperparams=hyperparams,
+            enable_monotone_constraints=args.enable_monotone_constraints,
         ),
     )
     print(bundle)

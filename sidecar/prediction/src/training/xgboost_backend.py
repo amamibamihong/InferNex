@@ -12,10 +12,13 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import Any
 
 import numpy as np
+
+logger = logging.getLogger(__name__)
 
 # Default hyperparameters mirror the spec baseline (Training Backend And Hyperparameter Baseline).
 # Override individual entries through TrainOptions.hyperparams or the trainer CLI --hyperparams flag.
@@ -40,6 +43,7 @@ def fit_quantile_model(
     labels: np.ndarray,
     quantile: float,
     overrides: dict[str, Any] | None = None,
+    monotone_constraints: tuple[int, ...] | None = None,
 ):
     import xgboost as xgb
 
@@ -48,7 +52,13 @@ def fit_quantile_model(
         "quantile_alpha": quantile,
         **DEFAULT_HYPERPARAMS,
     }
+    if monotone_constraints is not None:
+        params["monotone_constraints"] = tuple(monotone_constraints)
     if overrides:
+        # Explicit overrides win, including monotone_constraints; warn rather than
+        # silently merging two competing constraint specs.
+        if monotone_constraints is not None and "monotone_constraints" in overrides:
+            logger.warning("monotone_constraints override replaces the schema-derived constraints")
         params.update(overrides)
     model = xgb.XGBRegressor(**params)
     model.fit(features, labels)

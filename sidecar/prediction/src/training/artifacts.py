@@ -20,11 +20,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
 from domain.models import TrainingSample
-from schema import FEATURE_COLUMNS, SLOTS
+from schema import SLOTS, columns_for_slot, monotone_constraints_for
 from training import lightgbm_backend, xgboost_backend
 from training.features import labels_for_samples, matrix_for_samples
-from training.metrics import regression_metrics
+from training.metrics import regression_metrics, stratified_ranking_metrics
 from training.split import capped_bucket_sample, temporal_holdout
 
 
@@ -40,6 +42,7 @@ class TrainOptions:
     holdout_ratio: float
     bucket_cap: int
     hyperparams: dict[str, Any] = field(default_factory=dict)
+    enable_monotone_constraints: bool = True
 
 
 def write_artifacts(
@@ -64,10 +67,13 @@ def write_artifacts(
     slot_groups = group_by_slot([item for item in samples if item.target_model == options.target_model])
     promoted_slots: list[str] = []
     slot_files: dict[str, str] = {}
+    slot_feature_columns: dict[str, list[str]] = {}
+    slot_monotone: dict[str, list[int]] = {}
     slot_statuses: dict[str, dict] = {}
     report_slots: dict[str, dict] = {}
 
     for slot in SLOTS:
+        columns = columns_for_slot(slot)
         slot_samples = slot_groups.get(slot, [])
         train, holdout = temporal_holdout(slot_samples, options.holdout_ratio)
         train = capped_bucket_sample(train, options.bucket_cap)
@@ -87,45 +93,60 @@ def write_artifacts(
             slot_statuses[slot] = status
             continue
 
+        # LightGBM rejects monotone_constraints under the quantile objective, so
+        # constraints apply to the XGBoost backend only; LightGBM slots record [].
+        monotone = (
+            monotone_constraints_for(columns)
+            if options.enable_monotone_constraints and options.model_backend == "xgboost"
+            else None
+        )
         model = fit_model(
             options.model_backend,
-            matrix_for_samples(train),
+            matrix_for_samples(train, columns),
             labels_for_samples(train),
             options.quantile,
             options.hyperparams,
+            monotone,
         )
-        holdout_features = matrix_for_samples(holdout)
-        predictions = predict_model(options.model_backend, model, holdout_features)
-        metrics = regression_metrics(labels_for_samples(holdout), predictions, options.quantile)
+        holdout_labels = labels_for_samples(holdout)
+        predictions = predict_model(options.model_backend, model, matrix_for_samples(holdout, columns))
+        metrics = regression_metrics(holdout_labels, predictions, options.quantile)
+        ranking = stratified_ranking_metrics(holdout_labels, predictions, holdout_strata(holdout))
         extension = "xgboost.json" if options.model_backend == "xgboost" else "lightgbm.txt"
         relative_model_path = f"slots/{slot}.{extension}"
         save_model(options.model_backend, model, staging_dir / relative_model_path)
         promoted_slots.append(slot)
         slot_files[slot] = relative_model_path
+        slot_feature_columns[slot] = list(columns)
+        slot_monotone[slot] = list(monotone) if monotone is not None else []
         status.update({"status": "promoted", "failingThreshold": "", **metrics})
         slot_statuses[slot] = status
         report_slots[slot] = {
             **metrics,
+            "ranking": ranking,
             "trainSamples": len(train),
             "holdoutSamples": len(holdout),
             "samples": len(slot_samples),
         }
 
     manifest = {
-        "bundleVersion": 1,
+        "bundleVersion": 2,
         "targetModel": options.target_model,
         "modelVersion": options.model_version,
         "backend": options.model_backend,
         "quantile": options.quantile,
         "promotedSlots": promoted_slots,
         "slotFiles": slot_files,
+        "slotFeatureColumns": slot_feature_columns,
     }
     metadata = {
         "targetModel": options.target_model,
         "modelVersion": options.model_version,
         "backend": options.model_backend,
         "quantile": options.quantile,
-        "featureColumns": FEATURE_COLUMNS,
+        "slotFeatureColumns": slot_feature_columns,
+        "slotMonotoneConstraints": slot_monotone,
+        "monotoneConstraintsEnabled": options.enable_monotone_constraints,
         "thresholds": {
             "minSamplesPerSlot": options.min_samples_per_slot,
             "minHoldoutSamplesPerSlot": options.min_holdout_samples_per_slot,
@@ -189,10 +210,42 @@ def group_by_slot(samples: list[TrainingSample]) -> dict[str, list[TrainingSampl
     return grouped
 
 
-def fit_model(backend: str, features, labels, quantile: float, overrides: dict[str, Any] | None = None):  # noqa: ANN001
+def holdout_strata(holdout: list[TrainingSample]) -> dict[str, np.ndarray]:
+    """Boolean stratum masks (aligned to holdout order) for ranking diagnostics.
+
+    `queued`/`noQueue` show whether the unified model learned the queue effect.
+    The input-length strata approximate "rank by load with the prompt held
+    fixed" — the per-decision signal routing actually depends on — and are only
+    emitted once there are enough samples to split meaningfully.
+    """
+    waiting = np.array([int(item.prediction_input.get("numRequestWaiting") or 0) for item in holdout])
+    strata: dict[str, np.ndarray] = {
+        "queued": waiting > 0,
+        "noQueue": waiting == 0,
+    }
+    if len(holdout) >= 4:
+        input_len = np.array([float(item.prediction_input.get("inputTokenLength") or 0.0) for item in holdout])
+        inflight = np.array([float(item.prediction_input.get("inflightTokens") or 0.0) for item in holdout])
+        len_median = float(np.median(input_len))
+        load_median = float(np.median(inflight))
+        strata["inputLenLow"] = input_len <= len_median
+        strata["inputLenHigh"] = input_len > len_median
+        strata["loadLow"] = inflight <= load_median
+        strata["loadHigh"] = inflight > load_median
+    return strata
+
+
+def fit_model(  # noqa: ANN001
+    backend: str,
+    features,
+    labels,
+    quantile: float,
+    overrides: dict[str, Any] | None = None,
+    monotone_constraints: tuple[int, ...] | None = None,
+):
     if backend == "xgboost":
-        return xgboost_backend.fit_quantile_model(features, labels, quantile, overrides)
-    return lightgbm_backend.fit_quantile_model(features, labels, quantile, overrides)
+        return xgboost_backend.fit_quantile_model(features, labels, quantile, overrides, monotone_constraints)
+    return lightgbm_backend.fit_quantile_model(features, labels, quantile, overrides, monotone_constraints)
 
 
 def predict_model(backend: str, model, features):  # noqa: ANN001

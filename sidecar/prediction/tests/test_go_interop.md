@@ -5,7 +5,23 @@ The Go client and Python sidecar share `api/prediction/v1/prediction.proto`.
 ```bash
 cd sidecar/prediction
 uv sync --extra test
-uv run prediction-sidecar --mock --socket-path /tmp/hermes-prediction-test.sock
+
+# The sidecar serves predictions from a trained bundle, so build one from the
+# fixture first (small-sample overrides so the tiny fixture still yields a model).
+uv run prediction-train \
+  --input tests/fixtures/completed_requests.jsonl \
+  --artifact-root /tmp/hermes-prediction-artifacts \
+  --target-model test-model \
+  --model-version smoke \
+  --min-samples-per-slot 2 \
+  --min-holdout-samples-per-slot 1 \
+  --bucket-cap 0
+
+uv run prediction-sidecar \
+  --socket-path /tmp/hermes-prediction-test.sock \
+  --artifact-root /tmp/hermes-prediction-artifacts \
+  --target-model test-model \
+  --model-version smoke
 ```
 
 In another shell:

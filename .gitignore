@@ -75,3 +75,8 @@ sidecar/tokenizer/uv.lock
 charts/**/Chart.lock
 charts/**/charts/*.tgz
 **/tests/
+# Keep the prediction sidecar test suite and its fixtures tracked; the broad
+# **/tests/ rule above otherwise drops new tests and fixtures silently.
+!sidecar/prediction/tests/
+!sidecar/prediction/tests/**
+sidecar/prediction/tests/**/__pycache__/

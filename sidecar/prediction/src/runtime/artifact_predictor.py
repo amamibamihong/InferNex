@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +22,6 @@ import numpy as np
 from domain.models import PredictInput, PredictOutput
 from runtime.predictor import FailedPreconditionError
 from schema import (
-    FEATURE_COLUMNS,
     MODE_AGGREGATE,
     MODE_DISAGG,
     POD_TYPE_AGGREGATE,
@@ -29,9 +29,29 @@ from schema import (
     POD_TYPE_PREFILL,
     TARGET_TPOT,
     TARGET_TTFT,
+    columns_for_slot,
     slot_name,
 )
-from training.features import feature_row_for_input
+from training.features import engineered_feature_columns, project_columns_matrix
+
+# Pod types whose missing slot side carries a fixed 0.0 prediction (prefill has
+# no decode phase, decode has no prefill phase). A None slot in the routing table
+# means "do not run a model, emit 0.0".
+_FIXED_ZERO = 0.0
+
+
+@dataclass(frozen=True)
+class _RowPlan:
+    """Where a single backend's feature rows live inside the per-slot batches.
+
+    `*_index` is the row offset into that slot's batched matrix; a None slot
+    means the output side is the fixed 0.0 of a disaggregated pod.
+    """
+
+    ttft_slot: str | None
+    ttft_index: int
+    tpot_slot: str | None
+    tpot_index: int
 
 
 class ArtifactPredictor:
@@ -66,20 +86,115 @@ class ArtifactPredictor:
         self.backend = str(manifest_backend)
         if self.backend not in {"xgboost", "lightgbm"}:
             raise ValueError(f"unsupported backend {self.backend!r}")
-        self.feature_columns = list(self.metadata.get("featureColumns") or FEATURE_COLUMNS)
+        # Per-slot feature columns: TTFT and TPOT models are trained on different
+        # column sets, so the runtime must build each slot's row from its own list.
+        self.slot_feature_columns = dict(self.manifest.get("slotFeatureColumns") or {})
         self.models = self._load_models()
+        # Precompute hot-path lookups once at load time so a Predict RPC carrying
+        # N backends does not re-derive routing or column lists N times.
+        self._pod_routing = self._build_pod_routing()
+        self._slot_columns = {slot: self._columns_for(slot) for slot in self.models}
 
     def predict(self, target_model: str, inputs: list[PredictInput]) -> list[PredictOutput]:
         if target_model != self.target_model:
             raise FailedPreconditionError(
                 f"request targetModel {target_model!r} does not match loaded artifact targetModel {self.target_model!r}"
             )
+        # Batch every backend that needs the same slot into one matrix and run a
+        # single model.predict per slot, instead of one (DMatrix + predict) per
+        # backend per slot. For N backends this collapses up to 2N model calls
+        # into at most len(SLOTS) calls.
+        plans, slot_matrices = self._build_slot_matrices(inputs)
+        slot_scores = {slot: self._predict_matrix(slot, matrix) for slot, matrix in slot_matrices.items()}
+        return self._assemble_outputs(inputs, plans, slot_scores)
+
+    def _build_slot_matrices(
+        self, inputs: list[PredictInput]
+    ) -> tuple[list[_RowPlan | None], dict[str, np.ndarray]]:
+        # Group surviving inputs by pod type, then vectorize feature construction
+        # once per group. Each slot is fed by exactly one pod type, and an
+        # aggregate pod's two slots share its group's row order, so engineering a
+        # group once and projecting it onto each slot preserves the scalar path's
+        # "engineer once, project twice" behavior without re-running bucket math.
+        group_inputs: dict[str, list[dict[str, Any]]] = {}
+        plans = [self._plan_backend(item, group_inputs) for item in inputs]
+        return plans, self._project_groups(group_inputs)
+
+    def _plan_backend(
+        self, item: PredictInput, group_inputs: dict[str, list[dict[str, Any]]]
+    ) -> _RowPlan | None:
+        ttft_slot, tpot_slot = self._pod_routing.get(item.pod_type, (None, None))
+        required = [slot for slot in (ttft_slot, tpot_slot) if slot is not None]
+        # Omit the backend when its pod type is unknown or any model it needs is
+        # not promoted in this bundle — matches the legacy per-item None skip.
+        if not required or any(slot not in self.models for slot in required):
+            return None
+        rows = group_inputs.setdefault(item.pod_type, [])
+        row_index = len(rows)
+        rows.append(input_to_dict(item))
+        # Both slots of a pod type draw from the same group in append order, so a
+        # single row index addresses this input in either slot matrix.
+        return _RowPlan(
+            ttft_slot=ttft_slot,
+            ttft_index=row_index if ttft_slot is not None else -1,
+            tpot_slot=tpot_slot,
+            tpot_index=row_index if tpot_slot is not None else -1,
+        )
+
+    def _project_groups(self, group_inputs: dict[str, list[dict[str, Any]]]) -> dict[str, np.ndarray]:
+        slot_matrices: dict[str, np.ndarray] = {}
+        for pod_type, rows in group_inputs.items():
+            ttft_slot, tpot_slot = self._pod_routing[pod_type]
+            engineered = engineered_feature_columns(rows)
+            for slot in (ttft_slot, tpot_slot):
+                if slot is not None:
+                    slot_matrices[slot] = project_columns_matrix(engineered, self._slot_columns[slot])
+        return slot_matrices
+
+    def _predict_matrix(self, slot: str, matrix: np.ndarray) -> np.ndarray:
+        model = self.models[slot]
+        if self.backend == "xgboost":
+            # inplace_predict consumes the ndarray directly, skipping the
+            # per-call DMatrix construction that dominates small-batch latency.
+            preds = model.inplace_predict(matrix)
+        else:
+            preds = model.predict(matrix)
+        # Normalize shape: single-row and multi-row backends can return
+        # differently shaped arrays; callers index a flat 1-D vector.
+        return np.asarray(preds, dtype=float).reshape(-1)
+
+    def _assemble_outputs(
+        self,
+        inputs: list[PredictInput],
+        plans: list[_RowPlan | None],
+        slot_scores: dict[str, np.ndarray],
+    ) -> list[PredictOutput]:
         outputs: list[PredictOutput] = []
-        for item in inputs:
-            output = self._predict_one(item)
-            if output is not None:
-                outputs.append(output)
+        for item, plan in zip(inputs, plans):
+            if plan is None:
+                continue
+            ttft = slot_scores[plan.ttft_slot][plan.ttft_index] if plan.ttft_slot else _FIXED_ZERO
+            tpot = slot_scores[plan.tpot_slot][plan.tpot_index] if plan.tpot_slot else _FIXED_ZERO
+            outputs.append(
+                PredictOutput(
+                    input_id=item.input_id,
+                    server_ip=item.server_ip,
+                    predicted_ttft_millis=max(float(ttft), 0.0),
+                    predicted_tpot_millis=max(float(tpot), 0.0),
+                )
+            )
         return outputs
+
+    def _build_pod_routing(self) -> dict[str, tuple[str | None, str | None]]:
+        """Map each pod type to its (ttft_slot, tpot_slot); None means fixed 0.0."""
+        return {
+            POD_TYPE_AGGREGATE: (
+                slot_name(MODE_AGGREGATE, TARGET_TTFT),
+                slot_name(MODE_AGGREGATE, TARGET_TPOT),
+            ),
+            POD_TYPE_PREFILL: (slot_name(MODE_DISAGG, TARGET_TTFT), None),
+            POD_TYPE_DECODE: (None, slot_name(MODE_DISAGG, TARGET_TPOT)),
+        }
 
     def _load_models(self) -> dict[str, Any]:
         promoted = self.manifest.get("promotedSlots") or []
@@ -109,43 +224,8 @@ class ArtifactPredictor:
                 models[slot] = lgb.Booster(model_file=str(model_path))
         return models
 
-    def _predict_one(self, item: PredictInput) -> PredictOutput | None:
-        feature_row = feature_row_for_input(input_to_dict(item), self.feature_columns)
-        if item.pod_type == POD_TYPE_AGGREGATE:
-            ttft_slot = slot_name(MODE_AGGREGATE, TARGET_TTFT, item.num_request_waiting)
-            tpot_slot = slot_name(MODE_AGGREGATE, TARGET_TPOT, item.num_request_waiting)
-            if ttft_slot not in self.models or tpot_slot not in self.models:
-                return None
-            ttft = self._predict_slot(ttft_slot, feature_row)
-            tpot = self._predict_slot(tpot_slot, feature_row)
-        elif item.pod_type == POD_TYPE_PREFILL:
-            ttft_slot = slot_name(MODE_DISAGG, TARGET_TTFT, item.num_request_waiting)
-            if ttft_slot not in self.models:
-                return None
-            ttft = self._predict_slot(ttft_slot, feature_row)
-            tpot = 0.0
-        elif item.pod_type == POD_TYPE_DECODE:
-            tpot_slot = slot_name(MODE_DISAGG, TARGET_TPOT, item.num_request_waiting)
-            if tpot_slot not in self.models:
-                return None
-            ttft = 0.0
-            tpot = self._predict_slot(tpot_slot, feature_row)
-        else:
-            return None
-        return PredictOutput(
-            input_id=item.input_id,
-            server_ip=item.server_ip,
-            predicted_ttft_millis=max(float(ttft), 0.0),
-            predicted_tpot_millis=max(float(tpot), 0.0),
-        )
-
-    def _predict_slot(self, slot: str, feature_row: list[float]) -> float:
-        matrix = np.asarray([feature_row], dtype=float)
-        if self.backend == "xgboost":
-            import xgboost as xgb
-
-            return float(self.models[slot].predict(xgb.DMatrix(matrix))[0])
-        return float(self.models[slot].predict(matrix)[0])
+    def _columns_for(self, slot: str) -> list[str]:
+        return self.slot_feature_columns.get(slot) or columns_for_slot(slot)
 
 
 def input_to_dict(item: PredictInput) -> dict[str, Any]:
