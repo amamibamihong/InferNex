@@ -26,7 +26,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "src" / "proto"))
 
-from domain.models import PredictOutput
+from domain.models import PredictInput, PredictOutput
+from runtime.predictor import Predictor
 from proto import prediction_pb2 as pb
 from proto import prediction_pb2_grpc as pb_grpc
 from transport.grpc_service import PredictionServiceServicer
@@ -42,7 +43,7 @@ class _ConstantPredictor:
         self._ttft_millis = ttft_millis
         self._tpot_millis = tpot_millis
 
-    def predict(self, target_model, inputs):  # noqa: ANN001
+    def predict(self, target_model: str, inputs: list[PredictInput]) -> list[PredictOutput]:
         del target_model
         return [
             PredictOutput(item.input_id, item.server_ip, self._ttft_millis, self._tpot_millis)
@@ -103,7 +104,7 @@ class _BarrierPredictor:
     def __init__(self, barrier: threading.Barrier) -> None:
         self._barrier = barrier
 
-    def predict(self, target_model, inputs):  # noqa: ANN001
+    def predict(self, target_model: str, inputs: list[PredictInput]) -> list[PredictOutput]:
         del target_model, inputs
         self._barrier.wait()
         return []
@@ -133,7 +134,7 @@ class _DropDecodePredictor:
 
     model_version = "v9"
 
-    def predict(self, target_model, inputs):  # noqa: ANN001
+    def predict(self, target_model: str, inputs: list[PredictInput]) -> list[PredictOutput]:
         del target_model
         return [
             PredictOutput(item.input_id, item.server_ip, 1.0, 2.0)
@@ -167,7 +168,10 @@ async def test_omitted_inputs_counts_invalid_and_predictor_dropped_rows() -> Non
     assert response.metadata.omitted_inputs == 2
 
 
-async def start_server(predictor, executor=None):  # noqa: ANN001
+async def start_server(
+    predictor: Predictor,
+    executor: ThreadPoolExecutor | None = None,
+) -> tuple[str, grpc.aio.Server]:
     temp_dir = tempfile.mkdtemp(prefix="hp-", dir="/tmp")
     socket_path = os.path.join(temp_dir, "p.sock")
     server = grpc.aio.server()

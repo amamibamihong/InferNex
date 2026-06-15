@@ -31,6 +31,9 @@ inferenceExtension:
       leaderValue: leader
     tokenizer:
       model: Qwen/Qwen3-8B
+      # tokenizerSource: /models/glm-base-tok   # set only when the tokenizer
+      # source differs from model (quantized/renamed served models). Empty
+      # falls back to model.
     requestTracking:
       storeName: hermes-inflight
       persistence:

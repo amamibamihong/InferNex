@@ -235,26 +235,26 @@ def holdout_strata(holdout: list[TrainingSample]) -> dict[str, np.ndarray]:
     return strata
 
 
-def fit_model(  # noqa: ANN001
+def fit_model(
     backend: str,
-    features,
-    labels,
+    features: np.ndarray,
+    labels: np.ndarray,
     quantile: float,
     overrides: dict[str, Any] | None = None,
     monotone_constraints: tuple[int, ...] | None = None,
-):
+) -> Any:
     if backend == "xgboost":
         return xgboost_backend.fit_quantile_model(features, labels, quantile, overrides, monotone_constraints)
     return lightgbm_backend.fit_quantile_model(features, labels, quantile, overrides, monotone_constraints)
 
 
-def predict_model(backend: str, model, features):  # noqa: ANN001
+def predict_model(backend: str, model: Any, features: np.ndarray) -> np.ndarray:
     if backend == "xgboost":
         return xgboost_backend.predict(model, features)
     return lightgbm_backend.predict(model, features)
 
 
-def save_model(backend: str, model, path: Path) -> None:  # noqa: ANN001
+def save_model(backend: str, model: Any, path: Path) -> None:
     if backend == "xgboost":
         xgboost_backend.save_model(model, path)
         return

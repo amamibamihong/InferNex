@@ -648,3 +648,13 @@ func TestParseAndValidateParams(t *testing.T) {
 		t.Fatalf("expected default backend %q, got %q", defaultBackend, params.Backend)
 	}
 }
+
+func TestParseAndValidateParamsTokenizerSource(t *testing.T) {
+	params, err := parseAndValidateParams([]byte(`{"model":"glm-51","socketPath":"/tmp/t.sock","tokenizerSource":"/models/glm-base-tok"}`))
+	if err != nil {
+		t.Fatalf("expected params to parse, got %v", err)
+	}
+	if params.TokenizerName != "/models/glm-base-tok" {
+		t.Fatalf("expected TokenizerName to be populated from the tokenizerSource key, got %q", params.TokenizerName)
+	}
+}

@@ -50,6 +50,9 @@ inferenceExtension:
       # inferenceExtension.tokenizer in an environment-specific override.
       model: Qwen/Qwen3-8B
       socketPath: /var/run/tokenizer/tokenizer.sock
+      # tokenizerSource: /models/glm-base-tok   # set only when the tokenizer
+      # source differs from model (quantized/renamed served models). Empty
+      # falls back to model.
     kvCacheAware:
       prefillKVUsageWeight: 1.0
       prefillPrefixWeight: 1.0

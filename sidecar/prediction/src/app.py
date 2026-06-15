@@ -25,6 +25,7 @@ import grpc
 from grpc_health.v1 import health_pb2, health_pb2_grpc
 from grpc_health.v1._async import HealthServicer
 
+from domain.models import PredictInput, PredictOutput
 from proto import prediction_pb2_grpc as pb_grpc
 from runtime.artifact_predictor import ArtifactPredictor
 from runtime.predictor import FailedPreconditionError
@@ -55,7 +56,7 @@ class FailedPredictor:
     def __init__(self, reason: str) -> None:
         self._reason = reason
 
-    def predict(self, target_model, inputs):  # noqa: ANN001
+    def predict(self, target_model: str, inputs: list[PredictInput]) -> list[PredictOutput]:
         del target_model, inputs
         raise FailedPreconditionError(self._reason)
 

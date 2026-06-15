@@ -198,6 +198,9 @@ targetPodSelector:
     {{- with $tokenizer.backend }}
     backend: {{ . | quote }}
     {{- end }}
+    {{- with $tokenizer.tokenizerSource }}
+    tokenizerSource: {{ . | quote }}
+    {{- end }}
 {{ include "gateway-api-inference-extension.routing.requestTrackingPlugins" . }}
 - type: prefix-cache-producer
   parameters:
@@ -216,6 +219,9 @@ targetPodSelector:
     socketPath: {{ $tokenizerSocketPath | quote }}
     {{- with $tokenizer.backend }}
     backend: {{ . | quote }}
+    {{- end }}
+    {{- with $tokenizer.tokenizerSource }}
+    tokenizerSource: {{ . | quote }}
     {{- end }}
 - type: pd-group-producer
   parameters:
@@ -275,6 +281,9 @@ targetPodSelector:
     {{- with $tokenizer.backend }}
     backend: {{ . | quote }}
     {{- end }}
+    {{- with $tokenizer.tokenizerSource }}
+    tokenizerSource: {{ . | quote }}
+    {{- end }}
 {{ include "gateway-api-inference-extension.routing.requestTrackingPlugins" . }}
 - type: prefix-cache-producer
   parameters:
@@ -306,6 +315,9 @@ targetPodSelector:
     socketPath: {{ $tokenizerSocketPath | quote }}
     {{- with $tokenizer.backend }}
     backend: {{ . | quote }}
+    {{- end }}
+    {{- with $tokenizer.tokenizerSource }}
+    tokenizerSource: {{ . | quote }}
     {{- end }}
 {{ include "gateway-api-inference-extension.routing.requestTrackingPlugins" . }}
 - type: pd-group-producer

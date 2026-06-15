@@ -6,6 +6,9 @@ inferenceExtension:
     tokenizer:
       model: Qwen/Qwen3-8B
       socketPath: /var/run/tokenizer/tokenizer.sock
+      # tokenizerSource: /models/glm-base-tok   # set only when the tokenizer
+      # source differs from model (quantized/renamed served models). Empty
+      # falls back to model.
     pd:
       pdLabelName: openfuyao.com/pdRole
       pdGroupLabelName: openfuyao.com/pdGroupID
