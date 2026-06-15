@@ -12,24 +12,47 @@
 # See the Mulan PSL v2 for more details.
 #######################################################################
 
-FROM python:3.12-slim AS builder
+FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim AS builder
 
+# UV_SYSTEM_PYTHON installs into the image interpreter so the runtime stage can
+# still copy /usr/local/lib/python3.12/site-packages unchanged.
+# UV_LINK_MODE=copy avoids bind-mounting the venv into the cache mount.
+# UV_TORCH_BACKEND=cpu resolves torch + torchvision/torchaudio to CPU wheels so
+# no nvidia-* CUDA packages are pulled in (CPU-only sidecar image).
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_DISABLE_PIP_VERSION_CHECK=1 \
-    PIP_NO_CACHE_DIR=1
+    UV_SYSTEM_PYTHON=1 \
+    UV_LINK_MODE=copy \
+    UV_TORCH_BACKEND=cpu
 
 WORKDIR /build
 
-RUN apt-get update \
+# build-essential is only needed when a dependency lacks a prebuilt wheel.
+# All current dependencies (vllm, torch, grpcio, transformers, ...) ship
+# manylinux wheels, so this layer is effectively dead weight but kept as a
+# fallback for future deps.
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    apt-get update \
     && apt-get install -y --no-install-recommends build-essential \
     && rm -rf /var/lib/apt/lists/*
 
+# Dependency layer: depends ONLY on pyproject.toml, never on src.
+# This is the layer that makes iterative builds fast -- editing source no
+# longer re-resolves and reinstalls the full dependency tree (vllm + torch).
+# uv.lock is intentionally gitignored (see .gitignore), so resolution happens
+# at build time from pyproject.toml -- seconds with uv, and the layer only
+# rebuilds when pyproject.toml changes. The cache mount persists uv's wheel
+# cache so dependency changes reuse cached wheels instead of re-downloading.
 COPY pyproject.toml ./
-COPY src ./src
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv pip compile pyproject.toml -o requirements.txt \
+    && uv pip install --system -r requirements.txt
 
-RUN python -m pip install --upgrade pip setuptools wheel \
-    && python -m pip install .
+# Source layer: dependencies are already installed, so this only installs
+# the project package itself (no-deps) -- seconds, not minutes.
+COPY src ./src
+RUN uv pip install --system --no-deps .
 
 
 FROM python:3.12-slim AS runtime

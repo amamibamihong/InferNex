@@ -19,8 +19,8 @@ dependencies = [
     "transformers>=5.8.0",
     "modelscope>=1.36.3",
     "huggingface-hub>=1.14.0",
-    "vllm @ https://wheels.vllm.ai/b1388b1fbf5aaef47937fabe98931211684666a6/vllm-0.19.1-cp38-abi3-manylinux_2_31_x86_64.whl ; platform_system == 'Linux' and platform_machine == 'x86_64'",
-    "vllm @ https://wheels.vllm.ai/b1388b1fbf5aaef47937fabe98931211684666a6/vllm-0.19.1-cp38-abi3-manylinux_2_31_aarch64.whl ; platform_system == 'Linux' and platform_machine == 'aarch64'",
+    "vllm @ https://wheels.vllm.ai/b1388b1fbf5aaef47937fabe98931211684666a6/vllm-0.19.1%2Bcpu-cp38-abi3-manylinux_2_35_x86_64.whl ; platform_system == 'Linux' and platform_machine == 'x86_64'",
+    "vllm @ https://wheels.vllm.ai/b1388b1fbf5aaef47937fabe98931211684666a6/vllm-0.19.1%2Bcpu-cp38-abi3-manylinux_2_35_aarch64.whl ; platform_system == 'Linux' and platform_machine == 'aarch64'",
 ]
 
 [project.optional-dependencies]
