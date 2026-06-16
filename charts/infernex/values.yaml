@@ -6,12 +6,10 @@ inferenceGateway:
     - name: http
       port: 80
       protocol: HTTP
-
 global:
   image:
     pullPolicy: IfNotPresent
   imagePullSecrets: [] # 私有镜像仓库的 Secret，例如: [{"name": "registry-secret"}]
-
   env:
     - name: HF_HUB_OFFLINE # HuggingFace Hub 离线开关（1=离线；0=在线）
       value: "0"
@@ -19,15 +17,12 @@ global:
       value: "0"
     - name: VLLM_KV_EVENTS_USE_INT_BLOCK_HASHES # 与 cache-indexer 的 BlockHash 归一化规则保持一致
       value: "1"
-
   modelName: "Qwen/Qwen3-8B" # 推理模型名称（用于 served-model-name 和标签）
   modelPath: "" # 推理模型本地路径（可选）。若配置，则 vLLM 使用该路径启动模型，否则使用 modelName。
   autoDownloadModel: true # 是否自动通过 huggingface (hf download) 下载模型，本地已有模型时建议关闭自动下载
   cachePath: "/home/llm_cache" # 推理侧缓存目录（如 HuggingFace / vLLM 的下载与编译缓存）
-
-hermes-router: 
+hermes-router:
   enabled: true
-
   inferenceExtension:
     replicas: 1
     image:
@@ -67,7 +62,6 @@ hermes-router:
           outputPath: /tmp/hermes-inflight/completed.jsonl
       cacheIndexer:
         address: http://cache-indexer-service:8080
-
     tokenizer:
       enabled: true
       image:
@@ -118,153 +112,140 @@ hermes-router:
           # volume in your environment-specific values when enabling prediction.
           emptyDir: {}
     affinity: {}
-
   inferencePool:
     targetPorts:
       - number: 8000
     modelServerType: vllm
-
   httpRoute:
     inferenceGatewayName: "inference-gateway"
-
   provider:
     name: istio
     istio:
       destinationRule:
         trafficPolicy:
           tls:
-            mode: SIMPLE         
+            mode: SIMPLE
             insecureSkipVerify: true
       retryConfig:
         enabled: true
         retryOn: "connect-failure,refused-stream,unavailable,cancelled,retriable-status-codes,5xx,reset"
         numRetries: 3
-
 inference-backend:
-  images: 
+  images:
     inferenceEngine:
       repository: "quay.io/ascend/vllm-ascend"
       tag: "v0.18.0"
     proxyServer:
       repository: "cr.openfuyao.cn/openfuyao/proxy-server"
       tag: "latest"
-
   inferenceDevice: "huawei.com/Ascend910"
-
   # 默认 volumeMounts（所有 vLLM deployment 共享）
   volumeMounts:
     ascend: # Ascend 设备相关的 volumeMounts
       enable: true
-
   # 默认 volumes（所有 vLLM deployment 共享）
   volumes:
     ascend: # Ascend 设备相关的 volumes
       enable: true
-
   services:
-  - name: qwen3-8b-2p2d-01
-    enabled: true
-    mode: pd
-    service:
-      port: 8000
-    pdGroupID: "qwen3-8b-2p2d-01"
-    kvTransferConfig:
-      connectorConfig:
-        kv_connector: "MultiConnector"
-        kv_connector_extra_config:
-          connectors:
-            - kv_connector: "MooncakeConnectorV1"
-              kv_buffer_device: "npu"
-              kv_parallel_size: 1
-              kv_connector_extra_config:
-                use_ascend_direct: true
-            - kv_connector: "AscendStoreConnector"
-              kv_buffer_device: "npu"
-              kv_parallel_size: 1
-              kv_connector_extra_config:
-                lookup_rpc_port: "0"
-                backend: "mooncake"
-      mooncake: # 使用mooncake的配置
-        use_store: true # 是否使用 mooncake store
-        master: # 共享 mooncake master 配置（多 service 启用时取首个已配置项）
-          rpcPort: 50051
-          servicePort: 30089
-          httpPort: 9003 # cache-indexer L3 依赖该 admin HTTP 端口（/get_all_keys、/query_key、/get_all_segments）
-          extraArgs: # mooncake_master 启动参数
-            - "--eviction_high_watermark_ratio 0.9"
-            - "--eviction_ratio 0.1"
-        # mooncake 配置文件内容（YAML 格式，initContainer 会自动替换 $POD_IP 并转换为 JSON）
-        config: |
-          local_hostname: "$POD_IP"
-          metadata_server: "redis://redis-service:6379"
-          master_server_address: "mooncake-master-service:30089"
-          device_name: ""
-          protocol: "ascend"
-          global_segment_size: 42949672960
-          use_ascend_direct: true
-
-    pd:
-      prefill:
-        replicas: 2
-        enablePrefixCaching: true
-        tensorParallelSize: 1
-        pipelineParallelSize: 1
-        # 多DP部署时，data-parallel-size、data-parallel-size-local、data-parallel-start-rank、
-        # data-parallel-address、data-parallel-rpc-port、data-parallel-hybrid-lb 等由 chart 
-        # 自动填充，无需在 extraArgs 中手动配置。
-        dataParallelSize: 1
-        dataParallelSizeLocal: 1
-        dataParallelRpcPort: 12890
-        maxModelLen: 10000
-        maxNumBatchedTokens: 40960
-        gpuMemoryUtilization: 0.8
-        blockSize: 128
-        env:
-          - name: HCCL_IF_IP
-            valueFrom:
-              fieldRef:
-                fieldPath: status.podIP
-        volumeMounts: []
-        volumes: []
-        extraArgs:
-          - --prefix-caching-hash-algo sha256_cbor
-          - --enable-prompt-tokens-details
-
-      decode:
-        replicas: 2
-        enablePrefixCaching: false
-        tensorParallelSize: 1
-        pipelineParallelSize: 1
-        dataParallelSize: 1
-        dataParallelSizeLocal: 1
-        dataParallelRpcPort: 12777
-        maxModelLen: 10000
-        maxNumBatchedTokens: 40960
-        gpuMemoryUtilization: 0.8
-        blockSize: 128
-        env:
-          - name: HCCL_IF_IP
-            valueFrom:
-              fieldRef:
-                fieldPath: status.podIP
-        volumeMounts: []
-        volumes: []
-        extraArgs:
-          - --prefix-caching-hash-algo sha256_cbor
-          - --enable-prompt-tokens-details
-
-      proxyServer:
-        enabled: true
-        discoveryInterval: 10
-
-    resources: # p/d 节点资源配置
-      requests:
-        cpu: "4"
-        memory: "64Gi"
-      limits:
-        cpu: "8"
-        memory: "128Gi"
-
+    - name: qwen3-8b-2p2d-01
+      enabled: true
+      mode: pd
+      service:
+        port: 8000
+      pdGroupID: "qwen3-8b-2p2d-01"
+      kvTransferConfig:
+        connectorConfig:
+          kv_connector: "MultiConnector"
+          kv_connector_extra_config:
+            connectors:
+              - kv_connector: "MooncakeConnectorV1"
+                kv_buffer_device: "npu"
+                kv_parallel_size: 1
+                kv_connector_extra_config:
+                  use_ascend_direct: true
+              - kv_connector: "AscendStoreConnector"
+                kv_buffer_device: "npu"
+                kv_parallel_size: 1
+                kv_connector_extra_config:
+                  lookup_rpc_port: "0"
+                  backend: "mooncake"
+        mooncake: # 使用mooncake的配置
+          use_store: true # 是否使用 mooncake store
+          master: # 共享 mooncake master 配置（多 service 启用时取首个已配置项）
+            rpcPort: 50051
+            servicePort: 30089
+            httpPort: 9003 # cache-indexer L3 依赖该 admin HTTP 端口（/get_all_keys、/query_key、/get_all_segments）
+            extraArgs: # mooncake_master 启动参数
+              - "--eviction_high_watermark_ratio 0.9"
+              - "--eviction_ratio 0.1"
+          # mooncake 配置文件内容（YAML 格式，initContainer 会自动替换 $POD_IP 并转换为 JSON）
+          config: |
+            local_hostname: "$POD_IP"
+            metadata_server: "redis://redis-service:6379"
+            master_server_address: "mooncake-master-service:30089"
+            device_name: ""
+            protocol: "ascend"
+            global_segment_size: 42949672960
+            use_ascend_direct: true
+      pd:
+        prefill:
+          replicas: 2
+          enablePrefixCaching: true
+          tensorParallelSize: 1
+          pipelineParallelSize: 1
+          # 多DP部署时，data-parallel-size、data-parallel-size-local、data-parallel-start-rank、
+          # data-parallel-address、data-parallel-rpc-port、data-parallel-hybrid-lb 等由 chart 
+          # 自动填充，无需在 extraArgs 中手动配置。
+          dataParallelSize: 1
+          dataParallelSizeLocal: 1
+          dataParallelRpcPort: 12890
+          maxModelLen: 10000
+          maxNumBatchedTokens: 40960
+          gpuMemoryUtilization: 0.8
+          blockSize: 128
+          env:
+            - name: HCCL_IF_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+          volumeMounts: []
+          volumes: []
+          extraArgs:
+            - --prefix-caching-hash-algo sha256_cbor
+            - --enable-prompt-tokens-details
+        decode:
+          replicas: 2
+          enablePrefixCaching: false
+          tensorParallelSize: 1
+          pipelineParallelSize: 1
+          dataParallelSize: 1
+          dataParallelSizeLocal: 1
+          dataParallelRpcPort: 12777
+          maxModelLen: 10000
+          maxNumBatchedTokens: 40960
+          gpuMemoryUtilization: 0.8
+          blockSize: 128
+          env:
+            - name: HCCL_IF_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+          volumeMounts: []
+          volumes: []
+          extraArgs:
+            - --prefix-caching-hash-algo sha256_cbor
+            - --enable-prompt-tokens-details
+        proxyServer:
+          enabled: true
+          discoveryInterval: 10
+      resources: # p/d 节点资源配置
+        requests:
+          cpu: "4"
+          memory: "64Gi"
+        limits:
+          cpu: "8"
+          memory: "128Gi"
 # cache indexer
 cache-indexer:
   enabled: true
@@ -292,51 +273,41 @@ cache-indexer:
   service:
     name: cache-indexer-service
     port: 8080
-
 eagle-eye:
   enabled: true
-
   hardware-monitor:
     images:
       core:
         repository: cr.openfuyao.cn/openfuyao/eagle-eye-hardware-monitor
         tag: "latest"
-
   hardware-diagnosis:
     images:
       core:
         repository: cr.openfuyao.cn/openfuyao/eagle-eye-hardware-diagnosis
         tag: "latest"
-
   network-performance-exporter:
     images:
       core:
         repository: cr.openfuyao.cn/openfuyao/eagle-eye-network-performance-exporter
         tag: "latest"
-
     networkPerformanceExporter:
       metricsPort: 8222
       collectInterval: 15
-
 pd-orchestrator:
   elastic-scaler:
     enabled: true # elastic-scaler 组件部署开关
     image:
       repository: cr.openfuyao.cn/openfuyao/elastic-scaler
       tag: latest
-
     elasticScaler:
       enabled: true # chart包中默认提供的 elastic-scaler CR 实例开关，开启后会默认安装 elastic-scaler CR
-
     name: elastic-scaler # 通过 HPA 扩缩的最大副本数和最小副本数
     minReplicas: 1
     maxReplicas: 10
-
     targetRef:
       kind: resourcescalinggroup
       name: rsg # 该 name 需要对应 resourcescalinggroup.instanceConfig.name
       apiVersion: autoscaling.openfuyao.com/v1alpha1
-
     trigger:
       scalingAlgorithm: apa
       # 设置 apa 扩缩资源指标
@@ -344,39 +315,36 @@ pd-orchestrator:
         metricsName: cpu
         targetType: Utilization
         targetValue: 70
-
   resourcescalinggroup:
     enabled: true # resourcescalinggroup 组件的部署开关
     image:
       repository: cr.openfuyao.cn/openfuyao/resource-scaling-group
       tag: latest
-
     instanceConfig:
       enabled: true # chart包中默认提供的 resource scaling group CR 实例开关，开启后会默认安装 CR 实例
       name: rsg
       targetResources:
-      - name: prefill
-        resourceRef:
-          apiVersion: leaderworkerset.x-k8s.io/v1
-          kind: LeaderWorkerSet
-          name: qwen3-8b-2p2d-01-prefill
-      - name: decode
-        resourceRef:
-          apiVersion: leaderworkerset.x-k8s.io/v1
-          kind: LeaderWorkerSet
-          name: qwen3-8b-2p2d-01-decode
+        - name: prefill
+          resourceRef:
+            apiVersion: leaderworkerset.x-k8s.io/v1
+            kind: LeaderWorkerSet
+            name: qwen3-8b-2p2d-01-prefill
+        - name: decode
+          resourceRef:
+            apiVersion: leaderworkerset.x-k8s.io/v1
+            kind: LeaderWorkerSet
+            name: qwen3-8b-2p2d-01-decode
       scalingStrategy:
         type: GroupReplication
-        groupConfig: 
-          groupName: pd 
-          scaleDown: 
-            metric: 
-              expr: "vllm:num_requests_running" 
+        groupConfig:
+          groupName: pd
+          scaleDown:
+            metric:
+              expr: "vllm:num_requests_running"
               type: "Gauge"
               window: "2m"
               aggregator: "avg"
             order: ascending
-
   tidal:
     enabled: true # tidal 组件的部署开关
     image:
