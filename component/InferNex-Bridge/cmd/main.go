@@ -39,6 +39,7 @@ import (
 	"gitcode.com/openFuyao/InferNex/internal/bootstrap"
 	"gitcode.com/openFuyao/InferNex/internal/controller"
 	webhookv1alpha1 "gitcode.com/openFuyao/InferNex/internal/webhook/v1alpha1"
+	lwsv1 "sigs.k8s.io/lws/api/leaderworkerset/v1"
 	// +kubebuilder:scaffold:imports
 )
 
@@ -55,6 +56,7 @@ func init() {
 	utilruntime.Must(infernexv1alpha1.AddToScheme(scheme))
 	utilruntime.Must(gwapiv1.AddToScheme(scheme))
 	utilruntime.Must(igwapiv1.AddToScheme(scheme))
+	utilruntime.Must(lwsv1.AddToScheme(scheme))
 	// +kubebuilder:scaffold:scheme
 }
 

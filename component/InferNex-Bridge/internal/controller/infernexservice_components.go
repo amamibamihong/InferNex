@@ -35,8 +35,10 @@ type componentPlan struct {
 	// Replicas is nil for inference engine workloads when spec omits replicas (external scaling).
 	Replicas       *int32
 	Template       *corev1.PodTemplateSpec
+	WorkerTemplate *corev1.PodTemplateSpec
 	ServicePort    int32
 	WorkloadKind   string
+	GroupSize      int32
 	DisableService bool
 	// Empty means default infernex-component; PD workloads set app.kubernetes.io/name to pd group identity (InferNexService name or sourceRef).
 	AppKubernetesIOName string
@@ -64,25 +66,25 @@ func (r *InferNexServiceReconciler) buildDesiredComponents(
 	out := map[string]componentPlan{}
 	manageInferenceRuntime := infsvc.Spec.SourceRef == nil
 	if manageInferenceRuntime && spec.Engine != nil {
-		if spec.Engine.Aggregate != nil {
-			plan, err := buildEngineWorkloadPlan("engine-aggregate", spec.Engine.Aggregate)
+		if wl := EngineAggregateWorkload(spec.Engine); wl != nil {
+			plan, err := buildEngineWorkloadPlan("engine-aggregate", wl)
 			if err != nil {
 				return nil, err
 			}
 			out["engine-aggregate"] = plan
 		}
-		if spec.Engine.PD != nil {
+		if EngineIsPDMode(spec.Engine) {
 			wlName, _ := pdWorkloadIdentity(infsvc)
-			if spec.Engine.PD.Prefill != nil {
-				plan, err := buildEngineWorkloadPlan("engine-pd-prefill", spec.Engine.PD.Prefill)
+			if prefill := EnginePrefillWorkload(spec.Engine); prefill != nil {
+				plan, err := buildEngineWorkloadPlan("engine-pd-prefill", prefill)
 				if err != nil {
 					return nil, err
 				}
 				plan.AppKubernetesIOName = wlName
 				out["engine-pd-prefill"] = plan
 			}
-			if spec.Engine.PD.Decode != nil {
-				plan, err := buildEngineWorkloadPlan("engine-pd-decode", spec.Engine.PD.Decode)
+			if decode := EngineDecodeWorkload(spec.Engine); decode != nil {
+				plan, err := buildEngineWorkloadPlan("engine-pd-decode", decode)
 				if err != nil {
 					return nil, err
 				}
@@ -275,13 +277,46 @@ func buildEngineWorkloadPlan(component string, w *infernexv1alpha1.InferenceEngi
 	if w.Template == nil {
 		return componentPlan{}, fmt.Errorf("component %q: spec.template is required", component)
 	}
-	tpl := w.Template.DeepCopy()
+	tpl, err := normalizeEnginePodTemplate(component, "template", w.Template)
+	if err != nil {
+		return componentPlan{}, err
+	}
+	var workerTpl *corev1.PodTemplateSpec
+	if eff := WorkloadWorkerTemplateEffective(w); eff != nil {
+		workerTpl, err = normalizeEnginePodTemplate(component, "worker", eff)
+		if err != nil {
+			return componentPlan{}, err
+		}
+	}
+	groupSize, err := EngineWorkloadGroupSize(w)
+	if err != nil {
+		return componentPlan{}, fmt.Errorf("component %q: %w", component, err)
+	}
+	plan := componentPlan{
+		Replicas:       w.Replicas,
+		Template:       tpl,
+		WorkerTemplate: workerTpl,
+		ServicePort:    firstContainerServicePort(tpl, defaultWorkloadServicePort),
+		WorkloadKind:   workloadKindDeployment,
+		GroupSize:      groupSize,
+	}
+	if groupSize > 1 {
+		plan.WorkloadKind = workloadKindLeaderWorkerSet
+	}
+	return plan, nil
+}
+
+func normalizeEnginePodTemplate(component, field string, src *corev1.PodTemplateSpec) (*corev1.PodTemplateSpec, error) {
+	if src == nil {
+		return nil, fmt.Errorf("component %q: spec.%s is required", component, field)
+	}
+	tpl := src.DeepCopy()
 	if len(tpl.Spec.Containers) == 0 {
-		return componentPlan{}, fmt.Errorf("component %q: spec.template.spec.containers must not be empty", component)
+		return nil, fmt.Errorf("component %q: spec.%s.spec.containers must not be empty", component, field)
 	}
 	for i := range tpl.Spec.Containers {
 		if strings.TrimSpace(tpl.Spec.Containers[i].Image) == "" {
-			return componentPlan{}, fmt.Errorf("component %q: container %d must set image", component, i)
+			return nil, fmt.Errorf("component %q: spec.%s container %d must set image", component, field, i)
 		}
 		if strings.TrimSpace(tpl.Spec.Containers[i].Name) == "" {
 			if len(tpl.Spec.Containers) == 1 {
@@ -291,12 +326,7 @@ func buildEngineWorkloadPlan(component string, w *infernexv1alpha1.InferenceEngi
 			}
 		}
 	}
-	return componentPlan{
-		Replicas:     w.Replicas,
-		Template:     tpl,
-		ServicePort:  firstContainerServicePort(tpl, defaultWorkloadServicePort),
-		WorkloadKind: workloadKindDeployment,
-	}, nil
+	return tpl, nil
 }
 
 func buildTemplateComponentPodTemplate(component string, c *infernexv1alpha1.TemplateComponentSpec) (*corev1.PodTemplateSpec, error) {
@@ -349,10 +379,7 @@ func buildComponentPodTemplate(component string, c *infernexv1alpha1.ComponentSp
 }
 
 func pdEngineWorkloadsPresent(engine *infernexv1alpha1.InferenceEngineSpec) bool {
-	if engine == nil || engine.PD == nil {
-		return false
-	}
-	return engine.PD.Prefill != nil || engine.PD.Decode != nil
+	return EngineIsPDMode(engine)
 }
 
 func (r *InferNexServiceReconciler) shouldLaunchProxyServer(
@@ -699,6 +726,8 @@ func (r *InferNexServiceReconciler) reconcileComponentWorkload(
 	switch componentWorkloadKind(plan) {
 	case workloadKindDaemonSet:
 		return r.reconcileComponentDaemonSet(ctx, owner, component, plan, effectiveEngine)
+	case workloadKindLeaderWorkerSet:
+		return r.reconcileComponentLeaderWorkerSet(ctx, owner, component, plan, effectiveEngine)
 	default:
 		return r.reconcileComponentDeployment(ctx, owner, component, plan, effectiveEngine)
 	}

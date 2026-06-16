@@ -23,7 +23,7 @@
 
 InferNex-Bridge **仅**负责增强组件与 `LLMInferenceServiceConfig` 补丁（§5、附录 A）；**engine、Hermes Router、网关**由 **KServe** 调和。
 
-依赖 **KServe 0.17.0**（LLMInferenceService 模式）；其它 KServe 版本不在本规格保证范围内。集群须先满足 KServe LLMInferenceService 安装前提，详见 [KServe 0.17 LLMInferenceService Prerequisites](https://kserve.github.io/website/docs/0.17/install/llmisvc-install#prerequisites)，主要包括：
+依赖 **KServe 0.17.0 至 0.19.0**（LLMInferenceService 模式）；其它 KServe 版本不在本规格保证范围内。集群须先满足 KServe LLMInferenceService 安装前提，详见 [KServe 0.17 LLMInferenceService Prerequisites](https://kserve.github.io/website/docs/0.17/install/llmisvc-install#prerequisites)（0.18 / 0.19 安装前提与 0.17 一致），主要包括：
 
 - cert-manager
 - Gateway API CRDs and Extension CRDs
@@ -122,13 +122,17 @@ Chart 默认模板（`infernex-default-aggregate-template`、`infernex-default-p
 
 「省略」= YAML 不写该字段（非 `0`）。`no-replicas` 类示例指 **engine** 省略 replicas；Router 仍可写 `replicas: 1`。任一层 Config 写了 `engine.*.replicas` 即视为已声明。
 
+**多 Pod DP 与 LWS**：`engine.*.dataParallelSize` / `dataParallelSizeLocal` 计算 `groupSize`；`groupSize>1` 时 Bridge 创建 **LeaderWorkerSet**（否则 **Deployment**）。LWS 上省略 `replicas` 表示默认 **1 组**（组内 Pod 数 = `groupSize`）；外部 **ResourceScalingGroup** 由用户自建，Bridge 不生成 RSG CR。
+
+**LWS leader / worker 模板**：`engine.*.template` 用于 Deployment Pod 与 LWS **leader**（index 0）；可选 `engine.*.worker` 用于 LWS **非 leader** Pod。省略 `worker`、或 `worker` 无 containers 时，Bridge 将 worker Pod 模板回退为 `template`（与 Phase 1 相同）。`groupSize==1` 时若设置了有效 `worker`（containers 非空），Admission 拒绝。
+
 ---
 
 ## §5 Admission 行为摘要
 
 **LLM Mutating Webhook**（`infernex.io/runtime=true`）：**不修改** LLM 对象；幂等地 patch `kserve` 与 **LLM 所在命名空间**内附录 A 名单 Config。`spec.model.uri` 等校验归 **KServe**，InferNex-Bridge 无 LLM validating webhook。
 
-**可能影响（简述）**：该 Webhook 会对名单内 `LLMInferenceServiceConfig` 做一次性兼容补丁（详见附录 A）。**Workload 类 6 个 Config**：清空 decode `initContainers`、移除 `drop: ALL`。**`kserve-config-llm-scheduler` 仅**改 `spec.router.scheduler.template`（剥离 llm-d tokenizer 字段、删 `main.command`），**不**写 `spec.template`、**不**清 init、**不**剥 scheduler 的 `drop: ALL`。若需 LLM-D，须在 LLMISVC 或片段 Config 中显式补回相应字段。
+**可能影响（简述）**：该 Webhook 会对名单内 `LLMInferenceServiceConfig` 做一次性兼容补丁（详见附录 A）。**Workload 类 6 个 Config**：清空 decode `initContainers`、移除 `drop: ALL`。`**kserve-config-llm-scheduler` 仅**改 `spec.router.scheduler.template`（剥离 llm-d tokenizer 字段、删 `main.command`），**不**写 `spec.template`、**不**清 init、**不**剥 scheduler 的 `drop: ALL`。若需 LLM-D，须在 LLMISVC 或片段 Config 中显式补回相应字段。
 
 **InferNexService Validating Webhook**：仅 **无** `sourceRef`（或非 LLM 的 sourceRef）时校验 **InferNexService** 字段合法性 。
 
@@ -136,7 +140,7 @@ Chart 默认模板（`infernex-default-aggregate-template`、`infernex-default-p
 
 ## §6 适用范围与边界说明
 
-本规格描述 InferNex-Bridge 在 **§1 环境前提**满足时的对外交互契约（资源归属、Admission 行为、默认模板与组件调和边界）。若使用环境偏离这些前提（例如：KServe 版本非 0.17.0、未满足网关前提、用户侧改动 Chart/镜像、或在用户手册示例范围外组合使用），实际行为可能与本规格不一致，需要按现场配置与上游组件行为进行排查与验证。各组件经验证镜像见附录 B。
+本规格描述 InferNex-Bridge 在 **§1 环境前提**满足时的对外交互契约（资源归属、Admission 行为、默认模板与组件调和边界）。若使用环境偏离这些前提（例如：KServe 版本不在 0.17.0–0.19.0 范围内、未满足网关前提、用户侧改动 Chart/镜像、或在用户手册示例范围外组合使用），实际行为可能与本规格不一致，需要按现场配置与上游组件行为进行排查与验证。各组件经验证镜像见附录 B。
 
 ---
 
@@ -147,7 +151,7 @@ Chart 默认模板（`infernex-default-aggregate-template`、`infernex-default-p
 **补丁内容**：
 
 1. **Workload 类 Config**（6 个，**不含** `kserve-config-llm-scheduler`）：清空 `spec.template.initContainers`；去掉 `spec.template` / `spec.prefill.template` / `spec.worker` / `spec.prefill.worker` 上 `capabilities.drop` 中的 `ALL`。
-2. **`kserve-config-llm-scheduler` only**（`spec.router.scheduler.template`）：**保留** `tokenizer` 容器骨架与可写 **`tokenizer-tmp`→`/tmp`**（Hermes chart 无此项，供 `readOnlyRootFilesystem` 下 torch 使用）；剥离 llm-d 探针/`ports`/`env` 等；删除 `tokenizer-uds` 与 preset emptyDir `tokenizer-cache`（LLMISVC 用 hostPath `tokenizer-cache` 覆盖）；删除 `main.command` 与 `main` 上 `tokenizer-uds`。**不**执行 workload 补丁。LLMISVC template 宜显式声明 `tokenizer-tmp` 与 `tokenizer-cache`（与 chart 一致）。
+2. `**kserve-config-llm-scheduler` only**（`spec.router.scheduler.template`）：**保留** `tokenizer` 容器骨架与可写 `**tokenizer-tmp`→`/tmp`**（Hermes chart 无此项，供 `readOnlyRootFilesystem` 下 torch 使用）；剥离 llm-d 探针/`ports`/`env` 等；删除 `tokenizer-uds` 与 preset emptyDir `tokenizer-cache`（LLMISVC 用 hostPath `tokenizer-cache` 覆盖）；删除 `main.command` 与 `main` 上 `tokenizer-uds`。**不**执行 workload 补丁。LLMISVC template 宜显式声明 `tokenizer-tmp` 与 `tokenizer-cache`（与 chart 一致）。
 
 **不在名单内**：`kserve-config-llm-router-route`（HTTPRoute-only，通常 no-op）。
 
@@ -157,11 +161,33 @@ Chart 默认模板（`infernex-default-aggregate-template`、`infernex-default-p
 
 ---
 
+## 附录 B：默认镜像版本
+
+以 Chart release（`internal/assets` + chart 模板）为准。**master 分支**内置 openfuyao 组件镜像对齐 **26.6.0-rc.2** 线；Eagle-Eye 仍为 **0.22.0**。vLLM-Ascend、Mooncake metadata 等引擎/基础镜像版本见下表。
+
+
+| 组件                           | 版本/标签       | 镜像                                                       |
+| ---------------------------- | ----------- | -------------------------------------------------------- |
+| vLLM-Ascend                  | v0.18.0     | `hub.oepkgs.net/openfuyao/ascend/vllm-ascend`            |
+| mooncake-master              | v0.18.0     | `hub.oepkgs.net/openfuyao/ascend/vllm-ascend`            |
+| mooncake-metadata            | 8.6.1       | `hub.oepkgs.net/openfuyao/redis`                         |
+| hermes-router                | 26.6.0-rc.2 | `cr.openfuyao.cn/openfuyao/hermes-router`                |
+| cache-indexer                | 26.6.0-rc.2 | `cr.openfuyao.cn/openfuyao/cache-indexer`                |
+| proxy-server                 | 26.6.0-rc.2 | `cr.openfuyao.cn/openfuyao/proxy-server`                 |
+| elastic-scaler               | 26.6.0-rc.2 | `cr.openfuyao.cn/openfuyao/elastic-scaler`               |
+| tidal                        | 26.6.0-rc.2 | `cr.openfuyao.cn/openfuyao/tidal`                        |
+| resource-scaling-group       | 26.6.0-rc.2 | `cr.openfuyao.cn/openfuyao/resource-scaling-group`       |
+| eagle-eye-hardware-monitor   | 0.22.0      | `cr.openfuyao.cn/openfuyao/eagle-eye-hardware-monitor`   |
+| eagle-eye-hardware-diagnosis | 0.22.0      | `cr.openfuyao.cn/openfuyao/eagle-eye-hardware-diagnosis` |
+
+
+---
+
 ## 附录 C：cache-indexer 引擎发现（`InferNexService` 直管）
 
 cache-indexer **0.22+** 仅从 ConfigMap `<InferNexService名>-cache-indexer-config` 的 `config.yaml` 读取 `discovery.labels`（不再使用 `SERVICE_DISCOVERY_LABEL_SELECTOR` env）。
 
-**直管 PD**（无 `spec.sourceRef` 且 `spec.engine.pd`）：
+**直管 PD**（无 `spec.sourceRef` 且 `spec.engine.prefill` 含有效 template）：
 
 
 | 项                                  | 值                                                       |
@@ -172,7 +198,7 @@ cache-indexer **0.22+** 仅从 ConfigMap `<InferNexService名>-cache-indexer-con
 | `openfuyao.com/pdGroupID`          | 短 workload 名（Hermes 路由；与 cache-indexer 解耦）              |
 
 
-**直管 aggregate**（无 `spec.sourceRef` 且 `spec.engine.aggregate`）：
+**直管 aggregate**（无 `spec.sourceRef` 且无有效 `spec.engine.prefill`）：
 
 
 | 项                                   | 值                                 |
@@ -182,12 +208,14 @@ cache-indexer **0.22+** 仅从 ConfigMap `<InferNexService名>-cache-indexer-con
 | CM `pdRoleValue`                    | `[aggregate]`                     |
 
 
-**`spec.sourceRef`（KServe）**：
+`**spec.sourceRef`（KServe）**：
 
-| 模式 | CM `engineKey` / `engineValue` | CM `pdRoleKey` / `pdRoleValue` |
-| --- | --- | --- |
-| PD | `app.kubernetes.io/name` / `<LLMISVC名>`（`pdWorkloadIdentity`） | `app.kubernetes.io/component` / `[llminferenceservice-workload-prefill, llminferenceservice-workload-leader-prefill, llminferenceservice-workload-worker-prefill]`（全部 prefill；不含 decode） |
-| 聚合 | `app.kubernetes.io/name` / `<LLMISVC名>`（`pdWorkloadIdentity`） | `app.kubernetes.io/component` / `[llminferenceservice-workload, llminferenceservice-workload-leader, llminferenceservice-workload-worker]`（Deployment 聚合 + LWS leader/worker） |
+
+| 模式  | CM `engineKey` / `engineValue`                                | CM `pdRoleKey` / `pdRoleValue`                                                                                                                                                           |
+| --- | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PD  | `app.kubernetes.io/name` / `<LLMISVC名>`（`pdWorkloadIdentity`） | `app.kubernetes.io/component` / `[llminferenceservice-workload-prefill, llminferenceservice-workload-leader-prefill, llminferenceservice-workload-worker-prefill]`（全部 prefill；不含 decode） |
+| 聚合  | `app.kubernetes.io/name` / `<LLMISVC名>`（`pdWorkloadIdentity`） | `app.kubernetes.io/component` / `[llminferenceservice-workload, llminferenceservice-workload-leader, llminferenceservice-workload-worker]`（Deployment 聚合 + LWS leader/worker）            |
+
 
 发现范围限定在 cache-indexer Pod 所在 namespace（`POD_NAMESPACE`）；不同 namespace 下同名 LLMISVC 互不干扰。
 
@@ -200,8 +228,8 @@ cache-indexer **0.22+** 仅从 ConfigMap `<InferNexService名>-cache-indexer-con
 
 | 项        | 要求                                                          |
 | -------- | ----------------------------------------------------------- |
-| EPP 容器名  | **`main`**（固定；不可仅用 `epp` 或依赖 `containers[0]`）               |
-| EPP 命名端口 | **`grpc`**，`containerPort > 0`（常见 `9002`）                   |
+| EPP 容器名  | `**main`**（固定；不可仅用 `epp` 或依赖 `containers[0]`）               |
+| EPP 命名端口 | `**grpc**`，`containerPort > 0`（常见 `9002`）                   |
 | 可选健康端口   | `grpc-health`（若声明，Bridge 会为 Service 增加第二端口）                 |
 | Sidecar  | `tokenizer`、`prediction` 等任意名称与顺序；**不得**承载 `grpc` 作为 EPP 入口 |
 
@@ -209,26 +237,3 @@ cache-indexer **0.22+** 仅从 ConfigMap `<InferNexService名>-cache-indexer-con
 **原因**：`EndpointPickerRef` 经 `<infsvc-name>-hermes-router` Service 的 `targetPort` 访问 Pod；若按列表首容器解析端口，tokenizer 在前时会把 `targetPort` 写成 `8000`，Envoy `ext_proc` 连接失败，对外请求常表现为 **HTTP 500 空体**。
 
 **KServe `LLMInferenceService` 路径**：scheduler 模板由 KServe 调和；Bridge 附录 A 补丁保留 `main` 命名。直连 `InferNexService` 时用户须在 `router.template` 中显式满足上表。
-
----
-
-## 附录 B：默认镜像版本
-
-以 Chart release（`internal/assets` + chart 模板）为准。除下表列出的版本/镜像外，其它版本暂未经过验证。
-
-
-| 组件                           | 版本/标签                        | 镜像                                                       |
-| ---------------------------- | ---------------------------- | -------------------------------------------------------- |
-| vLLM-Ascend                  | v0.13.0                      | `quay.io/ascend/vllm-ascend`                             |
-| mooncake-master              | v0.13.0                      | `hub.oepkgs.net/openfuyao/ascend/vllm-ascend`            |
-| mooncake-metadata            | 8.6.1                        | `hub.oepkgs.net/openfuyao/redis`                         |
-| hermes-router                | 0.23.0                       | `cr.openfuyao.cn/openfuyao/hermes-router`                |
-| cache-indexer                | 0.22.0                       | `cr.openfuyao.cn/openfuyao/cache-indexer`                |
-| proxy-server                 | 0.22.2                       | `cr.openfuyao.cn/openfuyao/proxy-server`                 |
-| elastic-scaler               | 0.22.0（admission webhook 开启） | `cr.openfuyao.cn/openfuyao/elastic-scaler`               |
-| tidal                        | 0.22.0                       | `cr.openfuyao.cn/openfuyao/tidal`                        |
-| resource-scaling-group       | 0.22.0                       | `cr.openfuyao.cn/openfuyao/resource-scaling-group`       |
-| eagle-eye-hardware-monitor   | 0.22.0                       | `cr.openfuyao.cn/openfuyao/eagle-eye-hardware-monitor`   |
-| eagle-eye-hardware-diagnosis | 0.22.0                       | `cr.openfuyao.cn/openfuyao/eagle-eye-hardware-diagnosis` |
-
-

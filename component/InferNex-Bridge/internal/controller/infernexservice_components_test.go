@@ -1,7 +1,15 @@
 /*
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * openFuyao is licensed under Mulan PSL v2.
+ * You can use this software according to the terms and conditions of the Mulan PSL v2.
+ * You may obtain a copy of Mulan PSL v2 at:
+ *          http://license.coscl.org.cn/MulanPSL2
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
+ * EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
+ * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
+ * See the Mulan PSL v2 for more details.
  */
+
 
 package controller
 
@@ -11,7 +19,6 @@ import (
 	"testing"
 
 	appsv1 "k8s.io/api/apps/v1"
-	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -142,18 +149,7 @@ func TestBuildDesiredComponents_DirectPD_IncludesProxyServer(t *testing.T) {
 		ObjectMeta: metav1.ObjectMeta{Name: "pd-svc", Namespace: "ns-a"},
 	}
 	effective := infernexv1alpha1.InferNexServiceSpec{
-		Engine: &infernexv1alpha1.InferenceEngineSpec{
-			PD: &infernexv1alpha1.PDModeServingSpec{
-				Prefill: &infernexv1alpha1.InferenceEngineWorkloadSpec{
-					Replicas: ptr.To(int32(1)),
-					Template: &corev1.PodTemplateSpec{
-						Spec: corev1.PodSpec{
-							Containers: []corev1.Container{{Name: "main", Image: "p:v1"}},
-						},
-					},
-				},
-			},
-		},
+		Engine: testPDEnginePrefillOnly(),
 	}
 	r := &InferNexServiceReconciler{}
 	desired, err := r.buildDesiredComponents(context.Background(), infsvc, effective)
@@ -281,6 +277,28 @@ func TestDeploymentPodMatchLabels_HermesRouterUsesInfernex(t *testing.T) {
 	got := deploymentPodMatchLabels(owner, hermesRouterComponent, plan)
 	if got["infernex.io/component"] != hermesRouterComponent {
 		t.Fatalf("got %#v", got)
+	}
+}
+
+func TestMergeInferenceEngineWorkloadSpec_DataParallelFields(t *testing.T) {
+	t.Parallel()
+	dst := &infernexv1alpha1.InferenceEngineWorkloadSpec{}
+	src := &infernexv1alpha1.InferenceEngineWorkloadSpec{
+		DataParallelSize:      ptr.To(int32(2)),
+		DataParallelSizeLocal: ptr.To(int32(1)),
+	}
+	mergeInferenceEngineWorkloadSpec(dst, src)
+	if dst.DataParallelSize == nil || *dst.DataParallelSize != 2 {
+		t.Fatalf("expected dataParallelSize 2, got %v", dst.DataParallelSize)
+	}
+	if dst.DataParallelSizeLocal == nil || *dst.DataParallelSizeLocal != 1 {
+		t.Fatalf("expected dataParallelSizeLocal 1, got %v", dst.DataParallelSizeLocal)
+	}
+	dst2 := &infernexv1alpha1.InferenceEngineWorkloadSpec{DataParallelSize: ptr.To(int32(4))}
+	src2 := &infernexv1alpha1.InferenceEngineWorkloadSpec{DataParallelSize: ptr.To(int32(2))}
+	mergeInferenceEngineWorkloadSpec(dst2, src2)
+	if dst2.DataParallelSize == nil || *dst2.DataParallelSize != 4 {
+		t.Fatalf("user dataParallelSize must win over template, got %v", dst2.DataParallelSize)
 	}
 }
 

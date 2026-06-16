@@ -16,6 +16,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	igwapiv1 "sigs.k8s.io/gateway-api-inference-extension/api/v1"
 	gwapiv1 "sigs.k8s.io/gateway-api/apis/v1"
+	lwsv1 "sigs.k8s.io/lws/api/leaderworkerset/v1"
 
 	infernexv1alpha1 "gitcode.com/openFuyao/InferNex/api/v1alpha1"
 )
@@ -36,6 +37,9 @@ func gatewayTestScheme(t *testing.T) *runtime.Scheme {
 		t.Fatal(err)
 	}
 	if err := appsv1.AddToScheme(s); err != nil {
+		t.Fatal(err)
+	}
+	if err := lwsv1.AddToScheme(s); err != nil {
 		t.Fatal(err)
 	}
 	return s
@@ -265,9 +269,7 @@ func TestReconcileGatewayRouting_ExternalRefs(t *testing.T) {
 	r := &InferNexServiceReconciler{Client: cl, Scheme: s, Recorder: record.NewFakeRecorder(8)}
 
 	spec := infernexv1alpha1.InferNexServiceSpec{
-		Engine: &infernexv1alpha1.InferenceEngineSpec{
-			Aggregate: &infernexv1alpha1.InferenceEngineWorkloadSpec{},
-		},
+		Engine: &infernexv1alpha1.InferenceEngineSpec{},
 		IntelligentGatewayRouting: &infernexv1alpha1.IntelligentGatewayRoutingSpec{
 			Router: &infernexv1alpha1.ComponentSpec{Enabled: ptr.To(true)},
 			Gateway: &infernexv1alpha1.GatewayRefSpec{

@@ -21,7 +21,7 @@ func TestAddToSchemeAndDeepCopy(t *testing.T) {
 		Spec: InferNexServiceSpec{
 			Model: &LLMModelSpec{URI: "hf://demo/model", Name: "demo"},
 			Engine: &InferenceEngineSpec{
-				Aggregate: &InferenceEngineWorkloadSpec{
+				InferenceEngineWorkloadSpec: InferenceEngineWorkloadSpec{
 					Replicas: ptr.To(int32(1)),
 					Template: &corev1.PodTemplateSpec{
 						Spec: corev1.PodSpec{
@@ -70,16 +70,14 @@ func TestAddToSchemeAndDeepCopy(t *testing.T) {
 		Spec: InferNexServiceConfigSpec{
 			InferNexServiceSpec: InferNexServiceSpec{
 				Engine: &InferenceEngineSpec{
-					PD: &PDModeServingSpec{
-						Prefill: &InferenceEngineWorkloadSpec{Replicas: ptr.To(int32(1))},
-					},
+					Prefill: &InferenceEngineWorkloadSpec{Replicas: ptr.To(int32(1))},
 				},
 			},
 		},
 	}
 	cfgCopy := cfg.DeepCopy()
-	if cfgCopy == nil || cfgCopy.Spec.Engine == nil || cfgCopy.Spec.Engine.PD == nil {
-		t.Fatal("expected config deep copy with pd engine preserved")
+	if cfgCopy == nil || cfgCopy.Spec.Engine == nil || cfgCopy.Spec.Engine.Prefill == nil {
+		t.Fatal("expected config deep copy with prefill engine preserved")
 	}
 }
 
@@ -91,7 +89,6 @@ func TestDeepCopy_AllCoreTypes(t *testing.T) {
 	_ = (&ComponentSpec{}).DeepCopy()
 	_ = (&TemplateComponentSpec{}).DeepCopy()
 	_ = (&EnabledComponentSpec{}).DeepCopy()
-	_ = (&PDModeServingSpec{}).DeepCopy()
 	_ = (&InferenceEngineSpec{}).DeepCopy()
 	_ = (&NamedRef{Name: "x"}).DeepCopy()
 	_ = (&HTTPRouteRefSpec{}).DeepCopy()
@@ -152,7 +149,7 @@ func TestDeepCopyInto_PreservesNestedFields(t *testing.T) {
 	t.Parallel()
 	src := &InferNexServiceSpec{
 		Engine: &InferenceEngineSpec{
-			Aggregate: &InferenceEngineWorkloadSpec{
+			InferenceEngineWorkloadSpec: InferenceEngineWorkloadSpec{
 				Replicas: ptr.To(int32(2)),
 				Template: &corev1.PodTemplateSpec{
 					ObjectMeta: metav1.ObjectMeta{Labels: map[string]string{"app": "engine"}},
@@ -184,11 +181,11 @@ func TestDeepCopyInto_PreservesNestedFields(t *testing.T) {
 	}
 	var dst InferNexServiceSpec
 	src.DeepCopyInto(&dst)
-	if dst.Engine == nil || dst.Engine.Aggregate == nil || dst.Engine.Aggregate.Template == nil {
-		t.Fatal("expected engine aggregate copied")
+	if dst.Engine == nil || dst.Engine.Template == nil {
+		t.Fatal("expected engine template copied")
 	}
-	if dst.Engine.Aggregate.Template.Labels["app"] != "engine" {
-		t.Fatalf("expected nested labels copied, got %#v", dst.Engine.Aggregate.Template.Labels)
+	if dst.Engine.Template.Labels["app"] != "engine" {
+		t.Fatalf("expected nested labels copied, got %#v", dst.Engine.Template.Labels)
 	}
 	if dst.Components == nil || dst.Components.Mooncake == nil || dst.Components.Mooncake.Master == nil {
 		t.Fatal("expected mooncake master copied")
@@ -196,9 +193,8 @@ func TestDeepCopyInto_PreservesNestedFields(t *testing.T) {
 	if dst.IntelligentGatewayRouting == nil || dst.IntelligentGatewayRouting.Gateway == nil {
 		t.Fatal("expected gateway ref copied")
 	}
-	src.Engine.Aggregate.Replicas = ptr.To(int32(99))
-	if dst.Engine.Aggregate.Replicas != nil && *dst.Engine.Aggregate.Replicas == 99 {
+	src.Engine.Replicas = ptr.To(int32(99))
+	if dst.Engine.Replicas != nil && *dst.Engine.Replicas == 99 {
 		t.Fatal("expected deep copy isolation for nested pointer fields")
 	}
 }
-
