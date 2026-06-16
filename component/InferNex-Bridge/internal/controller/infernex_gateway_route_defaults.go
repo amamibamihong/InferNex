@@ -1,7 +1,15 @@
 /*
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * openFuyao is licensed under Mulan PSL v2.
+ * You can use this software according to the terms and conditions of the Mulan PSL v2.
+ * You may obtain a copy of Mulan PSL v2 at:
+ *          http://license.coscl.org.cn/MulanPSL2
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
+ * EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
+ * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
+ * See the Mulan PSL v2 for more details.
  */
+
 
 package controller
 
@@ -54,11 +62,11 @@ func infernexHTTPRoutePathBase(owner *infernexv1alpha1.InferNexService) string {
 }
 
 func inferBackendComponent(spec infernexv1alpha1.InferNexServiceSpec) string {
-	if spec.Engine != nil && spec.Engine.PD != nil {
-		if spec.Engine.PD.Decode != nil {
+	if spec.Engine != nil && EngineIsPDMode(spec.Engine) {
+		if EngineDecodeWorkload(spec.Engine) != nil {
 			return "engine-pd-decode"
 		}
-		if spec.Engine.PD.Prefill != nil {
+		if EnginePrefillWorkload(spec.Engine) != nil {
 			return "engine-pd-prefill"
 		}
 	}
@@ -66,8 +74,15 @@ func inferBackendComponent(spec infernexv1alpha1.InferNexServiceSpec) string {
 }
 
 func inferBackendServiceName(owner *infernexv1alpha1.InferNexService, spec infernexv1alpha1.InferNexServiceSpec) string {
-	if owner != nil && spec.Engine != nil && spec.Engine.PD != nil {
+	if owner != nil && spec.Engine != nil && EngineIsPDMode(spec.Engine) {
 		return pdWorkloadServiceName(owner.Name)
+	}
+	if owner != nil && spec.Engine != nil {
+		if wl := EngineAggregateWorkload(spec.Engine); wl != nil {
+			if groupSize, err := EngineWorkloadGroupSize(wl); err == nil && groupSize > 1 {
+				return pdWorkloadServiceName(owner.Name)
+			}
+		}
 	}
 	if owner == nil {
 		return inferBackendComponent(spec)
@@ -88,7 +103,7 @@ func infernexManagedInferencePoolMatchLabels(owner *infernexv1alpha1.InferNexSer
 		return nil
 	}
 	wl, _ := pdWorkloadIdentity(owner)
-	if spec.Engine != nil && spec.Engine.PD != nil {
+	if spec.Engine != nil && EngineIsPDMode(spec.Engine) {
 		if owner.Spec.SourceRef == nil {
 			return map[igwapiv1.LabelKey]igwapiv1.LabelValue{
 				igwapiv1.LabelKey(labelOpenFuyaoPDGroup): igwapiv1.LabelValue(wl),

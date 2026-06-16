@@ -26,6 +26,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	igwapiv1 "sigs.k8s.io/gateway-api-inference-extension/api/v1"
 	gwapiv1 "sigs.k8s.io/gateway-api/apis/v1"
+	lwsv1 "sigs.k8s.io/lws/api/leaderworkerset/v1"
 
 	infernexv1alpha1 "gitcode.com/openFuyao/InferNex/api/v1alpha1"
 )
@@ -153,6 +154,17 @@ func (r *InferNexServiceReconciler) statusForWorkloadKeys(
 				return nil, err
 			}
 			ok, msg = daemonSetRolloutReady(ds)
+		case workloadKindLeaderWorkerSet:
+			lws := &lwsv1.LeaderWorkerSet{}
+			if err := r.Get(ctx, types.NamespacedName{Namespace: ns, Name: name}, lws); err != nil {
+				if apierrors.IsNotFound(err) {
+					allReady = false
+					msgs = append(msgs, fmt.Sprintf("%s: LeaderWorkerSet %q not found", k, name))
+					continue
+				}
+				return nil, err
+			}
+			ok, msg = lwsRolloutReady(lws)
 		default:
 			dep := &appsv1.Deployment{}
 			if err := r.Get(ctx, types.NamespacedName{Namespace: ns, Name: name}, dep); err != nil {

@@ -20,8 +20,7 @@ func TestMergeHelpers_CoverLowBranches(t *testing.T) {
 			EagleEye:       &infernexv1alpha1.EagleEyeComponentSpec{},
 		},
 		Engine: &infernexv1alpha1.InferenceEngineSpec{
-			Aggregate: &infernexv1alpha1.InferenceEngineWorkloadSpec{},
-			PD:        &infernexv1alpha1.PDModeServingSpec{},
+			Prefill: &infernexv1alpha1.InferenceEngineWorkloadSpec{},
 		},
 		IntelligentGatewayRouting: &infernexv1alpha1.IntelligentGatewayRoutingSpec{
 			Router: &infernexv1alpha1.ComponentSpec{Enabled: &enabledTrue},
@@ -40,12 +39,11 @@ func TestMergeHelpers_CoverLowBranches(t *testing.T) {
 			},
 		},
 		Engine: &infernexv1alpha1.InferenceEngineSpec{
-			Aggregate: &infernexv1alpha1.InferenceEngineWorkloadSpec{
+			InferenceEngineWorkloadSpec: infernexv1alpha1.InferenceEngineWorkloadSpec{
 				Template: testTemplate("agg:v1", 8000),
 			},
-			PD: &infernexv1alpha1.PDModeServingSpec{
-				Prefill: &infernexv1alpha1.InferenceEngineWorkloadSpec{Template: testTemplate("prefill:v1", 8001)},
-				Decode:  &infernexv1alpha1.InferenceEngineWorkloadSpec{Template: testTemplate("decode:v1", 8002)},
+			Prefill: &infernexv1alpha1.InferenceEngineWorkloadSpec{
+				Template: testTemplate("prefill:v1", 8001),
 			},
 		},
 		IntelligentGatewayRouting: &infernexv1alpha1.IntelligentGatewayRoutingSpec{
@@ -74,8 +72,8 @@ func TestMergeHelpers_CoverLowBranches(t *testing.T) {
 	if dst.Components == nil || dst.Components.PDOrchestrator == nil || dst.Components.PDOrchestrator.Tidal == nil || dst.Components.EagleEye == nil || dst.Components.EagleEye.HardwareMonitor == nil {
 		t.Fatalf("expected component subtrees merged, got %#v", dst.Components)
 	}
-	if dst.Engine == nil || dst.Engine.PD == nil || dst.Engine.PD.Prefill == nil || dst.Engine.PD.Prefill.Template == nil {
-		t.Fatalf("expected engine pd templates merged, got %#v", dst.Engine)
+	if dst.Engine == nil || dst.Engine.Prefill == nil || dst.Engine.Prefill.Template == nil {
+		t.Fatalf("expected engine prefill template merged, got %#v", dst.Engine)
 	}
 
 	compDst := &infernexv1alpha1.ComponentSpec{}
@@ -174,4 +172,3 @@ func TestMergeHelpers_CoverLowBranches(t *testing.T) {
 		}
 	})
 }
-

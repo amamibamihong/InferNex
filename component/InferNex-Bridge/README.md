@@ -101,20 +101,22 @@ InferNex Bridge 安装并验证通过后，**在 `config/examples/` 下选取示
 
    示例含 `huggingface-download` initContainer，部署时从 Hugging Face Hub 拉取模型（如 `ag-01-single-node-single-card.yaml`）。
 
-   **InferNexService**
+   **InferNexService（8 种规格矩阵，engine 模板与 llmisvc 同 Spec ID 对齐）**
 
-   | 模式 | 示例 |
-   | --- | --- |
-   | Aggregate | [insvc/aggregate/infernexservice.yaml](config/examples/insvc/aggregate/infernexservice.yaml) |
-   | Disaggregated (PD) | [insvc/disaggregated/infernexservice.yaml](config/examples/insvc/disaggregated/infernexservice.yaml) |
+   | 模式 | 目录 | 说明 |
+   | --- | --- | --- |
+   | Aggregate | [insvc/aggregate/](config/examples/insvc/aggregate/) | `ag-01-*.yaml` .. `ag-03-*.yaml` |
+   | Disaggregated (PD) | [insvc/disaggregated/](config/examples/insvc/disaggregated/) | `pd-01-*.yaml` .. `pd-05-*.yaml` |
 
-   - **KServe `LLMInferenceService` + InferNex Bridge**：选 `llmisvc/` 下对应场景 YAML（含 `infernex.io/runtime: "true"`）。
-   - **InferNex Bridge `InferNexService`**：选 `insvc/` 下示例（含 `InferNexService` 及 `InferNexServiceConfig`）。
+   示例含 Mooncake initContainer、`huggingface-download` 与完整 `vllm serve` 启动参数（与对应 llmisvc 示例一致）；`InferNexService.spec.model` + `baseRefs` 指向 `InferNexServiceConfig` 中的 engine 模板。
+
+   - **KServe `LLMInferenceService` + InferNex Bridge**：选 `llmisvc/` 下对应 Spec ID YAML（含 `infernex.io/runtime: "true"`）。
+   - **InferNex Bridge 直管 `InferNexService`**：选 `insvc/` 下同 Spec ID YAML。
 
 2. **提交 YAML**
 
    ```bash
-   cd InferNex/component/InferNex-Bridge/config/examples/llmisvc/aggregate
+   cd InferNex/component/InferNex-Bridge/config/examples/insvc/aggregate
    kubectl apply -f ag-01-single-node-single-card.yaml -n kserve
    ```
 

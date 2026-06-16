@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/utils/ptr"
 	gwapiv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	infernexv1alpha1 "gitcode.com/openFuyao/InferNex/api/v1alpha1"
@@ -21,12 +22,7 @@ func TestGatewayDefaultHelpers(t *testing.T) {
 			t.Fatalf("expected aggregate backend, got %q", agg)
 		}
 		pdDecode := inferBackendComponent(infernexv1alpha1.InferNexServiceSpec{
-			Engine: &infernexv1alpha1.InferenceEngineSpec{
-				PD: &infernexv1alpha1.PDModeServingSpec{
-					Prefill: &infernexv1alpha1.InferenceEngineWorkloadSpec{},
-					Decode:  &infernexv1alpha1.InferenceEngineWorkloadSpec{},
-				},
-			},
+			Engine: testPDEngineSpec(),
 		})
 		if pdDecode != "engine-pd-decode" {
 			t.Fatalf("decode should win when both pd workloads present, got %q", pdDecode)
@@ -35,22 +31,28 @@ func TestGatewayDefaultHelpers(t *testing.T) {
 
 	t.Run("inferBackendServiceName pd uses shared workload svc", func(t *testing.T) {
 		name := inferBackendServiceName(owner, infernexv1alpha1.InferNexServiceSpec{
-			Engine: &infernexv1alpha1.InferenceEngineSpec{
-				PD: &infernexv1alpha1.PDModeServingSpec{
-					Prefill: &infernexv1alpha1.InferenceEngineWorkloadSpec{},
-				},
-			},
+			Engine: testPDEnginePrefillOnly(),
 		})
 		if name != "demo-workload-svc" {
 			t.Fatalf("expected pd shared service name, got %q", name)
 		}
 		aggName := inferBackendServiceName(owner, infernexv1alpha1.InferNexServiceSpec{
-			Engine: &infernexv1alpha1.InferenceEngineSpec{
-				Aggregate: &infernexv1alpha1.InferenceEngineWorkloadSpec{},
-			},
+			Engine: &infernexv1alpha1.InferenceEngineSpec{},
 		})
 		if aggName != "demo-engine-aggregate" {
-			t.Fatalf("expected aggregate service name, got %q", aggName)
+			t.Fatalf("expected aggregate deployment service name, got %q", aggName)
+		}
+		aggLWS := inferBackendServiceName(owner, infernexv1alpha1.InferNexServiceSpec{
+			Engine: &infernexv1alpha1.InferenceEngineSpec{
+				InferenceEngineWorkloadSpec: infernexv1alpha1.InferenceEngineWorkloadSpec{
+					DataParallelSize:      ptr.To(int32(2)),
+					DataParallelSizeLocal: ptr.To(int32(1)),
+					Template:              testTemplate("engine:v1", 8000),
+				},
+			},
+		})
+		if aggLWS != "demo-workload-svc" {
+			t.Fatalf("expected aggregate LWS shared service name, got %q", aggLWS)
 		}
 	})
 
@@ -58,11 +60,7 @@ func TestGatewayDefaultHelpers(t *testing.T) {
 		direct := &infernexv1alpha1.InferNexService{
 			ObjectMeta: metav1.ObjectMeta{Name: "demo", Namespace: "ns-a"},
 			Spec: infernexv1alpha1.InferNexServiceSpec{
-				Engine: &infernexv1alpha1.InferenceEngineSpec{
-					PD: &infernexv1alpha1.PDModeServingSpec{
-						Prefill: &infernexv1alpha1.InferenceEngineWorkloadSpec{},
-					},
-				},
+				Engine: testPDEnginePrefillOnly(),
 			},
 		}
 		labels := infernexManagedInferencePoolMatchLabels(direct, direct.Spec)
@@ -80,9 +78,7 @@ func TestGatewayDefaultHelpers(t *testing.T) {
 	t.Run("managed httproute spec has single pool rule plus catch-all", func(t *testing.T) {
 		parentRefs := managedInfernexGatewayParentRefs(owner)
 		spec := infernexManagedHTTPRouteSpec(owner, infernexv1alpha1.InferNexServiceSpec{
-			Engine: &infernexv1alpha1.InferenceEngineSpec{
-				Aggregate: &infernexv1alpha1.InferenceEngineWorkloadSpec{},
-			},
+			Engine: &infernexv1alpha1.InferenceEngineSpec{},
 		}, parentRefs, "demo-inference-pool")
 		if len(spec.Rules) != 2 {
 			t.Fatalf("expected 2 httproute rules, got %d", len(spec.Rules))

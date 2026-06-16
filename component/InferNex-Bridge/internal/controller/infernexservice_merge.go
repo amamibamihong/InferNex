@@ -207,17 +207,15 @@ func mergeTemplateComponentSpecFields(dst, src *infernexv1alpha1.TemplateCompone
 }
 
 func mergeEngine(dst, src *infernexv1alpha1.InferenceEngineSpec) {
-	if dst.Aggregate == nil && src.Aggregate != nil {
-		dst.Aggregate = src.Aggregate.DeepCopy()
+	if dst == nil || src == nil {
+		return
 	}
-	if dst.Aggregate != nil && src.Aggregate != nil {
-		mergeInferenceEngineWorkloadSpec(dst.Aggregate, src.Aggregate)
+	mergeInferenceEngineWorkloadSpec(&dst.InferenceEngineWorkloadSpec, &src.InferenceEngineWorkloadSpec)
+	if dst.Prefill == nil && src.Prefill != nil {
+		dst.Prefill = src.Prefill.DeepCopy()
 	}
-	if dst.PD == nil && src.PD != nil {
-		dst.PD = src.PD.DeepCopy()
-	}
-	if dst.PD != nil && src.PD != nil {
-		mergePD(dst.PD, src.PD)
+	if dst.Prefill != nil && src.Prefill != nil {
+		mergeInferenceEngineWorkloadSpec(dst.Prefill, src.Prefill)
 	}
 }
 
@@ -226,27 +224,35 @@ func mergeInferenceEngineWorkloadSpec(dst, src *infernexv1alpha1.InferenceEngine
 		v := *src.Replicas
 		dst.Replicas = &v
 	}
+	if dst.DataParallelSize == nil && src.DataParallelSize != nil {
+		v := *src.DataParallelSize
+		dst.DataParallelSize = &v
+	}
+	if dst.DataParallelSizeLocal == nil && src.DataParallelSizeLocal != nil {
+		v := *src.DataParallelSizeLocal
+		dst.DataParallelSizeLocal = &v
+	}
 	if dst.Template == nil && src.Template != nil {
 		dst.Template = src.Template.DeepCopy()
 	}
 	if dst.Template != nil && src.Template != nil {
 		mergePodTemplateSpecs(dst.Template, src.Template)
 	}
+	if dst.Worker == nil && src.Worker != nil {
+		dst.Worker = src.Worker.DeepCopy()
+	}
+	if dst.Worker != nil && src.Worker != nil {
+		mergePodTemplateSpecs(dst.Worker, src.Worker)
+	}
 }
 
-func mergePD(dst, src *infernexv1alpha1.PDModeServingSpec) {
-	if dst.Prefill == nil && src.Prefill != nil {
-		dst.Prefill = src.Prefill.DeepCopy()
+// WorkloadWorkerTemplateEffective returns the worker PodTemplateSpec when merge-complete
+// and at least one container is defined; otherwise nil (worker not set).
+func WorkloadWorkerTemplateEffective(w *infernexv1alpha1.InferenceEngineWorkloadSpec) *corev1.PodTemplateSpec {
+	if w == nil || w.Worker == nil || len(w.Worker.Spec.Containers) == 0 {
+		return nil
 	}
-	if dst.Prefill != nil && src.Prefill != nil {
-		mergeInferenceEngineWorkloadSpec(dst.Prefill, src.Prefill)
-	}
-	if dst.Decode == nil && src.Decode != nil {
-		dst.Decode = src.Decode.DeepCopy()
-	}
-	if dst.Decode != nil && src.Decode != nil {
-		mergeInferenceEngineWorkloadSpec(dst.Decode, src.Decode)
-	}
+	return w.Worker
 }
 
 func mergeComponentSpecFields(dst, src *infernexv1alpha1.ComponentSpec) {

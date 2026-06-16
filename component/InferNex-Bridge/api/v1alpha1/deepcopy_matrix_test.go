@@ -44,14 +44,14 @@ func TestDeepCopyInto_Matrix(t *testing.T) {
 				Spec: InferNexServiceConfigSpec{
 					InferNexServiceSpec: InferNexServiceSpec{
 						Engine: &InferenceEngineSpec{
-							Aggregate: &InferenceEngineWorkloadSpec{Template: tpl.DeepCopy()},
+							InferenceEngineWorkloadSpec: InferenceEngineWorkloadSpec{Template: tpl.DeepCopy()},
 						},
 					},
 				},
 			}
 			var out InferNexServiceConfig
 			in.DeepCopyInto(&out)
-			if out.Spec.Engine == nil || out.Spec.Engine.Aggregate == nil {
+			if out.Spec.Engine == nil || out.Spec.Engine.Template == nil {
 				t.Fatal("InferNexServiceConfig copy failed")
 			}
 		}},
@@ -155,15 +155,18 @@ func TestDeepCopyInto_Matrix(t *testing.T) {
 				t.Fatal("InfernexComponentsSpec copy failed")
 			}
 		}},
-		{"PDModeServingSpec", func() {
-			in := &PDModeServingSpec{
+		{"InferenceEngineSpec PD prefill", func() {
+			in := &InferenceEngineSpec{
+				InferenceEngineWorkloadSpec: InferenceEngineWorkloadSpec{
+					Replicas: ptr.To(int32(2)),
+					Template: tpl.DeepCopy(),
+				},
 				Prefill: &InferenceEngineWorkloadSpec{Replicas: ptr.To(int32(1)), Template: tpl.DeepCopy()},
-				Decode:  &InferenceEngineWorkloadSpec{Replicas: ptr.To(int32(2)), Template: tpl.DeepCopy()},
 			}
-			var out PDModeServingSpec
+			var out InferenceEngineSpec
 			in.DeepCopyInto(&out)
-			if out.Prefill == nil || out.Decode == nil || out.Prefill.Template == nil {
-				t.Fatal("PDModeServingSpec copy failed")
+			if out.Prefill == nil || out.Template == nil || out.Prefill.Template == nil {
+				t.Fatal("InferenceEngineSpec PD copy failed")
 			}
 		}},
 		{"InferNexService full object", func() {
@@ -173,9 +176,7 @@ func TestDeepCopyInto_Matrix(t *testing.T) {
 					Model:  &LLMModelSpec{URI: "hf://m", Name: "m"},
 					SourceRef: &SourceRef{Kind: "LLMInferenceService", Name: "llm"},
 					Engine: &InferenceEngineSpec{
-						PD: &PDModeServingSpec{
-							Prefill: &InferenceEngineWorkloadSpec{Template: tpl.DeepCopy()},
-						},
+						Prefill: &InferenceEngineWorkloadSpec{Template: tpl.DeepCopy()},
 					},
 				},
 				Status: InferNexServiceStatus{

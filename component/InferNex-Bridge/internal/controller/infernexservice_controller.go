@@ -34,6 +34,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
+	lwsv1 "sigs.k8s.io/lws/api/leaderworkerset/v1"
 
 	infernexv1alpha1 "gitcode.com/openFuyao/InferNex/api/v1alpha1"
 )
@@ -256,14 +257,17 @@ func (r *InferNexServiceReconciler) reconcileWorkloadsAndRBAC(
 	return desired, effectiveSpec, mode, nil
 }
 
-// pruneOrphanedComponents releases component Deployments/DaemonSets/Services and syncs
-// controller/proxy RBAC cleanup for everything no longer in the desired set.
+// pruneOrphanedComponents releases component Deployments/LeaderWorkerSets/DaemonSets/Services
+// and syncs controller/proxy RBAC cleanup for everything no longer in the desired set.
 func (r *InferNexServiceReconciler) pruneOrphanedComponents(
 	ctx context.Context,
 	infsvc *infernexv1alpha1.InferNexService,
 	desired map[string]componentPlan,
 ) error {
 	if err := r.pruneComponentDeployments(ctx, infsvc, desired); err != nil {
+		return err
+	}
+	if err := r.pruneComponentLeaderWorkerSets(ctx, infsvc, desired); err != nil {
 		return err
 	}
 	if err := r.pruneCacheIndexerConfigMap(ctx, infsvc, desired); err != nil {
@@ -420,7 +424,7 @@ func (r *InferNexServiceReconciler) buildEffectiveSpec(
 	}
 	// Direct mode: mode was derived from infsvc.Spec before template merge; align with merged engine.
 	if infsvc.Spec.SourceRef == nil {
-		if effective.Engine != nil && effective.Engine.PD != nil {
+		if effective.Engine != nil && EngineIsPDMode(effective.Engine) {
 			mode = "pd"
 		} else {
 			mode = "aggregate"
@@ -454,7 +458,7 @@ func (r *InferNexServiceReconciler) computeServingMode(
 	}
 
 	// Direct InferNexService mode derives from its own engine block.
-	if infsvc.Spec.Engine != nil && infsvc.Spec.Engine.PD != nil {
+	if infsvc.Spec.Engine != nil && EngineIsPDMode(infsvc.Spec.Engine) {
 		return "pd", nil
 	}
 	return "aggregate", nil
@@ -488,6 +492,7 @@ func (r *InferNexServiceReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Watches(llmV2, handler.EnqueueRequestsFromMapFunc(enqueueFromLinkedLLM)).
 		Owns(&appsv1.Deployment{}).
 		Owns(&appsv1.DaemonSet{}).
+		Owns(&lwsv1.LeaderWorkerSet{}).
 		Owns(&corev1.Service{}).
 		Owns(&corev1.ServiceAccount{}).
 		Owns(&rbacv1.Role{}).
