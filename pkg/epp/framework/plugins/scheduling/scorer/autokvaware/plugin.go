@@ -150,6 +150,7 @@ func (s *AutoKVCacheAwareScorer) Score(
 	aggregatePods := aggregateEndpoints(pods)
 	maxAggregateQueue := score.MaxWaitingQueue(aggregatePods)
 	maxAggregateInflight := score.MaxInflightTokens(aggregatePods)
+	pdLimits := score.CollectPDLimits(pods)
 
 	for _, endpoint := range pods {
 		if info, ok := pdgroup.GetDirect(endpoint); ok {
@@ -158,6 +159,7 @@ func (s *AutoKVCacheAwareScorer) Score(
 				s.prefillWeights(),
 				s.decodeWeights(),
 				s.groupWeights(),
+				pdLimits,
 				s.nextRandIntn,
 			)
 			if !ok {
