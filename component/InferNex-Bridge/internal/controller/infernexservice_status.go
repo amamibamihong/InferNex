@@ -60,7 +60,7 @@ var infernexComponentGroups = struct {
 	CacheIndexer:    []string{"cache-indexer"},
 	Mooncake:        []string{"mooncake-master", "mooncake-metadata"},
 	PDOrchestrator:  []string{"pd-orchestrator-elastic-scaler", "pd-orchestrator-tidal", "pd-orchestrator-rsg"},
-	EagleEye:        []string{"eagle-eye-hardware-monitor", "eagle-eye-hardware-diagnosis"},
+	EagleEye:        []string{"eagle-eye-hardware-monitor", "eagle-eye-hardware-diagnosis", "eagle-eye-network-performance-exporter"},
 }
 
 type workloadReadyFamily struct {

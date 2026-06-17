@@ -32,7 +32,8 @@ const (
 	elasticScalerComponent   = "pd-orchestrator-elastic-scaler"
 	tidalComponent           = "pd-orchestrator-tidal"
 	rsgComponent             = "pd-orchestrator-rsg"
-	hardwareMonitorComponent = "eagle-eye-hardware-monitor"
+	hardwareMonitorComponent              = "eagle-eye-hardware-monitor"
+	networkPerformanceExporterComponent   = "eagle-eye-network-performance-exporter"
 )
 
 func hermesRouterServiceAccountName(ownerName string) string {
@@ -55,6 +56,8 @@ func componentControllerSAName(component string) string {
 		return "rsg-sa"
 	case hardwareMonitorComponent:
 		return "hardware-monitor-serviceaccount"
+	case networkPerformanceExporterComponent:
+		return "network-performance-exporter"
 	default:
 		return ""
 	}
@@ -108,7 +111,7 @@ func isSingletonComponentSA(component string) bool {
 }
 
 func singletonComponentSAComponents() []string {
-	return []string{cacheIndexerComponent, elasticScalerComponent, tidalComponent, rsgComponent, hardwareMonitorComponent}
+	return []string{cacheIndexerComponent, elasticScalerComponent, tidalComponent, rsgComponent, hardwareMonitorComponent, networkPerformanceExporterComponent}
 }
 
 func (r *InferNexServiceReconciler) syncSingletonComponentSAOwnerRefsCleanup(
@@ -184,6 +187,8 @@ func (r *InferNexServiceReconciler) ensureComponentControllerRBAC(
 		return r.ensureRSGRBAC(ctx, owner)
 	case hardwareMonitorComponent:
 		return r.ensureHardwareMonitorRBAC(ctx, owner)
+	case networkPerformanceExporterComponent:
+		return r.ensureOwnedServiceAccount(ctx, owner, component, componentControllerSAName(component))
 	default:
 		return nil
 	}
