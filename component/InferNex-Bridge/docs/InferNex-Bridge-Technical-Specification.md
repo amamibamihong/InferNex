@@ -163,7 +163,7 @@ Chart 默认模板（`infernex-default-aggregate-template`、`infernex-default-p
 
 ## 附录 B：默认镜像版本
 
-以 Chart release（`internal/assets` + chart 模板）为准。**master 分支**内置 openfuyao 组件镜像（含 Eagle-Eye）对齐 **26.6.0-rc.2** 线。vLLM-Ascend、Mooncake metadata 等引擎/基础镜像版本见下表。
+以 Chart release（`internal/assets` + chart 模板）为准。**master 分支**内置 openfuyao 组件镜像（含 Eagle-Eye）对齐 **26.6.0-rc.3** 线。vLLM-Ascend、Mooncake metadata 等引擎/基础镜像版本见下表。
 
 
 | 组件                           | 版本/标签       | 镜像                                                       |
@@ -171,15 +171,15 @@ Chart 默认模板（`infernex-default-aggregate-template`、`infernex-default-p
 | vLLM-Ascend                  | v0.18.0     | `hub.oepkgs.net/openfuyao/ascend/vllm-ascend`            |
 | mooncake-master              | v0.18.0     | `hub.oepkgs.net/openfuyao/ascend/vllm-ascend`            |
 | mooncake-metadata            | 8.6.1       | `hub.oepkgs.net/openfuyao/redis`                         |
-| hermes-router                | 26.6.0-rc.2 | `cr.openfuyao.cn/openfuyao/hermes-router`                |
-| cache-indexer                | 26.6.0-rc.2 | `cr.openfuyao.cn/openfuyao/cache-indexer`                |
-| proxy-server                 | 26.6.0-rc.2 | `cr.openfuyao.cn/openfuyao/proxy-server`                 |
-| elastic-scaler               | 26.6.0-rc.2 | `cr.openfuyao.cn/openfuyao/elastic-scaler`               |
-| tidal                        | 26.6.0-rc.2 | `cr.openfuyao.cn/openfuyao/tidal`                        |
-| resource-scaling-group       | 26.6.0-rc.2 | `cr.openfuyao.cn/openfuyao/resource-scaling-group`       |
-| eagle-eye-hardware-monitor              | 26.6.0-rc.2 | `cr.openfuyao.cn/openfuyao/eagle-eye-hardware-monitor`              |
-| eagle-eye-hardware-diagnosis            | 26.6.0-rc.2 | `cr.openfuyao.cn/openfuyao/eagle-eye-hardware-diagnosis`            |
-| eagle-eye-network-performance-exporter  | 26.6.0-rc.2 | `cr.openfuyao.cn/openfuyao/eagle-eye-network-performance-exporter`  |
+| hermes-router                | 26.6.0-rc.3 | `cr.openfuyao.cn/openfuyao/hermes-router`                |
+| cache-indexer                | 26.6.0-rc.3 | `cr.openfuyao.cn/openfuyao/cache-indexer`                |
+| proxy-server                 | 26.6.0-rc.3 | `cr.openfuyao.cn/openfuyao/proxy-server`                 |
+| elastic-scaler               | 26.6.0-rc.3 | `cr.openfuyao.cn/openfuyao/elastic-scaler`               |
+| tidal                        | 26.6.0-rc.3 | `cr.openfuyao.cn/openfuyao/tidal`                        |
+| resource-scaling-group       | 26.6.0-rc.3 | `cr.openfuyao.cn/openfuyao/resource-scaling-group`       |
+| eagle-eye-hardware-monitor              | 26.6.0-rc.3 | `cr.openfuyao.cn/openfuyao/eagle-eye-hardware-monitor`              |
+| eagle-eye-hardware-diagnosis            | 26.6.0-rc.3 | `cr.openfuyao.cn/openfuyao/eagle-eye-hardware-diagnosis`            |
+| eagle-eye-network-performance-exporter  | 26.6.0-rc.3 | `cr.openfuyao.cn/openfuyao/eagle-eye-network-performance-exporter`  |
 
 
 ---
