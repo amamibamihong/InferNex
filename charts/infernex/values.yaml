@@ -99,10 +99,7 @@ hermes-router:
         repository: cr.openfuyao.cn/openfuyao/hermes-router-prediction
         tag: latest
       socketPath: /var/run/hermes/prediction.sock
-      # predictionMode: "active" routes on predicted latency and requires the
-      # prediction sidecar (enabled: true). "shadow" only collects PredictionInput
-      # training data and routes via the snapshot fallback; pair it with
-      # enabled: false to bootstrap a dataset with no prediction sidecar at all.
+      # active: route by prediction (enabled: true); shadow: collect training data only (enabled: false).
       predictionMode: active
       timeout: 1s
       maxBatchSize: 128
@@ -120,16 +117,11 @@ hermes-router:
       env:
         - name: OMP_NUM_THREADS
           value: "2"
-      # The bundle is mounted at a fixed in-pod path by the shared chart helper, so
-      # supply only the volume SOURCE here (hostPath / PVC / CSI) — not a mountPath.
-      # The bundle must be laid out as <targetModel>/<modelVersion>/ under the volume
-      # root. Left empty it falls back to an empty no-op volume; pair that with
-      # predictionMode: shadow. Example:
-      #   modelVolume:
-      #     hostPath:
-      #       path: /home/llm_cache/hermes-models
-      #       type: Directory
-      modelVolume: {}
+      modelVolume:
+        hostPath:
+          # Example path only; override for your environment. Bundle layout: <targetModel>/<modelVersion>/.
+          path: /home/llm_cache/hermes-models
+          type: Directory
     affinity: {}
 
   inferencePool:
