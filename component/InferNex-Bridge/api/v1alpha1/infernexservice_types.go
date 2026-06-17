@@ -154,8 +154,9 @@ type PDOrchestratorComponentSpec struct {
 
 // EagleEyeComponentSpec groups eagle-eye sub-components.
 type EagleEyeComponentSpec struct {
-	HardwareMonitor   *EnabledComponentSpec `json:"hardwareMonitor,omitempty"`
-	HardwareDiagnosis *EnabledComponentSpec `json:"hardwareDiagnosis,omitempty"`
+	HardwareMonitor            *EnabledComponentSpec `json:"hardwareMonitor,omitempty"`
+	HardwareDiagnosis          *EnabledComponentSpec `json:"hardwareDiagnosis,omitempty"`
+	NetworkPerformanceExporter *EnabledComponentSpec `json:"networkPerformanceExporter,omitempty"`
 }
 
 // InfernexComponentsSpec defines optional InferNex side components.
