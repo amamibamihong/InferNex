@@ -1,11 +1,23 @@
 inferenceGateway:
-  enabled: true
+  enabled: true        # 是否部署 inference gateway（含数据面 Gateway 资源 gateway.yaml）
   name: "inference-gateway"
   className: "istio"
   listeners:
     - name: http
       port: 80
       protocol: HTTP
+
+  # 固定 NodePort（可选）。key=listener 名称，value=端口号（30000-32767）。
+  # 注意：多套 InferNex 部署在同一集群时，各套的 nodePort 必须唯一，否则冲突。
+  service:
+    nodePorts:
+      http: 30088
+
+  # Istio 控制平面开关。
+  # 关闭本开关不影响 gateway.yaml 的渲染，仍能正常生成数据平面。
+  istio:
+    enabled: true
+    serviceType: "NodePort"
 
 global:
   image:
@@ -99,24 +111,45 @@ hermes-router:
         repository: cr.openfuyao.cn/openfuyao/hermes-router-prediction
         tag: latest
       socketPath: /var/run/hermes/prediction.sock
+      # predictionMode: "active" routes on predicted latency and requires the
+      # prediction sidecar (enabled: true). "shadow" only collects PredictionInput
+      # training data and routes via the snapshot fallback; pair it with
+      # enabled: false to bootstrap a dataset with no prediction sidecar at all.
+      predictionMode: active
       timeout: 1s
       maxBatchSize: 128
-      # artifactRoot must be the parent directory that contains:
-      #   Qwen/Qwen3-8B/baseline-conversation-data/
-      artifactRoot: /models/hermes
-      modelVersion: "baseline-conversation-data"
-      # Provide artifact mounts via an environment-specific override when
-      # enabling non-mock prediction, for example with a PVC or a node-local
-      # hostPath. No machine-local default is shipped here.
-      volumeMounts:
-        - name: prediction-model
-          mountPath: /models/hermes
-      volumes:
-        - name: prediction-model
-          # This default hostPath volume is effectively a no-op, since the directory is
-          # expected to be empty on each machine. Override this with an actual model
-          # volume in your environment-specific values when enabling prediction.
-          emptyDir: {}
+      # Scorer weights passed to prediction-scorer (defaults match plugin.go).
+      ttftWeight: 0.8
+      tpotWeight: 0.2
+      kvWeight: 1.0
+      queueWeight: 1.0
+      prefixWeight: 1.0
+      inflightWeight: 1.0
+      # Set targetModel+modelVersion+modelVolume to load a bundle from
+      # <artifactRoot>/<targetModel>/<modelVersion>/ (must match manifest.json).
+      # Example bundle: examples/prediction-model/ (Qwen/Qwen3-32B / aggregate-Qwen-Qwen3-32B).
+      targetModel: ""
+      modelVersion: ""
+      resources:
+        requests:
+          cpu: "2"
+          memory: 1Gi
+        limits:
+          cpu: "4"
+          memory: 2Gi
+      env:
+        - name: OMP_NUM_THREADS
+          value: "2"
+      # The bundle is mounted at a fixed in-pod path by the shared chart helper, so
+      # supply only the volume SOURCE here (hostPath / PVC / CSI) — not a mountPath.
+      # The bundle must be laid out as <targetModel>/<modelVersion>/ under the volume
+      # root. Left empty it falls back to an empty no-op volume; pair that with
+      # predictionMode: shadow. Example:
+      #   modelVolume:
+      #     hostPath:
+      #       path: /home/llm_cache/hermes-models
+      #       type: Directory
+      modelVolume: {}
     affinity: {}
 
   inferencePool:
