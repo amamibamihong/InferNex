@@ -1,11 +1,20 @@
 inferenceGateway:
-  enabled: true
+  enabled: true        # 是否部署 inference gateway（含数据面 Gateway 资源 gateway.yaml）
   name: "inference-gateway"
   className: "istio"
   listeners:
     - name: http
       port: 80
       protocol: HTTP
+
+  # type=NodePort 且配置 nodePorts 时可固定对外端口；多套部署时 nodePort 须唯一。
+  service:
+    type: NodePort
+    nodePorts:
+      http: 30088
+
+  istio:
+    enabled: true
 
 global:
   image:
@@ -45,10 +54,10 @@ hermes-router:
         decodeValue: decode
         leaderValue: leader
       tokenizer:
-        # Provide a tokenizer backend on this UDS path, for example by enabling
-        # inferenceExtension.tokenizer in an environment-specific override.
         model: Qwen/Qwen3-8B
-        socketPath: /var/run/tokenizer/tokenizer.sock
+        # tokenizerSource: /models/glm-base-tok. set only when the tokenizer
+        # source differs from model (quantized/renamed served models). Empty
+        # falls back to model.
       kvCacheAware:
         prefillKVUsageWeight: 1.0
         prefillPrefixWeight: 1.0
@@ -60,7 +69,6 @@ hermes-router:
         prefillScoreWeight: 1.0
         decodeScoreWeight: 1.0
       requestTracking:
-        storeName: hermes-inflight
         persistence:
           enabled: false
           flushThreshold: 100
@@ -73,14 +81,7 @@ hermes-router:
       image:
         repository: cr.openfuyao.cn/openfuyao/hermes-router-tokenizer
         tag: latest
-      # routing.tokenizer.socketPath defaults to this socket when the sidecar is enabled.
-      socketPath: /var/run/tokenizer/tokenizer.sock
-      provider: huggingface
-      extraArgs: []
-      extraEnv: []
-      # Extra tokenizer-sidecar-only mounts. Use this when you want to mount a
-      # hostPath or PVC into the tokenizer container without affecting the main
-      # EPP container. If TOKENIZER_CACHE_DIR is not set here, the sidecar image
+      # If TOKENIZER_CACHE_DIR is not set here, the sidecar image
       # default remains in effect: /workspace/.cache/huggingface/hub.
       volumeMounts:
         - name: tokenizer-cache
@@ -92,31 +93,35 @@ hermes-router:
           hostPath:
             path: /home/llm_cache/huggingface/hub
             type: Directory
-      resources: {}
     prediction:
       enabled: false
       image:
         repository: cr.openfuyao.cn/openfuyao/hermes-router-prediction
         tag: latest
       socketPath: /var/run/hermes/prediction.sock
+      # active: route by prediction (enabled: true); shadow: collect training data only (enabled: false).
+      predictionMode: active
       timeout: 1s
       maxBatchSize: 128
-      # artifactRoot must be the parent directory that contains:
-      #   Qwen/Qwen3-8B/baseline-conversation-data/
-      artifactRoot: /models/hermes
-      modelVersion: "baseline-conversation-data"
-      # Provide artifact mounts via an environment-specific override when
-      # enabling non-mock prediction, for example with a PVC or a node-local
-      # hostPath. No machine-local default is shipped here.
-      volumeMounts:
-        - name: prediction-model
-          mountPath: /models/hermes
-      volumes:
-        - name: prediction-model
-          # This default hostPath volume is effectively a no-op, since the directory is
-          # expected to be empty on each machine. Override this with an actual model
-          # volume in your environment-specific values when enabling prediction.
-          emptyDir: {}
+      ttftWeight: 0.8
+      tpotWeight: 0.2
+      kvWeight: 1.0
+      queueWeight: 1.0
+      prefixWeight: 1.0
+      inflightWeight: 1.0
+      # Set targetModel+modelVersion+modelVolume to load a bundle from
+      # <artifactRoot>/<targetModel>/<modelVersion>/ (must match manifest.json).
+      # Example bundle: examples/prediction-model/ (Qwen/Qwen3-32B / aggregate-Qwen-Qwen3-32B).
+      targetModel: ""
+      modelVersion: ""
+      env:
+        - name: OMP_NUM_THREADS
+          value: "2"
+      modelVolume:
+        hostPath:
+          # Example path only; override for your environment. Bundle layout: <targetModel>/<modelVersion>/.
+          path: /home/llm_cache/hermes-models
+          type: Directory
     affinity: {}
 
   inferencePool:

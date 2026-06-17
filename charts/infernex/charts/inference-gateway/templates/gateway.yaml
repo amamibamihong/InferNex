@@ -2,7 +2,7 @@
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
 metadata:
-  name: {{ .Values.name | default "inference-gateway" }}
+  name: {{ include "inference-gateway.gatewayName" . }}
   namespace: {{ .Release.Namespace }}
   labels:
     {{- include "inference-gateway.labels" . | nindent 4 }}
@@ -13,6 +13,13 @@ metadata:
   {{- end }}
 spec:
   gatewayClassName: {{ .Values.className | default "istio" }}
+  {{- if include "inference-gateway.nodePortEnabled" . }}
+  infrastructure:
+    parametersRef:
+      group: ""
+      kind: ConfigMap
+      name: {{ include "inference-gateway.configMapName" . }}
+  {{- end }}
   listeners:
     {{- toYaml .Values.listeners | nindent 4 }}
 {{- end }}
