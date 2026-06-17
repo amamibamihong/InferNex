@@ -53,3 +53,5 @@ spec:
         enabled: true
       hardwareDiagnosis:
         enabled: true
+      networkPerformanceExporter:
+        enabled: true

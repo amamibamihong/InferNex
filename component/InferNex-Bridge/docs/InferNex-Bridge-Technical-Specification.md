@@ -177,8 +177,9 @@ Chart 默认模板（`infernex-default-aggregate-template`、`infernex-default-p
 | elastic-scaler               | 26.6.0-rc.2 | `cr.openfuyao.cn/openfuyao/elastic-scaler`               |
 | tidal                        | 26.6.0-rc.2 | `cr.openfuyao.cn/openfuyao/tidal`                        |
 | resource-scaling-group       | 26.6.0-rc.2 | `cr.openfuyao.cn/openfuyao/resource-scaling-group`       |
-| eagle-eye-hardware-monitor   | 0.22.0      | `cr.openfuyao.cn/openfuyao/eagle-eye-hardware-monitor`   |
-| eagle-eye-hardware-diagnosis | 0.22.0      | `cr.openfuyao.cn/openfuyao/eagle-eye-hardware-diagnosis` |
+| eagle-eye-hardware-monitor              | 0.22.0      | `cr.openfuyao.cn/openfuyao/eagle-eye-hardware-monitor`              |
+| eagle-eye-hardware-diagnosis            | 0.22.0      | `cr.openfuyao.cn/openfuyao/eagle-eye-hardware-diagnosis`            |
+| eagle-eye-network-performance-exporter  | latest      | `cr.openfuyao.cn/openfuyao/eagle-eye-network-performance-exporter`  |
 
 
 ---

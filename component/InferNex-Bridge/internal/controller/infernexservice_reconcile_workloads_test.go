@@ -223,8 +223,9 @@ func TestBuildDesiredComponents_PDComponentsAndEagleEye(t *testing.T) {
 					ResourceScalingGroup: &infernexv1alpha1.EnabledComponentSpec{Enabled: &enabledTrue},
 				},
 				EagleEye: &infernexv1alpha1.EagleEyeComponentSpec{
-					HardwareMonitor:   &infernexv1alpha1.EnabledComponentSpec{Enabled: &enabledTrue},
-					HardwareDiagnosis: &infernexv1alpha1.EnabledComponentSpec{Enabled: &enabledTrue},
+					HardwareMonitor:            &infernexv1alpha1.EnabledComponentSpec{Enabled: &enabledTrue},
+					HardwareDiagnosis:          &infernexv1alpha1.EnabledComponentSpec{Enabled: &enabledTrue},
+					NetworkPerformanceExporter: &infernexv1alpha1.EnabledComponentSpec{Enabled: &enabledTrue},
 				},
 			},
 		},
@@ -242,6 +243,7 @@ func TestBuildDesiredComponents_PDComponentsAndEagleEye(t *testing.T) {
 		"pd-orchestrator-rsg",
 		"eagle-eye-hardware-monitor",
 		"eagle-eye-hardware-diagnosis",
+		"eagle-eye-network-performance-exporter",
 	} {
 		if _, ok := desired[comp]; !ok {
 			t.Fatalf("expected %s in desired map", comp)
@@ -252,6 +254,15 @@ func TestBuildDesiredComponents_PDComponentsAndEagleEye(t *testing.T) {
 	}
 	if !desired["eagle-eye-hardware-monitor"].DisableService {
 		t.Fatal("hardware monitor should disable service")
+	}
+	if desired["eagle-eye-network-performance-exporter"].WorkloadKind != workloadKindDaemonSet {
+		t.Fatalf("network performance exporter should be daemonset, got %q", desired["eagle-eye-network-performance-exporter"].WorkloadKind)
+	}
+	if desired["eagle-eye-network-performance-exporter"].DisableService {
+		t.Fatal("network performance exporter should expose metrics service")
+	}
+	if desired["eagle-eye-network-performance-exporter"].ServicePort != 8222 {
+		t.Fatalf("network performance exporter service port = %d, want 8222", desired["eagle-eye-network-performance-exporter"].ServicePort)
 	}
 }
 

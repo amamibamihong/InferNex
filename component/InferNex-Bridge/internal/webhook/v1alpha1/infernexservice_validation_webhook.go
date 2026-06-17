@@ -248,6 +248,9 @@ func validateDeclaredComponentsExplicitEnabled(c *infernexv1alpha1.InfernexCompo
 		{path: "spec.components.eagleEye.hardwareDiagnosis", spec: enabledComponentSpecOrNil(c.EagleEye, func(e *infernexv1alpha1.EagleEyeComponentSpec) *infernexv1alpha1.EnabledComponentSpec {
 			return e.HardwareDiagnosis
 		})},
+		{path: "spec.components.eagleEye.networkPerformanceExporter", spec: enabledComponentSpecOrNil(c.EagleEye, func(e *infernexv1alpha1.EagleEyeComponentSpec) *infernexv1alpha1.EnabledComponentSpec {
+			return e.NetworkPerformanceExporter
+		})},
 	}
 	if err := requireEnabledFromComponentSpec("spec.components.mooncake", mooncakeRootComponent(c.Mooncake)); err != nil {
 		return err
