@@ -79,7 +79,38 @@ Check if inference-gateway is enabled
 Generate Gateway annotations based on provider configuration
 */}}
 {{- define "inference-gateway.annotations" -}}
-{{- if and .Values.istio (eq .Values.istio.serviceType "NodePort") -}}
+{{- $serviceType := "" -}}
+{{- if .Values.service -}}
+{{- $serviceType = .Values.service.type | default "" -}}
+{{- end -}}
+{{- /* backward compat: istio.serviceType is deprecated, use service.type */ -}}
+{{- if and (not $serviceType) .Values.istio -}}
+{{- $serviceType = .Values.istio.serviceType | default "" -}}
+{{- end -}}
+{{- if eq $serviceType "NodePort" -}}
 networking.istio.io/service-type: "NodePort"
+{{- end -}}
+{{- end }}
+
+{{/*
+Gateway 资源名称（spec.infrastructure 与 ConfigMap 名称都基于它派生）
+*/}}
+{{- define "inference-gateway.gatewayName" -}}
+{{- .Values.name | default "inference-gateway" }}
+{{- end }}
+
+{{/*
+infrastructure.parametersRef 引用的 ConfigMap 名称
+*/}}
+{{- define "inference-gateway.configMapName" -}}
+{{- printf "%s-configmap" (include "inference-gateway.gatewayName" .) }}
+{{- end }}
+
+{{/*
+是否配置了固定 NodePort：配置了返回 "true"，否则返回空字符串（可直接用于 if 判断）
+*/}}
+{{- define "inference-gateway.nodePortEnabled" -}}
+{{- if and .Values.service .Values.service.nodePorts -}}
+true
 {{- end -}}
 {{- end }}
