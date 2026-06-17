@@ -4,9 +4,9 @@ description: A Helm chart for Endpoint Picker
 
 type: application
 
-version: 0.0.0
+version: 0.0.0-latest
 
-appVersion: "0.0.0"
+appVersion: "latest"
 
 dependencies:
   - name: inference-extension
