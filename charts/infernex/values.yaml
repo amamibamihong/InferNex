@@ -7,17 +7,14 @@ inferenceGateway:
       port: 80
       protocol: HTTP
 
-  # 固定 NodePort（可选）。key=listener 名称，value=端口号（30000-32767）。
-  # 注意：多套 InferNex 部署在同一集群时，各套的 nodePort 必须唯一，否则冲突。
+  # type=NodePort 且配置 nodePorts 时可固定对外端口；多套部署时 nodePort 须唯一。
   service:
+    type: NodePort
     nodePorts:
       http: 30088
 
-  # Istio 控制平面开关。
-  # 关闭本开关不影响 gateway.yaml 的渲染，仍能正常生成数据平面。
   istio:
     enabled: true
-    serviceType: "NodePort"
 
 global:
   image:

@@ -6,19 +6,18 @@ listeners:
     port: 80 # 请求监听端口
     protocol: HTTP # 协议类型（HTTP/HTTPS 等）
 
-# 固定 NodePort 端口（可选）
-# key 为上面 listeners 的 name，value 为要固定的 NodePort（范围 30000-32767）。
+# Gateway 数据面 Service 暴露方式（由 Istio 根据 annotation + ConfigMap 创建）。
+# type：NodePort 或 LoadBalancer。nodePorts：type=NodePort 时按 listener name 固定端口（30000-32767）。
 service:
-  nodePorts: 
+  type: NodePort
+  nodePorts:
     http: 30088
 
-# Istio 网关配置（所有 istio 相关都在这里）
+# Istio 控制平面：enabled 控制是否安装 istiod/base 子 chart。
 # 当 enabled: true 且存在 istio 字段时，会安装 istio
 istio:
   enabled: true  # 如果存在 istio 字段，默认启用
   namespace: istio-system
-  serviceType: "NodePort"  # Gateway 数据平面的服务类型：NodePort 或 LoadBalancer
-  
   base:
     global:
       istioNamespace: istio-system

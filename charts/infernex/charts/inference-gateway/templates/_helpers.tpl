@@ -79,7 +79,15 @@ Check if inference-gateway is enabled
 Generate Gateway annotations based on provider configuration
 */}}
 {{- define "inference-gateway.annotations" -}}
-{{- if and .Values.istio (eq .Values.istio.serviceType "NodePort") -}}
+{{- $serviceType := "" -}}
+{{- if .Values.service -}}
+{{- $serviceType = .Values.service.type | default "" -}}
+{{- end -}}
+{{- /* backward compat: istio.serviceType is deprecated, use service.type */ -}}
+{{- if and (not $serviceType) .Values.istio -}}
+{{- $serviceType = .Values.istio.serviceType | default "" -}}
+{{- end -}}
+{{- if eq $serviceType "NodePort" -}}
 networking.istio.io/service-type: "NodePort"
 {{- end -}}
 {{- end }}
