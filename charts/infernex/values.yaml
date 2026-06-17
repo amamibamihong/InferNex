@@ -61,6 +61,9 @@ hermes-router:
         # inferenceExtension.tokenizer in an environment-specific override.
         model: Qwen/Qwen3-8B
         socketPath: /var/run/tokenizer/tokenizer.sock
+        # tokenizerSource: /models/glm-base-tok   # set only when the tokenizer
+        # source differs from model (quantized/renamed served models). Empty
+        # falls back to model.
       kvCacheAware:
         prefillKVUsageWeight: 1.0
         prefillPrefixWeight: 1.0
@@ -104,7 +107,13 @@ hermes-router:
           hostPath:
             path: /home/llm_cache/huggingface/hub
             type: Directory
-      resources: {}
+      resources:
+        requests:
+          cpu: "4"
+          memory: 2Gi
+        limits:
+          cpu: "4"
+          memory: 4Gi
     prediction:
       enabled: false
       image:
