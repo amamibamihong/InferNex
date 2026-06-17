@@ -54,11 +54,8 @@ hermes-router:
         decodeValue: decode
         leaderValue: leader
       tokenizer:
-        # Provide a tokenizer backend on this UDS path, for example by enabling
-        # inferenceExtension.tokenizer in an environment-specific override.
         model: Qwen/Qwen3-8B
-        socketPath: /var/run/tokenizer/tokenizer.sock
-        # tokenizerSource: /models/glm-base-tok   # set only when the tokenizer
+        # tokenizerSource: /models/glm-base-tok. set only when the tokenizer
         # source differs from model (quantized/renamed served models). Empty
         # falls back to model.
       kvCacheAware:
@@ -72,7 +69,6 @@ hermes-router:
         prefillScoreWeight: 1.0
         decodeScoreWeight: 1.0
       requestTracking:
-        storeName: hermes-inflight
         persistence:
           enabled: false
           flushThreshold: 100
@@ -85,14 +81,7 @@ hermes-router:
       image:
         repository: cr.openfuyao.cn/openfuyao/hermes-router-tokenizer
         tag: latest
-      # routing.tokenizer.socketPath defaults to this socket when the sidecar is enabled.
-      socketPath: /var/run/tokenizer/tokenizer.sock
-      provider: huggingface
-      extraArgs: []
-      extraEnv: []
-      # Extra tokenizer-sidecar-only mounts. Use this when you want to mount a
-      # hostPath or PVC into the tokenizer container without affecting the main
-      # EPP container. If TOKENIZER_CACHE_DIR is not set here, the sidecar image
+      # If TOKENIZER_CACHE_DIR is not set here, the sidecar image
       # default remains in effect: /workspace/.cache/huggingface/hub.
       volumeMounts:
         - name: tokenizer-cache
@@ -104,13 +93,6 @@ hermes-router:
           hostPath:
             path: /home/llm_cache/huggingface/hub
             type: Directory
-      resources:
-        requests:
-          cpu: "4"
-          memory: 2Gi
-        limits:
-          cpu: "4"
-          memory: 4Gi
     prediction:
       enabled: false
       image:
@@ -124,7 +106,6 @@ hermes-router:
       predictionMode: active
       timeout: 1s
       maxBatchSize: 128
-      # Scorer weights passed to prediction-scorer (defaults match plugin.go).
       ttftWeight: 0.8
       tpotWeight: 0.2
       kvWeight: 1.0
@@ -136,13 +117,6 @@ hermes-router:
       # Example bundle: examples/prediction-model/ (Qwen/Qwen3-32B / aggregate-Qwen-Qwen3-32B).
       targetModel: ""
       modelVersion: ""
-      resources:
-        requests:
-          cpu: "2"
-          memory: 1Gi
-        limits:
-          cpu: "4"
-          memory: 2Gi
       env:
         - name: OMP_NUM_THREADS
           value: "2"
