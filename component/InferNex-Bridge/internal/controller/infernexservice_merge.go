@@ -154,6 +154,7 @@ func mergePDOrchestrator(dst, src *infernexv1alpha1.PDOrchestratorComponentSpec)
 func mergeEagleEye(dst, src *infernexv1alpha1.EagleEyeComponentSpec) {
 	mergePtrEnabledComponentSpec(&dst.HardwareMonitor, src.HardwareMonitor)
 	mergePtrEnabledComponentSpec(&dst.HardwareDiagnosis, src.HardwareDiagnosis)
+	mergePtrEnabledComponentSpec(&dst.NetworkPerformanceExporter, src.NetworkPerformanceExporter)
 }
 
 func mergePtrEnabledComponentSpec(dst **infernexv1alpha1.EnabledComponentSpec, src *infernexv1alpha1.EnabledComponentSpec) {

@@ -72,6 +72,11 @@ spec:
                           enabled:
                             type: boolean
                         type: object
+                      networkPerformanceExporter:
+                        properties:
+                          enabled:
+                            type: boolean
+                        type: object
                     type: object
                   mooncake:
                     properties:

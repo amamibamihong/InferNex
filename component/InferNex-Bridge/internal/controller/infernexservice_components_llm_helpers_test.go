@@ -200,7 +200,7 @@ func TestSourceRefAnnotationHelpersOnlyReadLinkedLLM(t *testing.T) {
 	if err != nil {
 		t.Fatalf("disabledComponents linked path error: %v", err)
 	}
-	for _, component := range []string{"eagle-eye-hardware-monitor", "eagle-eye-hardware-diagnosis", "mooncake-master", "mooncake-metadata"} {
+	for _, component := range []string{"eagle-eye-hardware-monitor", "eagle-eye-hardware-diagnosis", "eagle-eye-network-performance-exporter", "mooncake-master", "mooncake-metadata"} {
 		if _, ok := disabled[component]; !ok {
 			t.Fatalf("expected linked LLM annotation to disable %q, got %#v", component, disabled)
 		}
