@@ -7,7 +7,7 @@ fullnameOverride: ""
 
 image:
   repository: cr.openfuyao.cn/openfuyao/infernex-bridge
-  tag: latest
+  tag: 26.6.0-rc.3
   pullPolicy: IfNotPresent
 
 serviceAccount:
