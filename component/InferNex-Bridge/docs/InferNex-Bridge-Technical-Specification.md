@@ -163,7 +163,7 @@ Chart 默认模板（`infernex-default-aggregate-template`、`infernex-default-p
 
 ## 附录 B：默认镜像版本
 
-以 Chart release（`internal/assets` + chart 模板）为准。**master 分支**内置 openfuyao 组件镜像对齐 **26.6.0-rc.2** 线；Eagle-Eye 仍为 **0.22.0**。vLLM-Ascend、Mooncake metadata 等引擎/基础镜像版本见下表。
+以 Chart release（`internal/assets` + chart 模板）为准。**master 分支**内置 openfuyao 组件镜像（含 Eagle-Eye）对齐 **26.6.0-rc.2** 线。vLLM-Ascend、Mooncake metadata 等引擎/基础镜像版本见下表。
 
 
 | 组件                           | 版本/标签       | 镜像                                                       |
@@ -177,9 +177,9 @@ Chart 默认模板（`infernex-default-aggregate-template`、`infernex-default-p
 | elastic-scaler               | 26.6.0-rc.2 | `cr.openfuyao.cn/openfuyao/elastic-scaler`               |
 | tidal                        | 26.6.0-rc.2 | `cr.openfuyao.cn/openfuyao/tidal`                        |
 | resource-scaling-group       | 26.6.0-rc.2 | `cr.openfuyao.cn/openfuyao/resource-scaling-group`       |
-| eagle-eye-hardware-monitor              | 0.22.0      | `cr.openfuyao.cn/openfuyao/eagle-eye-hardware-monitor`              |
-| eagle-eye-hardware-diagnosis            | 0.22.0      | `cr.openfuyao.cn/openfuyao/eagle-eye-hardware-diagnosis`            |
-| eagle-eye-network-performance-exporter  | latest      | `cr.openfuyao.cn/openfuyao/eagle-eye-network-performance-exporter`  |
+| eagle-eye-hardware-monitor              | 26.6.0-rc.2 | `cr.openfuyao.cn/openfuyao/eagle-eye-hardware-monitor`              |
+| eagle-eye-hardware-diagnosis            | 26.6.0-rc.2 | `cr.openfuyao.cn/openfuyao/eagle-eye-hardware-diagnosis`            |
+| eagle-eye-network-performance-exporter  | 26.6.0-rc.2 | `cr.openfuyao.cn/openfuyao/eagle-eye-network-performance-exporter`  |
 
 
 ---
