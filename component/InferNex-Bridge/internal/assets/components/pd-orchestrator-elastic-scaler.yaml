@@ -3,7 +3,7 @@ template:
     serviceAccountName: elastic-scaler-sa
     containers:
       - name: elastic-scaler
-        image: cr.openfuyao.cn/openfuyao/elastic-scaler:latest
+        image: cr.openfuyao.cn/openfuyao/elastic-scaler:26.6.0-rc.3
         imagePullPolicy: IfNotPresent
         args:
           - --leader-elect

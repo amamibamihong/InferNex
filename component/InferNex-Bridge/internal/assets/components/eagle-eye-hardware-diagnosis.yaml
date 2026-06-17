@@ -15,7 +15,7 @@ template:
             echo "NATS service is ready!";
     containers:
       - name: eagle-eye-hardware-diagnosis
-        image: cr.openfuyao.cn/openfuyao/eagle-eye-hardware-diagnosis:latest
+        image: cr.openfuyao.cn/openfuyao/eagle-eye-hardware-diagnosis:26.6.0-rc.3
         imagePullPolicy: IfNotPresent
         env:
           - name: MODULE_NAME

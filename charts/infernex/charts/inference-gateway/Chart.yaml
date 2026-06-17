@@ -2,8 +2,8 @@ apiVersion: v2
 name: inference-gateway
 description: A Helm chart for Inference Gateway with Gateway API support
 type: application
-version: 0.0.0-latest
-appVersion: "latest"
+version: 26.6.0-rc.3
+appVersion: "26.6.0-rc.3"
 
 dependencies:
   - name: istio
