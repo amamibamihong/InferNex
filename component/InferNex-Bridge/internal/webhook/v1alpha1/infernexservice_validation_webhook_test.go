@@ -166,6 +166,19 @@ func TestValidateDirectInferNexService_ExplicitEnabled(t *testing.T) {
 		}
 	})
 
+	t.Run("denies eagleEye networkPerformanceExporter without explicit enabled", func(t *testing.T) {
+		t.Parallel()
+		ins := base()
+		ins.Spec.Components = &infernexv1alpha1.InfernexComponentsSpec{
+			EagleEye: &infernexv1alpha1.EagleEyeComponentSpec{
+				NetworkPerformanceExporter: &infernexv1alpha1.EnabledComponentSpec{},
+			},
+		}
+		if err := validateDirectInferNexServiceExplicitComponents(ins); err == nil {
+			t.Fatal("expected error for missing networkPerformanceExporter.enabled")
+		}
+	})
+
 	t.Run("allows cacheIndexer with enabled true", func(t *testing.T) {
 		t.Parallel()
 		ins := base()

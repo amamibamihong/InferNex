@@ -91,8 +91,8 @@ func TestLoadManagedComponent(t *testing.T) {
 
 	t.Run("component template file map covers bundled assets", func(t *testing.T) {
 		t.Parallel()
-		if len(componentTemplateFiles) != 8 {
-			t.Fatalf("expected 8 bundled components, got %d", len(componentTemplateFiles))
+		if len(componentTemplateFiles) != 9 {
+			t.Fatalf("expected 9 bundled components, got %d", len(componentTemplateFiles))
 		}
 		for _, file := range componentTemplateFiles {
 			if file == "" {

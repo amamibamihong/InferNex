@@ -238,6 +238,22 @@ func (r *InferNexServiceReconciler) buildDesiredComponents(
 					DisableService: true,
 				}
 			}
+			if c.NetworkPerformanceExporter != nil && enabled(c.NetworkPerformanceExporter.Enabled) {
+				comp, err := resolveManagedComponent("eagle-eye-network-performance-exporter", c.NetworkPerformanceExporter)
+				if err != nil {
+					return nil, err
+				}
+				tpl, err := buildComponentPodTemplate("eagle-eye-network-performance-exporter", comp)
+				if err != nil {
+					return nil, err
+				}
+				out["eagle-eye-network-performance-exporter"] = componentPlan{
+					Replicas:     ptr.To(replicas(comp.Replicas)),
+					Template:     tpl,
+					ServicePort:  comp.ServicePort,
+					WorkloadKind: workloadKindDaemonSet,
+				}
+			}
 		}
 	}
 
@@ -483,7 +499,7 @@ const infernexDisabledComponentsAnnotationKey = "infernex.io/disabled-components
 
 // componentGroupAliases expands a coarse group name to the concrete component keys.
 var componentGroupAliases = map[string][]string{
-	"eagle-eye":       {"eagle-eye-hardware-monitor", "eagle-eye-hardware-diagnosis"},
+	"eagle-eye": {"eagle-eye-hardware-monitor", "eagle-eye-hardware-diagnosis", "eagle-eye-network-performance-exporter"},
 	"mooncake":        {"mooncake-master", "mooncake-metadata"},
 	"pd-orchestrator": {"pd-orchestrator-elastic-scaler", "pd-orchestrator-tidal", "pd-orchestrator-rsg"},
 }
