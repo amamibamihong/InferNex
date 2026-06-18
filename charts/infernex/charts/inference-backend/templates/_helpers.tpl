@@ -1,4 +1,26 @@
 {{/*
+openFuyao standard image reference helper.
+Usage: {{ list . "image-key" | include "helpers.image.name" }}
+*/}}
+{{- define "helpers.image.name" -}}
+{{- $ctx := index . 0 -}}
+{{- $image := index . 1 | get $ctx.Values.images -}}
+{{- $image.repository }}:{{ $image.tag | default $ctx.Chart.AppVersion }}{{ $image.digest | default "" | empty | ternary "" (print "@sha256:" $image.digest) }}
+{{- end -}}
+
+{{/*
+Image with explicit tag from values (third-party / pinned versions, not Chart.AppVersion).
+Usage: {{ list . "redis" | include "helpers.image.name.pinned" }}
+*/}}
+{{- define "helpers.image.name.pinned" -}}
+{{- $ctx := index . 0 -}}
+{{- $key := index . 1 -}}
+{{- $image := $key | get $ctx.Values.images -}}
+{{- $tag := required (printf "images.%s.tag is required" $key) $image.tag -}}
+{{- $image.repository }}:{{ $tag }}{{ $image.digest | default "" | empty | ternary "" (print "@sha256:" $image.digest) }}
+{{- end -}}
+
+{{/*
 vLLM chart name
 */}}
 {{- define "vllm.name" -}}
@@ -72,61 +94,19 @@ app.kubernetes.io/component: service
 {{- end }}
 
 {{/*
-Get vllm image repository
-*/}}
-{{- define "vllm.image.repository" -}}
-{{- if and .Values.images .Values.images.inferenceEngine .Values.images.inferenceEngine.repository }}
-{{- .Values.images.inferenceEngine.repository }}
-{{- else }}
-{{- "" }}
-{{- end }}
-{{- end }}
-
-{{/*
-Get vllm image tag
-*/}}
-{{- define "vllm.image.tag" -}}
-{{- if and .Values.images .Values.images.inferenceEngine .Values.images.inferenceEngine.tag }}
-{{- .Values.images.inferenceEngine.tag }}
-{{- else }}
-{{- .Chart.AppVersion }}
-{{- end }}
-{{- end }}
-
-{{/*
-Get complete vllm image (repository:tag)
+Get complete vllm inference engine image.
+Third-party engine images (e.g. vllm-ascend) use an explicit tag from values, not Chart.AppVersion.
 */}}
 {{- define "vllm.image" -}}
-{{- $repo := include "vllm.image.repository" . }}
-{{- $tag := include "vllm.image.tag" . }}
-{{- if and $repo $tag }}
-{{- printf "%s:%s" $repo $tag }}
-{{- else }}
-{{- "" }}
-{{- end }}
-{{- end }}
+{{- list . "inferenceEngine" | include "helpers.image.name.pinned" -}}
+{{- end -}}
 
 {{/*
-Get proxy server image repository
+Get complete proxy server image.
 */}}
-{{- define "vllm.proxy.image.repository" -}}
-{{- if and .Values.images .Values.images.proxyServer .Values.images.proxyServer.repository }}
-{{- .Values.images.proxyServer.repository }}
-{{- else }}
-{{- "" }}
-{{- end }}
-{{- end }}
-
-{{/*
-Get proxy server image tag
-*/}}
-{{- define "vllm.proxy.image.tag" -}}
-{{- if and .Values.images .Values.images.proxyServer .Values.images.proxyServer.tag }}
-{{- .Values.images.proxyServer.tag }}
-{{- else }}
-{{- "latest" }}
-{{- end }}
-{{- end }}
+{{- define "vllm.proxy.image" -}}
+{{- list . "proxyServer" | include "helpers.image.name" -}}
+{{- end -}}
 
 {{/*
 Merged pd.proxyServer config. Defaults enabled=true and discoveryInterval=10; user map overlays without dropping unset keys.
@@ -142,43 +122,25 @@ Pass dict: proxyServer (optional .pd.proxyServer map).
 {{- end -}}
 
 {{/*
-Get complete proxy server image (repository:tag)
-*/}}
-{{- define "vllm.proxy.image" -}}
-{{- $repo := include "vllm.proxy.image.repository" . }}
-{{- $tag := include "vllm.proxy.image.tag" . }}
-{{- if and $repo $tag }}
-{{- printf "%s:%s" $repo $tag }}
-{{- else }}
-{{- "" }}
-{{- end }}
-{{- end }}
-
-{{/*
-Get complete model downloader image (repository:tag)
+Get complete model downloader image.
 */}}
 {{- define "vllm.modelDownloader.image" -}}
-{{- if and .Values.images .Values.images.modelDownloader .Values.images.modelDownloader.repository .Values.images.modelDownloader.tag }}
-{{- printf "%s:%s" .Values.images.modelDownloader.repository .Values.images.modelDownloader.tag }}
-{{- else }}
-{{- "" }}
-{{- end }}
-{{- end }}
+{{- list . "modelDownloader" | include "helpers.image.name" -}}
+{{- end -}}
 
 {{/*
-Get redis image (repository:tag)
+Get redis image (pinned third-party version).
 */}}
 {{- define "vllm.redis.image" -}}
-{{- $repo := "redis" }}
-{{- $tag := "latest" }}
-{{- if and .Values.images .Values.images.redis .Values.images.redis.repository }}
-{{- $repo = .Values.images.redis.repository }}
-{{- end }}
-{{- if and .Values.images .Values.images.redis .Values.images.redis.tag }}
-{{- $tag = .Values.images.redis.tag }}
-{{- end }}
-{{- printf "%s:%s" $repo $tag }}
-{{- end }}
+{{- list . "redis" | include "helpers.image.name.pinned" -}}
+{{- end -}}
+
+{{/*
+Get yaml/json tool initContainer image (pinned third-party version).
+*/}}
+{{- define "vllm.yamlTool.image" -}}
+{{- list . "yamlTool" | include "helpers.image.name.pinned" -}}
+{{- end -}}
 
 {{/*
 Get image pull policy
