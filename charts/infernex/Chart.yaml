@@ -2,36 +2,41 @@ apiVersion: v2
 name: infernex
 description: The end-to-end deployment package for openFuyao AI inference service framework.
 type: application
-
 # This is the chart version. This version number should be incremented each time you make changes
 # to the chart and its templates, including the app version.
 # Versions are expected to follow Semantic Versioning (https://semver.org/)
-version: 0.0.0-latest
-appVersion: latest
+version: 26.6.0-cve
+appVersion: 26.6.0-cve
 keywords: ["artificial-intelligence"]
-
 dependencies:
   - name: inference-gateway-crds
-    version: 0.0.0-latest
+    version: 26.6.0-cve
     condition: inferenceGateway.enabled
+    appVersion: 26.6.0-cve
   - name: inference-gateway
     alias: inferenceGateway
-    version: 0.0.0-latest
+    version: 26.6.0-cve
     condition: inferenceGateway.enabled
+    appVersion: 26.6.0-cve
   - name: inference-backend
-    version: 0.0.0-latest
+    version: 26.6.0-cve
+    appVersion: 26.6.0-cve
   - name: hermes-router
-    version: 0.0.0-latest
+    version: 26.6.0-cve
     repository: "oci://cr.openfuyao.cn/charts"
     condition: hermes-router.enabled
+    appVersion: 26.6.0-cve
   - name: cache-indexer
-    version: 0.0.0-latest
+    version: 26.6.0-cve
     repository: "oci://cr.openfuyao.cn/charts"
     condition: cache-indexer.enabled
+    appVersion: 26.6.0-cve
   - name: eagle-eye
-    version: 0.0.0-latest
+    version: 26.6.0-cve
     repository: "oci://cr.openfuyao.cn/charts"
     condition: eagle-eye.enabled
+    appVersion: 26.6.0-cve
   - name: pd-orchestrator
-    version: 0.0.0-latest
+    version: 26.6.0-cve
     repository: "oci://cr.openfuyao.cn/charts"
+    appVersion: 26.6.0-cve
