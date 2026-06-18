@@ -16,6 +16,7 @@ dependencies:
     repository: "file://./charts/inference-gateway-crds"
     condition: inferenceGateway.enabled
   - name: inference-gateway
+    alias: inferenceGateway
     version: 0.0.0-latest
     repository: "file://./charts/inference-gateway"
     condition: inferenceGateway.enabled
