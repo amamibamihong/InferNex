@@ -140,7 +140,7 @@ Chart 默认模板（`infernex-default-aggregate-template`、`infernex-default-p
 
 ## §6 适用范围与边界说明
 
-本规格描述 InferNex-Bridge 在 **§1 环境前提**满足时的对外交互契约（资源归属、Admission 行为、默认模板与组件调和边界）。若使用环境偏离这些前提（例如：KServe 版本不在 0.17.0–0.19.0 范围内、未满足网关前提、用户侧改动 Chart/镜像、或在用户手册示例范围外组合使用），实际行为可能与本规格不一致，需要按现场配置与上游组件行为进行排查与验证。各组件经验证镜像见附录 B。
+本规格描述 InferNex-Bridge 在 **§1 环境前提**满足时的对外交互契约（资源归属、Admission 行为、默认模板与组件调和边界）。若使用环境偏离这些前提（例如：KServe 版本不在 0.17.0–0.19.0 范围内、未满足网关前提、用户侧改动 Chart/镜像、或在用户手册示例范围外组合使用），实际行为可能与本规格不一致，需要按现场配置与上游组件行为进行排查与验证。各组件经验证镜像见附录 B；**`LLMInferenceService` 多机多卡已验证规格场景**见附录 E。
 
 ---
 
@@ -238,3 +238,37 @@ cache-indexer **0.22+** 仅从 ConfigMap `<InferNexService名>-cache-indexer-con
 **原因**：`EndpointPickerRef` 经 `<infsvc-name>-hermes-router` Service 的 `targetPort` 访问 Pod；若按列表首容器解析端口，tokenizer 在前时会把 `targetPort` 写成 `8000`，Envoy `ext_proc` 连接失败，对外请求常表现为 **HTTP 500 空体**。
 
 **KServe `LLMInferenceService` 路径**：scheduler 模板由 KServe 调和；Bridge 附录 A 补丁保留 `main` 命名。直连 `InferNexService` 时用户须在 `router.template` 中显式满足上表。
+
+---
+
+## 附录 E：已验证规格场景（`LLMInferenceService` / 多机多卡）
+
+基于近期合入 [openFuyao/InferNex master](https://gitcode.com/openFuyao/InferNex/tree/master) 的 InferNex-Bridge 代码，在 **§1.1 环境前提**（KServe `LLMInferenceService` + `infernex.io/runtime=true`）下完成下列 **8 种** TP/DP/LWS 规格场景的端到端验证（推理主流程可用）。各场景示例 YAML 位于 [`component/InferNex-Bridge/config/examples/llmisvc`](https://gitcode.com/openFuyao/InferNex/tree/master/component/InferNex-Bridge/config/examples/llmisvc)，文件头部附有规格说明。
+
+### E.1 聚合模式（Aggregate，3 种）
+
+
+| # | 场景 | TP×DP | EP | 编排 | Pod / NPU 形态 | 示例 YAML |
+| - | -- | ----- | -- | -- | ------------ | --------- |
+| 1 | 单机单卡 | 1×1 | 否 | Deployment | 1 Pod / 1 NPU | [`aggregate/ag-01-single-node-single-card.yaml`](https://gitcode.com/openFuyao/InferNex/blob/master/component/InferNex-Bridge/config/examples/llmisvc/aggregate/ag-01-single-node-single-card.yaml) |
+| 2 | 单机多卡 | 2×1 | 否 | Deployment | 1 Pod / 2 NPU | [`aggregate/ag-02-single-node-multi-card.yaml`](https://gitcode.com/openFuyao/InferNex/blob/master/component/InferNex-Bridge/config/examples/llmisvc/aggregate/ag-02-single-node-multi-card.yaml) |
+| 3 | 跨机 MoE 多卡 | 2×2 | 是 | LeaderWorkerSet | 2 Pod / 各 2 NPU | [`aggregate/ag-03-cross-node-moe-lws.yaml`](https://gitcode.com/openFuyao/InferNex/blob/master/component/InferNex-Bridge/config/examples/llmisvc/aggregate/ag-03-cross-node-moe-lws.yaml) |
+
+
+### E.2 PD 分离模式（Disaggregated，5 种）
+
+
+| # | 场景 | 每角色 TP×DP | EP | 编排 | Pod / NPU 形态 | 示例 YAML |
+| - | -- | --------- | -- | -- | ------------ | --------- |
+| 1 | 单机单卡 | 1×1 | 否 | Deployment | P/D 各 1 Pod；同节点，共 2 NPU | [`disaggregated/pd-01-single-node-single-card.yaml`](https://gitcode.com/openFuyao/InferNex/blob/master/component/InferNex-Bridge/config/examples/llmisvc/disaggregated/pd-01-single-node-single-card.yaml) |
+| 2 | 单机多卡 | 2×1 | 否 | Deployment | P/D 各 1 Pod×2 NPU；同节点，共 4 NPU | [`disaggregated/pd-02-single-node-multi-card.yaml`](https://gitcode.com/openFuyao/InferNex/blob/master/component/InferNex-Bridge/config/examples/llmisvc/disaggregated/pd-02-single-node-multi-card.yaml) |
+| 3 | 跨机单卡 | 1×1 | 否 | Deployment | Prefill@节点 1 + Decode@节点 2；各 1 Pod / 1 NPU | [`disaggregated/pd-03-cross-node-single-card.yaml`](https://gitcode.com/openFuyao/InferNex/blob/master/component/InferNex-Bridge/config/examples/llmisvc/disaggregated/pd-03-cross-node-single-card.yaml) |
+| 4 | 跨机 MoE 多卡（无 LWS） | 2×2 | 是 | Deployment | P/D 各 1 Pod×4 NPU；跨节点 | [`disaggregated/pd-04-cross-node-moe-deployment.yaml`](https://gitcode.com/openFuyao/InferNex/blob/master/component/InferNex-Bridge/config/examples/llmisvc/disaggregated/pd-04-cross-node-moe-deployment.yaml) |
+| 5 | 跨机 MoE 多卡（LWS） | 2×2 | 是 | LeaderWorkerSet | P/D 各 1 组 LWS（2 Pod×2 NPU）；跨节点 | [`disaggregated/pd-05-cross-node-moe-lws.yaml`](https://gitcode.com/openFuyao/InferNex/blob/master/component/InferNex-Bridge/config/examples/llmisvc/disaggregated/pd-05-cross-node-moe-lws.yaml) |
+
+
+### E.3 已知限制（cache-indexer / 多 DP）
+
+**多 DP** 场景（尤其 **LWS worker Pod**）下，cache-indexer 连接引擎 **worker** 端口时可能出现失败（日志可见报错）。**不影响推理主流程**，但 **KV cache 命中率可能偏低**。修复方案仍在讨论中；排查时可对照附录 C 的 `discovery.labels` 与引擎 Pod 端口是否一致。
+
+**不在上表范围内**的 TP/DP/节点组合视为未验证规格；行为以现场配置与上游 KServe / vLLM-Ascend 为准。
