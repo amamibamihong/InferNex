@@ -140,6 +140,29 @@ GIE v1.5.0 将插件分为三个层次，各层职责独立、可单独扩展：
      }'
    ```
 
+## 安全说明
+
+### Istio 网关集成模式下的 TLS 证书校验
+
+使用 `charts/hermes-router` 并以 `provider.name: istio` 部署时，Chart 会为 EPP 服务创建一条 Istio `DestinationRule`，其中 TLS 策略默认为：
+
+```yaml
+trafficPolicy:
+  tls:
+    mode: SIMPLE
+    insecureSkipVerify: true
+```
+
+该默认值会**跳过对 EPP 服务端证书的校验**，主要目的是兼容集群内使用自签名证书或未完整配置 PKI 的场景，降低初次接入时的配置门槛。
+
+**安全风险**：在跳过校验的情况下，Gateway 到 EPP 之间的 TLS 连接无法确认对端身份，存在中间人攻击（MITM）、服务冒充等风险。因此该默认配置**不适合直接用于对安全合规有要求的生产环境**。
+
+**生产环境建议**：
+
+- 为 EPP 服务配置由可信 CA（或集群内部 CA）签发的有效证书，并确保 Gateway 侧信任该 CA；
+- 关闭证书跳过校验（`insecureSkipVerify: false`），启用完整的 TLS 身份验证；
+- 在变更前评估集群内 Istio、mTLS 及证书分发（如 cert-manager）的现有配置，避免与全局安全策略冲突。
+
 ### 相关文档
 
 更多项目细节请见：
