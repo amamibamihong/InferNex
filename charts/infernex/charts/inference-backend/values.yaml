@@ -3,9 +3,6 @@ global:
     pullPolicy: IfNotPresent
   imagePullSecrets: [] # 私有镜像仓库的 Secret，例如: [{"name": "registry-secret"}]
 
-  # init 容器等配置渲染任务使用的 YAML/JSON 处理工具镜像（默认使用 yq）
-  yamlToolImage: "hub.oepkgs.net/openfuyao/mikefarah/yq:4.50.1"
-
   env:
     - name: HF_HUB_OFFLINE # HuggingFace Hub 离线开关（1=离线；0=在线）
       value: "0"
@@ -17,17 +14,20 @@ global:
 
 images:
   inferenceEngine:
-    repository: "quay.io/ascend/vllm-ascend"
-    tag: "v0.18.0"
+    repository: quay.io/ascend/vllm-ascend
+    tag: v0.18.0
   proxyServer:
-    repository: "cr.openfuyao.cn/proxy-server"
-    tag: "latest"
-  redis:  # mooncake store 依赖的 metadata server 镜像
-    repository: "hub.oepkgs.net/openfuyao/redis"
+    repository: cr.openfuyao.cn/openfuyao/proxy-server
+    tag: latest
+  redis: # mooncake store 依赖的 metadata server 镜像
+    repository: hub.oepkgs.net/openfuyao/redis
     tag: "8.6.1"
   modelDownloader: # HuggingFace 模型下载 initContainer 使用的镜像
-    repository: "cr.openfuyao.cn/openfuyao/huggingface-download"
-    tag: "latest"
+    repository: cr.openfuyao.cn/openfuyao/huggingface-download
+    tag: latest
+  yamlTool:
+    repository: hub.oepkgs.net/openfuyao/mikefarah/yq
+    tag: "4.50.1"
 
 inferenceDevice: "huawei.com/Ascend910" # NPU operator 所使用的推理设备资源名称
 

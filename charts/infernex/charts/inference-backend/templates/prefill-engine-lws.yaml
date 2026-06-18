@@ -50,7 +50,7 @@ spec:
         initContainers:
         {{- if and .kvTransferConfig .kvTransferConfig.mooncake }}
         - name: mooncake-config-init
-          image: {{ $.Values.global.yamlToolImage | default "mikefarah/yq:4" | quote }}
+          image: {{ include "vllm.yamlTool.image" $ | quote }}
           command: ["/bin/sh", "-c"]
           args:
           - |
@@ -70,8 +70,8 @@ spec:
         {{- end }}
         {{- if and $.Values.global.autoDownloadModel $.Values.images.modelDownloader }}
         - name: huggingface-download
-          image: {{ include "vllm.modelDownloader.image" (dict "Values" $.Values) | quote }}
-          imagePullPolicy: {{ include "vllm.image.pullPolicy" (dict "Values" $.Values) }}
+          image: {{ include "vllm.modelDownloader.image" $ | quote }}
+          imagePullPolicy: {{ include "vllm.image.pullPolicy" $ }}
           command:
           - hf
           - download
@@ -86,8 +86,8 @@ spec:
         {{- end }}
         containers:
         - name: prefill-engine
-          image: {{ include "vllm.image" (dict "Values" $.Values) | quote }}
-          imagePullPolicy: {{ include "vllm.image.pullPolicy" (dict "Values" $.Values) }}
+          image: {{ include "vllm.image" $ | quote }}
+          imagePullPolicy: {{ include "vllm.image.pullPolicy" $ }}
           command: ["/bin/bash", "-c"]
           args:
           - |
