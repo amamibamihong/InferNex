@@ -35,18 +35,27 @@ Validate required configuration values
 {{- if not .Values.images.proxyServer.repository }}
 {{- $errors = append $errors "images.proxyServer.repository is required" }}
 {{- end }}
-{{- if not .Values.images.proxyServer.tag }}
-{{- $errors = append $errors "images.proxyServer.tag is required" }}
-{{- end }}
 {{- end }}
 
-{{/* Validate redis image configuration (optional, but if present, fields are required) */}}
+{{/* Validate redis image configuration */}}
 {{- if .Values.images.redis }}
 {{- if not .Values.images.redis.repository }}
 {{- $errors = append $errors "images.redis.repository is required when images.redis is defined" }}
 {{- end }}
 {{- if not .Values.images.redis.tag }}
 {{- $errors = append $errors "images.redis.tag is required when images.redis is defined" }}
+{{- end }}
+{{- end }}
+
+{{/* Validate yaml tool image configuration */}}
+{{- if not .Values.images.yamlTool }}
+{{- $errors = append $errors "images.yamlTool is required" }}
+{{- else }}
+{{- if not .Values.images.yamlTool.repository }}
+{{- $errors = append $errors "images.yamlTool.repository is required" }}
+{{- end }}
+{{- if not .Values.images.yamlTool.tag }}
+{{- $errors = append $errors "images.yamlTool.tag is required" }}
 {{- end }}
 {{- end }}
 

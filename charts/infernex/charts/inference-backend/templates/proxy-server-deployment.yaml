@@ -40,8 +40,8 @@ spec:
       {{- end }}
       containers:
       - name: proxy-server
-        image: {{ include "vllm.proxy.image" (dict "Values" $.Values) | quote }}
-        imagePullPolicy: {{ include "vllm.image.pullPolicy" (dict "Values" $.Values) }}
+        image: {{ include "vllm.proxy.image" $ | quote }}
+        imagePullPolicy: {{ include "vllm.image.pullPolicy" $ }}
         command: ["/bin/bash", "-c"]
         args:
         - |
