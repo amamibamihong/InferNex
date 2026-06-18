@@ -26,8 +26,8 @@ spec:
       {{- end }}
       containers:
       - name: mooncake-master
-        image: {{ include "vllm.image" (dict "Values" $.Values) | quote }}
-        imagePullPolicy: {{ include "vllm.image.pullPolicy" (dict "Values" $.Values) }}
+        image: {{ include "vllm.image" $ | quote }}
+        imagePullPolicy: {{ include "vllm.image.pullPolicy" $ }}
         ports:
         - name: rpc
           containerPort: {{ index $masterConfig "rpcPort" | default 50051 }}
