@@ -17,8 +17,6 @@ spec:
     spec:
       serviceAccountName: {{ include "infernex-bridge.serviceAccountName" . }}
       securityContext:
-        runAsUser: 65532
-        runAsGroup: 65532
         runAsNonRoot: true
         seccompProfile:
           type: RuntimeDefault
