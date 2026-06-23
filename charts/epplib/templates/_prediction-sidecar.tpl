@@ -42,8 +42,8 @@ Power users may still override it via inferenceExtension.prediction.artifactRoot
 {{- $artifactRoot := include "inference-extension.prediction.artifactRoot" . -}}
 {{- $modelVolName := include "inference-extension.prediction.modelVolumeName" . }}
 - name: prediction
-  image: {{ required "inferenceExtension.prediction.image.repository is required when prediction is enabled" $cfg.image.repository }}:{{ $cfg.image.tag | default "latest" }}
-  imagePullPolicy: {{ include "gateway-api-inference-extension.imagePullPolicy" (dict "root" . "localPolicy" $cfg.image.pullPolicy) }}
+  image: '{{ list . "hermes-router-prediction" | include "helpers.image.name" }}'
+  imagePullPolicy: {{ list . "hermes-router-prediction" | include "helpers.image.pullPolicy" }}
   args:
     - --socket-path
     - {{ $socketPath | quote }}

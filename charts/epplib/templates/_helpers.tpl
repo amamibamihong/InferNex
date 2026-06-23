@@ -79,6 +79,28 @@ Create a default fully qualified app name for inferenceGateway.
 {{- end -}}
 
 {{/*
+Resolve a container image reference from the top-level images map.
+Usage: image: '{{ list . "component-1" | include "helpers.image.name" }}'
+*/}}
+{{- define "helpers.image.name" -}}
+{{- $ctx := index . 0 -}}
+{{- $imageKey := index . 1 -}}
+{{- $image := $imageKey | get $ctx.Values.images -}}
+{{- required (printf "images.%s is required" $imageKey) $image.repository -}}:{{ $image.tag | default $ctx.Chart.AppVersion }}{{ $image.digest | default "" | empty | ternary "" (print "@sha256:" $image.digest) }}
+{{- end -}}
+
+{{/*
+Resolve imagePullPolicy from the top-level images map entry.
+Usage: {{ list . "component-1" | include "helpers.image.pullPolicy" }}
+*/}}
+{{- define "helpers.image.pullPolicy" -}}
+{{- $ctx := index . 0 -}}
+{{- $imageKey := index . 1 -}}
+{{- $image := $imageKey | get $ctx.Values.images -}}
+{{- include "gateway-api-inference-extension.imagePullPolicy" (dict "root" $ctx "localPolicy" (default "" $image.pullPolicy)) -}}
+{{- end -}}
+
+{{/*
 Resolve the imagePullPolicy for chart-managed containers.
 global.image.pullPolicy overrides container-local settings when set.
 */}}

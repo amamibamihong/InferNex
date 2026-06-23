@@ -57,8 +57,8 @@ Handles both core ("4") and millicpu ("3500m") CPU-limit forms.
 {{- $socketPath := include "inference-extension.tokenizer.socketPath" . -}}
 {{- $socketDir := dir $socketPath -}}
 - name: tokenizer
-  image: {{ required "inferenceExtension.tokenizer.image.repository is required when tokenizer is enabled" $cfg.image.repository }}:{{ $cfg.image.tag | default "latest" }}
-  imagePullPolicy: {{ include "gateway-api-inference-extension.imagePullPolicy" (dict "root" . "localPolicy" $cfg.image.pullPolicy) }}
+  image: '{{ list . "hermes-router-tokenizer" | include "helpers.image.name" }}'
+  imagePullPolicy: {{ list . "hermes-router-tokenizer" | include "helpers.image.pullPolicy" }}
   {{- if $cfg.args }}
   args:
     {{- range $cfg.args }}

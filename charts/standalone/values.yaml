@@ -3,14 +3,27 @@ global:
     # Optional override for all chart-managed container imagePullPolicy values.
     pullPolicy: ""
 
+images:
+  hermes-router:
+    repository: cr.openfuyao.cn/openfuyao/hermes-router
+    tag: latest
+    pullPolicy: IfNotPresent
+  hermes-router-tokenizer:
+    repository: cr.openfuyao.cn/openfuyao/hermes-router-tokenizer
+    tag: latest
+    pullPolicy: IfNotPresent
+  hermes-router-prediction:
+    repository: cr.openfuyao.cn/openfuyao/hermes-router-prediction
+    tag: latest
+    pullPolicy: IfNotPresent
+
 inferenceExtension:
   flags:
     v: "1"
   replicas: 1
-  image:
-    repository: cr.openfuyao.cn/openfuyao/hermes-router
-    tag: latest
-    pullPolicy: IfNotPresent
+  podSecurityContext:
+    runAsUser: 65532
+    runAsGroup: 65532
   extProcPort: 9002
   extraServicePorts:
     - name: http
@@ -64,10 +77,6 @@ inferenceExtension:
 
   tokenizer:
     enabled: true
-    image:
-      repository: cr.openfuyao.cn/openfuyao/hermes-router-tokenizer
-      tag: latest
-      pullPolicy: IfNotPresent
     # routing.tokenizer.socketPath defaults to this socket when the sidecar is enabled.
     socketPath: /var/run/tokenizer/tokenizer.sock
     provider: huggingface
@@ -106,10 +115,6 @@ inferenceExtension:
 
   prediction:
     enabled: false
-    image:
-      repository: cr.openfuyao.cn/openfuyao/hermes-router-prediction
-      tag: latest
-      pullPolicy: IfNotPresent
     socketPath: /var/run/hermes/prediction.sock
     # predictionMode: "active" routes on predicted latency and requires the
     # prediction sidecar (enabled: true). "shadow" only collects PredictionInput
