@@ -90,8 +90,8 @@ spec:
       serviceAccountName: {{ include "infernex-bridge.fullname" . }}-webhook-cert-cleanup
       containers:
         - name: kubectl-delete
-          image: {{ .Values.webhooks.certGenerator.images.kubectl.repository }}:{{ .Values.webhooks.certGenerator.images.kubectl.tag }}
-          imagePullPolicy: {{ .Values.webhooks.certGenerator.images.kubectl.pullPolicy }}
+          image: '{{ list . "kubectl-openfuyao" | include "helpers.image.name.pinned" }}'
+          imagePullPolicy: {{ include "infernex-bridge.image.pullPolicy" . }}
           command:
             - "/bin/sh"
             - "-c"
