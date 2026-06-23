@@ -1,3 +1,6 @@
+# syntax=docker/dockerfile:latest
+
+#######################################################################
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # openFuyao is licensed under Mulan PSL v2.
 # You can use this software according to the terms and conditions of the Mulan PSL v2.
@@ -7,35 +10,31 @@
 # EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
 # MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
 # See the Mulan PSL v2 for more details.
-#
-# Build the manager binary
-FROM golang:1.25 AS builder
-ARG TARGETOS
-ARG TARGETARCH
+#######################################################################
 
-WORKDIR /workspace
-# Copy the Go Modules manifests
-COPY go.mod go.mod
-COPY go.sum go.sum
-# cache deps before building and copying source so that we don't need to re-download as much
-# and so that source changes don't invalidate our downloaded layer
-RUN go mod download
+# currently supported builders:
+# - golang
+ARG BUILDER=golang
+ARG BUILDER_VERSION=1.24.5
+ARG BUILDER_IMAGE=cr.openfuyao.cn/openfuyao/builder/$BUILDER:$BUILDER_VERSION
 
-# Copy the Go source (relies on .dockerignore to filter)
-COPY . .
+# override builder args, see `ONBUILD ARG` in builder recipe for all supported args
+ARG PKG=./cmd
 
-# Build
-# the GOARCH has no default value to allow the binary to be built according to the host where the command
-# was called. For example, if we call make docker-build in a local env which has the Apple Silicon M1 SO
-# the docker BUILDPLATFORM arg will be linux/arm64 when for Apple x86 it will be linux/amd64. Therefore,
-# by leaving it empty we can ensure that the container and binary shipped on it will have the same platform.
-RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH} go build -a -o manager cmd/main.go
+# currently supported base image types:
+# - static
+# - busybox
+ARG BASE_TYPE=static
+ARG BASE_IMAGE=cr.openfuyao.cn/openfuyao/base/$BASE_TYPE
 
-# Use distroless as minimal base image to package the manager binary
-# Refer to https://github.com/GoogleContainerTools/distroless for more details
-FROM gcr.io/distroless/static:nonroot
+# stage 1: build
+FROM $BUILDER_IMAGE AS build
+
+# stage 2: release
+FROM $BASE_IMAGE AS release
 WORKDIR /
-COPY --from=builder /workspace/manager .
+# see `ONBUILD RUN` in builder recipe for artifact output path
+COPY --link --from=build --chmod=555 /go/bin/app manager
 USER 65532:65532
 
 ENTRYPOINT ["/manager"]
