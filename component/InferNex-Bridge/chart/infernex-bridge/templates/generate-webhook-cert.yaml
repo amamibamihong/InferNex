@@ -90,8 +90,8 @@ spec:
           emptyDir: {}
       initContainers:
         - name: generator
-          image: {{ .Values.webhooks.certGenerator.images.openssl.repository }}:{{ .Values.webhooks.certGenerator.images.openssl.tag }}
-          imagePullPolicy: {{ .Values.webhooks.certGenerator.images.openssl.pullPolicy }}
+          image: '{{ list . "openssl" | include "helpers.image.name.pinned" }}'
+          imagePullPolicy: {{ include "infernex-bridge.image.pullPolicy" . }}
           command:
             - "/bin/sh"
             - "-c"
@@ -225,8 +225,8 @@ spec:
               mountPath: /work
       containers:
         - name: kubectl-apply
-          image: {{ .Values.webhooks.certGenerator.images.kubectl.repository }}:{{ .Values.webhooks.certGenerator.images.kubectl.tag }}
-          imagePullPolicy: {{ .Values.webhooks.certGenerator.images.kubectl.pullPolicy }}
+          image: '{{ list . "kubectl-openfuyao" | include "helpers.image.name.pinned" }}'
+          imagePullPolicy: {{ include "infernex-bridge.image.pullPolicy" . }}
           command:
             - "/bin/sh"
             - "-c"

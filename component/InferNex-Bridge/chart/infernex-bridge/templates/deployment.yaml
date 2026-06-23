@@ -17,13 +17,15 @@ spec:
     spec:
       serviceAccountName: {{ include "infernex-bridge.serviceAccountName" . }}
       securityContext:
+        runAsUser: 65532
+        runAsGroup: 65532
         runAsNonRoot: true
         seccompProfile:
           type: RuntimeDefault
       containers:
         - name: manager
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
-          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          image: '{{ list . "infernex-bridge" | include "helpers.image.name" }}'
+          imagePullPolicy: {{ include "infernex-bridge.image.pullPolicy" . }}
           command:
             - /manager
           args:
