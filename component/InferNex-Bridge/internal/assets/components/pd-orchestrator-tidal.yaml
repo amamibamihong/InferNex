@@ -3,5 +3,5 @@ template:
     serviceAccountName: tidal-sa
     containers:
       - name: tidal
-        image: cr.openfuyao.cn/openfuyao/tidal:latest
+        image: cr.openfuyao.cn/openfuyao/tidal:26.6.0
         imagePullPolicy: IfNotPresent

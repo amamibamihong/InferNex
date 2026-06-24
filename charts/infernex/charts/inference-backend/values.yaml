@@ -18,13 +18,13 @@ images:
     tag: v0.18.0
   proxyServer:
     repository: cr.openfuyao.cn/openfuyao/proxy-server
-    tag: latest
+    tag: 26.6.0
   redis: # mooncake store 依赖的 metadata server 镜像
     repository: hub.oepkgs.net/openfuyao/redis
     tag: "8.6.1"
   modelDownloader: # HuggingFace 模型下载 initContainer 使用的镜像
     repository: cr.openfuyao.cn/openfuyao/huggingface-download
-    tag: latest
+    tag: 26.6.0
   yamlTool:
     repository: hub.oepkgs.net/openfuyao/mikefarah/yq
     tag: "4.50.1"
