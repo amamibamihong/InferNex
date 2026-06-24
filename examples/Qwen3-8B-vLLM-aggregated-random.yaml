@@ -28,10 +28,6 @@ global:
 hermes-router: 
   enabled: true
 
-  image:
-    repository: "cr.openfuyao.cn/openfuyao/hermes-router"
-    tag: "latest"
-
   inferenceExtension:
     replicas: 1
     pluginsConfigFile: default-plugins.yaml
@@ -67,9 +63,6 @@ inference-backend:
     inferenceEngine:
       repository: "hub.oepkgs.net/openfuyao/ascend/vllm-ascend"
       tag: "v0.18.0"
-    proxyServer:
-      repository: "cr.openfuyao.cn/openfuyao/proxy-server"
-      tag: "latest"
 
   inferenceDevice: "huawei.com/Ascend910"
 
@@ -144,9 +137,6 @@ inference-backend:
 # cache indexer
 cache-indexer:
   enabled: false # 该 example 为 random example，不使用 cache-indexer
-  image:
-    repository: cr.openfuyao.cn/openfuyao/cache-indexer
-    tag: "latest"
   resources: # cache-indexer 运行资源，生产环境可按集群规模调整
     requests:
       cpu: 100m
@@ -172,24 +162,7 @@ cache-indexer:
 eagle-eye:
   enabled: true
 
-  hardware-monitor:
-    images:
-      core:
-        repository: cr.openfuyao.cn/openfuyao/eagle-eye-hardware-monitor
-        tag: "latest"
-
-  hardware-diagnosis:
-    images:
-      core:
-        repository: cr.openfuyao.cn/openfuyao/eagle-eye-hardware-diagnosis
-        tag: "latest"
-
   network-performance-exporter:
-    images:
-      core:
-        repository: cr.openfuyao.cn/openfuyao/eagle-eye-network-performance-exporter
-        tag: "latest"
-
     networkPerformanceExporter:
       metricsPort: 8222
       collectInterval: 15
@@ -197,9 +170,6 @@ eagle-eye:
 pd-orchestrator:
   elastic-scaler:
     enabled: true # elastic-scaler 组件部署开关
-    image:
-      repository: cr.openfuyao.cn/openfuyao/elastic-scaler
-      tag: latest
 
     elasticScaler:
       enabled: true # chart包中默认提供的 elastic-scaler CR 实例开关，开启后会默认安装 elastic-scaler CR
@@ -223,9 +193,6 @@ pd-orchestrator:
 
   resourcescalinggroup:
     enabled: true # resourcescalinggroup 组件的部署开关
-    image:
-      repository: cr.openfuyao.cn/openfuyao/resource-scaling-group
-      tag: latest
 
     instanceConfig:
       enabled: true # chart包中默认提供的 resource scaling group CR 实例开关，开启后会默认安装 CR 实例
@@ -250,6 +217,3 @@ pd-orchestrator:
 
   tidal:
     enabled: true # tidal 组件的部署开关
-    image:
-      repository: cr.openfuyao.cn/openfuyao/tidal
-      tag: latest
