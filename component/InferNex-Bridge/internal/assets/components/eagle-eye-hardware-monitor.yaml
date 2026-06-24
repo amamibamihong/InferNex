@@ -25,7 +25,7 @@ template:
             echo "Diagnosis pods checked. Starting monitor setup."
     containers:
       - name: eagle-eye-hardware-monitor
-        image: cr.openfuyao.cn/openfuyao/eagle-eye-hardware-monitor:latest
+        image: cr.openfuyao.cn/openfuyao/eagle-eye-hardware-monitor:26.6.0
         imagePullPolicy: IfNotPresent
         env:
           - name: NODE_NAME
