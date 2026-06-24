@@ -78,7 +78,7 @@ spec:
           - name: mooncake-config
             mountPath: /app
       - name: huggingface-download
-        image: cr.openfuyao.cn/openfuyao/huggingface-download:latest
+        image: cr.openfuyao.cn/openfuyao/huggingface-download:26.6.0
         imagePullPolicy: IfNotPresent
         command:
           - hf
@@ -301,7 +301,7 @@ spec:
             - name: mooncake-config
               mountPath: /app
         - name: huggingface-download
-          image: cr.openfuyao.cn/openfuyao/huggingface-download:latest
+          image: cr.openfuyao.cn/openfuyao/huggingface-download:26.6.0
           imagePullPolicy: IfNotPresent
           command:
             - hf
@@ -526,7 +526,7 @@ spec:
         serviceAccountName: ex-pd-03-cn-sc-epp-sa
         containers:
           - name: tokenizer
-            image: cr.openfuyao.cn/openfuyao/hermes-router-tokenizer:latest
+            image: cr.openfuyao.cn/openfuyao/hermes-router-tokenizer:26.6.0
             imagePullPolicy: IfNotPresent
             args:
               - --socket-path
@@ -550,7 +550,7 @@ spec:
               - name: tokenizer-cache
                 mountPath: /workspace/.cache/huggingface/hub
           - name: main
-            image: cr.openfuyao.cn/openfuyao/hermes-router:latest
+            image: cr.openfuyao.cn/openfuyao/hermes-router:26.6.0
             imagePullPolicy: IfNotPresent
             ports:
               - containerPort: 9002

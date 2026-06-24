@@ -17,7 +17,7 @@ template:
             echo "NATS service is ready!";
     containers:
       - name: eagle-eye-network-performance-exporter
-        image: cr.openfuyao.cn/openfuyao/eagle-eye-network-performance-exporter:latest
+        image: cr.openfuyao.cn/openfuyao/eagle-eye-network-performance-exporter:26.6.0
         imagePullPolicy: IfNotPresent
         env:
           - name: NODE_NAME
