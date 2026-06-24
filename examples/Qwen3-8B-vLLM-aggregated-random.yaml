@@ -161,6 +161,8 @@ cache-indexer:
 eagle-eye:
   enabled: true
 
+
+  network-performance-exporter:
     networkPerformanceExporter:
       metricsPort: 8222
       collectInterval: 15
@@ -191,7 +193,6 @@ pd-orchestrator:
 
   resourcescalinggroup:
     enabled: true # resourcescalinggroup 组件的部署开关
-
     instanceConfig:
       enabled: true # chart包中默认提供的 resource scaling group CR 实例开关，开启后会默认安装 CR 实例
       name: rsg
