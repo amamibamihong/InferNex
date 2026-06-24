@@ -105,12 +105,11 @@
 
 ## Performance
 
-- **工具&智能体应用场景**：典型负载为预先设计、篇幅较长且在不同请求间高度重复的系统提示词。使用 Mooncake toolagent trace 验证，共 23608 条请求，理论前缀命中率约 63%，输入/输出均值约 8596/182 token。以随机路由为性能基线，开启 KVCache 感知路由后，聚合侧 TTFT 平均降幅约 37%、E2EL 平均降幅约 9%，PD 侧 TTFT 平均降幅约 24%、E2EL 平均降幅约 19%，性能显著提升。
-- **多轮对话系统提示词复用场景**：多用户多轮、每用户独立长规则（系统提示复用），960 条请求 / 32 用户，系统提示 4096 token、问题 128 token，并发 16 条/秒。以随机路由为性能基线，开启 KVCache 感知路由后，聚合侧 TTFT 平均降幅约 46%、E2EL 平均降幅约 17%，PD 侧 TTFT 平均降幅约 27%、E2EL 平均降幅约 20%，其中聚合场景性能显著提升，PD 场景平均延迟亦有明显改善。
-- **长短文本请求场景**：在覆盖博客文章、报告撰写等场景等4种数据集测试中，保持总NPU卡数一致的情况下，以使用同构配置（4组1P1D）的Random策略为性能基线，采用异构配置（2个PD组，资源配比差异化）的PD Bucket策略TPS提升幅度为16%~28%，性能显著提升。
+- **定长系统提示词复用场景**：该场景模拟系统提示词固定长度且 KVCache 可复用的负载，数据集包含 120 种长度为 8k 的系统提示词，每种重复 4 次，共 480 条请求，请求时间遵循泊松分布，并发 8。以随机路由为性能基线，开启 InferNex 优化能力后，聚合部署 TTFT 平均降幅约 54%、E2EL 平均降幅约 17%，性能显著提升。
+- **多轮对话场景**：该场景模拟多用户与 LLM 持续对话，单个会话包含多轮请求，120 个独立用户共 480 条请求，首轮请求 16k token、每轮返回 128 token，后续每轮追加 1k token 共 4 轮，平均请求长度约 17.5k，请求时间遵循泊松分布，并发 8。以随机路由为性能基线，开启 InferNex 优化能力后，聚合部署 TTFT 平均降幅约 60%、E2EL 平均降幅约 30%，性能显著提升。
 - **推理可观测体系**：Pod资源占用CPU <20m，MEM 3000~3500M；秒级上报功能发布方平均**采集时长<10ms**，订阅方平均日志**接收时延<1ms**。详细可见[eagle-eye性能测试报告](https://gitcode.com/openFuyao/sig-ai-inference/blob/main/reports/performance/eagle-eye%E6%80%A7%E8%83%BD%E6%B5%8B%E8%AF%95%E6%8A%A5%E5%91%8A-v26.03.md).
 
-> 详细可见[InferNex性能测试报告](https://gitcode.com/openFuyao/sig-ai-inference/blob/main/reports/performance/InferNex%E6%95%B4%E4%BD%93%E6%80%A7%E8%83%BD%E6%B5%8B%E8%AF%95%E6%8A%A5%E5%91%8A-v26.03.md)。
+> 各优化策略的详细性能数据及对比分析，详见 [InferNex 性能测试报告](https://gitcode.com/openFuyao/sig-ai-inference/blob/main/reports/performance/InferNex%E6%95%B4%E4%BD%93%E6%80%A7%E8%83%BD%E6%B5%8B%E8%AF%95%E6%8A%A5%E5%91%8A-v26.06.md)。
 
 ## Components
 
