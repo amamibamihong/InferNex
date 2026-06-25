@@ -223,11 +223,11 @@ volumes:
 
 #### 3.3.1 移除 `capabilities.drop: ALL` 的影响
 
-KServe 默认会把推理容器权限压到最低，有利于安全，但 Ascend / Hermes 在 NPU 等环境下无法正常启动。补丁去掉这一限制后，InferNex 推理 Pod 可以正常拉起。相比 KServe 原始预设，Pod 权限约束会略松；若集群有等保、强隔离等合规要求，可在 `LLMInferenceService` 或 patch 型 `LLMInferenceServiceConfig` 里自行加回合适的安全上下文。
+KServe 默认会把推理容器权限压到最低，有利于安全，但 Ascend / Hermes 在 NPU 等环境下无法正常启动。补丁去掉这一限制后，InferNex 推理 Pod 可以正常拉起。相比 KServe 原始预设，Pod 权限约束会略松；若集群有等保、强隔离等合规要求，可在 `LLMInferenceService` 或 `LLMInferenceServiceConfig` 里自行加回合适的安全上下文。
 
 #### 3.3.2 移除 initContainers / llm-d sidecar 的影响
 
-KServe 默认会在 decode 等 Workload Pod 里加 llm-d 路由 sidecar（`initContainers`），用于 PD 分离等场景的请求转发。InferNex 不走 llm-d 链路，补丁会清空这些 initContainer。补丁后 KServe 预设不会再自动挂载 llm-d sidecar；若业务仍依赖 LLM-D 的 PD 路由等能力，须在 `LLMInferenceService` 或 patch 型 `LLMInferenceServiceConfig` 里自行写回 initContainer，并按 3.1 节重新触发补丁。
+KServe 默认会在 decode 等 Workload Pod 里加 llm-d 路由 sidecar（`initContainers`），用于 PD 分离等场景的请求转发。InferNex 不走 llm-d 链路，补丁会清空这些 initContainer。补丁后 KServe 预设不会再自动挂载 llm-d sidecar；若业务仍依赖 LLM-D 的 PD 路由等能力，须在 `LLMInferenceService` 或 `LLMInferenceServiceConfig` 里自行写回 initContainer，并按 3.1 节重新触发补丁。
 
 #### 3.3.3 Router scheduler 修改的影响
 
