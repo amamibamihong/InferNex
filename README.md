@@ -43,13 +43,13 @@
 
 | 组件名称 | 版本 | 可选 | 说明 |
 |---------|------|------|------|
-| inference-backend | latest | 必选 | 基于vllm/vllm-ascend的推理引擎后端 |
-| pd-orchestrator | latest | 必选 | PD动态扩缩容组件 |
-| Hermes-router | latest | 可选 | 智能路由系统 |
-| cache-indexer | latest | 可选 |分布式全局KVCache元数据管理组件 |
-| eagle-eye | latest | 可选 |可观测体系 |
+| inference-backend | 26.6.0 | 必选 | 基于vllm/vllm-ascend的推理引擎后端 |
+| pd-orchestrator | 26.6.0 | 必选 | PD动态扩缩容组件 |
+| Hermes-router | 26.6.0 | 可选 | 智能路由系统 |
+| cache-indexer | 26.6.0 | 可选 |分布式全局KVCache元数据管理组件 |
+| eagle-eye | 26.6.0 | 可选 |可观测体系 |
 | vLLM-Ascend |0.18.0 | 可选 | 推理引擎框架。用户可配置其他版本vLLM-Ascend镜像。 |
-| Mooncake |0.3.8 | 可选 | 分布式KVCache管理。随vLLM-Ascend镜像版本变动。 |
+| Mooncake |0.3.9 | 可选 | 分布式KVCache管理。随vLLM-Ascend镜像版本变动。 |
 
 > 注：部分组件为可选组件，需通过配置启用。详细配置请参考[详细配置](#configuration)章节。
 
@@ -67,13 +67,13 @@
     ```bash
     helm pull oci://cr.openfuyao.cn/charts/infernex --version xxx
     ```
-    其中`xxx`需替换为具体项目安装包版本，如`0.0.0-latest`。拉取得到的安装包为压缩包形式。
+    其中`xxx`需替换为具体项目安装包版本，如`26.6.0`。拉取得到的安装包为压缩包形式。
 
 2. 解压安装包。
     ```bash
     tar -xzvf infernex-xxx.tgz
     ```
-    其中`xxx`需替换为具体项目安装包版本，如`0.0.0-latest`。
+    其中`xxx`需替换为具体项目安装包版本，如`26.6.0`。
 
 3. 安装部署。
 
@@ -87,7 +87,7 @@
 1. 从仓库拉取项目。
 
    ```bash
-   git clone https://gitcode.com/openFuyao/InferNex.git
+   git clone -b release-26.6.0 https://gitcode.com/openFuyao/InferNex.git
    ```
 
 2. 安装部署。
@@ -116,9 +116,9 @@
 - **InferNex-Bridge**：InferNex 接入 KServe 的适配层，支持 `LLMInferenceService` / `InferNexService` 双 CRD 声明式部署 InferNex，详见 [组件 README](component/InferNex-Bridge/README.md)。
 
 ## Roadmap
+ - [26-06] 规划 KServe 对接适配，便于统一管理 predictive、LLM 等不同类型推理 Serving 及 InferNex、llm-d 等算力栈流量；并与 vLLM-ascend 社区协同发布基于 InferNex 的推荐部署案例。
  - [26-06] Hermes-router 智能路由支持基于实例资源饱和状态的感知与调度、PD 分离架构下的实例间二级调度。
  - [26-06] InferNex-Deployer 完善持续集成链路，增加强大模型 PD 分离与多实例部署的生产级验证。
  - [26-06] Elastic-scaler 侧重作业分发加速（权重、镜像、进程启动），支撑高性能弹性场景，同时补齐事件信号驱动的伸缩与算力感知策略。
  - [26-X] Eagle-Eye 近实时可观测将扩展动态网络资源指标，延伸硬件健康与亚健康感知，适配 A5 代际规格并推进错误码标准化。
  - [26-X] KVCacheX 覆盖 Cache-indexer / conductor 与灵衢使能等相关方向；规划纳入 DSA 与 Hybrid Attention KV offloading 等能力的迭代增强。
- - [26-X] 规划 KServe 对接适配，便于统一管理 predictive、LLM 等不同类型推理 Serving 及 InferNex、llm-d 等算力栈流量；并与 vLLM-ascend 社区协同发布基于 InferNex 的推荐部署案例。
