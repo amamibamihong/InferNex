@@ -2,7 +2,7 @@
 
 ## 0 文档性质
 
-本文件为 InferNex-Bridge 的技术规格与责任边界契约，说明本 release 与 KServe 的兼容范围、已验证部署规格，以及 KServe 链路上的 Mutating Webhook 适配行为。设计依据见提案 [OFEP-0040-InferNex 接入 KServe 适配层](https://gitcode.com/openFuyao/ofep/blob/main/ofeps/sig-ai-inference/0040-ofep-Infernex%E6%8E%A5%E5%85%A5kserve%E9%80%82%E9%85%8D%E5%B1%82.md)。集群安装、`InferNexService` 直连入口配置及日常运维见 [InferNex Bridge 用户手册](https://gitcode.com/openFuyao/sig-ai-inference/blob/openFuyao-v26.06/docs/zh/ai_inference_infernex/user_guide/ai_inference_infernex_bridge.md)。
+本文件为 InferNex-Bridge 的技术规格与责任边界契约，说明本 release 与 KServe 的兼容范围、昇腾全栈推理能力及 KServe 链路上的 Mutating Webhook 适配行为。设计依据见提案 [OFEP-0040-InferNex 接入 KServe 适配层](https://gitcode.com/openFuyao/ofep/blob/main/ofeps/sig-ai-inference/0040-ofep-Infernex%E6%8E%A5%E5%85%A5kserve%E9%80%82%E9%85%8D%E5%B1%82.md)。集群安装、`InferNexService` 直连入口配置及日常运维见 [InferNex Bridge 用户手册](https://gitcode.com/openFuyao/sig-ai-inference/blob/openFuyao-v26.06/docs/zh/ai_inference_infernex/user_guide/ai_inference_infernex_bridge.md)。
 
 ---
 
@@ -26,35 +26,15 @@ KServe 侧安装及集群环境前提见 [LLMInferenceService Prerequisites](htt
 | 26.6.0     |
 
 
-InferNex 整体部署规格见 [InferNex 规格 #42](https://gitcode.com/openFuyao/InferNex/issues/42)。本 release 支持的默认组件镜像见附录 A。
+InferNex 整体部署规格见 [InferNex 规格 #42](https://gitcode.com/openFuyao/InferNex/issues/42)。默认组件镜像见附录 A。
 
 ---
 
-## 2 已验证场景规格
+## 2 部署场景
 
-在 `LLMInferenceService`（`infernex.io/runtime=true`）与 `InferNexService`（无 `spec.sourceRef`）双入口下完成下列 8 种场景的端到端验证，对应示例位于 [config/examples/llmisvc](https://gitcode.com/openFuyao/InferNex/tree/release-26.6.0/component/InferNex-Bridge/config/examples/llmisvc) 与 [config/examples/insvc](https://gitcode.com/openFuyao/InferNex/tree/release-26.6.0/component/InferNex-Bridge/config/examples/insvc)。
+InferNex-Bridge 面向昇腾（Ascend）NPU 全栈推理场景，支持在 `LLMInferenceService`（`infernex.io/runtime=true`）与 `InferNexService`（无 `spec.sourceRef`）双入口下部署 InferNex。不限定具体的 TP/DP 组合、节点分布或编排方式，覆盖聚合（Aggregate）与 PD 分离（Disaggregated）等常见部署形态，用户可按业务需要配置并行规模与拓扑。
 
-### 2.1 聚合模式（Aggregate，3 种）
-
-
-| #   | 场景     | 多 TP | 多 DP | EP  | 跨节点 | 编排              |
-| --- | ------ | ---- | ---- | --- | --- | --------------- |
-| 1   | 单机单卡   | 否    | 否    | 否   | 否   | Deployment      |
-| 2   | 单机多卡   | 是    | 否    | 否   | 否   | Deployment      |
-| 3   | 跨机 MoE | 是    | 是    | 是   | 是   | LeaderWorkerSet |
-
-
-### 2.2 PD 分离模式（Disaggregated，5 种）
-
-
-| #   | 场景          | 多 TP | 多 DP | EP  | 跨节点 | 编排              |
-| --- | ----------- | ---- | ---- | --- | --- | --------------- |
-| 1   | 单机单卡        | 否    | 否    | 否   | 否   | Deployment      |
-| 2   | 单机多卡        | 是    | 否    | 否   | 否   | Deployment      |
-| 3   | 跨机单卡        | 否    | 否    | 否   | 是   | Deployment      |
-| 4   | 跨机 MoE      | 是    | 是    | 是   | 是   | Deployment      |
-| 5   | 跨机 MoE（LWS） | 是    | 是    | 是   | 是   | LeaderWorkerSet |
-
+对应示例位于 [config/examples/llmisvc](https://gitcode.com/openFuyao/InferNex/tree/release-26.6.0/component/InferNex-Bridge/config/examples/llmisvc) 与 [config/examples/insvc](https://gitcode.com/openFuyao/InferNex/tree/release-26.6.0/component/InferNex-Bridge/config/examples/insvc)。
 
 ---
 
@@ -217,17 +197,23 @@ volumes:
 
 ### 3.3 影响
 
-#### 3.3.1 移除 `capabilities.drop: ALL` 的影响
+#### 3.3.1 安全问题注意
 
 KServe 默认会把推理容器权限压到最低，有利于安全，但 Ascend / Hermes 在 NPU 等环境下无法正常启动。补丁去掉这一限制后，InferNex 推理 Pod 可以正常拉起。相比 KServe 原始预设，Pod 权限约束会略松；若集群有等保、强隔离等合规要求，可在 `LLMInferenceService` 或 `LLMInferenceServiceConfig` 里自行加回合适的安全上下文。
 
-#### 3.3.2 移除 initContainers / llm-d sidecar 的影响
+> 后续规划：社区已关注到该权限放宽问题，后续版本将通过更精细的能力白名单机制替代当前“全量移除”的方案，在兼容性与安全性之间取得更好平衡。
+
+#### 3.3.2 sidecar 清理说明
 
 KServe 默认会在 decode 等 Workload Pod 里加 llm-d 路由 sidecar（`initContainers`），用于 PD 分离等场景的请求转发。InferNex 不走 llm-d 链路，补丁会清空这些 initContainer。补丁后 KServe 预设不会再自动挂载 llm-d sidecar；若业务仍依赖 LLM-D 的 PD 路由等能力，须在 `LLMInferenceService` 或 `LLMInferenceServiceConfig` 里自行写回 initContainer，并按 3.1 节重新触发补丁。
 
-#### 3.3.3 Router scheduler 修改的影响
+> 后续规划：社区已跟踪该兼容性问题（Issue 链接待补充），后续版本将尽可能避免由 Webhook 修改该模板，改为通过其他机制实现平滑兼容。
+
+#### 3.3.3 scheduler 配置修改说明
 
 KServe 默认的 scheduler Pod 已按 llm-d 配好启动命令、探针和 tokenizer 卷。补丁删掉 llm-d 专用项，只留容器骨架和 `tokenizer-tmp`，路由与调度改由 Hermes Router 及 `LLMInferenceService` 侧 `router.scheduler.template` 决定，不再沿用 llm-d 默认行为。LLMISVC 侧宜显式声明 `tokenizer-tmp`、`tokenizer-cache` 等卷（与 InferNex Chart 示例一致），否则 tokenizer 容器可能因缺少可写目录而启动失败。scheduler Pod 上的 `capabilities.drop: ALL` 不会被去掉，与 Workload 类 Config 的处理不同。
+
+> 后续规划：openFuyao社区正在推进 Hermes Router 对 KServe scheduler 模板的原生适配工作，待适配完成后，Webhook 对 scheduler 的修改操作将不再需要，由 Hermes Router 直接覆盖配置。
 
 ---
 
@@ -250,5 +236,4 @@ InferNex `26.6.0` release 随 Bridge Chart 交付的默认组件镜像如下。
 | eagle-eye-hardware-monitor             | 26.6.0  | `cr.openfuyao.cn/openfuyao/eagle-eye-hardware-monitor`             |
 | eagle-eye-hardware-diagnosis           | 26.6.0  | `cr.openfuyao.cn/openfuyao/eagle-eye-hardware-diagnosis`           |
 | eagle-eye-network-performance-exporter | 26.6.0  | `cr.openfuyao.cn/openfuyao/eagle-eye-network-performance-exporter` |
-
 
