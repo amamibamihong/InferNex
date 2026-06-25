@@ -10,8 +10,6 @@
 
 本规格说明 InferNex-Bridge 与 KServe 的支持版本，具体如下。
 
-KServe 版本
-
 
 | KServe组件    | 版本     |
 | ----------- | ------ |
@@ -22,12 +20,10 @@ KServe 版本
 
 KServe 侧安装及集群环境前提见 [LLMInferenceService Prerequisites](https://kserve.github.io/website/docs/0.17/install/llmisvc-install#prerequisites)（0.18 / 0.19 与 0.17 一致，替换文档版本号即可）。
 
-InferNex 版本
 
-
-| 版本     |
-| ------ |
-| 26.6.0 |
+| InferNex版本 |
+| ---------- |
+| 26.6.0     |
 
 
 InferNex 整体部署规格见 [InferNex 规格 #42](https://gitcode.com/openFuyao/InferNex/issues/42)。本 release 支持的默认组件镜像见附录 A。
