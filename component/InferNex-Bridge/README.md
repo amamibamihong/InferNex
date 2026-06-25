@@ -26,7 +26,20 @@ InferNex Bridge 是 InferNex 接入 KServe 的**适配层**（Controller + Webho
 
 与 [InferNex 主 chart](../../README.md) 的一键 Helm 全栈安装为不同入口。
 
-增强组件能力范围与 [InferNex 集成部署用户手册](https://gitcode.com/openFuyao/sig-ai-inference/blob/main/docs/zh/ai_inference_infernex/user_guide/ai_inference_infernex.md) 一致。架构与责任边界见 [OFEP-0040 InferNex 接入 KServe 适配层提案](https://gitcode.com/openFuyao/ofep/blob/main/ofeps/sig-ai-inference/0040-ofep-Infernex%E6%8E%A5%E5%85%A5kserve%E9%80%82%E9%85%8D%E5%B1%82.md)、[InferNex Bridge 技术规格说明文档](docs/InferNex-Bridge-Technical-Specification.md)。
+增强组件能力范围与 [InferNex 集成部署用户手册](https://gitcode.com/openFuyao/sig-ai-inference/blob/main/docs/zh/ai_inference_infernex/user_guide/ai_inference_infernex.md) 一致。架构与设计依据见 [OFEP-0040 InferNex 接入 KServe 适配层提案](https://gitcode.com/openFuyao/ofep/blob/main/ofeps/sig-ai-inference/0040-ofep-Infernex%E6%8E%A5%E5%85%A5kserve%E9%80%82%E9%85%8D%E5%B1%82.md)。
+
+## Specification
+
+InferNex Bridge 面向昇腾（Ascend）NPU 全栈推理，支持 `LLMInferenceService`（`infernex.io/runtime=true`）与 `InferNexService`（无 `spec.sourceRef`）双入口。版本兼容、Webhook 补丁行为、默认镜像及责任边界等详见 **[InferNex Bridge 技术规格说明文档](docs/InferNex-Bridge-Technical-Specification.md)**。
+
+### Version compatibility
+
+| Component | Supported versions |
+| --- | --- |
+| KServe LLMISVC controller | 0.17.0, 0.18.0, 0.19.0 |
+| InferNex | 26.6.0 |
+
+KServe 安装前提见 [LLMInferenceService Prerequisites](https://kserve.github.io/website/docs/0.17/install/llmisvc-install#prerequisites)；InferNex 整体部署规格见 [InferNex 规格 #42](https://gitcode.com/openFuyao/InferNex/issues/42)。示例 YAML 见 [config/examples/llmisvc](config/examples/llmisvc) 与 [config/examples/insvc](config/examples/insvc)。
 
 ## Quick Start
 
@@ -92,7 +105,7 @@ InferNex Bridge 安装并验证通过后，**在 `config/examples/` 下选取示
 
 1. **选择示例文件**
 
-   **LLMISVC（8 种规格矩阵）**
+   **LLMISVC**
 
    | 模式 | 目录 | 说明 |
    | --- | --- | --- |
@@ -101,7 +114,7 @@ InferNex Bridge 安装并验证通过后，**在 `config/examples/` 下选取示
 
    示例含 `huggingface-download` initContainer，部署时从 Hugging Face Hub 拉取模型（如 `ag-01-single-node-single-card.yaml`）。
 
-   **InferNexService（8 种规格矩阵，engine 模板与 llmisvc 同 Spec ID 对齐）**
+   **InferNexService（engine 模板与 llmisvc 同 Spec ID 对齐）**
 
    | 模式 | 目录 | 说明 |
    | --- | --- | --- |
