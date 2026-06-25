@@ -30,8 +30,8 @@ InferNex-Checker是针对InferNex部署前的系统化环境校验工具，在`h
 
 | 平台 | 下载链接 |
 |------|---------|
-| Linux AMD64 | [下载](https://static.openfuyao.cn/openFuyao/infernex/releases/download/latest/bin/linux/amd64/infernex-checker) |
-| Linux ARM64 | [下载](https://static.openfuyao.cn/openFuyao/infernex/releases/download/latest/bin/linux/arm64/infernex-checker) |
+| Linux AMD64 | [下载](https://static.openfuyao.cn/openFuyao/infernex/releases/download/release-26.6.0/bin/linux/amd64/infernex-checker) |
+| Linux ARM64 | [下载](https://static.openfuyao.cn/openFuyao/infernex/releases/download/release-26.6.0/bin/linux/arm64/infernex-checker) |
 
 **软件版本**：
 
@@ -55,7 +55,7 @@ Kubernetes集群访问权限（kubeconfig配置文件）
 
 ```bash
 # 下载二进制文件（以 AMD64 为例）
-wget https://static.openfuyao.cn/openFuyao/infernex/releases/download/latest/bin/linux/amd64/infernex-checker
+wget https://static.openfuyao.cn/openFuyao/infernex/releases/download/release-26.6.0/bin/linux/amd64/infernex-checker
 
 # 添加执行权限
 chmod +x infernex-checker
