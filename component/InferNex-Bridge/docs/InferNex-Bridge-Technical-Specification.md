@@ -32,7 +32,7 @@ InferNex 整体部署规格见 [InferNex 规格 #42](https://gitcode.com/openFuy
 
 ## 2 已验证场景规格
 
-在 `LLMInferenceService`（`infernex.io/runtime=true`）与 `InferNexService`（无 `spec.sourceRef`）双入口下完成下列 8 种场景的端到端验证。下表按能力维度归纳（是否启用多 TP、多 DP、EP、跨节点及 LWS 等），不绑定具体 TP/DP 数值；示例 YAML 中的并行规模见各文件头部说明。对应示例位于 [config/examples/llmisvc](https://gitcode.com/openFuyao/InferNex/tree/release-26.6.0/component/InferNex-Bridge/config/examples/llmisvc) 与 [config/examples/insvc](https://gitcode.com/openFuyao/InferNex/tree/release-26.6.0/component/InferNex-Bridge/config/examples/insvc)。
+在 `LLMInferenceService`（`infernex.io/runtime=true`）与 `InferNexService`（无 `spec.sourceRef`）双入口下完成下列 8 种场景的端到端验证，对应示例位于 [config/examples/llmisvc](https://gitcode.com/openFuyao/InferNex/tree/release-26.6.0/component/InferNex-Bridge/config/examples/llmisvc) 与 [config/examples/insvc](https://gitcode.com/openFuyao/InferNex/tree/release-26.6.0/component/InferNex-Bridge/config/examples/insvc)。
 
 ### 2.1 聚合模式（Aggregate，3 种）
 
