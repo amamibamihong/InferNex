@@ -2,7 +2,7 @@
 
 ## 0 文档性质
 
-本文件为 InferNex-Bridge 的技术规格与责任边界契约，说明本 release 与 KServe 的兼容范围、昇腾全栈推理能力及 KServe 链路上的 Mutating Webhook 适配行为。设计依据见提案 [OFEP-0040-InferNex 接入 KServe 适配层](https://gitcode.com/openFuyao/ofep/blob/main/ofeps/sig-ai-inference/0040-ofep-Infernex%E6%8E%A5%E5%85%A5kserve%E9%80%82%E9%85%8D%E5%B1%82.md)。集群安装、`InferNexService` 直连入口配置及日常运维见 [InferNex Bridge 用户手册](https://gitcode.com/openFuyao/sig-ai-inference/blob/openFuyao-v26.06/docs/zh/ai_inference_infernex/user_guide/ai_inference_infernex_bridge.md)。
+本文件为 InferNex-Bridge 的技术规格与责任边界契约，说明本 release 与 KServe 的兼容范围、昇腾全栈推理能力及 KServe 链路上的 Mutating Webhook 适配行为。设计依据见提案 [OFEP-0040-InferNex 接入 KServe 适配层](https://gitcode.com/openFuyao/ofep/blob/main/ofeps/sig-ai-inference/0040-ofep-Infernex%E6%8E%A5%E5%85%A5kserve%E9%80%82%E9%85%8D%E5%B1%82.md)。集群安装、`InferNexService` 入口配置及日常运维见 [InferNex Bridge 用户手册](https://gitcode.com/openFuyao/sig-ai-inference/blob/openFuyao-v26.06/docs/zh/ai_inference_infernex/user_guide/ai_inference_infernex_bridge.md)。
 
 ---
 
@@ -201,13 +201,13 @@ volumes:
 
 KServe 默认会把推理容器权限压到最低，有利于安全，但 Ascend / Hermes 在 NPU 等环境下无法正常启动。补丁去掉这一限制后，InferNex 推理 Pod 可以正常拉起。相比 KServe 原始预设，Pod 权限约束会略松；若集群有等保、强隔离等合规要求，可在 `LLMInferenceService` 或 `LLMInferenceServiceConfig` 里自行加回合适的安全上下文。
 
-> 后续规划：社区已关注到该权限放宽问题，后续版本将通过更精细的能力白名单机制替代当前“全量移除”的方案，在兼容性与安全性之间取得更好平衡。
+> 后续规划：openFuyao社区已关注到该权限放宽问题，后续版本将通过更精细的能力白名单机制替代当前“全量移除”的方案，在兼容性与安全性之间取得更好平衡。
 
 #### 3.3.2 sidecar 清理说明
 
 KServe 默认会在 decode 等 Workload Pod 里加 llm-d 路由 sidecar（`initContainers`），用于 PD 分离等场景的请求转发。InferNex 不走 llm-d 链路，补丁会清空这些 initContainer。补丁后 KServe 预设不会再自动挂载 llm-d sidecar；若业务仍依赖 LLM-D 的 PD 路由等能力，须在 `LLMInferenceService` 或 `LLMInferenceServiceConfig` 里自行写回 initContainer，并按 3.1 节重新触发补丁。
 
-> 后续规划：社区已跟踪该兼容性问题（Issue 链接待补充），后续版本将尽可能避免由 Webhook 修改该模板，改为通过其他机制实现平滑兼容。
+> 后续规划：已向 KServe 提交 Issue 跟踪该兼容性诉求（[kserve/kserve#5728](https://github.com/kserve/kserve/issues/5728)），后续版本将尽可能避免由 Webhook 修改该模板，改为通过其他机制实现平滑兼容。
 
 #### 3.3.3 scheduler 配置修改说明
 
@@ -236,4 +236,5 @@ InferNex `26.6.0` release 随 Bridge Chart 交付的默认组件镜像如下。
 | eagle-eye-hardware-monitor             | 26.6.0  | `cr.openfuyao.cn/openfuyao/eagle-eye-hardware-monitor`             |
 | eagle-eye-hardware-diagnosis           | 26.6.0  | `cr.openfuyao.cn/openfuyao/eagle-eye-hardware-diagnosis`           |
 | eagle-eye-network-performance-exporter | 26.6.0  | `cr.openfuyao.cn/openfuyao/eagle-eye-network-performance-exporter` |
+
 
