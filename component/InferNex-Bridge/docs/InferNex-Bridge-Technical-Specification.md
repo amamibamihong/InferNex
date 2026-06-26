@@ -201,7 +201,7 @@ volumes:
 
 KServe 默认会把推理容器权限压到最低，有利于安全，但 Ascend / Hermes 在 NPU 等环境下无法正常启动。补丁去掉这一限制后，InferNex 推理 Pod 可以正常拉起。相比 KServe 原始预设，Pod 权限约束会略松；若集群有等保、强隔离等合规要求，可在 `LLMInferenceService` 或 `LLMInferenceServiceConfig` 里自行加回合适的安全上下文。
 
-> 后续规划：openFuyao社区已关注到该权限放宽问题，后续版本将通过更精细的能力白名单机制替代当前“全量移除”的方案，在兼容性与安全性之间取得更好平衡。
+> 后续规划：openFuyao社区已关注到该权限放宽问题，后续版本将通过更精细的能力白名单机制替代当前的方案，在兼容性与安全性之间取得更好平衡。
 
 #### 3.3.2 sidecar 清理说明
 
