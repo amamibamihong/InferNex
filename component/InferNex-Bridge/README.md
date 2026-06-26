@@ -39,7 +39,7 @@ InferNex Bridge 面向昇腾（Ascend）NPU 全栈推理，支持 `LLMInferenceS
 | KServe LLMISVC controller | 0.17.0, 0.18.0, 0.19.0 |
 | InferNex | 26.6.0 |
 
-KServe 安装前提见 [LLMInferenceService Prerequisites](https://kserve.github.io/website/docs/0.17/install/llmisvc-install#prerequisites)；InferNex 整体部署规格见 [InferNex 规格 #42](https://gitcode.com/openFuyao/InferNex/issues/42)。示例 YAML 见 [config/examples/llmisvc](config/examples/llmisvc) 与 [config/examples/insvc](config/examples/insvc)。
+KServe 安装前提见 [LLMInferenceService Prerequisites](https://kserve.github.io/website/docs/0.17/install/llmisvc-install#prerequisites)；InferNex 整体部署规格见 [InferNex 规格 #42](https://gitcode.com/openFuyao/InferNex/issues/42)。
 
 ## Quick Start
 
