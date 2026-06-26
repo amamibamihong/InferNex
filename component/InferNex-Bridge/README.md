@@ -56,11 +56,11 @@ KServe 安装前提见 [LLMInferenceService Prerequisites](https://kserve.github
 
 ```bash
 helm upgrade --install infernex-bridge oci://cr.openfuyao.cn/charts/infernex-bridge \
-  --version 0.0.0-latest \
+  --version 26.6.0 \
   -n infernex-bridge-system --create-namespace --wait --timeout 10m
 ```
 
-其中 `0.0.0-latest` 需替换为具体 Chart 版本。
+本 release 对应 Chart 版本为 26.6.0。
 
 ### Source Deployment
 
