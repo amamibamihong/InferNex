@@ -17,16 +17,29 @@
 
 ## Overview
 
-InferNex Bridge 是 InferNex 接入 KServe 的**适配层**（Controller + Webhook），根据 `LLMInferenceService` / `InferNexService` 声明，自动部署并调和 InferNex 推理套件。
+InferNex Bridge 是 InferNex 接入 KServe 的**适配层**（Controller + Webhook），根据 `LLMInferenceService` (KServe 的 LLM 推理 CRD) / `InferNexService`(InferNex Bridge 原生推理 CRD) 声明，自动部署并调和 InferNex 推理套件。
 
 提供两种部署形式：
 
-- **KServe `LLMInferenceService` + InferNex Bridge**：推理 Engine / Hermes 路由由 KServe 部署，增强组件由 InferNex Bridge 部署。
-- **InferNex Bridge `InferNexService`**：不经过 KServe，由 InferNex Bridge 统一编排推理 Engine、Hermes 路由及增强组件。
+- **KServe + InferNex Bridge**：推理引擎 / Hermes Router 由 KServe 部署，增强组件由 InferNex Bridge 部署。
+- **InferNex Bridge**：由 InferNex Bridge 统一编排推理引擎、Hermes Router 及增强组件（Mooncake KVCache、cache-indexer、proxy-server、Elastic-Scaler、Tidal Controller、ResourceScalingGroup、Eagle-Eye Hardware Monitor、Eagle-Eye Hardware Diagnosis、Eagle-Eye Network Performance Exporter）。
 
 与 [InferNex 主 chart](../../README.md) 的一键 Helm 全栈安装为不同入口。
 
-增强组件能力范围与 [InferNex 集成部署用户手册](https://gitcode.com/openFuyao/sig-ai-inference/blob/openFuyao-v26.06/docs/zh/ai_inference_infernex/user_guide/ai_inference_infernex.md) 一致。架构与责任边界见 [OFEP-0040 InferNex 接入 KServe 适配层提案](https://gitcode.com/openFuyao/ofep/blob/main/ofeps/sig-ai-inference/0040-ofep-Infernex%E6%8E%A5%E5%85%A5kserve%E9%80%82%E9%85%8D%E5%B1%82.md)、[InferNex Bridge 技术规格说明文档](docs/InferNex-Bridge-Technical-Specification.md)。
+增强组件能力范围与 [InferNex 集成部署用户手册](https://gitcode.com/openFuyao/sig-ai-inference/blob/openFuyao-v26.06/docs/zh/ai_inference_infernex/user_guide/ai_inference_infernex.md) 一致。架构与设计依据见 [OFEP-0040 InferNex 接入 KServe 适配层提案](https://gitcode.com/openFuyao/ofep/blob/main/ofeps/sig-ai-inference/0040-ofep-Infernex%E6%8E%A5%E5%85%A5kserve%E9%80%82%E9%85%8D%E5%B1%82.md)。
+
+## Specification
+
+InferNex Bridge 面向昇腾（Ascend）NPU 全栈推理，支持 `LLMInferenceService` 与 `InferNexService`双入口。版本兼容、Webhook 补丁行为、默认镜像及责任边界等详见 **[InferNex Bridge 技术规格说明文档](docs/InferNex-Bridge-Technical-Specification.md)**。
+
+### Version compatibility
+
+| Component | Supported versions |
+| --- | --- |
+| KServe LLMISVC controller | 0.17.0, 0.18.0, 0.19.0 |
+| InferNex | 26.6.0 |
+
+KServe 安装前提见 [LLMInferenceService Prerequisites](https://kserve.github.io/website/docs/0.17/install/llmisvc-install#prerequisites)；InferNex 整体部署规格见 [InferNex 规格 #42](https://gitcode.com/openFuyao/InferNex/issues/42)。
 
 ## Quick Start
 
@@ -34,8 +47,7 @@ InferNex Bridge 是 InferNex 接入 KServe 的**适配层**（Controller + Webho
 
 - Kubernetes 集群，`kubectl`、Helm v3+。
 - **推理集群**：NPU Operator、LWS 等，详见 [InferNex 用户手册 — 前提条件](https://gitcode.com/openFuyao/sig-ai-inference/blob/openFuyao-v26.06/docs/zh/ai_inference_infernex/user_guide/ai_inference_infernex.md#%E5%89%8D%E6%8F%90%E6%9D%A1%E4%BB%B6)。
-- **KServe `LLMInferenceService` 路径**：须安装 [KServe](https://kserve.github.io/website/docs/0.17/install/llmisvc-install)（版本 0.17.0–0.19.0，须支持 `LLMInferenceService`）。
-- **InferNex Bridge `InferNexService` 路径**：不依赖 KServe。
+- **KServe**：须安装 [KServe](https://kserve.github.io/website/docs/0.17/install/llmisvc-install)（LLMISVC 控制器版本 0.17.0–0.19.0）。
 - **网关访问**：Envoy Gateway 及 Gateway API、GIE 相关 CRD。
 
 ### Binary Deployment
@@ -44,11 +56,11 @@ InferNex Bridge 是 InferNex 接入 KServe 的**适配层**（Controller + Webho
 
 ```bash
 helm upgrade --install infernex-bridge oci://cr.openfuyao.cn/charts/infernex-bridge \
-  --version 0.0.0-latest \
+  --version 26.6.0 \
   -n infernex-bridge-system --create-namespace --wait --timeout 10m
 ```
 
-其中 `0.0.0-latest` 需替换为具体 Chart 版本。
+本 release 对应 Chart 版本为 26.6.0。
 
 ### Source Deployment
 
@@ -92,7 +104,7 @@ InferNex Bridge 安装并验证通过后，**在 `config/examples/` 下选取示
 
 1. **选择示例文件**
 
-   **LLMISVC（8 种规格矩阵）**
+   **LLMISVC**
 
    | 模式 | 目录 | 说明 |
    | --- | --- | --- |
@@ -101,14 +113,14 @@ InferNex Bridge 安装并验证通过后，**在 `config/examples/` 下选取示
 
    示例含 `huggingface-download` initContainer，部署时从 Hugging Face Hub 拉取模型（如 `ag-01-single-node-single-card.yaml`）。
 
-   **InferNexService（8 种规格矩阵，engine 模板与 llmisvc 同 Spec ID 对齐）**
+   **InferNexService（推理引擎模板与 llmisvc 同 Spec ID 对齐）**
 
    | 模式 | 目录 | 说明 |
    | --- | --- | --- |
    | Aggregate | [insvc/aggregate/](config/examples/insvc/aggregate/) | `ag-01-*.yaml` .. `ag-03-*.yaml` |
    | Disaggregated (PD) | [insvc/disaggregated/](config/examples/insvc/disaggregated/) | `pd-01-*.yaml` .. `pd-05-*.yaml` |
 
-   示例含 Mooncake initContainer、`huggingface-download` 与完整 `vllm serve` 启动参数（与对应 llmisvc 示例一致）；`InferNexService.spec.model` + `baseRefs` 指向 `InferNexServiceConfig` 中的 engine 模板。
+   示例含 Mooncake initContainer、`huggingface-download` 与完整 `vllm serve` 启动参数（与对应 llmisvc 示例一致）；`InferNexService.spec.model` + `baseRefs` 指向 `InferNexServiceConfig` 中的推理引擎模板。
 
    - **KServe `LLMInferenceService` + InferNex Bridge**：选 `llmisvc/` 下对应 Spec ID YAML（含 `infernex.io/runtime: "true"`）。
    - **InferNex Bridge 直管 `InferNexService`**：选 `insvc/` 下同 Spec ID YAML。
