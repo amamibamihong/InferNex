@@ -30,7 +30,7 @@ InferNex Bridge 是 InferNex 接入 KServe 的**适配层**（Controller + Webho
 
 ## Specification
 
-InferNex Bridge 面向昇腾（Ascend）NPU 全栈推理，支持 `LLMInferenceService`（`infernex.io/runtime=true`）与 `InferNexService`（无 `spec.sourceRef`）双入口。版本兼容、Webhook 补丁行为、默认镜像及责任边界等详见 **[InferNex Bridge 技术规格说明文档](docs/InferNex-Bridge-Technical-Specification.md)**。
+InferNex Bridge 面向昇腾（Ascend）NPU 全栈推理，支持 `LLMInferenceService` 与 `InferNexService`双入口。版本兼容、Webhook 补丁行为、默认镜像及责任边界等详见 **[InferNex Bridge 技术规格说明文档](docs/InferNex-Bridge-Technical-Specification.md)**。
 
 ### Version compatibility
 
