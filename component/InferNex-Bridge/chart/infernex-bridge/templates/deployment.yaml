@@ -22,8 +22,8 @@ spec:
           type: RuntimeDefault
       containers:
         - name: manager
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
-          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          image: '{{ list . "infernex-bridge" | include "helpers.image.name" }}'
+          imagePullPolicy: {{ include "infernex-bridge.image.pullPolicy" . }}
           command:
             - /manager
           args:
