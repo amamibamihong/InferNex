@@ -111,6 +111,72 @@
 
 > 各优化策略的详细性能数据及对比分析，详见 [InferNex 性能测试报告](https://gitcode.com/openFuyao/sig-ai-inference/blob/main/reports/performance/InferNex%E6%95%B4%E4%BD%93%E6%80%A7%E8%83%BD%E6%B5%8B%E8%AF%95%E6%8A%A5%E5%91%8A-v26.06.md)。
 
+
+## Specification Sheet
+
+每个 **InferNex 大版本**发布时，会同步给出该版本下各配套组件的**理论支持版本范围**及**已验证组合**说明。**核心理念**是：以 **InferNex 发行版本为锚点**，其余配套如推理引擎、智能路由、编排器、观测、芯片与 Kubernetes 等在规格表中声明其相对该锚点的支持关系；集成部署时以本表为优先参照。
+
+> 表中「验证情况」为 **是** 表示已在对应组合上完成过有效验证；为 **否** 表示**暂未验证**（仍可能可用，但不作为已验收承诺）。**以下组件版本皆为理论支持范围**，除非备注另有说明。
+
+### Subcomponent Specification
+
+下列为 InferNex 发行版所依赖或集成的**软件组件**及其相对锚点版本的支持边界（以 **InferNex 26.6.0** 为基线列举）。
+
+| 组件 | 版本 | 验证情况 | 备注 |
+|------|------|----------|------|
+| 推理引擎（vllm-ascend） | v0.19.0rc1 | 是 | |
+| 推理引擎（vllm-ascend） | v0.18.0 | 是 | 默认版本提供 |
+| 推理引擎（vllm-ascend） | v0.17.0rc1 | 否 | |
+| 推理引擎（vllm-ascend） | v0.16.0rc1 | 否 | |
+| 推理引擎（vllm-ascend） | v0.15.0rc1 | 否 | |
+| 推理引擎（vllm-ascend） | v0.14.0rc1 | 是 | |
+| 推理引擎（vllm-ascend） | v0.13.0 | 是 | |
+| 开源网关（Istio） | 1.29.0 | 否 | |
+| 开源网关（Istio） | 1.28.0 | 是 | |
+| 智能路由（Hermes-router） | 26.6.0 | 是 | |
+| cache-indexer | 26.6.0 | 是 | |
+| PD-Orchestrator | 26.6.0 | 是 | |
+| eagle-eye | 26.6.0 | 是 | |
+| eagle-eye | 0.22.0 | 是 | |
+| eagle-eye | 0.21.0 | 是 | |
+
+### Hardware Pre-requesite
+
+下列为 InferNex 所面向的**推理加速硬件**型号及验证情况（与组件、环境、模型规格正交，可独立组合）。
+
+| 硬件型号 | 验证情况 | 备注 |
+|----------|----------|------|
+| 昇腾 910B4 | 是 | 26.6.0/0.22.2 默认 chart 目标硬件 |
+| 昇腾 910B3 | 是 | |
+| 昇腾 310P | 否 | |
+
+### Environment Pre-requesite
+
+下列为运行 InferNex 所需的**集群与平台环境**（含本 RFC 引入的 LWS 依赖）。
+
+| 环境项 | 版本 / 要求 | 验证情况 | 备注 |
+|--------|-------------|----------|------|
+| Kubernetes | 1.34.0 | 是 | |
+| Kubernetes | 1.33.0 | 是 | |
+| Kubernetes | 1.29.0 | 否 | |
+| LeaderWorkerSet（LWS Operator） | v0.8.0 | 是 | InferNex 26.6.0（LWS）前置依赖；chart 使用 `leaderworkerset.x-k8s.io/v1`；安装见 [LWS 官方文档](https://lws.sigs.k8s.io/docs/installation/) |
+
+### Model Supported
+
+下列为 InferNex 在**默认 chart/values.yaml**下覆盖的模型支持范围；按用途分层，便于与组件、硬件、环境规格对照。MoE 类模型通常需配合 `dataParallelSize` / `dataParallelSizeLocal` 等多 DP 配置。
+
+> 注意：以下模型规格验证中机器指 Atlas 800I A2机器，NPU卡910B3（64G）/910B4（32G）。
+
+| 类型 | 模型 | 下载方式 | 部署规格 | 部署示例 |备注 |
+|------|------|------|----------|------|------|
+| 默认稠密基线 | Qwen3-8B | [Qwen3-8B](https://huggingface.co/Qwen/Qwen3-8B) | 单机2卡910B4，prefill tp1 dp1, decode tp1 dp1 | [values.yaml](https://gitcode.com/openFuyao/InferNex/blob/master/charts/infernex/values.yaml) | 26.6.0 默认 values.yaml 部署 |
+| 默认稠密基线 | Qwen3-8B | [Qwen3-8B](https://huggingface.co/Qwen/Qwen3-8B) | 单机单卡910B4，aggregated tp1 dp1 | [Qwen3-8B-vLLM-aggregated-random.yaml](https://gitcode.com/openFuyao/InferNex/blob/master/examples/Qwen3-8B-vLLM-aggregated-random.yaml) | |
+| 基础 MoE | Qwen3-Coder-30B-A3B（及 `-Instruct` 变体） | [Qwen3-Coder-30B-A3B-Instruct](https://huggingface.co/Qwen/Qwen3-Coder-30B-A3B-Instruct) | 单机8卡910B4，prefill tp2 dp2, decode tp2 dp2 | [Qwen3-Coder-30B-A3B-Instruct-vLLM-pd-random.yaml](https://gitcode.com/openFuyao/InferNex/blob/master/examples/Qwen3-Coder-30B-A3B-Instruct-vLLM-pd-random.yaml) | 26.6.0 推荐起步Moe模型 |
+| 主流 MoE 大模型 | MiniMax-M2.7-w8a8-QuaRot | [MiniMax-M2.7-w8a8-QuaRot](https://www.modelscope.ai/models/vllm-ascend/MiniMax-M2.7-w8a8-QuaRot) | 4机32卡910B3，prefill tp8 dp2, decode tp8 dp2 | [MiniMax-M2.7-w8a8-QuaRot-vLLM-aggregated-kvaware.yaml](https://gitcode.com/openFuyao/InferNex/blob/master/examples/MiniMax-M2.7-w8a8-QuaRot-vLLM-aggregated-kvaware.yaml) | |
+| 主流 MoE 大模型 | GLM-5.1-w4a8 | [GLM-5.1-w4a8](https://modelers.cn/models/Eco-Tech/GLM-5.1-w4a8) | 4机32卡910B3，prefill tp8 dp2, decode tp2 dp8 | [GLM-5.1-w4a8-vLLM-aggregated-kvaware.yaml](https://gitcode.com/openFuyao/InferNex/blob/master/examples/GLM-5.1-w4a8-vLLM-aggregated-kvaware.yaml) | vllm-ascend 使用 nightly-main-0606 镜像| 
+| 主流 MoE 大模型 | GLM-5.2-w8a8 | [GLM-5.2-w8a8](https://www.modelscope.cn/models/Eco-Tech/GLM-5.2-w8a8) | 4机32卡910B3，aggregated tp8 dp4 | [GLM-5.2-w8a8-vLLM-aggregated-kvaware.yaml](https://gitcode.com/openFuyao/InferNex/blob/master/examples/GLM-5.2-w8a8-vLLM-aggregated-kvaware.yaml) | vllm-ascend 使用 glm5.2-openeuler 镜像 | 
+
+
 ## Components
 
 - **InferNex-Checker**：InferNex 前置校验工具，在 install 前检查硬件、K8s 集群及配置环境，提前发现部署风险。
