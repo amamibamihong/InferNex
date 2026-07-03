@@ -111,6 +111,70 @@ For detailed configuration instructions, refer to the [Configuring AI Inference 
 
 > For detailed performance data and comparative analysis of each optimization strategy, see the [InferNex Performance Test Report](https://gitcode.com/openFuyao/sig-ai-inference/blob/main/reports/performance/InferNex%E6%95%B4%E4%BD%93%E6%80%A7%E8%83%BD%E6%B5%8B%E8%AF%95%E6%8A%A5%E5%91%8A-v26.06.md).
 
+## Specification Sheet
+
+Each **InferNex major release** publishes the **theoretical supported version ranges** and **verified combinations** for subcomponents. The **core concept** is to use the **InferNex release version as the anchor point**, declaring the support relative to this anchor for inference engines, smart router, pd orchestrators, observability, accelerators, Kubernetes, and other dependencies in the specification sheet; prioritize this table when performing integrated deployments.
+
+> In the table, **Yes** under "Verified" means effective validation has been completed on the corresponding combination; **No** means **not yet verified** (may still work, but not committed as accepted). **All component versions below are theoretical support ranges**, unless otherwise noted in remarks.
+
+### Subcomponent Specification
+
+The following lists **software components** that the InferNex release depends on or integrates with, and their support versions relative to the InferNex anchor version (baseline example: **InferNex 26.6.0**).
+
+| Component | Version | Verified | Remarks |
+|------|------|----------|------|
+| Inference engine (vllm-ascend) | v0.19.0rc1 | Yes | |
+| Inference engine (vllm-ascend) | v0.18.0 | Yes | Default version |
+| Inference engine (vllm-ascend) | v0.17.0rc1 | No | |
+| Inference engine (vllm-ascend) | v0.16.0rc1 | No | |
+| Inference engine (vllm-ascend) | v0.15.0rc1 | No | |
+| Inference engine (vllm-ascend) | v0.14.0rc1 | Yes | |
+| Inference engine (vllm-ascend) | v0.13.0 | Yes | |
+| Open-source gateway (Istio) | 1.29.0 | No | |
+| Open-source gateway (Istio) | 1.28.0 | Yes | |
+| Intelligent routing (Hermes-router) | 26.6.0 | Yes | |
+| cache-indexer | 26.6.0 | Yes | |
+| PD-Orchestrator | 26.6.0 | Yes | |
+| eagle-eye | 26.6.0 | Yes | |
+| eagle-eye | 0.22.0 | Yes | |
+| eagle-eye | 0.21.0 | Yes | |
+
+### Hardware Prerequisite
+
+The following lists **inference accelerator hardware** targeted by InferNex and their verification status (orthogonal to component, environment, and model specifications; can be combined).
+
+| Hardware Model | Verified | Remarks |
+|----------|----------|------|
+| Ascend 910B4 | Yes | Default chart target hardware for 26.6.0/0.22.2 |
+| Ascend 910B3 | Yes | |
+| Ascend 310P | No | |
+
+### Environment Prerequisite
+
+The following lists **environments of cluster and platform** required to run InferNex.
+
+| Environment Item | Version / Requirement | Verified | Remarks |
+|--------|-------------|----------|------|
+| Kubernetes | 1.34.0 | Yes | |
+| Kubernetes | 1.33.0 | Yes | |
+| Kubernetes | 1.29.0 | No | |
+| LeaderWorkerSet (LWS Operator) | v0.8.0 | Yes | Prerequisite for InferNex 26.6.0 (LWS); chart uses `leaderworkerset.x-k8s.io/v1`; see [LWS official documentation](https://lws.sigs.k8s.io/docs/installation/) |
+
+### Model Supported
+
+The following covers the model support scope under **default chart/values.yaml**; sorted by use case for cross-reference with component, hardware, and environment specifications. MoE models typically require multi-DP configuration such as `dataParallelSize` / `dataParallelSizeLocal`.
+
+> Note: Model spec validations below use Atlas 800I A2 machines with NPU cards 910B3 (64G) / 910B4 (32G).
+
+| Category | Model | Download | Deployment Spec | Deployment Example | Remarks |
+|------|------|------|----------|------|------|
+| Default dense baseline | Qwen3-8B | [Qwen3-8B](https://huggingface.co/Qwen/Qwen3-8B) | Single node, 2x 910B4, prefill tp1 dp1, decode tp1 dp1 | [values.yaml](https://gitcode.com/openFuyao/InferNex/blob/master/charts/infernex/values.yaml) | Default values.yaml deployment for 26.6.0 |
+| Default dense baseline | Qwen3-8B | [Qwen3-8B](https://huggingface.co/Qwen/Qwen3-8B) | Single node, single 910B4, aggregated tp1 dp1 | [Qwen3-8B-vLLM-aggregated-random.yaml](https://gitcode.com/openFuyao/InferNex/blob/master/examples/Qwen3-8B-vLLM-aggregated-random.yaml) | |
+| Basic MoE | Qwen3-Coder-30B-A3B (and `-Instruct` variant) | [Qwen3-Coder-30B-A3B-Instruct](https://huggingface.co/Qwen/Qwen3-Coder-30B-A3B-Instruct) | Single node, 8x 910B4, prefill tp2 dp2, decode tp2 dp2 | [Qwen3-Coder-30B-A3B-Instruct-vLLM-pd-random.yaml](https://gitcode.com/openFuyao/InferNex/blob/master/examples/Qwen3-Coder-30B-A3B-Instruct-vLLM-pd-random.yaml) | Recommended starter MoE model for 26.6.0 |
+| Mainstream MoE large model | MiniMax-M2.7-w8a8-QuaRot | [MiniMax-M2.7-w8a8-QuaRot](https://www.modelscope.ai/models/vllm-ascend/MiniMax-M2.7-w8a8-QuaRot) | 4 nodes, 32x 910B3, prefill tp8 dp2, decode tp8 dp2 | [Minimax-m2.7-vLLM-pd-random.yaml](https://gitcode.com/openFuyao/InferNex/blob/master/examples/Minimax-m2.7-vLLM-pd-random.yaml) | |
+| Mainstream MoE large model | GLM-5.1-w4a8 | [GLM-5.1-w4a8](https://modelers.cn/models/Eco-Tech/GLM-5.1-w4a8) | 4 nodes, 32x 910B3, prefill tp8 dp2, decode tp2 dp8 | [GLM-5.1-w4a8-vLLM-pd-random.yaml](https://gitcode.com/openFuyao/InferNex/blob/master/examples/GLM-5.1-w4a8-vLLM-pd-random.yaml) | vllm-ascend uses nightly-main-0606 image |
+| Mainstream MoE large model | GLM-5.2-w8a8 | [GLM-5.2-w8a8](https://www.modelscope.cn/models/Eco-Tech/GLM-5.2-w8a8) | 4 nodes, 32x 910B3, aggregated tp8 dp4 | [GLM-5.2-w8a8-vLLM-aggregated-random.yaml](https://gitcode.com/openFuyao/InferNex/blob/master/examples/GLM-5.2-w8a8-vLLM-aggregated-random.yaml) | vllm-ascend uses glm5.2-openeuler image |
+
 ## Components
 
 - **InferNex-Checker**: InferNex pre-deployment validation tool, checking hardware, K8s clusters, and configuration environments before install to identify deployment risks in advance.
