@@ -61,10 +61,13 @@ func TestApplyInferNexPatchesToLLMInferenceServiceConfig_decodeTemplate(t *testi
 	if !ok {
 		t.Fatalf("securityContext should be object, got %T", main["securityContext"])
 	}
-	if caps, ok := sc["capabilities"].(map[string]interface{}); ok {
-		if drop, ok := caps["drop"].([]interface{}); ok && len(drop) != 0 {
-			t.Fatalf("expected drop ALL removed or field cleared, got %v", drop)
-		}
+	caps, ok := sc["capabilities"].(map[string]interface{})
+	if !ok {
+		t.Fatalf("capabilities should be preserved, got %T", sc["capabilities"])
+	}
+	drop, ok := caps["drop"].([]interface{})
+	if !ok || len(drop) != 1 || drop[0] != "ALL" {
+		t.Fatalf("expected drop ALL preserved (not stripped), got %v", drop)
 	}
 
 	inits, ok := tpl["initContainers"].([]interface{})

@@ -43,44 +43,13 @@ func TestValidationHelperConverters(t *testing.T) {
 	}
 }
 
-func TestSetStringMapAndDropAllHelpers(t *testing.T) {
+func TestSetStringMap(t *testing.T) {
 	t.Parallel()
 	obj := map[string]interface{}{}
 	setStringMap(obj, map[string]string{"a": "1", "b": "2"}, "metadata", "labels")
 	labels, ok := obj["metadata"].(map[string]interface{})["labels"].(map[string]interface{})
 	if !ok || labels["a"] != "1" || labels["b"] != "2" {
 		t.Fatalf("expected labels set by setStringMap, got %#v", obj)
-	}
-
-	w := map[string]interface{}{
-		"spec": map[string]interface{}{
-			"template": map[string]interface{}{
-				"securityContext": map[string]interface{}{
-					"capabilities": map[string]interface{}{
-						"drop": []interface{}{"ALL", "NET_RAW"},
-					},
-				},
-				"containers": []interface{}{
-					map[string]interface{}{
-						"securityContext": map[string]interface{}{
-							"capabilities": map[string]interface{}{
-								"drop": []interface{}{"ALL", "SYS_ADMIN"},
-							},
-						},
-					},
-				},
-			},
-		},
-	}
-	removeDropAllInTemplate(w, "spec", "template")
-	removeCapabilitiesDropAllFromContainersInTemplate(w, "spec", "template")
-	drop := w["spec"].(map[string]interface{})["template"].(map[string]interface{})["securityContext"].(map[string]interface{})["capabilities"].(map[string]interface{})["drop"].([]interface{})
-	if len(drop) != 1 || drop[0] != "NET_RAW" {
-		t.Fatalf("expected template drop ALL removed, got %#v", drop)
-	}
-	containerDrop := w["spec"].(map[string]interface{})["template"].(map[string]interface{})["containers"].([]interface{})[0].(map[string]interface{})["securityContext"].(map[string]interface{})["capabilities"].(map[string]interface{})["drop"].([]interface{})
-	if len(containerDrop) != 1 || containerDrop[0] != "SYS_ADMIN" {
-		t.Fatalf("expected container drop ALL removed, got %#v", containerDrop)
 	}
 }
 
