@@ -251,7 +251,9 @@ func setStringMap(obj map[string]interface{}, val map[string]string, path ...str
 }
 
 // applyInferNexPatchesToLLMInferenceServiceConfig patches well-known KServe LLMInferenceServiceConfig
-// objects for InferNex/Hermes. Workload presets get initContainers cleared and drop ALL stripped;
+// objects for InferNex/Hermes. Workload presets get initContainers cleared; capabilities.drop ALL is
+// preserved so workloads stay compatible with restricted Pod Security Admission. NPU device access is
+// granted via pod-level supplementalGroups (injected separately), not by stripping drop ALL.
 // kserve-config-llm-scheduler only gets router.scheduler template sanitization (no spec.template).
 func applyInferNexPatchesToLLMInferenceServiceConfig(obj map[string]interface{}) {
 	if isSchedulerLLMInferenceServiceConfig(obj) {
@@ -260,23 +262,11 @@ func applyInferNexPatchesToLLMInferenceServiceConfig(obj map[string]interface{})
 		return
 	}
 
-	// Main workload templates (decode / aggregate).
-	removeDropAllInTemplate(obj, "spec", "template")
-	removeCapabilitiesDropAllFromContainersInTemplate(obj, "spec", "template")
+	// Main workload templates (decode / aggregate): clear llm-d init sidecars. drop ALL is kept.
 	clearInitContainers(obj, "spec", "template")
-
-	// P/D prefill template.
-	removeDropAllInTemplate(obj, "spec", "prefill", "template")
-	removeCapabilitiesDropAllFromContainersInTemplate(obj, "spec", "prefill", "template")
 
 	// Scheduler sanitize is a no-op when router.scheduler is absent.
 	stripLLMDTokenizerFromSchedulerTemplate(obj)
-
-	// Multi-node worker blocks use spec.worker / spec.prefill.worker with containers at the same level.
-	removeDropAllInTemplate(obj, "spec", "worker")
-	removeCapabilitiesDropAllFromContainersInTemplate(obj, "spec", "worker")
-	removeDropAllInTemplate(obj, "spec", "prefill", "worker")
-	removeCapabilitiesDropAllFromContainersInTemplate(obj, "spec", "prefill", "worker")
 }
 
 func isSchedulerLLMInferenceServiceConfig(obj map[string]interface{}) bool {
@@ -285,77 +275,6 @@ func isSchedulerLLMInferenceServiceConfig(obj map[string]interface{}) bool {
 		return false
 	}
 	return strings.EqualFold(strings.TrimSpace(name), schedulerLLMInferenceServiceConfigName)
-}
-
-func removeDropAllInTemplate(obj map[string]interface{}, path ...string) {
-	capsPath := append(path, "securityContext", "capabilities", "drop")
-	drop, found, err := unstructured.NestedSlice(obj, capsPath...)
-	if err != nil || !found {
-		return
-	}
-	filtered := filterDropAllValues(drop)
-	if len(filtered) == 0 {
-		unstructured.RemoveNestedField(obj, capsPath...)
-		return
-	}
-	_ = unstructured.SetNestedSlice(obj, filtered, capsPath...)
-}
-
-// removeCapabilitiesDropAllFromContainersInTemplate strips capabilities.drop ALL from each container and
-// initContainer under a pod-like section (e.g. spec.template, spec.worker).
-func removeCapabilitiesDropAllFromContainersInTemplate(obj map[string]interface{}, path ...string) {
-	for _, field := range []string{"containers", "initContainers"} {
-		p := append(path, field)
-		containers, found, err := unstructured.NestedSlice(obj, p...)
-		if err != nil || !found {
-			continue
-		}
-		for i := range containers {
-			cm, ok := containers[i].(map[string]interface{})
-			if !ok {
-				continue
-			}
-			stripDropAllFromContainerSecurityContext(cm)
-			containers[i] = cm
-		}
-		_ = unstructured.SetNestedSlice(obj, containers, p...)
-	}
-}
-
-func stripDropAllFromContainerSecurityContext(container map[string]interface{}) {
-	sc, ok := container["securityContext"].(map[string]interface{})
-	if !ok {
-		return
-	}
-	caps, ok := sc["capabilities"].(map[string]interface{})
-	if !ok {
-		return
-	}
-	drop, ok := caps["drop"].([]interface{})
-	if !ok || len(drop) == 0 {
-		return
-	}
-	filtered := filterDropAllValues(drop)
-	if len(filtered) == 0 {
-		delete(caps, "drop")
-		if len(caps) == 0 {
-			delete(sc, "capabilities")
-		}
-	} else {
-		caps["drop"] = filtered
-	}
-}
-
-func filterDropAllValues(drop []interface{}) []interface{} {
-	filtered := make([]interface{}, 0, len(drop))
-	for _, v := range drop {
-		s, ok := v.(string)
-		if ok && strings.EqualFold(strings.TrimSpace(s), "ALL") {
-			continue
-		}
-		filtered = append(filtered, v)
-	}
-	return filtered
 }
 
 func clearInitContainers(obj map[string]interface{}, path ...string) {
