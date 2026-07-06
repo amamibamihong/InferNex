@@ -42,6 +42,9 @@ metadata:
   namespace: kserve
 spec:
   template:
+    securityContext:
+      supplementalGroups:
+      - 1000
     initContainers:
       - name: mooncake-config-init
         image: hub.oepkgs.net/openfuyao/mikefarah/yq:4.50.1

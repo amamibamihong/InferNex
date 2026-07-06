@@ -64,36 +64,9 @@ Mutating Admission Webhook 在创建或更新带有 `infernex.io/runtime=true` �
 
 #### 3.2.1 Workload 类 Config（前 6 个，不含 scheduler）
 
-清空 KServe 预设里的 llm-d initContainer，并去掉推理 workload 容器上 `capabilities.drop: ALL`，以便 InferNex 推理 Pod 正常启动。
+清空 KServe 预设里的 llm-d initContainer。`capabilities.drop: ALL` 予以保留（不再剥离），使推理 workload 兼容 restricted Pod Security Admission；NPU 设备访问改由 pod 级 `supplementalGroups` 注入（单独实现），不再依赖剥 drop ALL 来获取 DAC_OVERRIDE。
 
-`securityContext.capabilities.drop`
-
-补丁前（以 decode 模板 `spec.template.containers[main]` 为例）：
-
-```yaml
-securityContext:
-  allowPrivilegeEscalation: false
-  readOnlyRootFilesystem: true
-  runAsNonRoot: true
-  capabilities:
-    drop:
-      - ALL
-  seccompProfile:
-    type: RuntimeDefault
-```
-
-补丁后：
-
-```yaml
-securityContext:
-  allowPrivilegeEscalation: false
-  readOnlyRootFilesystem: true
-  runAsNonRoot: true
-  seccompProfile:
-    type: RuntimeDefault
-```
-
-上述 `capabilities.drop` 中 `ALL` 的移除，同样作用于 `spec.template`、`spec.prefill.template`、`spec.worker`、`spec.prefill.worker` 路径上的容器。
+`securityContext.capabilities.drop`：workload 容器的 securityContext 补丁前后保持不变，`drop: [ALL]` 等字段原样保留（`spec.template`、`spec.prefill.template`、`spec.worker`、`spec.prefill.worker` 路径上的容器均不再被改动 securityContext）。
 
 `initContainers`
 
@@ -211,7 +184,7 @@ KServe 默认会在 decode 等 Workload Pod 里加 llm-d 路由 sidecar（`initC
 
 #### 3.3.3 scheduler 配置修改说明
 
-KServe 默认的 scheduler Pod 已按 llm-d 配好启动命令、探针和 tokenizer 卷。补丁删掉 llm-d 专用项，只留容器骨架和 `tokenizer-tmp`，路由与调度改由 Hermes Router 及 `LLMInferenceService` 侧 `router.scheduler.template` 决定，不再沿用 llm-d 默认行为。LLMISVC 侧宜显式声明 `tokenizer-tmp`、`tokenizer-cache` 等卷（与 InferNex Chart 示例一致），否则 tokenizer 容器可能因缺少可写目录而启动失败。scheduler Pod 上的 `capabilities.drop: ALL` 不会被去掉，与 Workload 类 Config 的处理不同。
+KServe 默认的 scheduler Pod 已按 llm-d 配好启动命令、探针和 tokenizer 卷。补丁删掉 llm-d 专用项，只留容器骨架和 `tokenizer-tmp`，路由与调度改由 Hermes Router 及 `LLMInferenceService` 侧 `router.scheduler.template` 决定，不再沿用 llm-d 默认行为。LLMISVC 侧宜显式声明 `tokenizer-tmp`、`tokenizer-cache` 等卷（与 InferNex Chart 示例一致），否则 tokenizer 容器可能因缺少可写目录而启动失败。scheduler Pod 上的 `capabilities.drop: ALL` 同样予以保留（与 Workload 类 Config 一致，均不再剥离 drop ALL）。
 
 > 后续规划：openFuyao社区正在推进 Hermes Router 对 KServe scheduler 模板的原生适配工作，待适配完成后，Webhook 对 scheduler 的修改操作将不再需要，由 Hermes Router 直接覆盖配置。
 
