@@ -1,6 +1,7 @@
 enabled: true
 name: "inference-gateway" # Gateway 资源名称
 className: "istio" # 开源网关名称
+enable_http10: false # 是否允许 HTTP/1.0（及 HTTP/0.9）客户端访问网关。Envoy 默认拒绝无 Host 头的 HTTP/1.0 请求；开启后会注入一个 EnvoyFilter 设置 accept_http_10 + default_host_for_http_10
 listeners:
   - name: http # 监听器名称
     port: 80 # 请求监听端口
