@@ -50,6 +50,9 @@ spec:
   engine:
     template:
       spec:
+        securityContext:
+          supplementalGroups:
+          - 1000
         initContainers:
         - name: mooncake-config-init
           image: hub.oepkgs.net/openfuyao/mikefarah/yq:4.50.1
@@ -275,6 +278,9 @@ spec:
     prefill:
       template:
         spec:
+          securityContext:
+            supplementalGroups:
+            - 1000
           initContainers:
           - name: mooncake-config-init
             image: hub.oepkgs.net/openfuyao/mikefarah/yq:4.50.1

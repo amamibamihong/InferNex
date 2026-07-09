@@ -13,8 +13,9 @@
 package v1alpha1
 
 // infernexMutateTargetLLMInferenceServiceConfigNames lists LLMInferenceServiceConfig objects that
-// need InferNex patches (strip llm-d initContainers on decode template, remove capabilities.drop ALL on
-// workload templates only, sanitize llm-d fields on scheduler template without stripping scheduler drop ALL).
+// need InferNex patches (clear llm-d initContainers on decode template, sanitize llm-d fields on
+// scheduler template). capabilities.drop ALL is preserved on all templates so workloads stay compatible
+// with restricted Pod Security Admission; NPU device access is granted via pod-level supplementalGroups.
 //
 // Not listed (add if you install and use them in-cluster):
 //   - kserve-config-llm-*-pipeline-parallel (PP worker presets from KServe combineBaseRefsConfig)
