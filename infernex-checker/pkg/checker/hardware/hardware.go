@@ -153,7 +153,18 @@ func checkSingleNode(node types.NodeInfo) (types.NodeResult, *NodeCheckContext) 
 	}
 
 	// H-04
-	npuSmiOut, _, _ := runner.Run("npu-smi info")
+	npuSmiOut, _, runErr := runner.Run("npu-smi info")
+	if runErr != nil {
+		log.Error(fmt.Sprintf("node %s H-04: npu-smi info failed: %v", node.Name, runErr))
+		result.Status = types.StatusFailed
+		result.Checks = append(result.Checks, types.CheckResult{
+			ID:         "H-04",
+			Status:     types.StatusFailed,
+			Message:    fmt.Sprintf("npu-smi info execution failed: %v", runErr),
+			Suggestion: "Please confirm npu-smi tool is available and driver is properly installed",
+		})
+		return result, nil
+	}
 	h04 := checkH04(npuSmiOut)
 	result.Checks = append(result.Checks, h04)
 	npuTotal, _, _ := parseNPUCount(npuSmiOut)
