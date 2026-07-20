@@ -8,6 +8,8 @@ kind: PodMonitor
 metadata:
   namespace: {{ $.Release.Namespace }}
   name: {{ include "vllm.instance.serviceName" (dict "service" . "Values" $.Values "Chart" $.Chart "Release" $.Release) }}-prefill-metrics
+  labels:
+    release: {{ $.Release.Name }}
 spec:
   selector:
     matchLabels:
@@ -27,6 +29,8 @@ kind: PodMonitor
 metadata:
   namespace: {{ $.Release.Namespace }}
   name: {{ include "vllm.instance.serviceName" (dict "service" . "Values" $.Values "Chart" $.Chart "Release" $.Release) }}-decode-metrics
+  labels:
+    release: {{ $.Release.Name }}
 spec:
   selector:
     matchLabels:
@@ -47,6 +51,8 @@ kind: PodMonitor
 metadata:
   namespace: {{ $.Release.Namespace }}
   name: {{ include "vllm.instance.serviceName" (dict "service" . "Values" $.Values "Chart" $.Chart "Release" $.Release) }}-aggregated-metrics
+  labels:
+    release: {{ $.Release.Name }}
 spec:
   selector:
     matchLabels:
