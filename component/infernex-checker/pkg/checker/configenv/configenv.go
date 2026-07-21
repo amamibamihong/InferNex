@@ -204,12 +204,15 @@ func checkDriverCompatibility(nodeName, driverVersion, imageTag string) types.Ch
 	compatDriverPrefixes, ok := compatMatrix[imageTag]
 	if !ok {
 		return types.CheckResult{
-			ID:         "B-02",
-			Node:       nodeName,
-			Status:     types.StatusFailed,
-			Message:    fmt.Sprintf("Step 2: image version %s is not in the compatibility matrix", imageTag),
-			Suggestion: "Refer to the version compatibility matrix and switch to a matching vllm-ascend image version",
-			Detail:     map[string]interface{}{"driver_version": driverVersion},
+			ID:     "B-02",
+			Node:   nodeName,
+			Status: types.StatusWarning,
+			Message: fmt.Sprintf("Step 2: image version %s is not in the built-in compatibility matrix, "+
+				"please refer to the official Ascend compatibility matrix to confirm", imageTag),
+			Suggestion: "Please refer to the latest official Ascend compatibility matrix to confirm whether " +
+				"the current Driver version is compatible; if confirmed incompatible, upgrade or downgrade " +
+				"the Driver version, or switch to a matching vllm-ascend image version",
+			Detail: map[string]interface{}{"driver_version": driverVersion},
 		}
 	}
 
@@ -229,11 +232,13 @@ func checkDriverCompatibility(nodeName, driverVersion, imageTag string) types.Ch
 	return types.CheckResult{
 		ID:     "B-02",
 		Node:   nodeName,
-		Status: types.StatusFailed,
-		Message: fmt.Sprintf("Step 2: Driver %s is incompatible with image %s (compatible driver prefixes: %s)",
+		Status: types.StatusWarning,
+		Message: fmt.Sprintf("Step 2: Driver %s is not in the built-in compatibility matrix for image %s "+
+			"(compatible driver prefixes: %s), please refer to the official Ascend compatibility matrix to confirm",
 			driverVersion, imageTag, strings.Join(compatDriverPrefixes, ", ")),
-		Suggestion: "Refer to the version compatibility matrix to upgrade or downgrade the Driver version, " +
-			"or switch to a matching vllm-ascend image version",
+		Suggestion: "Please refer to the latest official Ascend compatibility matrix to confirm whether " +
+			"the current Driver version is compatible; if confirmed incompatible, upgrade or downgrade " +
+			"the Driver version, or switch to a matching vllm-ascend image version",
 		Detail: map[string]interface{}{"driver_version": driverVersion},
 	}
 }

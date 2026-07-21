@@ -26,7 +26,7 @@ import (
 )
 
 // CheckAll runs full checks in order: Hardware Layer -> K8s Layer -> Config-Env Layer
-func CheckAll(nodes []types.NodeInfo, values map[string]interface{}, k8sClient *executor.K8sClient) *types.Report {
+func CheckAll(nodes []types.NodeInfo, values map[string]interface{}, k8sClient *executor.K8sClient, dnsCheckImage string) *types.Report {
 	report := &types.Report{}
 
 	// Hardware Layer
@@ -45,7 +45,7 @@ func CheckAll(nodes []types.NodeInfo, values map[string]interface{}, k8sClient *
 	log.Info(fmt.Sprintf("Nodes passed Hardware Layer: %v, starting K8s Layer check", passedNodeNames))
 
 	// K8s Layer
-	report.K8s = k8schecker.CheckK8s(k8sClient, passedNodeNames)
+	report.K8s = k8schecker.CheckK8s(k8sClient, passedNodeNames, dnsCheckImage)
 
 	// Config-Env Layer (runs as long as at least one node passed the Hardware Layer, regardless of K8s Layer result)
 	log.Info("Starting Config-Env Layer check")

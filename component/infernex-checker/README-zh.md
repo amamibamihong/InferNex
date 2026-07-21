@@ -7,7 +7,7 @@
   <p><b>InferNex部署前的环境校验工具，提前发现潜在问题，降低部署失败风险</b></p>
 
 [![Docs](https://img.shields.io/badge/docs-live-brightgreen)](https://gitcode.com/openFuyao/sig-ai-inference/blob/main/docs/zh/ai_inference_infernex/user_guide/ai_inference_infernex_checker.md)
-[![License](https://img.shields.io/badge/License-Mulan_PSL_v2-blue.svg)](../LICENSE)
+[![License](https://img.shields.io/badge/License-Mulan_PSL_v2-blue.svg)](../../LICENSE)
 
 </div>
 

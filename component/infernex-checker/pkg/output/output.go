@@ -56,8 +56,18 @@ func PrintReport(report *types.Report) {
 	}
 
 	fmt.Println("\n" + separator)
-	fmt.Printf("Result: %d passed, %d failed, %d info\n",
-		report.Summary.Passed, report.Summary.Failed, report.Summary.Info)
+	fmt.Printf("Result: %d passed, %d failed, %d warning, %d info\n",
+		report.Summary.Passed, report.Summary.Failed, report.Summary.Warning, report.Summary.Info)
+
+	// collect warning items
+	var warnItems []string
+	collectWarningItems(report, &warnItems)
+	if len(warnItems) > 0 {
+		fmt.Printf("\n%s Warning items:\n", iconWarn)
+		for _, item := range warnItems {
+			fmt.Printf("  %s\n", item)
+		}
+	}
 
 	// collect info items
 	var infoItems []string
@@ -150,6 +160,37 @@ func printConfigEnv(biz *types.ConfigEnvResult) {
 	}
 }
 
+func collectWarningItems(report *types.Report, items *[]string) {
+	if report.Hardware != nil {
+		for _, node := range report.Hardware.Nodes {
+			for _, check := range node.Checks {
+				if check.Status == types.StatusWarning {
+					*items = append(*items, fmt.Sprintf("%s  %s  %s", check.ID, node.Name, check.Message))
+				}
+			}
+		}
+	}
+	if report.K8s != nil {
+		for _, check := range report.K8s.Checks {
+			if check.Status == types.StatusWarning {
+				*items = append(*items, fmt.Sprintf("%s  %s", check.ID, check.Message))
+			}
+		}
+	}
+	if report.ConfigEnv != nil {
+		for _, check := range report.ConfigEnv.Checks {
+			if check.Status != types.StatusWarning {
+				continue
+			}
+			if check.Node != "" {
+				*items = append(*items, fmt.Sprintf("%s  %s  %s", check.ID, check.Node, check.Message))
+			} else {
+				*items = append(*items, fmt.Sprintf("%s  %s", check.ID, check.Message))
+			}
+		}
+	}
+}
+
 func collectInfoItems(report *types.Report, items *[]string) {
 	if report.Hardware != nil {
 		*items = append(*items, collectHardwareInfoItems(report.Hardware)...)
@@ -236,7 +277,7 @@ func BuildSummary(report *types.Report) types.Summary {
 			countCheck(check.Status, &s)
 		}
 	}
-	s.Total = s.Passed + s.Failed + s.Info
+	s.Total = s.Passed + s.Failed + s.Warning + s.Info
 	return s
 }
 
@@ -246,7 +287,9 @@ func countCheck(status types.CheckStatus, s *types.Summary) {
 		s.Passed++
 	case types.StatusFailed:
 		s.Failed++
-	case types.StatusInfo, types.StatusWarning:
+	case types.StatusWarning:
+		s.Warning++
+	case types.StatusInfo:
 		s.Info++
 	default:
 	}

@@ -70,10 +70,11 @@ type ConfigEnvResult struct {
 
 // Summary holds aggregated check statistics
 type Summary struct {
-	Total  int `json:"total"`
-	Passed int `json:"passed"`
-	Failed int `json:"failed"`
-	Info   int `json:"info"`
+	Total   int `json:"total"`
+	Passed  int `json:"passed"`
+	Failed  int `json:"failed"`
+	Warning int `json:"warning"`
+	Info    int `json:"info"`
 }
 
 // Report represents the complete check report

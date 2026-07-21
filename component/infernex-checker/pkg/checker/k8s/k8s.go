@@ -21,7 +21,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"openfuyao/infernex-checker/pkg/executor"
@@ -30,23 +32,28 @@ import (
 )
 
 const (
-	dnsProbImage = "busybox:1.36" // container image used for DNS resolution probe
+	defaultDNSCheckImage = "busybox:1.36" // default container image used for DNS resolution probe
 )
 
 var (
-	dnsCheckInterval = 2 * time.Second  // polling interval when waiting for DNS check pod
-	dnsCheckTimeout  = 60 * time.Second // total timeout for DNS check pod to complete
+	dnsCheckInterval  = 2 * time.Second  // polling interval when waiting for DNS check pod
+	dnsCheckTimeout   = 60 * time.Second // total timeout for DNS check pod to complete
+	dnsCleanupTimeout = 10 * time.Second // timeout for cleaning up DNS check pods
 )
 
 // CheckK8s runs full K8s Layer checks
-func CheckK8s(k8sClient *executor.K8sClient, nodeNames []string) *types.K8sResult {
+func CheckK8s(k8sClient *executor.K8sClient, nodeNames []string, dnsCheckImage string) *types.K8sResult {
 	result := &types.K8sResult{Status: types.StatusPassed}
 	ctx := context.Background()
 
+	if dnsCheckImage == "" {
+		dnsCheckImage = defaultDNSCheckImage
+	}
+
 	// K-01 CoreDNS check
-	k01 := checkK01(ctx, k8sClient)
-	result.Checks = append(result.Checks, k01)
-	if k01.Status == types.StatusFailed {
+	k01Result := checkK01(ctx, k8sClient, dnsCheckImage, nodeNames)
+	result.Checks = append(result.Checks, k01Result)
+	if k01Result.Status == types.StatusFailed {
 		result.Status = types.StatusFailed
 		return result
 	}
@@ -70,8 +77,9 @@ func CheckK8s(k8sClient *executor.K8sClient, nodeNames []string) *types.K8sResul
 	return result
 }
 
-// checkK01 checks cluster CoreDNS
-func checkK01(ctx context.Context, k8sClient *executor.K8sClient) types.CheckResult {
+// checkK01 checks cluster CoreDNS and per-node DNS resolution
+func checkK01(ctx context.Context, k8sClient *executor.K8sClient,
+	dnsCheckImage string, nodeNames []string) types.CheckResult {
 	pods, err := k8sClient.GetPodsInAllNamespaces(ctx, "k8s-app=kube-dns")
 	if err != nil {
 		log.Error(fmt.Sprintf("K-01 failed to get CoreDNS pods: %v", err))
@@ -99,7 +107,9 @@ func checkK01(ctx context.Context, k8sClient *executor.K8sClient) types.CheckRes
 		}
 	}
 
-	if len(notRunning) == len(pods) {
+	runningCount := len(pods) - len(notRunning)
+	switch {
+	case runningCount == 0:
 		return types.CheckResult{
 			ID:     "K-01",
 			Status: types.StatusFailed,
@@ -107,9 +117,7 @@ func checkK01(ctx context.Context, k8sClient *executor.K8sClient) types.CheckRes
 				strings.Join(notRunning, ", ")),
 			Suggestion: "Check CoreDNS pod status and logs, restart CoreDNS or investigate network policies",
 		}
-	}
-
-	if len(notRunning) > 0 {
+	case runningCount < len(pods):
 		return types.CheckResult{
 			ID:     "K-01",
 			Status: types.StatusWarning,
@@ -117,36 +125,82 @@ func checkK01(ctx context.Context, k8sClient *executor.K8sClient) types.CheckRes
 				strings.Join(notRunning, ", ")),
 			Suggestion: "Check CoreDNS pod status and logs, restart CoreDNS or investigate network policies",
 		}
-	}
-
-	// create a temporary pod to verify DNS resolution
-	dnsResult := checkDNSResolution(ctx, k8sClient)
-	if dnsResult.Status == types.StatusFailed {
-		return dnsResult
-	}
-
-	return types.CheckResult{
-		ID:      "K-01",
-		Status:  types.StatusPassed,
-		Message: "CoreDNS Running, service domain names are resolvable",
+	default:
+		// Per-node DNS resolution check
+		return checkDNSResolutionPerNode(ctx, k8sClient, dnsCheckImage, nodeNames)
 	}
 }
 
-// checkDNSResolution creates a temporary pod to verify DNS resolution
-func checkDNSResolution(ctx context.Context, k8sClient *executor.K8sClient) types.CheckResult {
-	podName := fmt.Sprintf("infernex-dns-check-%d", time.Now().Unix())
+// checkDNSResolutionPerNode creates a temporary pod on each target node to verify DNS resolution.
+// Returns aggregated result:
+//   - all nodes fail → StatusFailed (terminates K8s layer)
+//   - some nodes fail → StatusWarning (continues K8s layer)
+//   - all nodes pass → StatusPassed
+func checkDNSResolutionPerNode(ctx context.Context, k8sClient *executor.K8sClient,
+	dnsCheckImage string, nodeNames []string) types.CheckResult {
+	type nodeResult struct {
+		node   string
+		passed bool
+	}
+
+	var results []nodeResult
+	for _, nodeName := range nodeNames {
+		passed := checkDNSOnNode(ctx, k8sClient, dnsCheckImage, nodeName)
+		results = append(results, nodeResult{node: nodeName, passed: passed})
+	}
+
+	var failedNodes []string
+	for _, r := range results {
+		if !r.passed {
+			failedNodes = append(failedNodes, r.node)
+		}
+	}
+
+	if len(failedNodes) == 0 {
+		return types.CheckResult{
+			ID:      "K-01",
+			Status:  types.StatusPassed,
+			Message: "CoreDNS Running, all nodes DNS resolution is normal",
+		}
+	}
+
+	if len(failedNodes) == len(nodeNames) {
+		return types.CheckResult{
+			ID:         "K-01",
+			Status:     types.StatusFailed,
+			Message:    fmt.Sprintf("DNS resolution failed on all nodes: %s", strings.Join(failedNodes, ", ")),
+			Suggestion: "Check CoreDNS pod status and logs, restart CoreDNS or investigate network policies",
+		}
+	}
+
+	// Partial failure: warning, does not terminate
+	return types.CheckResult{
+		ID:     "K-01",
+		Status: types.StatusWarning,
+		Message: fmt.Sprintf("DNS resolution failed on some nodes: %s",
+			strings.Join(failedNodes, ", ")),
+		Suggestion: "Check DNS configuration and network policies on the failed nodes",
+	}
+}
+
+// checkDNSOnNode creates a temporary pod scheduled on a specific node to verify DNS resolution
+func checkDNSOnNode(ctx context.Context, k8sClient *executor.K8sClient, dnsCheckImage, nodeName string) bool {
+	// Pod name: prefix(19) + UUID(36) = 55 chars, within 63 char limit
+	podName := fmt.Sprintf("infernex-dns-check-%s", uuid.New().String())
 	pod := &corev1.Pod{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      podName,
 			Namespace: "default",
 		},
 		Spec: corev1.PodSpec{
+			NodeName:      nodeName,
 			RestartPolicy: corev1.RestartPolicyNever,
 			Containers: []corev1.Container{
 				{
-					Name:    "dns-check",
-					Image:   dnsProbImage,
-					Command: []string{"nslookup", "kubernetes.default.svc.cluster.local"},
+					Name:            "dns-check",
+					Image:           dnsCheckImage,
+					ImagePullPolicy: corev1.PullIfNotPresent,
+					Command:         []string{"nslookup", "kubernetes.default.svc.cluster.local"},
 				},
 			},
 		},
@@ -154,23 +208,21 @@ func checkDNSResolution(ctx context.Context, k8sClient *executor.K8sClient) type
 
 	_, err := k8sClient.CreatePod(ctx, pod)
 	if err != nil {
-		log.Error(fmt.Sprintf("K-01 failed to create DNS check pod: %v", err))
-		return types.CheckResult{
-			ID:         "K-01",
-			Status:     types.StatusFailed,
-			Message:    fmt.Sprintf("Failed to create DNS check pod: %v", err),
-			Suggestion: "Check cluster permission configuration",
-		}
+		log.Error(fmt.Sprintf("K-01 failed to create DNS check pod on node %s: %v", nodeName, err))
+		return false
 	}
 
 	defer func() {
-		_ = k8sClient.DeletePod(ctx, "default", podName)
+		cleanupCtx, cancel := context.WithTimeout(context.Background(), dnsCleanupTimeout)
+		defer cancel()
+		_ = k8sClient.DeletePod(cleanupCtx, "default", podName)
 	}()
 
-	return waitForDNSPod(ctx, k8sClient, podName)
+	return waitForDNSPodResult(ctx, k8sClient, podName)
 }
 
-func waitForDNSPod(ctx context.Context, k8sClient *executor.K8sClient, podName string) types.CheckResult {
+// waitForDNSPodResult polls for the DNS check pod to complete and returns whether it succeeded
+func waitForDNSPodResult(ctx context.Context, k8sClient *executor.K8sClient, podName string) bool {
 	ticker := time.NewTicker(dnsCheckInterval)
 	defer ticker.Stop()
 	timeoutCtx, cancel := context.WithTimeout(ctx, dnsCheckTimeout)
@@ -179,31 +231,17 @@ func waitForDNSPod(ctx context.Context, k8sClient *executor.K8sClient, podName s
 	for {
 		select {
 		case <-timeoutCtx.Done():
-			return types.CheckResult{
-				ID:         "K-01",
-				Status:     types.StatusFailed,
-				Message:    "DNS check pod timed out",
-				Suggestion: "Check cluster scheduling status",
-			}
+			return false
 		case <-ticker.C:
 			p, err := k8sClient.GetPod(timeoutCtx, "default", podName)
 			if err != nil {
 				break
 			}
 			if p.Status.Phase == corev1.PodSucceeded {
-				return types.CheckResult{
-					ID:      "K-01",
-					Status:  types.StatusPassed,
-					Message: "DNS resolution is working",
-				}
+				return true
 			}
 			if p.Status.Phase == corev1.PodFailed {
-				return types.CheckResult{
-					ID:         "K-01",
-					Status:     types.StatusFailed,
-					Message:    "DNS resolution failed (nslookup kubernetes.default.svc.cluster.local returned non-zero)",
-					Suggestion: "Check CoreDNS pod status and logs, restart CoreDNS or investigate network policies",
-				}
+				return false
 			}
 		}
 	}
@@ -263,6 +301,12 @@ func checkK03(ctx context.Context, k8sClient *executor.K8sClient, nodeNames []st
 		node, err := k8sClient.GetNode(ctx, name)
 		if err != nil {
 			log.Error(fmt.Sprintf("K-03 failed to get node %s: %v", name, err))
+			results = append(results, types.CheckResult{
+				ID:         "K-03",
+				Status:     types.StatusFailed,
+				Message:    fmt.Sprintf("Failed to get node %s: %v", name, err),
+				Suggestion: "Please check the node name and cluster connectivity",
+			})
 			continue
 		}
 
@@ -299,24 +343,83 @@ func checkK04(ctx context.Context, k8sClient *executor.K8sClient, nodeNames []st
 		node, err := k8sClient.GetNode(ctx, name)
 		if err != nil {
 			log.Error(fmt.Sprintf("K-04 failed to get node %s: %v", name, err))
+			results = append(results, types.CheckResult{
+				ID:         "K-04",
+				Status:     types.StatusFailed,
+				Message:    fmt.Sprintf("Failed to get node %s: %v", name, err),
+				Suggestion: "Please check the node name and cluster connectivity",
+			})
 			continue
 		}
 
 		cpuAllocatable := node.Status.Allocatable.Cpu()
 		memAllocatable := node.Status.Allocatable.Memory()
 
+		// get all active pods on this node to calculate used requests
+		pods, err := k8sClient.GetAllPodsOnNode(ctx, name)
+		if err != nil {
+			log.Error(fmt.Sprintf("K-04 failed to get pods on node %s: %v", name, err))
+			// fallback: report allocatable only
+			results = append(results, types.CheckResult{
+				ID:     "K-04",
+				Status: types.StatusInfo,
+				Message: fmt.Sprintf("%s  Allocatable: CPU %s, Memory %s (unable to calculate remaining)",
+					name, cpuAllocatable.String(), memAllocatable.String()),
+				Detail: map[string]interface{}{
+					"node":            name,
+					"cpu_allocatable": cpuAllocatable.String(),
+					"mem_allocatable": memAllocatable.String(),
+				},
+				Suggestion: "Failed to retrieve pod list, unable to calculate remaining resources",
+			})
+			continue
+		}
+
+		// sum up all container requests
+		cpuRequested := resource.NewMilliQuantity(0, resource.DecimalSI)
+		memRequested := resource.NewQuantity(0, resource.BinarySI)
+		for i := range pods {
+			for j := range pods[i].Spec.Containers {
+				if req, ok := pods[i].Spec.Containers[j].Resources.Requests[corev1.ResourceCPU]; ok {
+					cpuRequested.Add(req)
+				}
+				if req, ok := pods[i].Spec.Containers[j].Resources.Requests[corev1.ResourceMemory]; ok {
+					memRequested.Add(req)
+				}
+			}
+		}
+
+		// remaining = allocatable - requested
+		cpuRemaining := cpuAllocatable.DeepCopy()
+		cpuRemaining.Sub(*cpuRequested)
+		memRemaining := memAllocatable.DeepCopy()
+		memRemaining.Sub(*memRequested)
+
+		cpuRemainingStr := cpuRemaining.String()
+		memRemainingStr := memRemaining.String()
+		if cpuRemaining.Cmp(*resource.NewMilliQuantity(0, resource.DecimalSI)) < 0 {
+			cpuRemainingStr += " (overcommitted)"
+		}
+		if memRemaining.Cmp(*resource.NewQuantity(0, resource.BinarySI)) < 0 {
+			memRemainingStr += " (overcommitted)"
+		}
+
 		results = append(results, types.CheckResult{
 			ID:     "K-04",
 			Status: types.StatusInfo,
-			Message: fmt.Sprintf("%s  Allocatable resources: CPU %s, Memory %s",
+			Message: fmt.Sprintf("%s  Allocatable: CPU %s, Memory %s | Remaining: CPU %s, Memory %s",
 				name,
-				cpuAllocatable.String(),
-				memAllocatable.String(),
+				cpuAllocatable.String(), memAllocatable.String(),
+				cpuRemainingStr, memRemainingStr,
 			),
 			Detail: map[string]interface{}{
-				"node":               name,
-				"cpu_allocatable":    cpuAllocatable.String(),
-				"memory_allocatable": memAllocatable.String(),
+				"node":            name,
+				"cpu_allocatable": cpuAllocatable.String(),
+				"mem_allocatable": memAllocatable.String(),
+				"cpu_requested":   cpuRequested.String(),
+				"mem_requested":   memRequested.String(),
+				"cpu_remaining":   cpuRemaining.String(),
+				"mem_remaining":   memRemaining.String(),
 			},
 			Suggestion: "Please confirm this meets InferNex deployment requirements; " +
 				"if insufficient, consider releasing occupied resources or adjusting workloads",

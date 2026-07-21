@@ -298,8 +298,8 @@ func TestCheckH06SubnetConsistency_DifferentSubnet(t *testing.T) {
 	ipMap := map[string]string{"0": "192.168.1.1", "1": "10.0.0.1"}
 	maskMap := map[string]string{"0": "255.255.255.0", "1": "255.255.255.0"}
 	r := checkH06SubnetConsistency([]int{0, 1}, ipMap, maskMap)
-	if r.Status != types.StatusFailed {
-		t.Errorf("expected failed for different subnet, got %v", r.Status)
+	if r.Status != types.StatusWarning {
+		t.Errorf("expected warning for different subnet, got %v", r.Status)
 	}
 }
 
@@ -418,8 +418,8 @@ func TestCheckH02_Pass(t *testing.T) {
 	m := &mockRunner{
 		nodeName: "node1",
 		responses: map[string]mockResponse{
-			"kubectl get pods -A -o wide | grep ascend-device-plugin": {
-				stdout: "kube-system   ascend-device-plugin-node1   1/1   Running   0   node1",
+			"kubectl get pods -A -o wide": {
+				stdout: "NAMESPACE     NAME                              READY   STATUS    RESTARTS   NODE\nkube-system   ascend-device-plugin-node1   1/1   Running   0   node1",
 			},
 			"kubectl get node node1 -o jsonpath='{.status.capacity}'": {
 				stdout: `{"cpu":"96","huawei.com/Ascend910B4":"8"}`,
@@ -436,7 +436,9 @@ func TestCheckH02_PluginNotFound(t *testing.T) {
 	m := &mockRunner{
 		nodeName: "node1",
 		responses: map[string]mockResponse{
-			"kubectl get pods -A -o wide | grep ascend-device-plugin": {stdout: ""},
+			"kubectl get pods -A -o wide": {
+				stdout: "NAMESPACE     NAME                   READY   STATUS    RESTARTS   NODE\nkube-system   coredns-abc123   1/1   Running   0   node1",
+			},
 		},
 	}
 	r := checkH02(m, "node1")
@@ -449,8 +451,8 @@ func TestCheckH02_PluginNotRunning(t *testing.T) {
 	m := &mockRunner{
 		nodeName: "node1",
 		responses: map[string]mockResponse{
-			"kubectl get pods -A -o wide | grep ascend-device-plugin": {
-				stdout: "kube-system   ascend-device-plugin-node1   0/1   Pending   0   node1",
+			"kubectl get pods -A -o wide": {
+				stdout: "NAMESPACE     NAME                              READY   STATUS    RESTARTS   NODE\nkube-system   ascend-device-plugin-node1   0/1   Pending   0   node1",
 			},
 		},
 	}
@@ -464,8 +466,8 @@ func TestCheckH02_ResourceNotRegistered(t *testing.T) {
 	m := &mockRunner{
 		nodeName: "node1",
 		responses: map[string]mockResponse{
-			"kubectl get pods -A -o wide | grep ascend-device-plugin": {
-				stdout: "kube-system   ascend-device-plugin-node1   1/1   Running   0   node1",
+			"kubectl get pods -A -o wide": {
+				stdout: "NAMESPACE     NAME                              READY   STATUS    RESTARTS   NODE\nkube-system   ascend-device-plugin-node1   1/1   Running   0   node1",
 			},
 			"kubectl get node node1 -o jsonpath='{.status.capacity}'": {
 				stdout: `{"cpu":"96"}`,
@@ -567,8 +569,8 @@ func TestCheckH04_NoAvailable(t *testing.T) {
 | 0     0      | 12345     | python              | 4096                                    |
 `
 	r := checkH04(allOccupied)
-	if r.Status != types.StatusInfo {
-		t.Errorf("expected info, got %v", r.Status)
+	if r.Status != types.StatusWarning {
+		t.Errorf("expected warning when no NPU available, got %v", r.Status)
 	}
 }
 
@@ -697,10 +699,10 @@ netmask_1 = 255.255.255.0
 }
 
 func TestCheckH06_DifferentSubnet(t *testing.T) {
-	conf := `address_0 = 192.168.1.1
-netmask_0 = 255.255.255.0
-address_1 = 10.0.0.1
-netmask_1 = 255.255.255.0
+	conf := `address_0=192.168.1.1
+netmask_0=255.255.255.0
+address_1=10.0.0.1
+netmask_1=255.255.255.0
 `
 	m := &mockRunner{
 		nodeName: "node1",
@@ -708,9 +710,12 @@ netmask_1 = 255.255.255.0
 			"cat /etc/hccn.conf": {stdout: conf},
 		},
 	}
-	r, _ := checkH06(m, []int{0, 1})
-	if r.Status != types.StatusFailed {
-		t.Errorf("expected failed for different subnet, got %v", r.Status)
+	r, ipMap := checkH06(m, []int{0, 1})
+	if r.Status != types.StatusWarning {
+		t.Errorf("expected warning for different subnet, got %v: %s", r.Status, r.Message)
+	}
+	if ipMap == nil {
+		t.Error("expected ipMap to be returned even when subnets differ")
 	}
 }
 
@@ -961,8 +966,8 @@ func TestCheckHardware_NonSeries_SkipsHCCS(t *testing.T) {
 			responses: map[string]mockResponse{
 				"lsmod | grep drv_pcie_host": {stdout: "drv_pcie_host"},
 				"npu-smi info":               {stdout: nonSeriesNpuSmi},
-				"kubectl get pods -A -o wide | grep ascend-device-plugin": {
-					stdout: fmt.Sprintf("kube-system   ascend-device-plugin-%s   1/1   Running   0   %s", node.Name, node.Name),
+				"kubectl get pods -A -o wide": {
+					stdout: fmt.Sprintf("NAMESPACE     NAME                              READY   STATUS    RESTARTS   NODE\nkube-system   ascend-device-plugin-%s   1/1   Running   0   %s", node.Name, node.Name),
 				},
 				fmt.Sprintf("kubectl get node %s -o jsonpath='{.status.capacity}'", node.Name): {
 					stdout: `{"huawei.com/Ascend310P3":"4"}`,
@@ -1417,8 +1422,8 @@ func TestCheckHardware_FullPass(t *testing.T) {
 			responses: map[string]mockResponse{
 				"lsmod | grep drv_pcie_host": {stdout: "drv_pcie_host 12345 0"},
 				"npu-smi info":               {stdout: npuSmiOutput},
-				"kubectl get pods -A -o wide | grep ascend-device-plugin": {
-					stdout: fmt.Sprintf("kube-system   ascend-device-plugin-%s   1/1   Running   0   %s", node.Name, node.Name),
+				"kubectl get pods -A -o wide": {
+					stdout: fmt.Sprintf("NAMESPACE     NAME                              READY   STATUS    RESTARTS   NODE\nkube-system   ascend-device-plugin-%s   1/1   Running   0   %s", node.Name, node.Name),
 				},
 				fmt.Sprintf("kubectl get node %s -o jsonpath='{.status.capacity}'", node.Name): {
 					stdout: `{"huawei.com/Ascend910B4":"2"}`,

@@ -105,12 +105,12 @@ func TestCheckDriverCompatibility(t *testing.T) {
 			wantStatus:        types.StatusFailed,
 			wantSuggestionSet: true,
 		},
-		// unknown image tag
+		// unknown image tag (warning level — user should verify against official matrix)
 		{
-			name:              "unknown imageTag fails",
+			name:              "unknown imageTag returns warning",
 			driverVersion:     "25.5.0.1",
 			imageTag:          "v99.0.0",
-			wantStatus:        types.StatusFailed,
+			wantStatus:        types.StatusWarning,
 			wantSuggestionSet: true,
 		},
 		// v0.13.0 compatible drivers
@@ -139,10 +139,10 @@ func TestCheckDriverCompatibility(t *testing.T) {
 			wantStatus:    types.StatusPassed,
 		},
 		{
-			name:              "v0.13.0 incompatible with 24.1.x",
+			name:              "v0.13.0 incompatible with 24.1.x returns warning",
 			driverVersion:     "24.1.0.0",
 			imageTag:          "v0.13.0",
-			wantStatus:        types.StatusFailed,
+			wantStatus:        types.StatusWarning,
 			wantSuggestionSet: true,
 		},
 		// v0.18.0 compatible drivers
@@ -189,10 +189,10 @@ func TestCheckDriverCompatibility(t *testing.T) {
 			wantStatus:    types.StatusPassed,
 		},
 		{
-			name:              "v0.18.0 incompatible with 24.1.x",
+			name:              "v0.18.0 incompatible with 24.1.x returns warning",
 			driverVersion:     "24.1.0.0",
 			imageTag:          "v0.18.0",
-			wantStatus:        types.StatusFailed,
+			wantStatus:        types.StatusWarning,
 			wantSuggestionSet: true,
 		},
 		// driver version detail preserved in result
@@ -381,8 +381,8 @@ func TestCheckB02_IncompatibleDriver(t *testing.T) {
 		"cat /usr/local/Ascend/driver/version.info", "Version=24.1.0.0\n", nil,
 	)
 	result := checkB02(runner, "node-1", "v0.13.0")
-	if result.Status != types.StatusFailed {
-		t.Errorf("expected failed for incompatible driver, got %q", result.Status)
+	if result.Status != types.StatusWarning {
+		t.Errorf("expected warning for incompatible driver, got %q", result.Status)
 	}
 }
 
