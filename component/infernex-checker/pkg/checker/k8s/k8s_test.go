@@ -31,7 +31,8 @@ import (
 // TestMain sets a short DNS check timeout so tests that hit the timeout path
 // complete in ~1 second instead of the default 60 seconds.
 func TestMain(m *testing.M) {
-	dnsCheckTimeout = 1 * time.Second
+	dnsCheckTimeout = 3 * time.Second
+	dnsCheckInterval = 500 * time.Millisecond
 	os.Exit(m.Run())
 }
 
@@ -83,7 +84,7 @@ func newClient(objects ...runtime.Object) *executor.K8sClient {
 
 func TestCheckK01_NoPods(t *testing.T) {
 	client := executor.NewK8sClientForTest(fake.NewSimpleClientset())
-	result := checkK01(context.Background(), client)
+	result := checkK01(context.Background(), client, defaultDNSCheckImage, []string{"node-1"})
 	if result.Status != types.StatusFailed {
 		t.Errorf("expected failed when no CoreDNS pods, got %q", result.Status)
 	}
@@ -96,7 +97,7 @@ func TestCheckK01_AllPodsNotRunning(t *testing.T) {
 	pod := makePod("coredns-1", "kube-system", corev1.PodPending,
 		map[string]string{"k8s-app": "kube-dns"})
 	client := executor.NewK8sClientForTest(fake.NewSimpleClientset(&pod))
-	result := checkK01(context.Background(), client)
+	result := checkK01(context.Background(), client, defaultDNSCheckImage, []string{"node-1"})
 	if result.Status != types.StatusFailed {
 		t.Errorf("expected failed when all CoreDNS pods not running, got %q", result.Status)
 	}
@@ -108,7 +109,7 @@ func TestCheckK01_SomePodsNotRunning(t *testing.T) {
 	pod2 := makePod("coredns-2", "kube-system", corev1.PodPending,
 		map[string]string{"k8s-app": "kube-dns"})
 	client := executor.NewK8sClientForTest(fake.NewSimpleClientset(&pod1, &pod2))
-	result := checkK01(context.Background(), client)
+	result := checkK01(context.Background(), client, defaultDNSCheckImage, []string{"node-1"})
 	if result.Status != types.StatusWarning {
 		t.Errorf("expected warning when some CoreDNS pods not running, got %q", result.Status)
 	}
@@ -120,7 +121,7 @@ func TestCheckK01_TerminatingPodCountsAsNotRunning(t *testing.T) {
 		map[string]string{"k8s-app": "kube-dns"})
 	pod.DeletionTimestamp = &now
 	client := executor.NewK8sClientForTest(fake.NewSimpleClientset(&pod))
-	result := checkK01(context.Background(), client)
+	result := checkK01(context.Background(), client, defaultDNSCheckImage, []string{"node-1"})
 	if result.Status != types.StatusFailed {
 		t.Errorf("expected failed when all CoreDNS pods are terminating, got %q", result.Status)
 	}
@@ -134,26 +135,26 @@ func TestCheckK01_TerminatingPodPartial(t *testing.T) {
 		map[string]string{"k8s-app": "kube-dns"})
 	pod2.DeletionTimestamp = &now
 	client := executor.NewK8sClientForTest(fake.NewSimpleClientset(&pod1, &pod2))
-	result := checkK01(context.Background(), client)
+	result := checkK01(context.Background(), client, defaultDNSCheckImage, []string{"node-1"})
 	if result.Status != types.StatusWarning {
 		t.Errorf("expected warning when one CoreDNS pod is terminating, got %q", result.Status)
 	}
 }
 
-func TestCheckK01_PodRunning_DNSCheckFails(t *testing.T) {
-	// CoreDNS pod is Running, but the DNS check pod creation will succeed and
-	// the fake client will return a pod that stays in Pending forever → timeout.
-	// To avoid a 60-second wait in CI, we just verify that when all CoreDNS pods
-	// are Running the function proceeds past the pod-running check.
-	// (Full DNS resolution path requires real cluster; covered by integration tests.)
+func TestCheckK01_PodRunning_DNSCheckPerNode(t *testing.T) {
+	// CoreDNS pod is Running. Per-node DNS pods will be created but stay Pending
+	// in the fake client → timeout → all nodes fail → StatusFailed.
 	pod := makePod("coredns-1", "kube-system", corev1.PodRunning,
 		map[string]string{"k8s-app": "kube-dns"})
 	client := executor.NewK8sClientForTest(fake.NewSimpleClientset(&pod))
 
-	// We only test that K-01 returns K-01 as the ID regardless of the DNS outcome.
-	result := checkK01(context.Background(), client)
+	result := checkK01(context.Background(), client, defaultDNSCheckImage, []string{"node-1"})
 	if result.ID != "K-01" {
 		t.Errorf("expected ID K-01, got %q", result.ID)
+	}
+	// With fake client the DNS pod never transitions, so it times out → failed
+	if result.Status != types.StatusFailed {
+		t.Errorf("expected failed (DNS pod timeout with fake client), got %q", result.Status)
 	}
 }
 
@@ -274,10 +275,12 @@ func TestCheckK03_MixedNodes(t *testing.T) {
 
 func TestCheckK03_NodeNotFound(t *testing.T) {
 	client := executor.NewK8sClientForTest(fake.NewSimpleClientset())
-	// When the node doesn't exist, checkK03 skips it (no result appended)
 	results := checkK03(context.Background(), client, []string{"ghost-node"})
-	if len(results) != 0 {
-		t.Errorf("expected 0 results for missing node, got %d", len(results))
+	if len(results) != 1 {
+		t.Fatalf("expected 1 result for missing node, got %d", len(results))
+	}
+	if results[0].Status != types.StatusFailed {
+		t.Errorf("expected failed for missing node, got %q", results[0].Status)
 	}
 }
 
@@ -304,8 +307,8 @@ func TestCheckK04_ReturnsInfo(t *testing.T) {
 	if _, ok := results[0].Detail["cpu_allocatable"]; !ok {
 		t.Error("expected cpu_allocatable in Detail")
 	}
-	if _, ok := results[0].Detail["memory_allocatable"]; !ok {
-		t.Error("expected memory_allocatable in Detail")
+	if _, ok := results[0].Detail["mem_allocatable"]; !ok {
+		t.Error("expected mem_allocatable in Detail")
 	}
 }
 
@@ -353,19 +356,201 @@ func TestCheckK04_DetailNodeField(t *testing.T) {
 func TestCheckK04_NodeNotFound(t *testing.T) {
 	client := executor.NewK8sClientForTest(fake.NewSimpleClientset())
 	results := checkK04(context.Background(), client, []string{"ghost-node"})
-	// When the node doesn't exist, checkK04 skips it
-	if len(results) != 0 {
-		t.Errorf("expected 0 results for missing node, got %d", len(results))
+	if len(results) != 1 {
+		t.Fatalf("expected 1 result for missing node, got %d", len(results))
+	}
+	if results[0].Status != types.StatusFailed {
+		t.Errorf("expected failed for missing node, got %q", results[0].Status)
+	}
+}
+
+func TestCheckK04_WithRunningPods(t *testing.T) {
+	// Node with 8 CPU, 32Gi memory allocatable
+	node := makeNode("node-1", true, nil, "8", "32Gi")
+	// Pod requesting 2 CPU and 4Gi memory
+	pod := corev1.Pod{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      "workload-pod",
+			Namespace: "default",
+		},
+		Spec: corev1.PodSpec{
+			NodeName: "node-1",
+			Containers: []corev1.Container{
+				{
+					Name: "app",
+					Resources: corev1.ResourceRequirements{
+						Requests: corev1.ResourceList{
+							corev1.ResourceCPU:    resource.MustParse("2"),
+							corev1.ResourceMemory: resource.MustParse("4Gi"),
+						},
+					},
+				},
+			},
+		},
+		Status: corev1.PodStatus{Phase: corev1.PodRunning},
+	}
+	client := newClient(&node, &pod)
+	results := checkK04(context.Background(), client, []string{"node-1"})
+	if len(results) != 1 {
+		t.Fatalf("expected 1 result, got %d", len(results))
+	}
+	detail := results[0].Detail
+	if detail["cpu_requested"] != "2" {
+		t.Errorf("expected cpu_requested=2, got %v", detail["cpu_requested"])
+	}
+	if detail["mem_requested"] != "4Gi" {
+		t.Errorf("expected mem_requested=4Gi, got %v", detail["mem_requested"])
+	}
+	if detail["cpu_remaining"] != "6" {
+		t.Errorf("expected cpu_remaining=6, got %v", detail["cpu_remaining"])
+	}
+	if detail["mem_remaining"] != "28Gi" {
+		t.Errorf("expected mem_remaining=28Gi, got %v", detail["mem_remaining"])
+	}
+}
+
+func TestCheckK04_WithMultiplePods(t *testing.T) {
+	node := makeNode("node-1", true, nil, "16", "64Gi")
+	pod1 := corev1.Pod{
+		ObjectMeta: metav1.ObjectMeta{Name: "pod-1", Namespace: "default"},
+		Spec: corev1.PodSpec{
+			NodeName: "node-1",
+			Containers: []corev1.Container{
+				{
+					Name: "c1",
+					Resources: corev1.ResourceRequirements{
+						Requests: corev1.ResourceList{
+							corev1.ResourceCPU:    resource.MustParse("4"),
+							corev1.ResourceMemory: resource.MustParse("8Gi"),
+						},
+					},
+				},
+			},
+		},
+		Status: corev1.PodStatus{Phase: corev1.PodRunning},
+	}
+	pod2 := corev1.Pod{
+		ObjectMeta: metav1.ObjectMeta{Name: "pod-2", Namespace: "kube-system"},
+		Spec: corev1.PodSpec{
+			NodeName: "node-1",
+			Containers: []corev1.Container{
+				{
+					Name: "c2",
+					Resources: corev1.ResourceRequirements{
+						Requests: corev1.ResourceList{
+							corev1.ResourceCPU:    resource.MustParse("2"),
+							corev1.ResourceMemory: resource.MustParse("4Gi"),
+						},
+					},
+				},
+			},
+		},
+		Status: corev1.PodStatus{Phase: corev1.PodRunning},
+	}
+	client := newClient(&node, &pod1, &pod2)
+	results := checkK04(context.Background(), client, []string{"node-1"})
+	if len(results) != 1 {
+		t.Fatalf("expected 1 result, got %d", len(results))
+	}
+	detail := results[0].Detail
+	// 4+2=6 CPU requested, 8+4=12Gi memory requested
+	if detail["cpu_requested"] != "6" {
+		t.Errorf("expected cpu_requested=6, got %v", detail["cpu_requested"])
+	}
+	if detail["mem_requested"] != "12Gi" {
+		t.Errorf("expected mem_requested=12Gi, got %v", detail["mem_requested"])
+	}
+	if detail["cpu_remaining"] != "10" {
+		t.Errorf("expected cpu_remaining=10, got %v", detail["cpu_remaining"])
+	}
+	if detail["mem_remaining"] != "52Gi" {
+		t.Errorf("expected mem_remaining=52Gi, got %v", detail["mem_remaining"])
+	}
+}
+
+func TestCheckK04_TerminatedPodsNotCounted(t *testing.T) {
+	node := makeNode("node-1", true, nil, "8", "32Gi")
+	// Succeeded pod should not be counted
+	pod := corev1.Pod{
+		ObjectMeta: metav1.ObjectMeta{Name: "done-pod", Namespace: "default"},
+		Spec: corev1.PodSpec{
+			NodeName: "node-1",
+			Containers: []corev1.Container{
+				{
+					Name: "c1",
+					Resources: corev1.ResourceRequirements{
+						Requests: corev1.ResourceList{
+							corev1.ResourceCPU:    resource.MustParse("4"),
+							corev1.ResourceMemory: resource.MustParse("16Gi"),
+						},
+					},
+				},
+			},
+		},
+		Status: corev1.PodStatus{Phase: corev1.PodSucceeded},
+	}
+	client := newClient(&node, &pod)
+	results := checkK04(context.Background(), client, []string{"node-1"})
+	if len(results) != 1 {
+		t.Fatalf("expected 1 result, got %d", len(results))
+	}
+	detail := results[0].Detail
+	// Succeeded pod should be filtered out by GetAllPodsOnNode
+	if detail["cpu_requested"] != "0" {
+		t.Errorf("expected cpu_requested=0 (terminated pod excluded), got %v", detail["cpu_requested"])
+	}
+	if detail["cpu_remaining"] != "8" {
+		t.Errorf("expected cpu_remaining=8, got %v", detail["cpu_remaining"])
 	}
 }
 
 // ---------------------------------------------------------------------------
-// CheckK8s integration (fake client, no real cluster)
+// waitForDNSPodResult
+// ---------------------------------------------------------------------------
+
+func TestWaitForDNSPodResult_PodSucceeded(t *testing.T) {
+	pod := &corev1.Pod{
+		ObjectMeta: metav1.ObjectMeta{Name: "dns-test-pod", Namespace: "default"},
+		Status:     corev1.PodStatus{Phase: corev1.PodSucceeded},
+	}
+	client := newClient(pod)
+	result := waitForDNSPodResult(context.Background(), client, "dns-test-pod")
+	if !result {
+		t.Error("expected true when pod is Succeeded")
+	}
+}
+
+func TestWaitForDNSPodResult_PodFailed(t *testing.T) {
+	pod := &corev1.Pod{
+		ObjectMeta: metav1.ObjectMeta{Name: "dns-test-pod", Namespace: "default"},
+		Status:     corev1.PodStatus{Phase: corev1.PodFailed},
+	}
+	client := newClient(pod)
+	result := waitForDNSPodResult(context.Background(), client, "dns-test-pod")
+	if result {
+		t.Error("expected false when pod is Failed")
+	}
+}
+
+// ---------------------------------------------------------------------------
+// checkDNSResolutionPerNode
+// ---------------------------------------------------------------------------
+
+func TestCheckDNSResolutionPerNode_AllFail(t *testing.T) {
+	client := newClient()
+	result := checkDNSResolutionPerNode(context.Background(), client, defaultDNSCheckImage, []string{"node-1", "node-2"})
+	if result.Status != types.StatusFailed {
+		t.Errorf("expected failed when all nodes fail DNS, got %q", result.Status)
+	}
+}
+
+// ---------------------------------------------------------------------------
+// CheckK8s integration
 // ---------------------------------------------------------------------------
 
 func TestCheckK8s_K01FailsNoCoreDNS(t *testing.T) {
 	client := executor.NewK8sClientForTest(fake.NewSimpleClientset())
-	result := CheckK8s(client, []string{"node-1"})
+	result := CheckK8s(client, []string{"node-1"}, "")
 	if result.Status != types.StatusFailed {
 		t.Errorf("expected failed when no CoreDNS, got %q", result.Status)
 	}
@@ -379,15 +564,14 @@ func TestCheckK8s_K01FailsNoCoreDNS(t *testing.T) {
 }
 
 func TestCheckK8s_K02AllNodesNotReady(t *testing.T) {
-	// CoreDNS pod running so K-01 proceeds, but nodes are not ready
+	// CoreDNS pod running so K-01 proceeds to DNS check per node.
+	// With fake client, DNS pods time out → K-01 fails → early termination.
 	dnsPod := makePod("coredns-1", "kube-system", corev1.PodRunning,
 		map[string]string{"k8s-app": "kube-dns"})
 	node := makeNode("node-1", false, nil, "8", "16Gi")
 	client := executor.NewK8sClientForTest(fake.NewSimpleClientset(&dnsPod, &node))
 
-	// K-01 will try DNS resolution and likely time out or fail;
-	// the test verifies early termination path works (K-01 or K-02 level)
-	result := CheckK8s(client, []string{"node-1"})
+	result := CheckK8s(client, []string{"node-1"}, "")
 	if result.Status != types.StatusFailed {
 		t.Errorf("expected failed result, got %q", result.Status)
 	}

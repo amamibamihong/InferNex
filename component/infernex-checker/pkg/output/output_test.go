@@ -78,8 +78,11 @@ func TestCountCheck(t *testing.T) {
 	if s.Failed != 1 {
 		t.Errorf("Failed = %d, want 1", s.Failed)
 	}
-	if s.Info != 2 { // info + warning both increment Info
-		t.Errorf("Info = %d, want 2", s.Info)
+	if s.Warning != 1 {
+		t.Errorf("Warning = %d, want 1", s.Warning)
+	}
+	if s.Info != 1 {
+		t.Errorf("Info = %d, want 1", s.Info)
 	}
 }
 
@@ -115,8 +118,11 @@ func TestBuildSummaryHardwareOnly(t *testing.T) {
 	if s.Failed != 1 {
 		t.Errorf("Failed = %d, want 1", s.Failed)
 	}
-	if s.Info != 2 { // 1 info + 1 warning
-		t.Errorf("Info = %d, want 2", s.Info)
+	if s.Warning != 1 {
+		t.Errorf("Warning = %d, want 1", s.Warning)
+	}
+	if s.Info != 1 {
+		t.Errorf("Info = %d, want 1", s.Info)
 	}
 	if s.Total != 5 {
 		t.Errorf("Total = %d, want 5", s.Total)

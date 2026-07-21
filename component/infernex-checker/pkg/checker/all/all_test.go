@@ -167,7 +167,7 @@ func TestCheckAll_HardwareTerminated(t *testing.T) {
 	values := map[string]interface{}{}
 	k8sClient := executor.NewK8sClientForTest(fake.NewSimpleClientset())
 
-	report := CheckAll(nodes, values, k8sClient)
+	report := CheckAll(nodes, values, k8sClient, "")
 
 	if report == nil {
 		t.Fatal("expected non-nil report")
@@ -192,7 +192,7 @@ func TestCheckAll_EmptyNodes(t *testing.T) {
 	values := map[string]interface{}{}
 	k8sClient := executor.NewK8sClientForTest(fake.NewSimpleClientset())
 
-	report := CheckAll(nodes, values, k8sClient)
+	report := CheckAll(nodes, values, k8sClient, "")
 
 	if report == nil {
 		t.Fatal("expected non-nil report")
@@ -213,7 +213,7 @@ func TestCheckAll_ReportStructure(t *testing.T) {
 	}
 	k8sClient := executor.NewK8sClientForTest(fake.NewSimpleClientset())
 
-	report := CheckAll(nodes, map[string]interface{}{}, k8sClient)
+	report := CheckAll(nodes, map[string]interface{}{}, k8sClient, "")
 
 	if report.Hardware == nil {
 		t.Error("Hardware field should never be nil")

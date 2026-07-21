@@ -7,7 +7,7 @@
   <p><b>Pre-deployment environment validation tool for InferNex, identifying potential issues in advance to reduce deployment failure risks</b></p>
 
 [![Docs](https://img.shields.io/badge/docs-live-brightgreen)](https://gitcode.com/openFuyao/sig-ai-inference/blob/main/docs/en/ai_inference_infernex/user_guide/ai_inference_infernex_checker.md)
-[![License](https://img.shields.io/badge/License-Mulan_PSL_v2-blue.svg)](../LICENSE)
+[![License](https://img.shields.io/badge/License-Mulan_PSL_v2-blue.svg)](../../LICENSE)
 
 </div>
 

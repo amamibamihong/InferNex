@@ -92,6 +92,7 @@ func newHardwareCmd() *cobra.Command {
 // newK8sCmd infernex-check k8s
 func newK8sCmd() *cobra.Command {
 	var kubeconfigFile string
+	var dnsCheckImage string
 	cmd := &cobra.Command{
 		Use:   "k8s",
 		Short: "Run K8s Layer checks only (K-01~K-04)",
@@ -105,7 +106,7 @@ func newK8sCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			result := k8schecker.CheckK8s(k8sClient, nodeNames(nodes))
+			result := k8schecker.CheckK8s(k8sClient, nodeNames(nodes), dnsCheckImage)
 			report := &types.Report{K8s: result}
 			report.Summary = output.BuildSummary(report)
 			output.PrintReport(report)
@@ -113,6 +114,7 @@ func newK8sCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&kubeconfigFile, "kubeconfig", defaultKubeconfig(), "path to kubeconfig file")
+	cmd.Flags().StringVar(&dnsCheckImage, "dns-check-image", "", "container image for DNS check pod (default: busybox:1.36)")
 	return cmd
 }
 
@@ -142,6 +144,7 @@ func newConfigEnvCmd() *cobra.Command {
 // newAllCmd infernex-check all
 func newAllCmd() *cobra.Command {
 	var kubeconfigFile string
+	var dnsCheckImage string
 	cmd := &cobra.Command{
 		Use:   "all",
 		Short: "Run all checks (Hardware Layer -> K8s Layer -> Config-Env Layer)",
@@ -155,7 +158,7 @@ func newAllCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			report := all.CheckAll(nodes, values, k8sClient)
+			report := all.CheckAll(nodes, values, k8sClient, dnsCheckImage)
 			report.Summary = output.BuildSummary(report)
 			output.PrintReport(report)
 			return writeJSON(report)
@@ -164,6 +167,7 @@ func newAllCmd() *cobra.Command {
 	cmd.Flags().StringVar(&valuesFile, "values", "", "path to Helm values.yaml file (required)")
 	_ = cmd.MarkFlagRequired("values")
 	cmd.Flags().StringVar(&kubeconfigFile, "kubeconfig", defaultKubeconfig(), "path to kubeconfig file")
+	cmd.Flags().StringVar(&dnsCheckImage, "dns-check-image", "", "container image for DNS check pod (default: busybox:1.36)")
 	return cmd
 }
 
