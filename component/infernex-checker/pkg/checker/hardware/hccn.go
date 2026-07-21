@@ -106,6 +106,8 @@ func parseHccnConf(content string) (ipMap, maskMap map[string]string) {
 		} else if strings.HasPrefix(line, "netmask_") {
 			id := strings.TrimPrefix(parts[0], "netmask_")
 			maskMap[id] = val
+		} else {
+			// Ignore other lines
 		}
 	}
 	return
@@ -247,6 +249,8 @@ func checkH07TLSConsistency(ssh executor.CommandRunner, phyIDs []int) (types.Che
 			firstTLS = state
 		} else if normalizeTLS(state) != normalizeTLS(firstTLS) {
 			inconsistent = append(inconsistent, fmt.Sprintf("NPU%d=%s", i, state))
+		} else {
+			// TLS state is consistent, no action needed
 		}
 	}
 

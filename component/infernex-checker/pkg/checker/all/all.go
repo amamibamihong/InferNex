@@ -26,7 +26,9 @@ import (
 )
 
 // CheckAll runs full checks in order: Hardware Layer -> K8s Layer -> Config-Env Layer
-func CheckAll(nodes []types.NodeInfo, values map[string]interface{}, k8sClient *executor.K8sClient, dnsCheckImage string) *types.Report {
+func CheckAll(
+	nodes []types.NodeInfo, values map[string]interface{},
+	k8sClient *executor.K8sClient, dnsCheckImage string) *types.Report {
 	report := &types.Report{}
 
 	// Hardware Layer

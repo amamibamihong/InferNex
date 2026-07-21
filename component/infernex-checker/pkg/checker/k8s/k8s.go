@@ -132,10 +132,6 @@ func checkK01(ctx context.Context, k8sClient *executor.K8sClient,
 }
 
 // checkDNSResolutionPerNode creates a temporary pod on each target node to verify DNS resolution.
-// Returns aggregated result:
-//   - all nodes fail → StatusFailed (terminates K8s layer)
-//   - some nodes fail → StatusWarning (continues K8s layer)
-//   - all nodes pass → StatusPassed
 func checkDNSResolutionPerNode(ctx context.Context, k8sClient *executor.K8sClient,
 	dnsCheckImage string, nodeNames []string) types.CheckResult {
 	type nodeResult struct {
@@ -185,7 +181,6 @@ func checkDNSResolutionPerNode(ctx context.Context, k8sClient *executor.K8sClien
 
 // checkDNSOnNode creates a temporary pod scheduled on a specific node to verify DNS resolution
 func checkDNSOnNode(ctx context.Context, k8sClient *executor.K8sClient, dnsCheckImage, nodeName string) bool {
-	// Pod name: prefix(19) + UUID(36) = 55 chars, within 63 char limit
 	podName := fmt.Sprintf("infernex-dns-check-%s", uuid.New().String())
 	pod := &corev1.Pod{
 		ObjectMeta: metav1.ObjectMeta{
@@ -338,93 +333,109 @@ func checkK03(ctx context.Context, k8sClient *executor.K8sClient, nodeNames []st
 // checkK04 checks node available resources
 func checkK04(ctx context.Context, k8sClient *executor.K8sClient, nodeNames []string) []types.CheckResult {
 	var results []types.CheckResult
-
 	for _, name := range nodeNames {
-		node, err := k8sClient.GetNode(ctx, name)
-		if err != nil {
-			log.Error(fmt.Sprintf("K-04 failed to get node %s: %v", name, err))
-			results = append(results, types.CheckResult{
-				ID:         "K-04",
-				Status:     types.StatusFailed,
-				Message:    fmt.Sprintf("Failed to get node %s: %v", name, err),
-				Suggestion: "Please check the node name and cluster connectivity",
-			})
-			continue
+		result := checkK04OneNode(ctx, k8sClient, name)
+		results = append(results, result)
+	}
+	return results
+}
+
+// checkK04OneNode checks available resources for a single node
+func checkK04OneNode(ctx context.Context, k8sClient *executor.K8sClient, nodeName string) types.CheckResult {
+	node, err := k8sClient.GetNode(ctx, nodeName)
+	if err != nil {
+		log.Error(fmt.Sprintf("K-04 failed to get node %s: %v", nodeName, err))
+		return types.CheckResult{
+			ID:         "K-04",
+			Status:     types.StatusFailed,
+			Message:    fmt.Sprintf("Failed to get node %s: %v", nodeName, err),
+			Suggestion: "Please check the node name and cluster connectivity",
 		}
-
-		cpuAllocatable := node.Status.Allocatable.Cpu()
-		memAllocatable := node.Status.Allocatable.Memory()
-
-		// get all active pods on this node to calculate used requests
-		pods, err := k8sClient.GetAllPodsOnNode(ctx, name)
-		if err != nil {
-			log.Error(fmt.Sprintf("K-04 failed to get pods on node %s: %v", name, err))
-			// fallback: report allocatable only
-			results = append(results, types.CheckResult{
-				ID:     "K-04",
-				Status: types.StatusInfo,
-				Message: fmt.Sprintf("%s  Allocatable: CPU %s, Memory %s (unable to calculate remaining)",
-					name, cpuAllocatable.String(), memAllocatable.String()),
-				Detail: map[string]interface{}{
-					"node":            name,
-					"cpu_allocatable": cpuAllocatable.String(),
-					"mem_allocatable": memAllocatable.String(),
-				},
-				Suggestion: "Failed to retrieve pod list, unable to calculate remaining resources",
-			})
-			continue
-		}
-
-		// sum up all container requests
-		cpuRequested := resource.NewMilliQuantity(0, resource.DecimalSI)
-		memRequested := resource.NewQuantity(0, resource.BinarySI)
-		for i := range pods {
-			for j := range pods[i].Spec.Containers {
-				if req, ok := pods[i].Spec.Containers[j].Resources.Requests[corev1.ResourceCPU]; ok {
-					cpuRequested.Add(req)
-				}
-				if req, ok := pods[i].Spec.Containers[j].Resources.Requests[corev1.ResourceMemory]; ok {
-					memRequested.Add(req)
-				}
-			}
-		}
-
-		// remaining = allocatable - requested
-		cpuRemaining := cpuAllocatable.DeepCopy()
-		cpuRemaining.Sub(*cpuRequested)
-		memRemaining := memAllocatable.DeepCopy()
-		memRemaining.Sub(*memRequested)
-
-		cpuRemainingStr := cpuRemaining.String()
-		memRemainingStr := memRemaining.String()
-		if cpuRemaining.Cmp(*resource.NewMilliQuantity(0, resource.DecimalSI)) < 0 {
-			cpuRemainingStr += " (overcommitted)"
-		}
-		if memRemaining.Cmp(*resource.NewQuantity(0, resource.BinarySI)) < 0 {
-			memRemainingStr += " (overcommitted)"
-		}
-
-		results = append(results, types.CheckResult{
-			ID:     "K-04",
-			Status: types.StatusInfo,
-			Message: fmt.Sprintf("%s  Allocatable: CPU %s, Memory %s | Remaining: CPU %s, Memory %s",
-				name,
-				cpuAllocatable.String(), memAllocatable.String(),
-				cpuRemainingStr, memRemainingStr,
-			),
-			Detail: map[string]interface{}{
-				"node":            name,
-				"cpu_allocatable": cpuAllocatable.String(),
-				"mem_allocatable": memAllocatable.String(),
-				"cpu_requested":   cpuRequested.String(),
-				"mem_requested":   memRequested.String(),
-				"cpu_remaining":   cpuRemaining.String(),
-				"mem_remaining":   memRemaining.String(),
-			},
-			Suggestion: "Please confirm this meets InferNex deployment requirements; " +
-				"if insufficient, consider releasing occupied resources or adjusting workloads",
-		})
 	}
 
-	return results
+	cpuAllocatable := node.Status.Allocatable.Cpu()
+	memAllocatable := node.Status.Allocatable.Memory()
+
+	pods, err := k8sClient.GetAllPodsOnNode(ctx, nodeName)
+	if err != nil {
+		log.Error(fmt.Sprintf("K-04 failed to get pods on node %s: %v", nodeName, err))
+		return buildK04FallbackResult(nodeName, cpuAllocatable, memAllocatable)
+	}
+
+	cpuRequested, memRequested := calculatePodRequests(pods)
+	return buildK04FullResult(nodeName, cpuAllocatable, memAllocatable, cpuRequested, memRequested)
+}
+
+// calculatePodRequests sums up resource requests from all containers in the pods
+func calculatePodRequests(pods []corev1.Pod) (*resource.Quantity, *resource.Quantity) {
+	cpuRequested := resource.NewMilliQuantity(0, resource.DecimalSI)
+	memRequested := resource.NewQuantity(0, resource.BinarySI)
+	for i := range pods {
+		for j := range pods[i].Spec.Containers {
+			if req, ok := pods[i].Spec.Containers[j].Resources.Requests[corev1.ResourceCPU]; ok {
+				cpuRequested.Add(req)
+			}
+			if req, ok := pods[i].Spec.Containers[j].Resources.Requests[corev1.ResourceMemory]; ok {
+				memRequested.Add(req)
+			}
+		}
+	}
+	return cpuRequested, memRequested
+}
+
+// buildK04FallbackResult builds a K-04 result when pod information is unavailable
+func buildK04FallbackResult(nodeName string, cpuAllocatable, memAllocatable *resource.Quantity) types.CheckResult {
+	return types.CheckResult{
+		ID:     "K-04",
+		Status: types.StatusInfo,
+		Message: fmt.Sprintf("%s  Allocatable: CPU %s, Memory %s (unable to calculate remaining)",
+			nodeName, cpuAllocatable.String(), memAllocatable.String()),
+		Detail: map[string]interface{}{
+			"node":            nodeName,
+			"cpu_allocatable": cpuAllocatable.String(),
+			"mem_allocatable": memAllocatable.String(),
+		},
+		Suggestion: "Failed to retrieve pod list, unable to calculate remaining resources",
+	}
+}
+
+// buildK04FullResult builds a complete K-04 result with remaining resource calculation
+func buildK04FullResult(nodeName string, cpuAllocatable, memAllocatable, cpuRequested, memRequested *resource.Quantity) types.CheckResult {
+	cpuRemaining := cpuAllocatable.DeepCopy()
+	cpuRemaining.Sub(*cpuRequested)
+	memRemaining := memAllocatable.DeepCopy()
+	memRemaining.Sub(*memRequested)
+
+	cpuRemainingStr := formatResourceWithOvercommit(&cpuRemaining, resource.NewMilliQuantity(0, resource.DecimalSI))
+	memRemainingStr := formatResourceWithOvercommit(&memRemaining, resource.NewQuantity(0, resource.BinarySI))
+
+	return types.CheckResult{
+		ID:     "K-04",
+		Status: types.StatusInfo,
+		Message: fmt.Sprintf("%s  Allocatable: CPU %s, Memory %s | Remaining: CPU %s, Memory %s",
+			nodeName,
+			cpuAllocatable.String(), memAllocatable.String(),
+			cpuRemainingStr, memRemainingStr,
+		),
+		Detail: map[string]interface{}{
+			"node":            nodeName,
+			"cpu_allocatable": cpuAllocatable.String(),
+			"mem_allocatable": memAllocatable.String(),
+			"cpu_requested":   cpuRequested.String(),
+			"mem_requested":   memRequested.String(),
+			"cpu_remaining":   cpuRemaining.String(),
+			"mem_remaining":   memRemaining.String(),
+		},
+		Suggestion: "Please confirm this meets InferNex deployment requirements; " +
+			"if insufficient, consider releasing occupied resources or adjusting workloads",
+	}
+}
+
+// formatResourceWithOvercommit formats a resource quantity, adding "(overcommitted)" suffix if negative
+func formatResourceWithOvercommit(remaining, zero *resource.Quantity) string {
+	str := remaining.String()
+	if remaining.Cmp(*zero) < 0 {
+		str += " (overcommitted)"
+	}
+	return str
 }

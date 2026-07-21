@@ -89,6 +89,8 @@ func crossNodeTLSConsistency(ctxs []*NodeCheckContext) types.CheckResult {
 				firstTLSLabel = label
 			} else if normalizeTLS(state) != normalizeTLS(firstTLS) {
 				inconsistentTLS = append(inconsistentTLS, fmt.Sprintf("%s (expected %s)", label, firstTLSLabel))
+			} else {
+				// TLS state is consistent, no action needed
 			}
 		}
 	}

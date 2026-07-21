@@ -162,31 +162,43 @@ func printConfigEnv(biz *types.ConfigEnvResult) {
 
 func collectWarningItems(report *types.Report, items *[]string) {
 	if report.Hardware != nil {
-		for _, node := range report.Hardware.Nodes {
-			for _, check := range node.Checks {
-				if check.Status == types.StatusWarning {
-					*items = append(*items, fmt.Sprintf("%s  %s  %s", check.ID, node.Name, check.Message))
-				}
-			}
-		}
+		collectHardwareWarningItems(report.Hardware, items)
 	}
 	if report.K8s != nil {
-		for _, check := range report.K8s.Checks {
+		collectK8sWarningItems(report.K8s, items)
+	}
+	if report.ConfigEnv != nil {
+		collectConfigEnvWarningItems(report.ConfigEnv, items)
+	}
+}
+
+func collectHardwareWarningItems(hw *types.HardwareResult, items *[]string) {
+	for _, node := range hw.Nodes {
+		for _, check := range node.Checks {
 			if check.Status == types.StatusWarning {
-				*items = append(*items, fmt.Sprintf("%s  %s", check.ID, check.Message))
+				*items = append(*items, fmt.Sprintf("%s  %s  %s", check.ID, node.Name, check.Message))
 			}
 		}
 	}
-	if report.ConfigEnv != nil {
-		for _, check := range report.ConfigEnv.Checks {
-			if check.Status != types.StatusWarning {
-				continue
-			}
-			if check.Node != "" {
-				*items = append(*items, fmt.Sprintf("%s  %s  %s", check.ID, check.Node, check.Message))
-			} else {
-				*items = append(*items, fmt.Sprintf("%s  %s", check.ID, check.Message))
-			}
+}
+
+func collectK8sWarningItems(k8s *types.K8sResult, items *[]string) {
+	for _, check := range k8s.Checks {
+		if check.Status == types.StatusWarning {
+			*items = append(*items, fmt.Sprintf("%s  %s", check.ID, check.Message))
+		}
+	}
+}
+
+func collectConfigEnvWarningItems(configEnv *types.ConfigEnvResult, items *[]string) {
+	for _, check := range configEnv.Checks {
+		if check.Status != types.StatusWarning {
+			continue
+		}
+		if check.Node != "" {
+			*items = append(*items, fmt.Sprintf("%s  %s  %s", check.ID, check.Node, check.Message))
+		} else {
+			*items = append(*items, fmt.Sprintf("%s  %s", check.ID, check.Message))
 		}
 	}
 }

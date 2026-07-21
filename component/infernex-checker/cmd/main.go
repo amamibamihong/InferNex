@@ -114,7 +114,8 @@ func newK8sCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&kubeconfigFile, "kubeconfig", defaultKubeconfig(), "path to kubeconfig file")
-	cmd.Flags().StringVar(&dnsCheckImage, "dns-check-image", "", "container image for DNS check pod (default: busybox:1.36)")
+	cmd.Flags().StringVar(&dnsCheckImage, "dns-check-image",
+		"", "container image for DNS check pod (default: busybox:1.36)")
 	return cmd
 }
 
@@ -167,7 +168,8 @@ func newAllCmd() *cobra.Command {
 	cmd.Flags().StringVar(&valuesFile, "values", "", "path to Helm values.yaml file (required)")
 	_ = cmd.MarkFlagRequired("values")
 	cmd.Flags().StringVar(&kubeconfigFile, "kubeconfig", defaultKubeconfig(), "path to kubeconfig file")
-	cmd.Flags().StringVar(&dnsCheckImage, "dns-check-image", "", "container image for DNS check pod (default: busybox:1.36)")
+	cmd.Flags().StringVar(&dnsCheckImage, "dns-check-image",
+		"", "container image for DNS check pod (default: busybox:1.36)")
 	return cmd
 }
 
