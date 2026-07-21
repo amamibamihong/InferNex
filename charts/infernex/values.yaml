@@ -2,6 +2,7 @@ inferenceGateway:
   enabled: true        # 是否部署 inference gateway（含数据面 Gateway 资源 gateway.yaml）
   name: "inference-gateway"
   className: "istio"
+  enable_http10: false # 允许 HTTP/1.0（及 HTTP/0.9）客户端访问网关。true 时注入 EnvoyFilter 设置 accept_http_10/default_host_for_http_10
   listeners:
     - name: http
       port: 80
