@@ -132,6 +132,15 @@ func (r *InferNexServiceReconciler) Reconcile(ctx context.Context, req ctrl.Requ
 	desired, effectiveSpec, mode, err := r.reconcileWorkloadsAndRBAC(ctx, infsvc)
 	if err != nil {
 		r.recordWarn(infsvc, "ReconcileFailed", "reconcile workloads and rbac failed: %v", err)
+		if apierrors.IsNotFound(err) {
+			// Persistent configuration error: baseRefs template (InferNexServiceConfig)
+			// not found. Update status to surface the error and stop retrying, otherwise
+			// the controller would loop forever on an unrecoverable condition.
+			if statusErr := r.persistReconcileFailureStatus(ctx, req, err); statusErr != nil {
+				return ctrl.Result{}, statusErr
+			}
+			return ctrl.Result{}, nil
+		}
 		return ctrl.Result{}, err
 	}
 	return r.reconcilePersistStatus(ctx, req, desired, effectiveSpec, mode)
@@ -536,4 +545,30 @@ func (r *InferNexServiceReconciler) emitGatewayRoutingConditionEvent(
 		return
 	}
 	r.recordWarn(obj, newCond.Reason, "%s", newCond.Message)
+}
+
+// persistReconcileFailureStatus updates the InferNexService status with a Ready=False
+// condition when reconcileWorkloadsAndRBAC returns a persistent (non-retryable) error.
+// This prevents the controller from entering an infinite retry loop on unrecoverable
+// configuration errors such as a missing baseRefs template.
+func (r *InferNexServiceReconciler) persistReconcileFailureStatus(
+	ctx context.Context,
+	req ctrl.Request,
+	reconcileErr error,
+) error {
+	fresh := &infernexv1alpha1.InferNexService{}
+	if err := r.Get(ctx, req.NamespacedName, fresh); err != nil {
+		return client.IgnoreNotFound(err)
+	}
+	cond := metav1.Condition{
+		Type:               conditionTypeReady,
+		Status:             metav1.ConditionFalse,
+		Reason:             "TemplateNotFound",
+		Message:            reconcileErr.Error(),
+		LastTransitionTime: metav1.Now(),
+		ObservedGeneration: fresh.Generation,
+	}
+	apimeta.SetStatusCondition(&fresh.Status.Conditions, cond)
+	fresh.Status.Ready = false
+	return r.Status().Update(ctx, fresh)
 }
