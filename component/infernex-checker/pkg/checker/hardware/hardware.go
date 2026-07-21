@@ -397,7 +397,7 @@ func parseNPUCount(output string) (total, available int, unhealthy []string) {
 		occupiedIDs[m[1]] = true
 	}
 
-	// unavailable = union of unhealthy and occupied (avoid double-counting)
+	// unavailable is the union of unhealthy and occupied (avoid double-counting)
 	unavailable := map[string]bool{}
 	for id := range unhealthyIDs {
 		unavailable[id] = true
