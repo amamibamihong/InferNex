@@ -1,4 +1,26 @@
 {{/*
+openFuyao standard image reference helper.
+Usage: {{ list . "image-key" | include "helpers.image.name" }}
+*/}}
+{{- define "helpers.image.name" -}}
+{{- $ctx := index . 0 -}}
+{{- $image := index . 1 | get $ctx.Values.images -}}
+{{- $image.repository }}:{{ $image.tag | default $ctx.Chart.AppVersion }}{{ $image.digest | default "" | empty | ternary "" (print "@sha256:" $image.digest) }}
+{{- end -}}
+
+{{/*
+Image with explicit tag from values (third-party / pinned versions, not Chart.AppVersion).
+Usage: {{ list . "redis" | include "helpers.image.name.pinned" }}
+*/}}
+{{- define "helpers.image.name.pinned" -}}
+{{- $ctx := index . 0 -}}
+{{- $key := index . 1 -}}
+{{- $image := $key | get $ctx.Values.images -}}
+{{- $tag := required (printf "images.%s.tag is required" $key) $image.tag -}}
+{{- $image.repository }}:{{ $tag }}{{ $image.digest | default "" | empty | ternary "" (print "@sha256:" $image.digest) }}
+{{- end -}}
+
+{{/*
 vLLM chart name
 */}}
 {{- define "vllm.name" -}}
@@ -13,7 +35,7 @@ vLLM chart
 {{- end }}
 
 {{/*
-vLLM instance deployment name
+vLLM instance inference service name
 */}}
 {{- define "vllm.instance.deploymentName" -}}
 {{- .service.name | trunc 63 | trimSuffix "-" }}
@@ -27,8 +49,22 @@ vLLM instance service name
 {{- end }}
 
 {{/*
+LWS spec.replicas: reads node.replicas when set (including 0); otherwise dict "default" (defaults to 1).
+Pass dict: node (e.g. .pd.prefill), optional "default".
+*/}}
+{{- define "vllm.lwsReplicas" -}}
+{{- $node := index . "node" -}}
+{{- $def := index . "default" | default 1 -}}
+{{- if hasKey $node "replicas" -}}
+{{- index $node "replicas" -}}
+{{- else -}}
+{{- $def -}}
+{{- end -}}
+{{- end }}
+
+{{/*
 Common labels for a vllm service instance
-Used for Deployment metadata.labels
+Used on workload metadata (e.g. LeaderWorkerSet, Deployment) and related Service / Pod template labels.
 */}}
 {{- define "vllm.instance.labels" -}}
 helm.sh/chart: {{ include "vllm.chart" . }}
@@ -42,7 +78,7 @@ app.kubernetes.io/name: {{ include "vllm.name" . }}
 
 {{/*
 Selector labels for a vllm service instance
-Used for Deployment spec.selector.matchLabels and Pod template.metadata.labels
+Used where stable selectors are needed (e.g. Service spec.selector, LWS/worker Pod template labels, proxy Deployment).
 */}}
 {{- define "vllm.instance.selectorLabels" -}}
 app.kubernetes.io/name: {{ include "vllm.name" . }}
@@ -58,100 +94,53 @@ app.kubernetes.io/component: service
 {{- end }}
 
 {{/*
-Get vllm image repository
-*/}}
-{{- define "vllm.image.repository" -}}
-{{- if and .Values.images .Values.images.inferenceEngine .Values.images.inferenceEngine.repository }}
-{{- .Values.images.inferenceEngine.repository }}
-{{- else }}
-{{- "" }}
-{{- end }}
-{{- end }}
-
-{{/*
-Get vllm image tag
-*/}}
-{{- define "vllm.image.tag" -}}
-{{- if and .Values.images .Values.images.inferenceEngine .Values.images.inferenceEngine.tag }}
-{{- .Values.images.inferenceEngine.tag }}
-{{- else }}
-{{- .Chart.AppVersion }}
-{{- end }}
-{{- end }}
-
-{{/*
-Get complete vllm image (repository:tag)
+Get complete vllm inference engine image.
+Third-party engine images (e.g. vllm-ascend) use an explicit tag from values, not Chart.AppVersion.
 */}}
 {{- define "vllm.image" -}}
-{{- $repo := include "vllm.image.repository" . }}
-{{- $tag := include "vllm.image.tag" . }}
-{{- if and $repo $tag }}
-{{- printf "%s:%s" $repo $tag }}
-{{- else }}
-{{- "" }}
-{{- end }}
-{{- end }}
+{{- list . "inferenceEngine" | include "helpers.image.name.pinned" -}}
+{{- end -}}
 
 {{/*
-Get proxy server image repository
-*/}}
-{{- define "vllm.proxy.image.repository" -}}
-{{- if and .Values.images .Values.images.proxyServer .Values.images.proxyServer.repository }}
-{{- .Values.images.proxyServer.repository }}
-{{- else }}
-{{- "" }}
-{{- end }}
-{{- end }}
-
-{{/*
-Get proxy server image tag
-*/}}
-{{- define "vllm.proxy.image.tag" -}}
-{{- if and .Values.images .Values.images.proxyServer .Values.images.proxyServer.tag }}
-{{- .Values.images.proxyServer.tag }}
-{{- else }}
-{{- "latest" }}
-{{- end }}
-{{- end }}
-
-{{/*
-Get complete proxy server image (repository:tag)
+Get complete proxy server image.
 */}}
 {{- define "vllm.proxy.image" -}}
-{{- $repo := include "vllm.proxy.image.repository" . }}
-{{- $tag := include "vllm.proxy.image.tag" . }}
-{{- if and $repo $tag }}
-{{- printf "%s:%s" $repo $tag }}
-{{- else }}
-{{- "" }}
-{{- end }}
-{{- end }}
+{{- list . "proxyServer" | include "helpers.image.name" -}}
+{{- end -}}
 
 {{/*
-Get complete model downloader image (repository:tag)
+Merged pd.proxyServer config. Defaults enabled=true and discoveryInterval=10; user map overlays without dropping unset keys.
+Pass dict: proxyServer (optional .pd.proxyServer map).
+*/}}
+{{- define "vllm.pdProxyServerConfig" -}}
+{{- $defaults := dict "enabled" true "discoveryInterval" 10 -}}
+{{- if .proxyServer -}}
+{{- mergeOverwrite $defaults .proxyServer | toJson -}}
+{{- else -}}
+{{- $defaults | toJson -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+Get complete model downloader image.
 */}}
 {{- define "vllm.modelDownloader.image" -}}
-{{- if and .Values.images .Values.images.modelDownloader .Values.images.modelDownloader.repository .Values.images.modelDownloader.tag }}
-{{- printf "%s:%s" .Values.images.modelDownloader.repository .Values.images.modelDownloader.tag }}
-{{- else }}
-{{- "" }}
-{{- end }}
-{{- end }}
+{{- list . "modelDownloader" | include "helpers.image.name" -}}
+{{- end -}}
 
 {{/*
-Get redis image (repository:tag)
+Get redis image (pinned third-party version).
 */}}
 {{- define "vllm.redis.image" -}}
-{{- $repo := "redis" }}
-{{- $tag := "latest" }}
-{{- if and .Values.images .Values.images.redis .Values.images.redis.repository }}
-{{- $repo = .Values.images.redis.repository }}
-{{- end }}
-{{- if and .Values.images .Values.images.redis .Values.images.redis.tag }}
-{{- $tag = .Values.images.redis.tag }}
-{{- end }}
-{{- printf "%s:%s" $repo $tag }}
-{{- end }}
+{{- list . "redis" | include "helpers.image.name.pinned" -}}
+{{- end -}}
+
+{{/*
+Get yaml/json tool initContainer image (pinned third-party version).
+*/}}
+{{- define "vllm.yamlTool.image" -}}
+{{- list . "yamlTool" | include "helpers.image.name.pinned" -}}
+{{- end -}}
 
 {{/*
 Get image pull policy
@@ -173,7 +162,7 @@ Get model name for labels (formatted)
 {{- $modelName = .Values.global.modelName }}
 {{- end }}
 {{- if $modelName }}
-{{- $modelName | replace "/" "-" | lower }}
+{{- $modelName | replace "/" "-" | replace "." "-" | lower }}
 {{- else }}
 {{- "" }}
 {{- end }}
@@ -182,19 +171,15 @@ Get model name for labels (formatted)
 {{/*
 Calculate resources for vLLM inference node
 Merges service-level and node-level resources, with node-level overriding service-level
-Adds NPU card resource for each vLLM node.
-
-By default, physical card count is calculated from logical parallel sizes:
-tensorParallelSize * dataParallelSize * pipelineParallelSize
-
-You can also override the physical card count via cardCount.
+Adds NPU card resource from tensorParallelSize * pipelineParallelSize * dataParallelSizeLocal (unless cardCount set).
 */}}
 {{- define "vllm.node.resources" -}}
 {{- $baseResources := .baseResources | default (dict "requests" dict "limits" dict) }}
 {{- $nodeResources := .nodeResources }}
 {{- $tensorParallelSize := .tensorParallelSize | default 1 | int }}
-{{- $dataParallelSize := .dataParallelSize | default 1 | int }}
 {{- $pipelineParallelSize := .pipelineParallelSize | default 1 | int }}
+{{- $dataParallelSizeLocal := .dataParallelSizeLocal | default 1 | int }}
+{{- /* cardCount may be 0 (no extended resource); explicit 0 must not fall through to the formula. */ -}}
 {{- $cardCount := 0 }}
 {{- /*
 Semantics:
@@ -204,7 +189,7 @@ Semantics:
 {{- if hasKey . "cardCount" }}
 {{- $cardCount = index . "cardCount" | int }}
 {{- else }}
-{{- $cardCount = mul (mul $tensorParallelSize $dataParallelSize) $pipelineParallelSize }}
+{{- $cardCount = mul $tensorParallelSize (mul $pipelineParallelSize $dataParallelSizeLocal) }}
 {{- end }}
 {{- $cardResourceName := "huawei.com/Ascend910" }}
 {{- if and .Values .Values.inferenceDevice }}
@@ -244,7 +229,7 @@ Calculate resources for prefill node
 */}}
 {{- define "vllm.prefill.resources" -}}
 {{- $baseResources := .service.resources | default (dict "requests" dict "limits" dict) }}
-{{- $opts := dict "baseResources" $baseResources "nodeResources" .service.pd.prefill.resources "tensorParallelSize" .service.pd.prefill.tensorParallelSize "dataParallelSize" .service.pd.prefill.dataParallelSize "pipelineParallelSize" .service.pd.prefill.pipelineParallelSize "Values" .Values }}
+{{- $opts := dict "baseResources" $baseResources "nodeResources" .service.pd.prefill.resources "tensorParallelSize" .service.pd.prefill.tensorParallelSize "dataParallelSizeLocal" (.service.pd.prefill.dataParallelSizeLocal | default 1) "pipelineParallelSize" (.service.pd.prefill.pipelineParallelSize | default 1) "Values" .Values }}
 {{- if hasKey .service.pd.prefill "cardCount" }}
 {{- $_ := set $opts "cardCount" .service.pd.prefill.cardCount }}
 {{- end }}
@@ -256,7 +241,7 @@ Calculate resources for decode node
 */}}
 {{- define "vllm.decode.resources" -}}
 {{- $baseResources := .service.resources | default (dict "requests" dict "limits" dict) }}
-{{- $opts := dict "baseResources" $baseResources "nodeResources" .service.pd.decode.resources "tensorParallelSize" .service.pd.decode.tensorParallelSize "dataParallelSize" .service.pd.decode.dataParallelSize "pipelineParallelSize" .service.pd.decode.pipelineParallelSize "Values" .Values }}
+{{- $opts := dict "baseResources" $baseResources "nodeResources" .service.pd.decode.resources "tensorParallelSize" .service.pd.decode.tensorParallelSize "dataParallelSizeLocal" (.service.pd.decode.dataParallelSizeLocal | default 1) "pipelineParallelSize" (.service.pd.decode.pipelineParallelSize | default 1) "Values" .Values }}
 {{- if hasKey .service.pd.decode "cardCount" }}
 {{- $_ := set $opts "cardCount" .service.pd.decode.cardCount }}
 {{- end }}
@@ -268,7 +253,7 @@ Calculate resources for aggregated node
 */}}
 {{- define "vllm.aggregated.resources" -}}
 {{- $baseResources := .service.resources | default (dict "requests" dict "limits" dict) }}
-{{- $opts := dict "baseResources" $baseResources "nodeResources" .service.aggregated.resources "tensorParallelSize" .service.aggregated.tensorParallelSize "dataParallelSize" .service.aggregated.dataParallelSize "pipelineParallelSize" .service.aggregated.pipelineParallelSize "Values" .Values }}
+{{- $opts := dict "baseResources" $baseResources "nodeResources" .service.aggregated.resources "tensorParallelSize" .service.aggregated.tensorParallelSize "dataParallelSizeLocal" (.service.aggregated.dataParallelSizeLocal | default 1) "pipelineParallelSize" (.service.aggregated.pipelineParallelSize | default 1) "Values" .Values }}
 {{- if hasKey .service.aggregated "cardCount" }}
 {{- $_ := set $opts "cardCount" .service.aggregated.cardCount }}
 {{- end }}
@@ -380,6 +365,70 @@ Returns "true" if at least one enabled service has kvTransferConfig.mooncake.use
 {{- end }}
 
 {{/*
+Get mooncake metadata server (Redis) resources from the first enabled service
+with kvTransferConfig.mooncake.use_store and metadataServer.resources defined.
+The Redis Deployment is shared per release; only one resource profile is applied.
+*/}}
+{{- define "vllm.mooncake.metadataServer.resources" -}}
+{{- $picked := false -}}
+{{- $resources := dict -}}
+{{- range .Values.services -}}
+{{- if and (not $picked) .enabled .kvTransferConfig .kvTransferConfig.mooncake .kvTransferConfig.mooncake.use_store -}}
+{{- if and .kvTransferConfig.mooncake.metadataServer .kvTransferConfig.mooncake.metadataServer.resources -}}
+{{- $picked = true -}}
+{{- $resources = .kvTransferConfig.mooncake.metadataServer.resources -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- if $picked -}}
+{{- toYaml $resources -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+Get mooncake master shared config from the first enabled service
+with kvTransferConfig.mooncake.use_store and master defined.
+Falls back to legacy top-level .Values.mooncakeMaster if present.
+*/}}
+{{- define "vllm.mooncake.master.config" -}}
+{{- $picked := false -}}
+{{- $master := dict -}}
+{{- range .Values.services -}}
+{{- if and (not $picked) .enabled .kvTransferConfig .kvTransferConfig.mooncake .kvTransferConfig.mooncake.use_store .kvTransferConfig.mooncake.master -}}
+{{- $picked = true -}}
+{{- $master = .kvTransferConfig.mooncake.master -}}
+{{- end -}}
+{{- end -}}
+{{- if $picked -}}
+{{- toYaml $master -}}
+{{- else if .Values.mooncakeMaster -}}
+{{- toYaml .Values.mooncakeMaster -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+Get mooncake master resources from the first enabled service
+with kvTransferConfig.mooncake.use_store and master.resources defined.
+The master Deployment is shared per release; only one resource profile is applied.
+*/}}
+{{- define "vllm.mooncake.master.resources" -}}
+{{- $picked := false -}}
+{{- $resources := dict -}}
+{{- range .Values.services -}}
+{{- if and (not $picked) .enabled .kvTransferConfig .kvTransferConfig.mooncake .kvTransferConfig.mooncake.use_store -}}
+{{- if and .kvTransferConfig.mooncake.master .kvTransferConfig.mooncake.master.resources -}}
+{{- $picked = true -}}
+{{- $resources = .kvTransferConfig.mooncake.master.resources -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- if not $picked -}}
+{{- $resources = dict "requests" (dict "cpu" "8") "limits" (dict "cpu" "8") -}}
+{{- end -}}
+{{- toYaml $resources -}}
+{{- end }}
+
+{{/*
 Build kv-transfer-config JSON string
 Supports two modes:
 1. If connectorConfigJson is provided, use it directly (full JSON string, user has full control)
@@ -440,7 +489,7 @@ Parameters:
 {{- $processedExtraConfig = set $processedExtraConfig $key $value }}
 {{- end }}
 {{- end }}
-{{- /* Calculate prefill/decode sizes */}}
+{{- /* Calculate prefill/decode sizes for kv_connector_extra_config (tp/dp only; pp not injected here yet). */}}
 {{- $prefillTpSize := 1 }}
 {{- $prefillDpSize := 1 }}
 {{- $decodeTpSize := 1 }}
@@ -519,5 +568,28 @@ Parameters:
 {{- end }}
 {{- $finalConfig = set $finalConfig "kv_connector_extra_config" $processedExtraConfig }}
 {{- $finalConfig | toJson }}
+{{- end }}
+{{- end }}
+
+{{/*
+LWS / multi-DP: shell fragment setting DP_PARALLEL_FLAGS (Helm-expanded dpSize / dpLocal / rpcPort).
+When dpSize>1 only: sets START_RANK then DP_PARALLEL_FLAGS with hybrid LB flags; backslash-newlines inside
+"..." are for readable generated YAML only (bash still produces one flag string).
+Dict keys: dpSize, dpLocal, rpcPort (same semantics as the role's dataParallelRpcPort; may be empty).
+*/}}
+{{- define "vllm.dpParallelConfig" -}}
+{{- $ds := .dpSize | int -}}
+{{- $dl := .dpLocal | int -}}
+{{- $rpc := .rpcPort | default "" | toString -}}
+{{- if gt $ds 1 }}
+START_RANK=$(( ${LWS_WORKER_INDEX:-0} * {{ $dl }} ))
+DP_PARALLEL_FLAGS="--data-parallel-size {{ $ds }} \
+ --data-parallel-size-local {{ $dl }} \
+ --data-parallel-start-rank ${START_RANK} \
+ --data-parallel-address ${LWS_LEADER_ADDRESS} \
+ --data-parallel-rpc-port {{ $rpc }} \
+ --data-parallel-hybrid-lb"
+{{- else }}
+DP_PARALLEL_FLAGS="--data-parallel-size {{ $ds }}"
 {{- end }}
 {{- end }}

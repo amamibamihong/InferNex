@@ -3,9 +3,6 @@ global:
     pullPolicy: IfNotPresent
   imagePullSecrets: [] # 私有镜像仓库的 Secret，例如: [{"name": "registry-secret"}]
 
-  # init 容器等配置渲染任务使用的 YAML/JSON 处理工具镜像（默认使用 yq）
-  yamlToolImage: "hub.oepkgs.net/openfuyao/mikefarah/yq:4.50.1"
-
   env:
     - name: HF_HUB_OFFLINE # HuggingFace Hub 离线开关（1=离线；0=在线）
       value: "0"
@@ -17,21 +14,24 @@ global:
 
 images:
   inferenceEngine:
-    repository: "hub.oepkgs.net/openfuyao/ascend/vllm-ascend"
-    tag: "v0.13.0"
+    repository: quay.io/ascend/vllm-ascend
+    tag: v0.18.0
   proxyServer:
-    repository: "cr.openfuyao.cn/proxy-server"
-    tag: "latest"
-  redis:  # mooncake store 依赖的 metadata server 镜像
-    repository: "hub.oepkgs.net/openfuyao/redis"
+    repository: cr.openfuyao.cn/openfuyao/proxy-server
+    tag: latest
+  redis: # mooncake store 依赖的 metadata server 镜像
+    repository: hub.oepkgs.net/openfuyao/redis
     tag: "8.6.1"
   modelDownloader: # HuggingFace 模型下载 initContainer 使用的镜像
-    repository: "cr.openfuyao.cn/openfuyao/huggingface-download"
-    tag: "latest"
+    repository: cr.openfuyao.cn/openfuyao/huggingface-download
+    tag: latest
+  yamlTool:
+    repository: hub.oepkgs.net/openfuyao/mikefarah/yq
+    tag: "4.50.1"
 
 inferenceDevice: "huawei.com/Ascend910" # NPU operator 所使用的推理设备资源名称
 
-# 推理后端角色标识 Label（用于 deployment labels）
+# 推理后端角色标识 Label（用于 Pod / Service 等 labels）
 inferenceRoleLabels:
   proxy: "leader" # 推理后端 Proxy Server 标识 Label
   prefill: "prefill" # 推理后端 prefill 标识 Label
@@ -102,7 +102,7 @@ env: # 推理后端服务的推理后端pod环境变量注入
     value: "eth0"
 
 services:
-  - name: vllm-pd-2p1d-01
+  - name: qwen3-8b-1p1d-01
     enabled: true
     mode: pd
     service:
@@ -129,6 +129,28 @@ services:
       mooncake: # mooncake store提供的内存挂载配置
         configPath: "/app/mooncake.json"
         use_store: true
+        metadataServer: # 共享 Redis metadata server Pod 资源（多 service 启用时取首个已配置项）
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "100Mi"
+            limits:
+              cpu: "200m"
+              memory: "200Mi"
+        master: # 共享 mooncake master Pod 资源（多 service 启用时取首个已配置项）
+          rpcPort: 50051
+          servicePort: 30089
+          httpPort: 9003 # cache-indexer L3 依赖该 admin HTTP 端口（/get_all_keys、/query_key、/get_all_segments）
+          extraArgs: # mooncake_master 启动参数
+            - "--eviction_high_watermark_ratio 0.9"
+            - "--eviction_ratio 0.1"
+          resources:
+            requests:
+              cpu: "2"
+              memory: "1Gi"
+            limits:
+              cpu: "8"
+              memory: "8Gi"
         config: |
           local_hostname: "$POD_IP"
           metadata_server: "redis://redis-service:6379"
@@ -141,13 +163,15 @@ services:
     pd:      
       prefill:
         replicas: 1
-        # cardCount: 用户指定物理卡数（允许填 0）。
-        # 不填或填 null 时，默认按 tensorParallelSize * dataParallelSize * pipelineParallelSize 计算
-        cardCount: null
         enablePrefixCaching: true
-        tensorParallelSize: 2
-        dataParallelSize: 1
+        tensorParallelSize: 1
         pipelineParallelSize: 1
+        # 多DP部署时，data-parallel-size、data-parallel-size-local、data-parallel-start-rank、
+        # data-parallel-address、data-parallel-rpc-port、data-parallel-hybrid-lb 等由 chart 
+        # 自动填充，无需在 extraArgs 中手动配置。
+        dataParallelSizeLocal: 1
+        dataParallelSize: 1
+        dataParallelRpcPort: 12890
         maxModelLen: 10000
         maxNumBatchedTokens: 40960
         gpuMemoryUtilization: 0.8
@@ -165,11 +189,14 @@ services:
         replicas: 1
         enablePrefixCaching: false
         tensorParallelSize: 1
-        dataParallelSize: 1
         pipelineParallelSize: 1
+        dataParallelSize: 1
+        dataParallelSizeLocal: 1
+        dataParallelRpcPort: 12777
         maxModelLen: 10000
         maxNumBatchedTokens: 40960
         gpuMemoryUtilization: 0.8
+        blockSize: 128
         env:
           - name: UB_SHARE_MEMORY
             value: "true"
@@ -178,7 +205,15 @@ services:
         extraArgs: [] # decode 节点额外的 vLLM 启动参数，例如: ["--dtype float16", "--max-num-seqs 256"]
       
       proxyServer:
+        enabled: true
         discoveryInterval: 10
+        resources:
+          requests:
+            cpu: "100m"
+            memory: "128Mi"
+          limits:
+            cpu: "500m"
+            memory: "512Mi"
 
     resources: # p/d 节点资源配置
       requests:
@@ -188,7 +223,7 @@ services:
         cpu: "8"
         memory: "64Gi"
 
-  - name: vllm-aggregated-tp2-01
+  - name: qwen3-8b-aggregated-01
     enabled: false
     mode: aggregated
     service:
@@ -202,6 +237,28 @@ services:
       mooncake: # mooncake store提供的内存挂载配置
         configPath: "/app/mooncake.json"
         use_store: true
+        metadataServer:
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "100Mi"
+            limits:
+              cpu: "200m"
+              memory: "200Mi"
+        master:
+          rpcPort: 50051
+          servicePort: 30089
+          httpPort: 9003 # cache-indexer L3 依赖该 admin HTTP 端口（/get_all_keys、/query_key、/get_all_segments）
+          extraArgs: # mooncake_master 启动参数
+            - "--eviction_high_watermark_ratio 0.9"
+            - "--eviction_ratio 0.1"
+          resources:
+            requests:
+              cpu: "2"
+              memory: "1Gi"
+            limits:
+              cpu: "8"
+              memory: "8Gi"
         # mooncake 配置文件内容（YAML 格式，initContainer 会自动替换 $POD_IP 并转换为 JSON）
         config: |
           local_hostname: "$POD_IP"
@@ -215,9 +272,11 @@ services:
     aggregated:
       replicas: 1
       enablePrefixCaching: true
-      tensorParallelSize: 2
-      dataParallelSize: 1
+      tensorParallelSize: 1
       pipelineParallelSize: 1
+      dataParallelSize: 1
+      dataParallelSizeLocal: 1
+      dataParallelRpcPort: 12890
       gpuMemoryUtilization: 0.8
       blockSize: 128
       maxModelLen: 10000

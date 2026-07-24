@@ -1,7 +1,10 @@
 {{- $ctx := dict "hasPdService" false }}
 {{- range .Values.services }}
-  {{- if and .enabled (eq .mode "pd") }}
+  {{- if and .enabled (eq .mode "pd") (hasKey . "pd") }}
+  {{- $proxyCfg := include "vllm.pdProxyServerConfig" (dict "proxyServer" .pd.proxyServer) | fromJson }}
+  {{- if $proxyCfg.enabled }}
     {{- $_ := set $ctx "hasPdService" true }}
+  {{- end }}
   {{- end }}
 {{- end }}
 {{- if $ctx.hasPdService }}

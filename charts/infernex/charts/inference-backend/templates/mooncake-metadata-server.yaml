@@ -23,14 +23,18 @@ spec:
       {{- end }}
       containers:
       - name: redis-server
-        image: {{ include "vllm.redis.image" (dict "Values" $.Values) | quote }}
-        imagePullPolicy: {{ include "vllm.image.pullPolicy" (dict "Values" $.Values) }}
+        image: {{ include "vllm.redis.image" $ | quote }}
+        imagePullPolicy: {{ include "vllm.image.pullPolicy" $ }}
         ports:
         - containerPort: 6379
         command: ["/bin/bash", "-c"]
         args:
         - |
           redis-server
+        {{- with (include "vllm.mooncake.metadataServer.resources" .) }}
+        resources:
+          {{- . | nindent 10 }}
+        {{- end }}
 ---
 # Redis Service
 apiVersion: v1

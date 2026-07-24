@@ -1,6 +1,7 @@
-{{- include "vllm.validate" $ }}
 {{- range .Values.services }}
-{{- if and .enabled (eq .mode "pd") }}
+{{- if and .enabled (eq .mode "pd") (hasKey . "pd") }}
+{{- $proxyCfg := include "vllm.pdProxyServerConfig" (dict "proxyServer" .pd.proxyServer) | fromJson }}
+{{- if $proxyCfg.enabled }}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -39,8 +40,8 @@ spec:
       {{- end }}
       containers:
       - name: proxy-server
-        image: {{ include "vllm.proxy.image" (dict "Values" $.Values) | quote }}
-        imagePullPolicy: {{ include "vllm.image.pullPolicy" (dict "Values" $.Values) }}
+        image: {{ include "vllm.proxy.image" $ | quote }}
+        imagePullPolicy: {{ include "vllm.image.pullPolicy" $ }}
         command: ["/bin/bash", "-c"]
         args:
         - |
@@ -54,17 +55,15 @@ spec:
             --decoder-port-name decode-port \
             --namespace {{ $.Release.Namespace }} \
             --port 8000 \
-            --discovery-interval {{ index (default (dict "discoveryInterval" 10) .pd.proxyServer) "discoveryInterval" }}
+            --discovery-interval {{ $proxyCfg.discoveryInterval }}
         ports:
         - name: proxy-port
           containerPort: 8000
+        {{- with $proxyCfg.resources }}
         resources:
-          limits:
-            memory: "2Gi"
-            cpu: "250m"
-          requests:
-            memory: "2Gi"
-            cpu: "250m"
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+{{- end }}
 {{- end }}
 {{- end }}
 

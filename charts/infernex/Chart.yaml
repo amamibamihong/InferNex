@@ -13,18 +13,17 @@ keywords: ["artificial-intelligence"]
 dependencies:
   - name: inference-gateway-crds
     version: 0.0.0-latest
-    repository: "file://./charts/inference-gateway-crds"
     condition: inferenceGateway.enabled
   - name: inference-gateway
+    alias: inferenceGateway
     version: 0.0.0-latest
-    repository: "file://./charts/inference-gateway"
     condition: inferenceGateway.enabled
   - name: inference-backend
     version: 0.0.0-latest
-    repository: "file://./charts/inference-backend"
   - name: hermes-router
     version: 0.0.0-latest
     repository: "oci://cr.openfuyao.cn/charts"
+    condition: hermes-router.enabled
   - name: cache-indexer
     version: 0.0.0-latest
     repository: "oci://cr.openfuyao.cn/charts"
